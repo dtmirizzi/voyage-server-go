@@ -250,6 +250,32 @@ func TestStrangersAreNotTold(t *testing.T) {
 	evan.expectSilence()
 }
 
+// Regression test for F-3: who arrives sees the others in the stance and on the foothold
+// their last move left them. The one arriving drops in, whatever it did before.
+func TestSpawnShowsStanceAndFoothold(t *testing.T) {
+	store := newFakeStore()
+	store.players[210] = func() *Player {
+		p := seedSpouse()
+		p.Stance, p.Foothold = 5, 7
+		return p
+	}
+	ts := startServer(t, store, testMaps, fakeData{}, nil)
+	evan, _ := ts.enter(t, 20, 200)
+	evan.send(moveRequest(t, 365, -32, walkPath)) // to -300, 275 in stance 3 on foothold 42
+	waitFor(t, func() bool { return ts.where(t, 200).foothold == 42 })
+
+	_, packets := ts.enter(t, 21, 210)
+	seen := packetsOf(packets, opcodes.Send_SPAWN_PLAYER)
+	if want := "d4fe1301" + "03" + "2a00" + "00"; len(seen) != 1 || !strings.Contains(seen[0], want) {
+		t.Errorf("the one arriving got %v, want one with %s", seen, want)
+	}
+	packets, _ = evan.receiveAll(quietPeriod)
+	seen = packetsOf(packets, opcodes.Send_SPAWN_PLAYER)
+	if want := "1603c1ff" + "06" + "0000" + "00"; len(seen) != 1 || !strings.Contains(seen[0], want) { // 790, -21-42
+		t.Errorf("the one there got %v, want one with %s", seen, want)
+	}
+}
+
 func TestNewYearCardNotYetReceived(t *testing.T) {
 	p := NewPlayer(character.New())
 	p.NewYearCards = seedCards()

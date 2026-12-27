@@ -798,9 +798,10 @@ func removePlayer(characterID int32) *packet.Writer {
 	return w
 }
 
-// spawnPlayer shows p to the player viewer, dropping in from above if entering. There is
-// nothing yet that could give a player buffs, a chair, a shop, a chalkboard and so on, so
-// they are all written as absent, and so is the guild.
+// spawnPlayer shows p to the player viewer: dropping in from above if entering, or else
+// the way its last move left it. There is nothing yet that could give a player buffs, a
+// chair, a shop, a chalkboard and so on, so they are all written as absent, and so is the
+// guild.
 // Port of tools/PacketCreator.java spawnPlayerMapObject.
 func (srv *Server) spawnPlayer(viewer, p *Player, entering bool) *packet.Writer {
 	c := p.Char
@@ -816,15 +817,14 @@ func (srv *Server) spawnPlayer(viewer, p *Player, entering bool) *packet.Writer 
 	w.WriteInt(int32(c.Inventory(character.InventoryCash).CountByID(heartShapedChocolate)))
 	w.WriteInt(0) // item effect
 	w.WriteInt(0) // chair
-	at := p.Position
-	stance := 0
+	at, stance, foothold := p.Position, p.Stance, p.Foothold
 	if entering {
 		at.Y -= 42
-		stance = 6
+		stance, foothold = 6, 0
 	}
 	w.WritePos(at)
-	w.WriteByteInt(stance)
-	w.WriteShort(0) // foothold
+	w.WriteByteInt(int(stance))
+	w.WriteShort(int(foothold))
 	w.WriteByteInt(0)
 	for i, pet := range p.Pets {
 		if pet != nil {
