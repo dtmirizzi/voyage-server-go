@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
+	"github.com/dtmirizzi/voyage-go/chat"
 	"github.com/dtmirizzi/voyage-go/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/net/packet"
 )
@@ -195,6 +196,9 @@ func (srv *Server) enterMap(p *Player) {
 		p.send(showPet(p, i)) // 2409
 	}
 	p.sendExclusions() // 2414
+	if board := p.chat.chalkboard; board != "" {
+		p.send(chat.Chalkboard(p.Char.ID, board, false)) // 2437
+	}
 	me, mine := p.member, p.member.now.Load()
 	srv.othersOnMap(p, func(o *member, v *view) {
 		o.send(spawnPlayer(v, me, mine, me.look(mine), true)) // 2450

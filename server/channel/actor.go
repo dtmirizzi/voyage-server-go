@@ -80,7 +80,10 @@ func newMember(p *Player) *member {
 
 // publish shows the others the player as it is now. The owner calls it after a change to
 // anything in a view or a look. It may read game data, so not while holding srv.mu.
-func (srv *Server) publish(p *Player) {
+func (srv *Server) publish(p *Player) { p.member.now.Store(srv.viewOf(p)) }
+
+// viewOf makes the view that publish shows.
+func (srv *Server) viewOf(p *Player) *view {
 	v := &view{
 		partnerID:  p.Char.PartnerID,
 		buddies:    make(map[int32]bool, len(p.Buddies)),
@@ -92,7 +95,7 @@ func (srv *Server) publish(p *Player) {
 		v.buddies[b.ID] = true
 	}
 	p.place(v)
-	p.member.now.Store(v)
+	return v
 }
 
 // publishPosition is publish after nothing but a move.

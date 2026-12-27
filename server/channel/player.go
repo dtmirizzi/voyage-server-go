@@ -54,6 +54,9 @@ type Player struct {
 	world   int
 	channel int // the one it is on
 	chat    chatState
+
+	mapLoaded bool // the client has loaded its map, so it may leave it
+	chasing   bool // the next map change is to Position and not to the portal
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.

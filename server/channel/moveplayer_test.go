@@ -152,20 +152,6 @@ func changeMapRequest(portal string) *packet.Writer {
 	return w
 }
 
-func TestChangeMapIsLogged(t *testing.T) {
-	log := &lockedBuffer{}
-	ts := startServer(t, newFakeStore(), testMaps, fakeData{}, func(srv *Server) {
-		srv.log = slog.New(slog.NewTextHandler(log, nil))
-	})
-	c, _ := ts.enter(t, 20, 200)
-	c.send(changeMapRequest("east00"))
-	c.send(request(opcodes.Recv_CHANGE_MAP))
-	for _, want := range []string{"map=130020000 target=-1 portal=east00", `from="cash shop"`} {
-		waitFor(t, func() bool { return strings.Contains(log.String(), want) })
-	}
-	c.expectSilence()
-}
-
 // lockedBuffer is a buffer that a server can log to while a test reads it.
 type lockedBuffer struct {
 	mu sync.Mutex

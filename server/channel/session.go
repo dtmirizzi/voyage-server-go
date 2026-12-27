@@ -316,7 +316,11 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			}
 		case opcodes.Recv_CHANGE_MAP:
 			if s.player != nil {
-				s.logChangeMap(p)
+				return s.handleChangeMap(p)
+			}
+		case opcodes.Recv_PLAYER_MAP_TRANSFER:
+			if s.player != nil {
+				s.handleMapLoaded()
 			}
 		default:
 			s.log.Debug("no handler for packet", "opcode", op)

@@ -63,18 +63,3 @@ func movePlayer(characterID int32, start packet.Point, path []byte) *packet.Writ
 	w.WriteBytes(path)
 	return w
 }
-
-// logChangeMap notes that the client wants to go through a portal, which does not work
-// yet. Moving never changes the map by itself: the client asks for it with this packet.
-// It reads the start of net/server/channel/handlers/ChangeMapHandler.java handlePacket.
-func (s *session) logChangeMap(p *packet.Reader) {
-	if p.Available() == 0 {
-		s.log.Info("map change is not supported yet", "character", s.player.Char.ID, "from", "cash shop")
-		return
-	}
-	p.Skip(1) // 1 after dying
-	target := p.ReadInt()
-	portal := p.ReadLengthPrefixedString()
-	s.log.Info("map change is not supported yet", "character", s.player.Char.ID,
-		"map", s.player.Map.ID(), "target", target, "portal", portal)
-}

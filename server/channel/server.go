@@ -150,20 +150,26 @@ func (srv *Server) player(world int, id int32) *member {
 
 // onMap calls f for every player on p's map, p as well, with what it looks like now.
 // srv.mu must be held, by p's owner.
-func (srv *Server) onMap(p *Player, f func(*member, *view)) {
+func (srv *Server) onMap(p *Player, f func(*member, *view)) { srv.on(p, p.Map.ID(), f) }
+
+// on is onMap for another map of p's channel.
+func (srv *Server) on(p *Player, mapID int32, f func(*member, *view)) {
 	for _, m := range srv.players {
 		if m.world != p.world || m.channel != p.channel {
 			continue
 		}
-		if v := m.now.Load(); v.mapID == p.Map.ID() {
+		if v := m.now.Load(); v.mapID == mapID {
 			f(m, v)
 		}
 	}
 }
 
 // othersOnMap is onMap without p.
-func (srv *Server) othersOnMap(p *Player, f func(*member, *view)) {
-	srv.onMap(p, func(m *member, v *view) {
+func (srv *Server) othersOnMap(p *Player, f func(*member, *view)) { srv.othersOn(p, p.Map.ID(), f) }
+
+// othersOn is othersOnMap for another map of p's channel.
+func (srv *Server) othersOn(p *Player, mapID int32, f func(*member, *view)) {
+	srv.on(p, mapID, func(m *member, v *view) {
 		if m != p.member {
 			f(m, v)
 		}
