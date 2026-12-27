@@ -393,12 +393,12 @@ func TestSaveOfAMissingRow(t *testing.T) {
 	c := seedEvan().Char
 	c.ID = -1
 	query, args := character.UpdateCharacterSQL(c)
-	if err := db.SaveCharacter(t.Context(), characterUpdate{c.ID, query, args}); err == nil {
+	if err := db.SaveCharacter(t.Context(), characterUpdate{id: c.ID, query: query, args: args}); err == nil {
 		t.Error("no error")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := db.SaveCharacter(ctx, characterUpdate{c.ID, query, args}); !errors.Is(err, context.Canceled) {
+	if err := db.SaveCharacter(ctx, characterUpdate{id: c.ID, query: query, args: args}); !errors.Is(err, context.Canceled) {
 		t.Errorf("after the timeout: %v", err)
 	}
 }

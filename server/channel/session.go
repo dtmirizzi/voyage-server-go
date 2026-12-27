@@ -276,6 +276,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 				}
 				if s.player != nil {
 					s.showNPCs()
+					s.watchQuests()
 				}
 			}
 		case opcodes.Recv_NPC_TALK:
@@ -285,6 +286,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		case opcodes.Recv_NPC_TALK_MORE:
 			if s.player != nil {
 				s.handleNPCTalkMore(p)
+			}
+		case opcodes.Recv_QUEST_ACTION:
+			if s.player != nil {
+				s.handleQuestAction(p)
 			}
 		case opcodes.Recv_GENERAL_CHAT:
 			if s.player != nil {

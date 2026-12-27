@@ -44,6 +44,8 @@ func (outsideStore) SaveCharacter(_ context.Context, u channel.CharacterUpdate) 
 	return nil
 }
 
+func (outsideStore) SaveProgress(context.Context, channel.CharacterUpdate) error { return nil }
+
 // Regression test for F-6 in docs/FINDINGS.md: SaveCharacter took an unexported type, so
 // this file did not compile.
 func TestStoreFromAnotherPackage(t *testing.T) {

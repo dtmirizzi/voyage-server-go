@@ -155,19 +155,7 @@ func addCharStats(w *packet.Writer, p *Player) {
 		w.WriteShort(int(v))
 	}
 	if c.Job.HasSPTable() {
-		n := 0
-		for _, sp := range c.RemainingSP {
-			if sp > 0 {
-				n++
-			}
-		}
-		w.WriteByteInt(n)
-		for i, sp := range c.RemainingSP {
-			if sp > 0 {
-				w.WriteByteInt(i + 1)
-				w.WriteByteInt(int(sp))
-			}
-		}
+		addRemainingSP(w, c)
 	} else {
 		w.WriteShort(int(c.JobSP()))
 	}
@@ -226,9 +214,7 @@ func (srv *Server) isCash(itemID int32) bool {
 
 // Port of tools/PacketCreator.java addItemInfo, with zeroPosition false.
 func (srv *Server) addItemInfo(w *packet.Writer, p *Player, it *character.Item) {
-	e := it.Equip
-	cash := srv.isCash(it.ItemID)
-	if e != nil {
+	if it.Equip != nil {
 		pos := it.Position
 		if pos < 0 {
 			pos = -pos
@@ -240,6 +226,12 @@ func (srv *Server) addItemInfo(w *packet.Writer, p *Player, it *character.Item) 
 	} else {
 		w.WriteByteInt(int(it.Position))
 	}
+	srv.addItemDetails(w, p, it)
+}
+
+// addItemDetails is the port of tools/PacketCreator.java addItemInfo, with zeroPosition true.
+func (srv *Server) addItemDetails(w *packet.Writer, p *Player, it *character.Item) {
+	e, cash := it.Equip, srv.isCash(it.ItemID)
 	w.WriteByteInt(int(it.ItemType()))
 	w.WriteInt(it.ItemID)
 	w.WriteBool(cash)
