@@ -51,7 +51,10 @@ func (w *World) capacityStatus(channelLoad int) int {
 type Config struct {
 	Port        int
 	Worlds      []World
-	ChannelLoad int // CHANNEL_LOAD
+	ChannelLoad int           // CHANNEL_LOAD
+	// ChannelPortOverride, when non-zero, is the port enterChannel sends clients
+	// to for EVERY channel (dev mode: one channel server on VOYAGE_CHANNEL_PORT).
+	ChannelPortOverride int
 
 	EnablePIC bool          // ENABLE_PIC
 	EnablePIN bool          // ENABLE_PIN
@@ -134,6 +137,11 @@ func (c *Config) channelAddr(remoteIP string, world, channel int) (net.IP, int, 
 	addr, err := net.ResolveIPAddr("ip4", host)
 	if err != nil {
 		return nil, 0, fmt.Errorf("login: channel host: %w", err)
+	}
+	// Dev override (VOYAGE_CHANNEL_PORT): one channel server on another port, so the
+	// address clients are sent to is the one it actually listens on.
+	if c.ChannelPortOverride != 0 {
+		return addr.IP.To4(), c.ChannelPortOverride, nil
 	}
 	return addr.IP.To4(), basePort + channel - 1 + world*100, nil
 }

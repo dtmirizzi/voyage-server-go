@@ -101,6 +101,13 @@ func loginConfigFromEnv(defaultPort int) (login.Config, error) {
 	if os.Getenv("VOYAGE_LOGIN_PORT") == "" {
 		cfg.Port = defaultPort
 	}
+	// Dev mode: the channel server on another port; tell clients to go there.
+	if os.Getenv("VOYAGE_CHANNEL_PORT") != "" {
+		cfg.ChannelPortOverride, err = channelPortFromEnv(devChannelPort)
+		if err != nil {
+			return cfg, err
+		}
+	}
 	return cfg, nil
 }
 
