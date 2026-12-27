@@ -51,7 +51,7 @@ func (w *World) capacityStatus(channelLoad int) int {
 type Config struct {
 	Port        int
 	Worlds      []World
-	ChannelLoad int           // CHANNEL_LOAD
+	ChannelLoad int // CHANNEL_LOAD
 	// ChannelPortOverride, when non-zero, is the port enterChannel sends clients
 	// to for EVERY channel (dev mode: one channel server on VOYAGE_CHANNEL_PORT).
 	ChannelPortOverride int
