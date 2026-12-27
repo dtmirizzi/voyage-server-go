@@ -154,8 +154,19 @@ func (a *Assets) SkillEffect(id, level int32) (SkillEffect, bool) {
 		MoneyCon: get("moneyCon", 0), MobCount: get("mobCount", 1),
 		BulletCount: get("bulletCount", 1), BulletConsume: get("bulletConsume", 0),
 		Damage: get("damage", 100), FixDamage: get("fixdamage", -1), Cooldown: get("cooltime", 0),
-		Mastery: get("mastery", 0), X: get("x", 0),
+		Mastery: get("mastery", 0), X: get("x", 0), Y: get("y", 0),
+		HP: get("hp", 0), WAtk: get("pad", 0), MAtk: get("mad", 0),
 	}, true
+}
+
+// SkillLevels returns how many levels a skill has. Port of client/Skill.java getMaxLevel.
+func (a *Assets) SkillLevels(id int32) int32 {
+	if skill := a.skillNode(id); skill != nil {
+		if levels := skill.ChildByPath("level"); levels != nil {
+			return int32(len(levels.Children()))
+		}
+	}
+	return 0
 }
 
 func (a *Assets) skillNode(id int32) *data.Node {

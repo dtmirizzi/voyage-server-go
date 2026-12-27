@@ -136,7 +136,7 @@ func (s *session) teleportRock(id int32, p *packet.Reader) bool {
 		}
 	} else {
 		name := p.ReadLengthPrefixedString()
-		if !anywhere {
+		if !anywhere && id/10000 == 504 { // a plain one of the cash shop goes to maps only
 			return refuse(illegal)
 		}
 		o := s.srv.memberNamed(s.world, s.channel, name)

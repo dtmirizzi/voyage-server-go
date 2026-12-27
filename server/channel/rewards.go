@@ -25,6 +25,13 @@ func (t *npcTalk) gainExp(gain int32) { t.gainExpShown(gain, true, true) }
 // gainExpShown is the port of client/Character.java gainExp(int, int, true, boolean, boolean)
 // without a party, and of gainExpInternal. Nobody has a pendant's bonus or a curse yet.
 func (t *npcTalk) gainExpShown(gain int32, inChat, white bool) {
+	t.addExp(gain, func(gain int32) { t.s.send(showExpGain(gain, inChat, white)) })
+}
+
+// gainExpSilently is gainExpShown without a message.
+func (t *npcTalk) gainExpSilently(gain int32) { t.addExp(gain, func(int32) {}) }
+
+func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 	c := t.p.Char
 	if gain < 0 {
 		gain = math.MaxInt32
@@ -35,7 +42,7 @@ func (t *npcTalk) gainExpShown(gain int32, inChat, white bool) {
 		c.Exp += int32(add)
 		t.s.send(statChanged(t.p, false, statValue{character.StatExp, c.Exp}))
 		if show && gain != 0 {
-			t.s.send(showExpGain(gain, inChat, white))
+			announce(gain)
 		}
 		for c.Exp >= character.ExpNeededForLevel(c.Level) {
 			t.levelUp()

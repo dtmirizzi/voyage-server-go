@@ -201,11 +201,17 @@ func (srv *Server) enterMap(p *Player) {
 		p.send(chat.Chalkboard(p.Char.ID, board, false)) // 2437
 	}
 	me, mine := p.member, p.member.now.Load()
-	srv.othersOnMap(p, func(o *member, v *view) {
+	srv.witnesses(p, func(o *member, v *view) {
 		o.send(spawnPlayer(v, me, mine, me.look(mine), true)) // 2450
 	})
+	if p.chat.hidden {
+		p.send(adminResult(adminHide, 1)) // 2445
+		srv.showDarkSight(p)              // 2448
+	}
 	srv.othersOnMap(p, func(o *member, v *view) {
-		p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
+		if !v.hidden || me.gmLevel > 1 {
+			p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
+		}
 	})
 	srv.showMobs(p) // 2453
 	srv.showDrops(p)
@@ -215,11 +221,18 @@ func (srv *Server) enterMap(p *Player) {
 // sendExclusions sends what the summoned pets do not pick up.
 // Port of client/Character.java commitExcludedItems.
 func (p *Player) sendExclusions() {
+	for _, w := range p.exclusionPackets() {
+		p.send(w)
+	}
+}
+
+func (p *Player) exclusionPackets() (packets []*packet.Writer) {
 	for _, e := range p.Exclusions {
 		if i := p.petIndex(e.PetID); i >= 0 && len(e.Items) > 0 {
-			p.send(petExclusions(p.Char.ID, i, e))
+			packets = append(packets, petExclusions(p.Char.ID, i, e))
 		}
 	}
+	return packets
 }
 
 // tellBuddies tells a player's online buddies which channel it is on, -1 for none.

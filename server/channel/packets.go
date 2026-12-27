@@ -792,7 +792,7 @@ func removePlayer(characterID int32) *packet.Writer {
 
 // spawnPlayer shows a player to another one: dropping in from above if entering, or else the
 // way its last move left it. look is from member.look. There is nothing yet that could give a
-// player buffs, a chair, a shop, a chalkboard and so on, so they are all written as absent,
+// player buffs, a shop, a chalkboard and so on, so they are all written as absent,
 // and so is the guild.
 // Port of tools/PacketCreator.java spawnPlayerMapObject.
 func spawnPlayer(viewer *view, m *member, v *view, look []byte, entering bool) *packet.Writer {
@@ -825,8 +825,8 @@ func spawnStart(p *Player, worn []*character.Item) []byte {
 	w.WriteShort(int(c.Job))
 	addCharLook(w, p, worn)
 	w.WriteInt(int32(c.Inventory(character.InventoryCash).CountByID(heartShapedChocolate)))
-	w.WriteInt(0) // item effect
-	w.WriteInt(0) // chair
+	w.WriteInt(p.misc.itemEffect)
+	w.WriteInt(p.shownChair())
 	return w.Bytes()
 }
 

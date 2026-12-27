@@ -42,6 +42,7 @@ type session struct {
 	in             *bufio.Reader
 	ciphers        *crypto.ClientCiphers
 	remoteIP       string // "null" when unknown, as in Java
+	hwid           string // of its machine, for the next channel
 	log            *slog.Logger
 	out            chan []byte // unencrypted packets
 
@@ -49,6 +50,7 @@ type session struct {
 	leaving chan struct{}      // closed when nothing more is done from the inbox
 
 	player *Player // nil until it entered the world
+	moved  bool    // the player went to another channel
 	pongs  int     // pong packets received
 }
 
@@ -186,7 +188,9 @@ func (s *session) loop(ctx context.Context, packets <-chan []byte) {
 			idle.Reset(s.srv.timing.idle)
 			s.within(ctx, func(ctx context.Context) { s.dispatch(ctx, payload) })
 		case do := <-s.inbox: // only a player in the world is known to anyone
-			do(s.player)
+			if s.player != nil { // it may have left for another channel
+				do(s.player)
+			}
 		case <-idle.C:
 			// Port of client/Client.java checkIfIdle.
 			pingedWith = s.pongs
@@ -270,7 +274,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		case opcodes.Recv_PONG:
 			s.pongs++
 		case opcodes.Recv_PLAYER_LOGGEDIN:
-			if s.player == nil {
+			if s.player == nil && !s.moved {
 				if err := s.handleLoggedIn(ctx, p); err != nil {
 					return err
 				}
@@ -512,6 +516,9 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 				return s.handleMTSOperation(ctx, p)
 			}
 		default:
+			if s.player != nil {
+				return s.handleMisc(ctx, op, p)
+			}
 			s.log.Debug("no handler for packet", "opcode", op)
 		}
 		return nil
@@ -526,7 +533,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 //
 // Port of client/Client.java disconnectInternal and removePlayer, of net/server/world/
 // World.java loggedOff, and of server/maps/MapleMap.java removePlayer.
-func (s *session) leaveWorld(ctx context.Context) {
+func (s *session) leaveWorld(ctx context.Context) { s.leaveAs(ctx, database.NotLoggedIn) }
+
+// leaveAs is leaveWorld for an account that ends up in the given state.
+func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	p := s.player
 	if p == nil {
 		return
@@ -559,6 +569,6 @@ func (s *session) leaveWorld(ctx context.Context) {
 	if err := s.srv.store.SetLastLogout(ctx, p.Char.ID, s.srv.now()); err != nil {
 		s.log.Error("could not store the last logout", "character", p.Char.ID, "err", err)
 	}
-	s.setLoginState(ctx, p.Char.AccountID, database.NotLoggedIn)
+	s.setLoginState(ctx, p.Char.AccountID, state)
 	s.log.Info("player left", "character", p.Char.ID, "name", p.Char.Name)
 }

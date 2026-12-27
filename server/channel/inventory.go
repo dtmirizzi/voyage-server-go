@@ -1119,31 +1119,7 @@ func (s *session) putAwayPet(it *character.Item) {
 	if index < 0 {
 		return
 	}
-	pet := me.Pets[index]
-	pet.Summoned = false
-	s.savePet(pet)
-	gone := packet.NewOpcodeWriter(opcodes.Send_SPAWN_PET)
-	gone.WriteInt(me.Char.ID)
-	gone.WriteByteInt(index)
-	gone.WriteBytes([]byte{0, 0})
-	s.toMap(gone)
-	copy(me.Pets[index:], me.Pets[index+1:])
-	me.Pets[len(me.Pets)-1] = nil
-	s.srv.publish(me)
-	me.sendExclusions()
-	w := packet.NewOpcodeWriter(opcodes.Send_STAT_CHANGED) // petStatUpdate
-	w.WriteByteInt(0)
-	w.WriteInt(int32(character.StatPet))
-	for _, pet := range me.Pets {
-		if pet != nil {
-			w.WriteLong(int64(pet.ID))
-		} else {
-			w.WriteLong(0)
-		}
-	}
-	w.WriteByteInt(0)
-	s.send(w)
-	s.enableActions()
+	s.putPetAway(index, true)
 }
 
 // closestSpawn returns the place where players appear that is closest to one of them.

@@ -55,6 +55,17 @@ type MiniMapInfo struct {
 	Mag     int
 }
 
+// Carnival is what a field of the Monster Carnival has to buy, and how much of it.
+// Ported from the monsterCarnival part of server/maps/MapFactory.java:loadMapFromWz.
+type Carnival struct {
+	Mobs    []CarnivalMob
+	MaxMobs int  // per team
+	Shared  bool // the teams are not on sides of their own (isBlueCPQMap)
+}
+
+// CarnivalMob is a monster that a team can summon.
+type CarnivalMob struct{ ID, Cost int }
+
 // TimeMob holds optional time-of-day mob metadata from info/timeMob.
 type TimeMob struct {
 	ID      int
@@ -96,6 +107,7 @@ type Map struct {
 	OnFirstUserEnter string
 	OnUserEnter      string
 	TimeMob          *TimeMob
+	Carnival         *Carnival // nil but for the fields of the Monster Carnival
 
 	VRTop    int
 	VRBottom int
@@ -302,6 +314,18 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 		}
 	}
 
+	if mc := bodyNode.Child("monsterCarnival"); mc != nil {
+		m.Carnival = &Carnival{
+			MaxMobs: data.GetIntConvertPath("mobGenMax", mc, 20),
+			Shared:  isBlueCarnival(mapID),
+		}
+		if mobs := mc.Child("mob"); mobs != nil {
+			for _, n := range mobs.Children() {
+				m.Carnival.Mobs = append(m.Carnival.Mobs, CarnivalMob{ID: data.GetIntPath("id", n), Cost: data.GetIntPath("spendCP", n)})
+			}
+		}
+	}
+
 	// MiniMap and map bounding rectangle (MapFactory.java:165-186).
 	if mm := bodyNode.Child("miniMap"); mm != nil {
 		m.MiniMap = &MiniMapInfo{
@@ -440,4 +464,14 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 
 	m.computeDropBounds()
 	return m
+}
+
+// isBlueCarnival reports whether the teams of a carnival's field share its monster places.
+// Ported from server/maps/MapleMap.java:isBlueCPQMap.
+func isBlueCarnival(mapID int) bool {
+	switch mapID {
+	case 980000501, 980000601, 980031200, 980032200, 980033200:
+		return true
+	}
+	return false
 }

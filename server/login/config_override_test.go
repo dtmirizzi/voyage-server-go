@@ -7,7 +7,7 @@ import "testing"
 func TestChannelPortOverride(t *testing.T) {
 	c := DefaultConfig()
 	c.ChannelPortOverride = 7585
-	_, port, err := c.channelAddr("127.0.0.1", 0, 1)
+	_, port, err := c.ChannelAddr("127.0.0.1", 0, 1)
 	if err != nil {
 		t.Fatal(err)
 	}

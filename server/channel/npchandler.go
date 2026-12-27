@@ -40,6 +40,7 @@ type NPCs struct {
 	GameData
 	scripts *script.Manager
 	names   func() *data.Node // String/Npc.img, nil if it can't be read
+	mobs    func() *data.Node // String/Mob.img, nil if it can't be read
 	book    *questBook
 	random  func(n int32) int32 // a number from 0 to below n
 }
@@ -73,7 +74,19 @@ func WithNPCs(game GameData, assetsDir, scriptsDir string, log *slog.Logger) (*N
 			}
 			return n
 		}),
+		mobs: sync.OnceValue(func() *data.Node {
+			n, err := strs.GetData("Mob.img")
+			if err != nil {
+				log.Error("could not read the monster names", "err", err)
+			}
+			return n
+		}),
 	}, nil
+}
+
+// mobName returns a monster's name. Port of server/life/LifeFactory.java getMonster.
+func (n *NPCs) mobName(id int32) string {
+	return data.GetStringPathDefault(strconv.Itoa(int(id))+"/name", n.mobs(), "MISSINGNO")
 }
 
 // name returns an NPC's name. Port of server/life/LifeFactory.java getNPC.
@@ -131,13 +144,21 @@ func (s *session) npcsHere() []mapNPC {
 }
 
 // showNPCs shows the client the NPCs on its map. Java does it in the middle of entering
-// the map, before RESET_FORCED_STAT; here it comes after everything else. No client is
-// made an NPC's controller, so NPCs stand still: NPC_ACTION is not handled yet.
+// the map, before RESET_FORCED_STAT; here it comes after everything else. Who comes first
+// controls them.
 // Port of server/maps/MapleMap.java sendObjectPlacement and server/life/NPC.java
 // sendSpawnData.
 func (s *session) showNPCs() {
-	for _, n := range s.npcsHere() {
+	list := s.npcsHere()
+	if len(list) == 0 {
+		return
+	}
+	mine := s.srv.npcKeepers.claim(s.player.field(), s.player.member, list)
+	for _, n := range list {
 		s.send(spawnNPC(n))
+		if mine {
+			s.send(controlNPC(n))
+		}
 	}
 }
 

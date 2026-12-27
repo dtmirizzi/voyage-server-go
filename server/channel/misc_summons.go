@@ -1,0 +1,220 @@
+package channel
+
+import (
+	"math"
+	"slices"
+	"time"
+
+	"github.com/dtmirizzi/voyage-go/character"
+	"github.com/dtmirizzi/voyage-go/movement"
+	"github.com/dtmirizzi/voyage-go/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/net/packet"
+)
+
+// summon is a creature that fights for a player. Port of the fields of
+// server/maps/Summon.java.
+//
+// They come from skills, which nobody can use yet: whatever ports SPECIAL_MOVE has to put
+// them in miscState.summons, and to take them away.
+type summon struct {
+	oid, skill int32
+	level      int32
+	hp         int32
+	at         movement.Position
+}
+
+const (
+	skillBeholder       = 1321007
+	skillAuraOfBeholder = 1320008
+	skillHexOfBeholder  = 1320009
+)
+
+func (p *Player) summon(oid int32) *summon {
+	if i := slices.IndexFunc(p.misc.summons, func(c *summon) bool { return c.oid == oid }); i >= 0 {
+		return p.misc.summons[i]
+	}
+	return nil
+}
+
+// Port of net/server/channel/handlers/MoveSummonHandler.java.
+func (s *session) handleMoveSummon(p *packet.Reader) error {
+	me, oid, start := s.player, p.ReadInt(), p.ReadPos()
+	c := me.summon(oid)
+	if c == nil {
+		return nil
+	}
+	cmds, path, err := readPath(p)
+	c.at = movement.Apply(c.at, cmds)
+	if path == nil {
+		return err
+	}
+	w := ints(opcodes.Send_MOVE_SUMMON, me.Char.ID, oid)
+	w.WritePos(start)
+	w.WriteBytes(path)
+	s.showOthers(w)
+	return nil
+}
+
+// handleSummonAttack hits monsters with a summoned creature. What the skill does to them
+// other than damage is not ported.
+// Port of net/server/channel/handlers/SummonDamageHandler.java.
+func (s *session) handleSummonAttack(p *packet.Reader) {
+	me := s.player
+	c := me.summon(p.ReadInt())
+	if c == nil || me.Char.HP <= 0 {
+		return
+	}
+	p.Skip(4)
+	direction, n := p.ReadSignedByte(), int(p.ReadSignedByte())
+	p.Skip(8)
+	type hit struct {
+		oid, damage int32
+		delay       int16
+	}
+	var hits []hit
+	for range n {
+		h := hit{oid: p.ReadInt()}
+		p.Skip(8 + 4 + 4) // where it was and is
+		h.delay, h.damage = p.ReadShort(), p.ReadInt()
+		hits = append(hits, h)
+	}
+	w := ints(opcodes.Send_SUMMON_ATTACK, me.Char.ID, c.oid)
+	w.WriteByteInt(0)
+	w.WriteByteInt(int(direction))
+	w.WriteByteInt(len(hits))
+	for _, h := range hits {
+		w.WriteInt(h.oid)
+		w.WriteByteInt(6)
+		w.WriteInt(h.damage)
+	}
+	s.showOthers(w)
+
+	effect, _ := s.srv.data.SkillEffect(c.skill, c.level)
+	most := s.mostSummonDamage(&effect)
+	var rewards []reward
+	for _, h := range hits {
+		if h.damage > most {
+			s.log.Warn("too much damage by a summon", "character", me.Char.ID, "skill", c.skill, "damage", h.damage, "most", most)
+			h.damage = most
+		}
+		s.onMob(h.oid, func(f *field, m *mob) { rewards = append(rewards, s.srv.hurtMob(f, m, me, h.damage, h.delay)...) })
+	}
+	for _, r := range rewards {
+		r.give()
+	}
+}
+
+// Port of calcMaxDamage in net/server/channel/handlers/SummonDamageHandler.java.
+func (s *session) mostSummonDamage(e *SkillEffect) int32 {
+	c := s.player.Char
+	if e.WAtk == 0 {
+		wit, magic := c.Int, c.Int
+		for _, it := range c.Inventory(character.InventoryEquipped).Items() {
+			if it.Equip != nil {
+				wit += int32(it.Equip.Int)
+				magic += int32(it.Equip.Int) + int32(it.Equip.MAtk)
+			}
+		}
+		return int32(float64(maxBaseMagic(max(min(magic, 2000), 14), wit)) * (0.05 * float64(e.MAtk)))
+	}
+	str, dex, luk, watk := s.fightingStats()
+	watk = max(watk, 14)
+	most := maxBaseDamage(c, str, dex, luk, watk)
+	if weaponKind(c) == 0 { // Java takes it for a one-handed sword
+		most = int64(math.Ceil(float64(4*str+dex) / 100 * float64(watk)))
+	}
+	share := float32(0.077)
+	if most >= 438 {
+		share = 0.054
+	}
+	return int32(float32(most) * (share * float32(e.WAtk)))
+}
+
+// maxBaseMagic is the port of client/Character.java calculateMaxBaseMagicDamage.
+func maxBaseMagic(magic, wit int32) int32 {
+	most, w := magic, float64(wit)
+	switch {
+	case wit > 2000:
+		most += int32(0.09033024267*w+3823.8038) - 2000
+	case wit > 1700:
+		most += int32(0.1996049769*math.Pow(w, 1.300631341)) - wit
+	default:
+		most += int32(0.1996049769*math.Pow(w, 1.290631341)) - wit
+	}
+	return most * 107 / 100
+}
+
+// Port of net/server/channel/handlers/DamageSummonHandler.java. As in Java, the one that is
+// hit may be anyone's.
+func (s *session) handleDamageSummon(p *packet.Reader) {
+	me, oid := s.player, p.ReadInt()
+	attack, damage, from := p.ReadSignedByte(), p.ReadInt(), p.ReadInt()
+	c := me.summon(oid)
+	if c == nil {
+		return
+	}
+	c.hp -= damage // one with none left goes with its buff
+	w := ints(opcodes.Send_DAMAGE_SUMMON, me.Char.ID, oid)
+	w.WriteByteInt(int(attack))
+	w.WriteInt(damage)
+	w.WriteInt(from)
+	w.WriteByteInt(0)
+	s.showOthers(w)
+}
+
+// handleBeholder has a Beholder heal its Dark Knight. Its other skill gives a buff, and
+// waits for those. Port of net/server/channel/handlers/BeholderHandler.java.
+func (s *session) handleBeholder(p *packet.Reader) {
+	me, now := s.player, s.srv.now()
+	c := me.summon(p.ReadInt())
+	if c == nil || c.skill != skillBeholder {
+		return
+	}
+	id, action := p.ReadInt(), p.ReadSignedByte()
+	effect := s.skillEffect(id)
+	if id != skillAuraOfBeholder || effect == (SkillEffect{}) {
+		if id == skillHexOfBeholder {
+			s.log.Debug("Hex of the Beholder needs buffs", "character", me.Char.ID)
+		}
+		return
+	}
+	if now.Sub(me.misc.aura) < time.Duration(effect.X)*time.Second-500*time.Millisecond {
+		return
+	}
+	me.misc.aura = now
+	s.changePool(character.StatHP, effect.HP)
+
+	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_ITEM_GAIN_INCHAT)
+	w.WriteByteInt(2)
+	w.WriteInt(skillBeholder)
+	w.WriteByteInt(0xA9)
+	w.WriteByteInt(1)
+	s.send(w)
+	w = ints(opcodes.Send_SHOW_FOREIGN_EFFECT, me.Char.ID)
+	w.WriteByteInt(2)
+	w.WriteInt(skillBeholder)
+	w.WriteByteInt(1)
+	s.showOthers(w)
+	w = ints(opcodes.Send_SUMMON_SKILL, me.Char.ID, c.oid)
+	w.WriteByteInt(int(action))
+	s.showOthers(w)
+}
+
+// Port of net/server/channel/handlers/MoveDragonHandler.java.
+func (s *session) handleMoveDragon(p *packet.Reader) error {
+	me, start := s.player, p.ReadPos()
+	if !me.Char.Job.HasSPTable() || me.Char.Job == evanBeginner {
+		return nil
+	}
+	_, path, err := readPath(p)
+	if path == nil {
+		return err
+	}
+	w := ints(opcodes.Send_MOVE_DRAGON, me.Char.ID)
+	w.WritePos(start)
+	w.WriteBytes(path)
+	s.srv.mu.Lock()
+	defer s.srv.mu.Unlock()
+	s.srv.witnesses(me, func(o *member, _ *view) { o.send(w) })
+	return nil
+}

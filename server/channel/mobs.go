@@ -48,6 +48,11 @@ type MobInfo struct {
 	TagBackground byte
 	Revives       []int32 // the monsters that take its place when it has died
 
+	// Attack and defense, weapon and magic.
+	PADamage, MADamage, PDDamage, MDDamage int32
+
+	Banish *Banish // where it sends players, nil if it does not
+
 	// SelfDestructs is for one that dies of having no more than SelfDestructHP left, in a
 	// way of its own.
 	SelfDestructs     bool
@@ -56,6 +61,12 @@ type MobInfo struct {
 
 	Explodes   bool // what it drops is anyone's, and spread further
 	FreeForAll bool // what it drops is anyone's
+}
+
+// Banish is where a monster sends players. Port of server/life/LifeFactory.java BanishInfo.
+type Banish struct {
+	MapID       int32
+	Portal, Msg string
 }
 
 // Mob returns a kind of monster, and whether it exists.
@@ -71,6 +82,14 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
 		m.Exp, m.Boss = get("exp"), get("boss") > 0
 		m.Explodes, m.FreeForAll = get("explosiveReward") > 0, get("publicReward") > 0
+		m.PADamage, m.MADamage, m.PDDamage, m.MDDamage = get("PADamage"), get("MADamage"), get("PDDamage"), get("MDDamage")
+		if ban := n.Child("ban"); ban != nil {
+			m.Banish = &Banish{
+				MapID:  int32(data.GetIntPathDefault("banMap/0/field", ban, -1)),
+				Portal: data.GetStringPathDefault("banMap/0/portal", ban, "sp"),
+				Msg:    data.GetStringPathDefault("banMsg", ban, ""),
+			}
+		}
 		if gauges := a.bossGauges(); m.Boss && gauges != nil && gauges.Child(strconv.Itoa(int(id))) != nil {
 			m.TagColor, m.TagBackground = byte(get("hpTagColor")), byte(get("hpTagBgcolor"))
 		}
@@ -390,10 +409,11 @@ func (srv *Server) showMobsAgain(p *Player) {
 	}
 }
 
-// releaseMobs gives the monsters a player controls to others. It must no longer be on the
+// releaseMobs gives the monsters and the NPCs a player controls to others. It must no longer be on the
 // field, and srv.mu must be held.
 // Port of client/Character.java releaseControlledMonsters.
 func (srv *Server) releaseMobs(key fieldKey, m *member) {
+	srv.handOverNPCs(key, m)
 	f := srv.fields[key]
 	if f == nil {
 		return

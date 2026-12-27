@@ -32,6 +32,8 @@ type Store interface {
 	// SaveProgress is SaveCharacter for a character whose items, skills, quests or areas
 	// have changed too. It saves all of it or nothing.
 	SaveProgress(ctx context.Context, u CharacterUpdate) error
+
+	MiscStore
 }
 
 // CharacterUpdate is a save of a character. It is exported so that other packages can

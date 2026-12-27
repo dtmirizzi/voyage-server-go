@@ -55,6 +55,7 @@ type Player struct {
 	world   int
 	channel int // the one it is on
 	chat    chatState
+	misc    miscState
 
 	mapLoaded bool // the client has loaded its map, so it may leave it
 	chasing   bool // the next map change is to Position and not to the portal
@@ -63,8 +64,8 @@ type Player struct {
 
 	shop *Shop // the one it is in, or nil
 
-	// unsaved is set for good once the items, skills, quests or areas have changed. Until
-	// then saves leave their rows alone.
+	// unsaved is set for good once the items, skills, quests, areas or settings (keys,
+	// macros and so on) have changed. Until then saves leave their rows alone.
 	unsaved bool
 }
 

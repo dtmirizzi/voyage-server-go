@@ -493,3 +493,20 @@ func TestRealAssetsFootholdBelowHandChecked(t *testing.T) {
 		})
 	}
 }
+
+func TestCarnival(t *testing.T) {
+	maps, err := NewRegistryFromAssets(realAssetsDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := maps.Get(980000101)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := m.Carnival; c == nil || c.MaxMobs != 10 || c.Shared || len(c.Mobs) != 10 || c.Mobs[9] != (CarnivalMob{ID: 9300136, Cost: 30}) {
+		t.Errorf("carnival %+v", c)
+	}
+	if m, err = maps.Get(100000000); err != nil || m.Carnival != nil {
+		t.Errorf("Henesys: %+v, %v", m.Carnival, err)
+	}
+}

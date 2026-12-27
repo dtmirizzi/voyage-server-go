@@ -15,8 +15,7 @@ import (
 // its end is not shown to anyone, but the player keeps what the commands before the bad
 // one did, and the connection stays open.
 //
-// Not ported: a hidden game master's moves go to game masters only, once there is hiding,
-// and MapleMap.java movePlayer brings what is on the map into view, all of which is.
+// Not ported: MapleMap.java movePlayer brings what is on the map into view, all of which is.
 //
 // Port of net/server/channel/handlers/MovePlayerHandler.java handlePacket and
 // AbstractMovementPacketHandler.java updatePosition.
@@ -49,7 +48,7 @@ func (s *session) handleMovePlayer(p *packet.Reader) error {
 	w := movePlayer(me.Char.ID, start, path)
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()
-	s.srv.othersOnMap(me, func(o *member, _ *view) { o.send(w) })
+	s.srv.witnesses(me, func(o *member, _ *view) { o.send(w) })
 	return nil
 }
 

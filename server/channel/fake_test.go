@@ -36,6 +36,8 @@ type fakeStore struct {
 	saving func(characterUpdate) // if set, called before a save is stored
 
 	checking chan struct{} // if set, AccountLoginState announces itself here and waits
+
+	misc miscRecords
 }
 
 func newFakeStore() *fakeStore {
@@ -331,6 +333,8 @@ func (fakeData) SkillEffect(id, level int32) (SkillEffect, bool) {
 	e, ok := effects[id]
 	return e, ok && level > 0
 }
+
+func (fakeData) SkillLevels(int32) int32 { return 20 }
 
 func (fakeData) Mob(id int32) (MobInfo, bool) {
 	if id == unknownMob {
