@@ -40,6 +40,7 @@ type timing struct {
 	keyWait  time.Duration // ClientKeyHandler.java WAIT_SECONDS
 	idle     time.Duration // ServerChannelInitializer.java IDLE_TIME_SECONDS
 	pongWait time.Duration // Client.java checkIfIdle
+	respawn  time.Duration // between respawns of monsters
 }
 
 // Server runs channels. Players on all of them know of each other, so there should be one
@@ -65,6 +66,7 @@ type Server struct {
 	mu        sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
 	players   []*member      // in the world, in the order they came
 	mutedMaps map[int32]bool // where only game masters may talk
+	fields    map[fieldKey]*field
 
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
@@ -80,12 +82,13 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		groups:  noGroups{},
 		handoff: handoff,
 		log:     log,
-		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second},
+		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second, respawn: respawnInterval},
 		now:     time.Now,
 		seeds:   func() [3]int32 { return [3]int32{rand.Int32(), rand.Int32(), rand.Int32()} },
 
 		commands:  chat.NewDefaultDispatcher(),
 		mutedMaps: make(map[int32]bool),
+		fields:    make(map[fieldKey]*field),
 	}
 	srv.started = srv.now()
 	return srv
@@ -114,9 +117,10 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer stop()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
-	saving, stopSaving := context.WithCancel(ctx) // to end the autosave when Serve fails
-	defer stopSaving()
-	sessions.Go(func() { srv.autosave(saving, ch) })
+	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails
+	defer stopTimers()
+	sessions.Go(func() { srv.autosave(timers, ch) })
+	sessions.Go(func() { srv.respawnLoop(timers, ch) })
 	for {
 		conn, err := ln.Accept()
 		if ctx.Err() != nil {
@@ -154,11 +158,16 @@ func (srv *Server) onMap(p *Player, f func(*member, *view)) { srv.on(p, p.Map.ID
 
 // on is onMap for another map of p's channel.
 func (srv *Server) on(p *Player, mapID int32, f func(*member, *view)) {
+	srv.onField(fieldKey{p.world, p.channel, mapID}, f)
+}
+
+// onField calls f for every player on a map of a channel. srv.mu must be held.
+func (srv *Server) onField(key fieldKey, f func(*member, *view)) {
 	for _, m := range srv.players {
-		if m.world != p.world || m.channel != p.channel {
+		if m.world != key.world || m.channel != key.channel {
 			continue
 		}
-		if v := m.now.Load(); v.mapID == mapID {
+		if v := m.now.Load(); v.mapID == key.mapID {
 			f(m, v)
 		}
 	}

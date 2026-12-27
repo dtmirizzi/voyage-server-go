@@ -314,6 +314,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleMovePlayer(p)
 			}
+		case opcodes.Recv_MOVE_LIFE:
+			if s.player != nil {
+				return s.handleMoveMob(p)
+			}
 		case opcodes.Recv_CHANGE_MAP:
 			if s.player != nil {
 				return s.handleChangeMap(p)
@@ -359,6 +363,7 @@ func (s *session) leaveWorld(ctx context.Context) {
 		}
 		s.srv.groups.PartyOnline(p, false)
 		s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
+		s.srv.releaseMobs(p.field(), p.member)
 		s.srv.tellBuddies(p, -1)
 	}()
 	s.ch.RemovePlayer()

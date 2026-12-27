@@ -235,7 +235,7 @@ func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal)
 	}
 
 	warp := warpToMap(me, to.ID(), portal, srv.now())
-	from := me.Map.ID()
+	from := me.field()
 	me.chasing, me.mapLoaded = false, false
 	me.Map, me.Char.MapID, me.Position = to, to.ID(), at
 	me.Foothold = 0 // the stance stays
@@ -244,12 +244,14 @@ func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal)
 		me.chat.chalkboard = "" // MapleMap.java:2439
 	}
 	now := srv.viewOf(me)
+	srv.loadField(me.field(), to)
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	s.send(warp)
-	srv.othersOn(me, from, func(o *member, _ *view) { o.send(removePlayer(me.Char.ID)) })
+	srv.othersOn(me, from.mapID, func(o *member, _ *view) { o.send(removePlayer(me.Char.ID)) })
 	me.member.now.Store(now) // from here on the others see it on the new map
+	srv.releaseMobs(from, me.member)
 	srv.enterMap(me)
 	s.showNPCs()
 	if partner := srv.partner(me); partner != nil {
@@ -259,10 +261,14 @@ func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal)
 	return nil
 }
 
-// handleMapLoaded notes that the client has loaded its map. Java then shows it the
-// monsters again, once there are any.
+// handleMapLoaded notes that the client has loaded its map, and shows it the monsters again.
 // Port of net/server/channel/handlers/PlayerMapTransitionHandler.java.
-func (s *session) handleMapLoaded() { s.player.mapLoaded = true }
+func (s *session) handleMapLoaded() {
+	s.player.mapLoaded = true
+	s.srv.mu.Lock()
+	defer s.srv.mu.Unlock()
+	s.srv.showMobsAgain(s.player)
+}
 
 // warpToMap is the short SET_FIELD, for a client that already knows its character. A
 // player who is chasing appears where it is, and not at the portal.

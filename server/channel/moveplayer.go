@@ -16,8 +16,7 @@ import (
 // one did, and the connection stays open.
 //
 // Not ported: a hidden game master's moves go to game masters only, once there is hiding,
-// and MapleMap.java movePlayer brings NPCs, monsters and so on into view, once maps have
-// any.
+// and MapleMap.java movePlayer brings what is on the map into view, all of which is.
 //
 // Port of net/server/channel/handlers/MovePlayerHandler.java handlePacket and
 // AbstractMovementPacketHandler.java updatePosition.

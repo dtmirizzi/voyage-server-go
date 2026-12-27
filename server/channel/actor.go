@@ -49,6 +49,8 @@ type member struct {
 	// saving is held while the character's row is written, which happens outside the
 	// owner's goroutine for an autosave. It keeps the writes in order, and guards no state.
 	saving sync.Mutex
+
+	mobs int // how many monsters it controls; guarded by Server.mu
 }
 
 // view is what others see of a player at one moment. Nothing in it is changed once it is
@@ -62,6 +64,7 @@ type view struct {
 	buddies    map[int32]bool
 	hidden     bool
 	inCashShop bool
+	dead       bool
 	looks      *looks
 }
 
@@ -107,6 +110,7 @@ func (p *Player) publishPosition() {
 
 func (p *Player) place(v *view) {
 	v.mapID, v.position, v.stance, v.foothold = p.Map.ID(), p.Position, p.Stance, p.Foothold
+	v.dead = p.Char.HP <= 0
 }
 
 func (m *member) send(w *packet.Writer) { m.session.send(w) }

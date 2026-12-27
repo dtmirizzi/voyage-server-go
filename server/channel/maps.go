@@ -95,6 +95,7 @@ type GameData interface {
 	Equip(itemID int32) EquipInfo
 	Quest(id int16) QuestInfo
 	SkillExists(id int32) bool
+	Mob(id int32) (MobInfo, bool)
 }
 
 // EquipInfo is the info node of a piece of equipment, all zero if it is unknown.

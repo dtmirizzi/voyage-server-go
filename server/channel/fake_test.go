@@ -315,6 +315,13 @@ func (fakeData) Quest(id int16) QuestInfo {
 
 func (fakeData) SkillExists(id int32) bool { return id != 9999999 }
 
+func (fakeData) Mob(id int32) (MobInfo, bool) {
+	if id == unknownMob {
+		return MobInfo{}, false
+	}
+	return MobInfo{Level: 2, HP: 15, MP: 10, DeathTime: time.Second, AttackMP: []int32{4}}, true
+}
+
 // fakeMaps has two maps with their real spawn points.
 type fakeMaps map[int32]map[int32]packet.Point
 

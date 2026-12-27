@@ -23,8 +23,8 @@ const (
 	town    = 100000000
 )
 
-// realMaps returns the maps of the game data, or skips the test.
-func realMaps(t *testing.T) GameMaps {
+// assetsDir returns where the game data is, or skips the test.
+func assetsDir(t *testing.T) string {
 	t.Helper()
 	dir := os.Getenv("ASSETS_PATH")
 	if dir == "" {
@@ -37,7 +37,13 @@ func realMaps(t *testing.T) GameMaps {
 	if _, err := os.Stat(dir); err != nil {
 		t.Skipf("no game data: %v", err)
 	}
-	r, err := gamemap.NewRegistryFromAssets(dir)
+	return dir
+}
+
+// realMaps returns the maps of the game data, or skips the test.
+func realMaps(t *testing.T) GameMaps {
+	t.Helper()
+	r, err := gamemap.NewRegistryFromAssets(assetsDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +235,8 @@ func TestRespawn(t *testing.T) {
 	ts := startServer(t, storeOn(100010000, func(p *Player) { p.Char.HP = 0 }), realMaps(t), fakeData{}, nil)
 	c, _ := ts.enter(t, 20, 200)
 	c.send(mapLoaded())
-	c.send(goTo(0, 1, 0)) // it asks for a Wheel of Fortune, too
+	c.receiveAll(quietPeriod) // the monsters
+	c.send(goTo(0, 1, 0))     // it asks for a Wheel of Fortune, too
 	got, _ := c.receiveAll(quietPeriod)
 	if len(got) < 3 {
 		t.Fatalf("got %x", got)

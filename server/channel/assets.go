@@ -20,9 +20,11 @@ type Assets struct {
 	character  *data.Provider
 	quest      *data.Provider
 	skill      *data.Provider
+	mob        *data.Provider
 
 	equips onceMap[int32, EquipInfo]
 	skills onceMap[int32, *data.Node] // by job
+	mobs   onceMap[int32, MobInfo]
 
 	quests func() (check, info *data.Node)
 }
@@ -30,7 +32,7 @@ type Assets struct {
 // OpenAssets indexes the files below dir, the server's ASSETS_PATH.
 func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
 	a := &Assets{log: log, equipPaths: make(map[string]string)}
-	for name, p := range map[string]**data.Provider{"Character": &a.character, "Quest": &a.quest, "Skill": &a.skill} {
+	for name, p := range map[string]**data.Provider{"Character": &a.character, "Quest": &a.quest, "Skill": &a.skill, "Mob": &a.mob} {
 		provider, err := data.NewProvider(filepath.Join(dir, name))
 		if err != nil {
 			return nil, fmt.Errorf("channel: game data (is ASSETS_PATH right?): %w", err)

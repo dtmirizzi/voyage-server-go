@@ -307,6 +307,11 @@ func (d *lockCheckedData) Quest(id int16) QuestInfo {
 	return d.fakeData.Quest(id)
 }
 
+func (d *lockCheckedData) Mob(id int32) (MobInfo, bool) {
+	d.check("monster", int(id))
+	return d.fakeData.Mob(id)
+}
+
 func (d *lockCheckedData) SkillExists(id int32) bool {
 	d.check("skill", int(id))
 	return d.fakeData.SkillExists(id)

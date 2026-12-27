@@ -61,7 +61,7 @@ func (s *session) prepare(p *Player) error {
 // PlayerLoggedinHandler.java; the order is what enterworld_test.go checks.
 //
 // Not ported, each with nothing to send for a player who has none of it: buffs and
-// diseases kept from another channel, hiding game masters, map scripts, NPCs, monsters
+// diseases kept from another channel, hiding game masters, map scripts, NPCs
 // and the rest of a map's objects, clocks and boats, messengers, events, and the timers
 // that end cooldowns, items and quests. Families, guilds and parties go through Groups.
 //
@@ -89,6 +89,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	p.placePets()
 	p.member = newMember(p)
 	srv.publish(p)
+	srv.loadField(p.field(), p.Map)
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -206,6 +207,7 @@ func (srv *Server) enterMap(p *Player) {
 	srv.othersOnMap(p, func(o *member, v *view) {
 		p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
 	})
+	srv.showMobs(p)            // 2453
 	p.send(resetForcedStats()) // 2497
 }
 
