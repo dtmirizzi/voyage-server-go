@@ -71,8 +71,8 @@ type Recorder struct {
 	exchanges     []CaptureExchange
 }
 
-// NewRecorder creates a Recorder that redacts credentials (such as passwords in
-// Recv_LOGIN_PASSWORD) before storing payloads.
+// NewRecorder creates a Recorder that redacts passwords, PICs and PINs before storing
+// payloads; see redactPayload.
 func NewRecorder() *Recorder {
 	return &Recorder{
 		startedAt:     time.Now().UTC(),
@@ -85,9 +85,8 @@ func (r *Recorder) Observer() Observer {
 	return func(ev PacketEvent) {
 		payload := ev.Payload
 		redacted := false
-		if r.redactSecrets && ev.Direction == DirClientToServer && opcodes.RecvOpcode(ev.Opcode) == opcodes.Recv_LOGIN_PASSWORD {
-			payload = redactLoginPasswordPayload(payload)
-			redacted = true
+		if r.redactSecrets && ev.Direction == DirClientToServer {
+			payload, redacted = redactPayload(opcodes.RecvOpcode(ev.Opcode), payload)
 		}
 
 		r.mu.Lock()
@@ -228,28 +227,63 @@ func ReadCapture(path string) (*SessionCapture, error) {
 	return &cap, nil
 }
 
-// redactLoginPasswordPayload replaces the password maple-string in a
-// Recv_LOGIN_PASSWORD payload with "REDACTED" so captures never persist secrets.
-func redactLoginPasswordPayload(payload []byte) []byte {
+// redactPayload replaces the password, PIC or PIN of a client packet with "REDACTED", so
+// that captures never hold one, and reports whether it did. A packet that should have a
+// secret but cannot be parsed loses its whole payload. The layouts are those the handlers
+// in Java's net/server/handlers/login read:
+//
+//	LOGIN_PASSWORD         name, PASSWORD, hwid
+//	AFTER_LOGIN            byte, byte, PIN (not always there)
+//	REGISTER_PIN           byte, PIN (not there on cancel)
+//	DELETE_CHAR            PIC, int
+//	CHAR_SELECT_WITH_PIC   PIC, int, macs, host
+//	VIEW_ALL_WITH_PIC      PIC, int, int, macs, host
+//	REGISTER_PIC           byte, int, macs, host, PIC
+//	VIEW_ALL_PIC_REGISTER  byte, int, int, macs, host, PIC
+//
+// The birthday that cash shop and trade packets carry is not redacted.
+func redactPayload(op opcodes.RecvOpcode, payload []byte) (out []byte, redacted bool) {
+	var fixed, texts int // the bytes, then strings, before the secret
+	switch op {
+	case opcodes.Recv_LOGIN_PASSWORD:
+		texts = 1
+	case opcodes.Recv_AFTER_LOGIN:
+		fixed = 2
+	case opcodes.Recv_REGISTER_PIN:
+		fixed = 1
+	case opcodes.Recv_DELETE_CHAR, opcodes.Recv_CHAR_SELECT_WITH_PIC, opcodes.Recv_VIEW_ALL_WITH_PIC:
+	case opcodes.Recv_REGISTER_PIC:
+		fixed, texts = 5, 2
+	case opcodes.Recv_VIEW_ALL_PIC_REGISTER:
+		fixed, texts = 9, 2
+	default:
+		return payload, false
+	}
+	if (op == opcodes.Recv_AFTER_LOGIN || op == opcodes.Recv_REGISTER_PIN) && len(payload) <= fixed {
+		return payload, false // no PIN in this one
+	}
+
 	var err error
-	out := func() []byte {
+	func() {
 		defer packet.Recover(&err)
 		r := packet.NewReader(payload)
-		user := r.ReadLengthPrefixedString()
-		_ = r.ReadLengthPrefixedString()
-		rest := r.Bytes()
+		r.ReadBytes(fixed)
+		for range texts {
+			r.ReadLengthPrefixedString()
+		}
+		before := len(payload) - r.Available()
+		r.ReadLengthPrefixedString()
 
 		w := packet.NewWriter()
-		w.WriteMapleString(user)
+		w.WriteBytes(payload[:before])
 		w.WriteMapleString("REDACTED")
-		w.WriteBytes(rest)
-		return w.Bytes()
+		w.WriteBytes(r.Bytes())
+		out = w.Bytes()
 	}()
 	if err != nil {
-		// Malformed payload: do not risk leaking raw credential bytes.
-		return []byte{}
+		return []byte{}, true
 	}
-	return out
+	return out, true
 }
 
 func roundMs(d time.Duration) float64 {
