@@ -1,0 +1,310 @@
+package channel
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"runtime/debug"
+	"time"
+
+	"github.com/dtmirizzi/voyage-go/crypto"
+	"github.com/dtmirizzi/voyage-go/database"
+	"github.com/dtmirizzi/voyage-go/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/net/packet"
+	"github.com/dtmirizzi/voyage-go/world"
+)
+
+const (
+	// workTimeout bounds the database work of one packet. It is Hikari's connection
+	// timeout in tools/DatabaseConnection.java.
+	workTimeout = 30 * time.Second
+	// writeTimeout drops a client that stops reading.
+	writeTimeout = 30 * time.Second
+	// sendQueue is how many packets may wait for a client before it is dropped.
+	sendQueue = 4096
+)
+
+// session is one connection to a channel. Its state belongs to the goroutine in run. Two
+// more goroutines read and write packets, so that any session can send to any other one
+// without waiting for its client.
+// Port of client/Client.java (Type.CHANNEL) and net/netty/ServerChannelInitializer.java.
+type session struct {
+	srv            *Server
+	ch             *world.Channel
+	world, channel int
+	conn           net.Conn
+	in             *bufio.Reader
+	ciphers        *crypto.ClientCiphers
+	remoteIP       string // "null" when unknown, as in Java
+	log            *slog.Logger
+	out            chan []byte // unencrypted packets
+
+	player *Player // nil until it entered the world
+	pongs  int     // pong packets received
+}
+
+// Port of net/netty/ChannelServerInitializer.java initChannel.
+func newSession(srv *Server, ch *world.Channel, conn net.Conn) *session {
+	ip := RemoteIP(conn.RemoteAddr())
+	return &session{
+		srv:      srv,
+		ch:       ch,
+		world:    ch.WorldID(),
+		channel:  ch.ID(),
+		conn:     conn,
+		in:       bufio.NewReader(conn),
+		remoteIP: ip,
+		log:      srv.log.With("remote", ip, "channel", ch.ID()),
+		out:      make(chan []byte, sendQueue),
+	}
+}
+
+// RemoteIP formats an address the way Java's getHostAddress does: IPv6 has all 8 groups,
+// without padding. It is what a Handoff's machines are known by.
+// Port of net/netty/ServerChannelInitializer.java getRemoteAddress.
+func RemoteIP(addr net.Addr) string {
+	tcp, ok := addr.(*net.TCPAddr)
+	if !ok {
+		return "null"
+	}
+	if v4 := tcp.IP.To4(); v4 != nil {
+		return v4.String()
+	}
+	ip := tcp.IP.To16()
+	if ip == nil {
+		return "null"
+	}
+	s := ""
+	for i := 0; i < len(ip); i += 2 {
+		if i > 0 {
+			s += ":"
+		}
+		s += fmt.Sprintf("%x", int(ip[i])<<8|int(ip[i+1]))
+	}
+	return s
+}
+
+// run serves the connection until it ends or ctx is done.
+// Port of net/netty/ServerChannelInitializer.java initPipeline and setUpHandlers.
+func (s *session) run(ctx context.Context) {
+	defer s.close()
+	// closing the connection is what wakes a blocked read or write
+	stop := context.AfterFunc(ctx, s.close)
+	defer stop()
+	// logging out must still reach the database when ctx is done
+	work := context.WithoutCancel(ctx)
+
+	keyRequired := s.srv.cfg.AuthenticatedClient
+	if keyRequired {
+		_ = s.conn.SetReadDeadline(time.Now().Add(s.srv.timing.keyWait))
+		if err := checkClientKey(s.in, s.srv.cfg.ClientKey); err != nil {
+			s.log.Info("refused a client", "why", err)
+			return
+		}
+		_ = s.conn.SetReadDeadline(time.Time{})
+	}
+
+	sendIV, recvIV := crypto.GenerateSendIV(), crypto.GenerateRecvIV()
+	s.ciphers = crypto.NewClientCiphers(sendIV, recvIV, crypto.DefaultVersion)
+	if !s.write(hello(sendIV, recvIV).Bytes()) {
+		return
+	}
+
+	packets := make(chan []byte)
+	quit := make(chan struct{})
+	readerDone, writerDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(writerDone)
+		for {
+			select {
+			case b := <-s.out:
+				if !s.write(s.ciphers.Send.EncodePacket(b)) {
+					return
+				}
+			case <-quit:
+				return
+			}
+		}
+	}()
+	go func() {
+		defer close(readerDone)
+		defer close(packets)
+		if !keyRequired { // a key sent anyway is taken off
+			if _, _, err := readClientKey(s.in); err != nil {
+				return
+			}
+		}
+		for {
+			payload, err := s.readPacket()
+			if err != nil {
+				if errors.Is(err, crypto.ErrInvalidHeader) {
+					s.log.Info("closing a client", "err", err)
+				}
+				return
+			}
+			select {
+			case packets <- payload:
+			case <-quit:
+				return
+			}
+		}
+	}()
+
+	s.loop(work, packets)
+
+	s.within(work, s.leaveWorld)
+	close(quit)
+	s.close()
+	<-readerDone
+	<-writerDone
+}
+
+// loop handles packets and timers one at a time until the connection ends.
+func (s *session) loop(ctx context.Context, packets <-chan []byte) {
+	idle := time.NewTimer(s.srv.timing.idle)
+	defer idle.Stop()
+	var pongCheck <-chan time.Time
+	pingedWith := 0
+	for {
+		select {
+		case payload, ok := <-packets:
+			if !ok {
+				return
+			}
+			idle.Reset(s.srv.timing.idle)
+			s.within(ctx, func(ctx context.Context) { s.dispatch(ctx, payload) })
+		case <-idle.C:
+			// Port of client/Client.java checkIfIdle.
+			pingedWith = s.pongs
+			s.send(ping())
+			pongCheck = time.After(s.srv.timing.pongWait)
+			idle.Reset(s.srv.timing.idle)
+		case <-pongCheck:
+			pongCheck = nil
+			if s.pongs == pingedWith {
+				s.log.Info("closing an idle client")
+				return
+			}
+		}
+	}
+}
+
+func (s *session) within(ctx context.Context, work func(context.Context)) {
+	ctx, cancel := context.WithTimeout(ctx, workTimeout)
+	defer cancel()
+	work(ctx)
+}
+
+// readPacket reads and decrypts one packet.
+// Port of net/encryption/PacketDecoder.java decode.
+func (s *session) readPacket() ([]byte, error) {
+	var header [4]byte
+	if _, err := io.ReadFull(s.in, header[:]); err != nil {
+		return nil, err
+	}
+	length, ok := s.ciphers.Recv.ParseHeader(header)
+	if !ok {
+		return nil, crypto.ErrInvalidHeader
+	}
+	payload := make([]byte, length)
+	if _, err := io.ReadFull(s.in, payload); err != nil {
+		return nil, err
+	}
+	return s.ciphers.Recv.Decrypt(payload), nil
+}
+
+// send queues a packet. Any goroutine may call it, and it never blocks: a client that
+// does not keep up is dropped. After the connection has ended it does nothing.
+// Port of client/Client.java sendPacket.
+func (s *session) send(w *packet.Writer) {
+	select {
+	case s.out <- w.Bytes():
+	default:
+		s.close()
+	}
+}
+
+func (s *session) write(data []byte) bool {
+	_ = s.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	if _, err := s.conn.Write(data); err != nil {
+		s.close()
+		return false
+	}
+	return true
+}
+
+// close closes the connection; run then ends. Port of client/Client.java closeSession.
+func (s *session) close() { _ = s.conn.Close() }
+
+// dispatch handles a packet. Until its player is in the world a client can only bring
+// it there. A handler that fails has its packet dropped, as in Java, which catches
+// everything there. Port of client/Client.java channelRead.
+func (s *session) dispatch(ctx context.Context, payload []byte) {
+	p := packet.NewReader(payload)
+	if p.Available() < 2 {
+		return
+	}
+	op := opcodes.RecvOpcode(p.ReadShort())
+	defer func() {
+		if r := recover(); r != nil {
+			s.log.Error("panic in packet handler", "opcode", op, "panic", r, "stack", string(debug.Stack()))
+		}
+	}()
+	err := func() (err error) {
+		defer packet.Recover(&err)
+		switch op {
+		case opcodes.Recv_PONG:
+			s.pongs++
+		case opcodes.Recv_PLAYER_LOGGEDIN:
+			if s.player == nil {
+				return s.handleLoggedIn(ctx, p)
+			}
+		default:
+			s.log.Debug("no handler for packet", "opcode", op)
+		}
+		return nil
+	}()
+	if err != nil {
+		s.log.Warn("packet handler failed", "opcode", op, "err", err)
+	}
+}
+
+// leaveWorld takes the player out of the world and logs its account out.
+//
+// The character is not saved: nothing changes it yet, except for its last logout.
+//
+// Port of client/Client.java disconnectInternal and removePlayer, of net/server/world/
+// World.java loggedOff, and of server/maps/MapleMap.java removePlayer.
+func (s *session) leaveWorld(ctx context.Context) {
+	p := s.player
+	if p == nil {
+		return
+	}
+	s.player = nil
+	func() {
+		s.srv.mu.Lock()
+		defer s.srv.mu.Unlock()
+		for i, o := range s.srv.players {
+			if o == p {
+				s.srv.players = append(s.srv.players[:i:i], s.srv.players[i+1:]...)
+				break
+			}
+		}
+		if partner := s.srv.partner(p); partner != nil {
+			partner.send(partnerMoved(p.Char.ID, -1))
+		}
+		s.srv.groups.PartyOnline(p, false)
+		s.srv.othersOnMap(p, func(o *Player) { o.send(removePlayer(p.Char.ID)) })
+		s.srv.tellBuddies(p, -1)
+	}()
+	s.ch.RemovePlayer()
+	if err := s.srv.store.SetLastLogout(ctx, p.Char.ID, s.srv.now()); err != nil {
+		s.log.Error("could not store the last logout", "character", p.Char.ID, "err", err)
+	}
+	s.setLoginState(ctx, p.Char.AccountID, database.NotLoggedIn)
+	s.log.Info("player left", "character", p.Char.ID, "name", p.Char.Name)
+}

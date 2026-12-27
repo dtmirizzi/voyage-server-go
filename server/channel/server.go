@@ -1,0 +1,154 @@
+// Package channel is the channel server: the TCP listeners, the per-connection session,
+// the migration of a client from the login server, and what a character is sent when it
+// enters the world. Ported from net/netty and
+// net/server/channel/handlers/PlayerLoggedinHandler.java.
+package channel
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"math/rand/v2"
+	"net"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/dtmirizzi/voyage-go/net/packet"
+	"github.com/dtmirizzi/voyage-go/world"
+)
+
+// Config holds the settings the channel servers read. The names in the comments are
+// config.yaml's. USE_IP_VALIDATION and USE_AUTOHIDE_GM are not supported and are off, as
+// in the shipped file.
+type Config struct {
+	AuthenticatedClient bool          // AUTHENTICATED_CLIENT
+	ClientKey           string        // CLIENT_KEY
+	ScriptedNPCs        []ScriptedNPC // NPCS_SCRIPTABLE; nil is USE_NPCS_SCRIPTABLE off
+}
+
+// DefaultConfig returns the values of the Java server's config.yaml.
+func DefaultConfig() Config {
+	return Config{ScriptedNPCs: []ScriptedNPC{{ID: 9001105, Name: "Rescue Gaga!"}}}
+}
+
+// timing holds the connection's timeouts, which tests shorten.
+type timing struct {
+	keyWait  time.Duration // ClientKeyHandler.java WAIT_SECONDS
+	idle     time.Duration // ServerChannelInitializer.java IDLE_TIME_SECONDS
+	pongWait time.Duration // Client.java checkIfIdle
+}
+
+// Server runs channels. Players on all of them know of each other, so there should be one
+// Server for all channels of a world.
+//
+// Port of net/netty/ChannelServer.java and ChannelServerInitializer.java, and of the
+// player storages of net/server/world/World.java and net/server/channel/Channel.java.
+type Server struct {
+	cfg     Config
+	store   Store
+	maps    Maps
+	data    GameData
+	groups  Groups
+	handoff *Handoff
+	log     *slog.Logger
+	timing  timing
+	now     func() time.Time
+	seeds   func() [3]int32 // for the client's damage calculation
+
+	mu      sync.Mutex // guards what follows, and the players; nothing waits while holding it
+	players []*Player  // in the world, in the order they came
+
+	attempting sync.Map // ids of accounts whose login state is being checked
+}
+
+// New returns a server that is not listening yet. handoff must be the one the login
+// server's clients are added to: nobody else can enter.
+func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, log *slog.Logger) *Server {
+	return &Server{
+		cfg:     cfg,
+		store:   store,
+		maps:    maps,
+		data:    data,
+		groups:  noGroups{},
+		handoff: handoff,
+		log:     log,
+		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second},
+		now:     time.Now,
+		seeds:   func() [3]int32 { return [3]int32{rand.Int32(), rand.Int32(), rand.Int32()} },
+	}
+}
+
+// ListenAndServe runs a channel until ctx is done. Port 0 is the channel's own port, the
+// one the login server sends clients to.
+// Port of net/netty/ChannelServer.java start.
+func (srv *Server) ListenAndServe(ctx context.Context, ch *world.Channel, port int) error {
+	if port == 0 {
+		port = ch.Port()
+	}
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":"+strconv.Itoa(port))
+	if err != nil {
+		return fmt.Errorf("channel %d: %w", ch.ID(), err)
+	}
+	return srv.Serve(ctx, ch, ln)
+}
+
+// Serve accepts the channel's connections on ln until ctx is done. Then it closes ln and
+// every connection, and returns once their players have left.
+// Port of net/netty/ChannelServer.java start and stop.
+func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener) error {
+	srv.log.Info("channel server listening", "world", ch.WorldID(), "channel", ch.ID(), "addr", ln.Addr().String())
+	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
+	defer stop()
+	var sessions sync.WaitGroup
+	defer sessions.Wait()
+	for {
+		conn, err := ln.Accept()
+		if ctx.Err() != nil {
+			if err == nil {
+				_ = conn.Close()
+			}
+			return nil
+		}
+		if errors.Is(err, net.ErrClosed) {
+			return fmt.Errorf("channel %d: %w", ch.ID(), err)
+		}
+		if err != nil { // such as too many open files: it may pass
+			srv.log.Warn("accept failed", "err", err)
+			time.Sleep(50 * time.Millisecond)
+			continue
+		}
+		sessions.Go(func() { newSession(srv, ch, conn).run(ctx) })
+	}
+}
+
+// player returns a player in a world, or nil. srv.mu must be held.
+// Port of net/server/PlayerStorage.java getCharacterById.
+func (srv *Server) player(world int, id int32) *Player {
+	for _, p := range srv.players {
+		if p.world == world && p.Char.ID == id {
+			return p
+		}
+	}
+	return nil
+}
+
+// othersOnMap calls f for every other player on p's map. srv.mu must be held.
+func (srv *Server) othersOnMap(p *Player, f func(other *Player)) {
+	for _, o := range srv.players {
+		if o != p && o.world == p.world && o.channel == p.channel && o.Map.ID() == p.Map.ID() {
+			f(o)
+		}
+	}
+}
+
+// broadcastGM sends to the game masters of a world. srv.mu must be held.
+// Port of net/server/Server.java broadcastGMMessage.
+func (srv *Server) broadcastGM(world int, w *packet.Writer) {
+	for _, p := range srv.players {
+		if p.world == world && p.Char.GMLevel > 1 {
+			p.send(w)
+		}
+	}
+}
