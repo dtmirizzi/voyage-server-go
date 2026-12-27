@@ -71,5 +71,8 @@ func (m *Manager) handles(c *Client) []methods {
 	if host, ok := c.Player.(MapHost); ok {
 		all = append(all, m.mapHandle(host.Map()).methods)
 	}
+	if host, ok := c.Player.(EventHost); ok {
+		all = append(all, m.managerHandle(host.EventManager("")).methods, notPorted(eventNotPorted))
+	}
 	return all
 }

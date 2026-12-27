@@ -46,6 +46,11 @@ func (m *Manager) channelMethods(c *Client) methods {
 			return methods{"getMap": {func(id int32) handle { return m.mapHandle(host.WarpMap(id)) }}}
 		}}
 	}
+	if host, ok := c.Player.(EventHost); ok {
+		h["getEventSM"] = []any{func() methods {
+			return methods{"getEventManager": {func(name string) handle { return m.managerHandle(host.EventManager(name)) }}}
+		}}
+	}
 	return h
 }
 

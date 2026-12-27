@@ -3,6 +3,7 @@ package script
 import (
 	"math"
 	"slices"
+	"time"
 )
 
 // MapHost is a Player that can show scripts its map. Without it getMap is not ported.
@@ -43,7 +44,8 @@ type MapChanger interface {
 	ToggleDrops()
 	// ForceReactor is Reactor.forceHitReactor, and HitReactor is Reactor.hitReactor.
 	ForceReactor(oid int32, state int8)
-	HitReactor(oid int32, by *Client)
+	// The hit comes after a delay, which is 0 but for delayedHitReactor.
+	HitReactor(oid int32, by *Client, delay time.Duration)
 	ShuffleReactors()
 	// TakeItem is makeDisappearItemFromMap: the item lying there is gone.
 	TakeItem(oid int32)
@@ -351,11 +353,22 @@ func objectHandle(where Map, kind ObjectKind, o MapObject) handle {
 		h["hitReactor"], h["forceHitReactor"] = notPortedOverloads, notPortedOverloads
 		h["delayedHitReactor"] = notPortedOverloads
 		if change, ok := where.(MapChanger); ok {
-			h["hitReactor"] = []any{func(by clientRef) { change.HitReactor(o.OID, by.Client) }}
+			h["hitReactor"] = []any{func(by clientRef) { change.HitReactor(o.OID, by.Client, 0) }}
+			h["delayedHitReactor"] = []any{func(by clientRef, delay int64) {
+				change.HitReactor(o.OID, by.Client, time.Duration(delay)*time.Millisecond)
+			}}
 			h["forceHitReactor"] = []any{func(state int8) { change.ForceReactor(o.OID, state) }}
 		}
 	}
 	return handle{objectRef{o}, h}
+}
+
+// warpMap is client/Character.java getWarpMap: during an event, the event's copy of a map.
+func (i *interaction) warpMap(host MapHost) func(id int32) Map {
+	if in := i.eventInstance(); in != nil {
+		return in.Map
+	}
+	return host.WarpMap
 }
 
 // mapMethods are the methods of AbstractPlayerInteraction.java about maps: getMap(),
@@ -365,14 +378,15 @@ func (i *interaction) mapMethods() methods {
 	if !ok {
 		return nil
 	}
+	warpMap := i.warpMap(host)
 	// A method on a map that does not exist is a NullPointerException in Java.
 	existing := func(id int32) Map {
-		if where := host.WarpMap(id); where != nil {
+		if where := warpMap(id); where != nil {
 			return where
 		}
 		panic("there is no such map")
 	}
-	get := func(id int32) handle { return i.manager.mapHandle(host.WarpMap(id)) }
+	get := func(id int32) handle { return i.manager.mapHandle(warpMap(id)) }
 	h := methods{
 		"getMap":                {func() handle { return i.manager.mapHandle(host.Map()) }, get},
 		"getWarpMap":            {get},

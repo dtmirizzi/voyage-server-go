@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/dop251/goja"
 )
 
 // CorpusKind identifies which subdirectory a Voyage-Server JS script belongs to.
@@ -23,6 +26,12 @@ const (
 	KindItem    CorpusKind = "item"
 	KindOther   CorpusKind = "other"
 )
+
+// CorpusNPCOID is the object id of the NPC that scripts talk for, on its map.
+const CorpusNPCOID = 1
+
+// corpusTimeout is how long a script may run in all. Most take a few milliseconds.
+const corpusTimeout = 5 * time.Second
 
 // CorpusRunResult captures the outcome of loading, evaluating, and (for
 // interactive script kinds) driving a single script through the goja bridge.
@@ -62,6 +71,11 @@ func RunCorpusScript(relPath string, raw []byte, kind CorpusKind, player Player,
 		return res
 	}
 
+	watchdog := time.AfterFunc(corpusTimeout, func() {
+		rt.vm.Interrupt("the script does not end")
+	})
+	defer watchdog.Stop()
+
 	if steps <= 0 {
 		steps = 5
 	}
@@ -79,8 +93,13 @@ func RunCorpusScript(relPath string, raw []byte, kind CorpusKind, player Player,
 		if itemScript {
 			global = "im"
 		}
+		// A script is named after its NPC, or shared by several.
+		npc := int32(9010000)
+		if id, err := strconv.ParseInt(baseScriptName(relPath), 10, 32); err == nil {
+			npc = int32(id)
+		}
 		disposed := false
-		cm := newConversation(m, client, 9010000, -1, baseScriptName(relPath), itemScript)
+		cm := newConversation(m, client, npc, CorpusNPCOID, baseScriptName(relPath), itemScript)
 		origEnd := cm.end
 		cm.end = func() {
 			disposed = true
@@ -91,7 +110,12 @@ func RunCorpusScript(relPath string, raw []byte, kind CorpusKind, player Player,
 			return res
 		}
 		if rt.HasFunction("start") {
-			if _, err := rt.Invoke("start"); err != nil {
+			var args []any
+			if start, ok := rt.vm.Get("start").(*goja.Object); ok && start.Get("length").ToInteger() == 1 {
+				// the members of the party that challenged this one, in the monster carnival
+				args = append(args, m.members([]PartyMember{{ID: 2, Level: 50, JobID: 100, Name: "Challenger", Online: true}}))
+			}
+			if _, err := rt.Invoke("start", args...); err != nil {
 				res.RunErr = err
 				return res
 			}

@@ -162,12 +162,13 @@ func (i *interaction) methods() methods {
 	p := i.player()
 	m := notPorted(interactionNotPorted)
 	self := []any{func() handle { return i.manager.character(i.client) }}
-	return m.extend(i.mapMethods()).extend(methods{
+	return m.extend(i.mapMethods()).extend(i.partyMethods()).extend(i.eventMethods()).extend(methods{
 		"getPlayer":    self,
 		"getClient":    {func() handle { return i.manager.clientHandle(i.client) }},
 		"c":            {property(func() any { return i.manager.clientHandle(i.client) })},
 		"getChar":      self,
 		"getJobId":     {p.JobID},
+		"getJob":       {func() methods { return jobMethods(p.JobID()) }},
 		"getLevel":     {p.Level},
 		"getMapId":     {p.MapID},
 		"getHourOfDay": {func() int32 { return int32(i.manager.now().Hour()) }},
@@ -683,7 +684,7 @@ var (
 		"countAllMonstersOnMap", "countMonster", "createExpedition", "displayAranIntro",
 		"dojoEnergy", "endExpedition", "evolvePet", "gainAndEquip",
 		"getDriedPets", "getEventInstance", "getEventManager", "getExpedition",
-		"getExpeditionMemberNames", "getGuild", "getInventory", "getJailTimeLeft", "getJob",
+		"getExpeditionMemberNames", "getGuild", "getInventory", "getJailTimeLeft",
 		"getMap", "getMarketPortalId", "getMonsterLifeFactory", "getParty", "getPyramid",
 		"getQuestNoRecord", "getQuestRecord", "getUnclaimedMarriageGifts", "getWarpMap",
 		"giveCharacterExp", "givePartyExp", "givePartyItems", "guildMessage",

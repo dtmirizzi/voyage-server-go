@@ -3,6 +3,7 @@ package script
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeMap is a map that notes what scripts do to it.
@@ -52,8 +53,8 @@ func (f *fakeMap) DestroyNPC(id int32)              { f.g.note("map %d destroy n
 func (f *fakeMap) SpawnMonster(id int32, at Point)  { f.g.note("map %d monster %d at %v", f.id, id, at) }
 func (f *fakeMap) ToggleDrops()                     { f.g.note("map %d toggle drops", f.id) }
 func (f *fakeMap) ForceReactor(oid int32, s int8)   { f.g.note("reactor %d state %d", oid, s) }
-func (f *fakeMap) HitReactor(oid int32, by *Client) {
-	f.g.note("reactor %d hit by %d", oid, by.Player.ID())
+func (f *fakeMap) HitReactor(oid int32, by *Client, delay time.Duration) {
+	f.g.note("reactor %d hit by %d after %v", oid, by.Player.ID(), delay)
 }
 func (f *fakeMap) ShuffleReactors()   { f.g.note("map %d shuffle", f.id) }
 func (f *fakeMap) TakeItem(oid int32) { f.g.note("item %d gone", oid) }
@@ -162,23 +163,25 @@ func TestMapQueries(t *testing.T) {
 
 func TestMapChanges(t *testing.T) {
 	for src, want := range map[string][]string{
-		`cm.getMap().killAllMonsters()`:                                       {"map 104000000 kill all"},
-		`cm.getMap(5).killAllMonsters()`:                                      {"map 5 kill all"},
-		`cm.getMap().destroyNPC(9)`:                                           {"map 104000000 destroy npc 9"},
-		`cm.getMap().spawnMonsterOnGroundBelow(9500317, 1700, 80)`:            {"map 104000000 monster 9500317 at {1700 80}"},
-		`cm.getMap().toggleDrops()`:                                           {"map 104000000 toggle drops"},
-		`cm.resetMapObjects(5)`:                                               {"map 5 reset 1 false"},
-		`cm.getMap().resetMapObjects()`:                                       {"map 104000000 reset 1 false"},
-		`cm.getWarpMap(5).resetPQ()`:                                          {"map 5 reset 1 true"},
-		`cm.getWarpMap(5).resetPQ(3)`:                                         {"map 5 reset 3 true"},
-		`cm.getMap().spawnAllMonstersFromMapSpawnList()`:                      {"map 104000000 spawn 1 false"},
-		`cm.getMap().spawnAllMonstersFromMapSpawnList(2, true)`:               {"map 104000000 spawn 2 true"},
-		`cm.getMap().setReactorState()`:                                       {"reactor 32 state 1"}, // the other is there
-		`cm.getMap().getReactorByName("gate").forceHitReactor(1)`:             {"reactor 31 state 1"},
-		`cm.getMap().makeDisappearItemFromMap(null)`:                          {},
-		`cm.getMap().makeDisappearItemFromMap(cm.getMap().getItems().get(0))`: {"item 41 gone"},
-		`cm.getMap().warpEveryone(2)`:                                         {"map 104000000 warp 2"},
-		`cm.getMap().dropMessage(6, "a")`:                                     {"map 104000000 440006" + "010061" + "00000000"},
+		`cm.getMap().killAllMonsters()`:                                           {"map 104000000 kill all"},
+		`cm.getMap(5).killAllMonsters()`:                                          {"map 5 kill all"},
+		`cm.getMap().destroyNPC(9)`:                                               {"map 104000000 destroy npc 9"},
+		`cm.getMap().spawnMonsterOnGroundBelow(9500317, 1700, 80)`:                {"map 104000000 monster 9500317 at {1700 80}"},
+		`cm.getMap().toggleDrops()`:                                               {"map 104000000 toggle drops"},
+		`cm.resetMapObjects(5)`:                                                   {"map 5 reset 1 false"},
+		`cm.getMap().resetMapObjects()`:                                           {"map 104000000 reset 1 false"},
+		`cm.getWarpMap(5).resetPQ()`:                                              {"map 5 reset 1 true"},
+		`cm.getWarpMap(5).resetPQ(3)`:                                             {"map 5 reset 3 true"},
+		`cm.getMap().spawnAllMonstersFromMapSpawnList()`:                          {"map 104000000 spawn 1 false"},
+		`cm.getMap().spawnAllMonstersFromMapSpawnList(2, true)`:                   {"map 104000000 spawn 2 true"},
+		`cm.getMap().setReactorState()`:                                           {"reactor 32 state 1"}, // the other is there
+		`cm.getMap().getReactorByName("gate").forceHitReactor(1)`:                 {"reactor 31 state 1"},
+		`cm.getMap().getReactorByOid(31).hitReactor(cm.getClient())`:              {"reactor 31 hit by 7 after 0s"},
+		`cm.getMap().getReactorByOid(31).delayedHitReactor(cm.getClient(), 3500)`: {"reactor 31 hit by 7 after 3.5s"},
+		`cm.getMap().makeDisappearItemFromMap(null)`:                              {},
+		`cm.getMap().makeDisappearItemFromMap(cm.getMap().getItems().get(0))`:     {"item 41 gone"},
+		`cm.getMap().warpEveryone(2)`:                                             {"map 104000000 warp 2"},
+		`cm.getMap().dropMessage(6, "a")`:                                         {"map 104000000 440006" + "010061" + "00000000"},
 	} {
 		g := mapGame(t)
 		g.m.loader = inline(t, map[string]string{"npc/1.js": "function start() { " + src + "; }"})

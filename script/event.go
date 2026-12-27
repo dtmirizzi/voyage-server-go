@@ -1,0 +1,750 @@
+package script
+
+import (
+	"cmp"
+	"math/rand/v2"
+	"slices"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/dtmirizzi/voyage-go/character"
+	"github.com/dtmirizzi/voyage-go/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/net/packet"
+)
+
+// EventHost is a Player that can take part in events. Without it getEventInstance and
+// getEventManager are not ported.
+//
+// An event changes all of its players, from whichever goroutine a script of one of them
+// runs in. So the Player of every Client in an event must be safe to use from there.
+type EventHost interface {
+	// EventInstance is the event the player is in, or nil.
+	EventInstance() *EventInstance
+	SetEventInstance(*EventInstance)
+	// EventManager is client/Client.java getEventManager. An event that does not exist has
+	// a manager that starts nothing, as in Java, and not nil.
+	EventManager(name string) *EventManager
+	ExpRate() int32
+	MesoRate() int32
+	// HasEmptySlot is client/Character.java hasEmptySlot.
+	HasEmptySlot(t character.InventoryType) bool
+}
+
+// EventStart is a request to start an instance of an event: the startInstance overloads
+// of scripting/event/EventManager.java. Either Player or Party is set.
+type EventStart struct {
+	Lobby      int32 // -1 for any
+	Player     *Client
+	Party      *Party
+	Map        Map
+	Difficulty int32
+}
+
+// EventManager is an event that instances can be started of. It is the part of
+// scripting/event/EventManager.java that other scripts use; running the event's own script
+// is up to the hooks.
+type EventManager struct {
+	Name string
+	// Start is startInstance: whether an instance was started. Without it startInstance
+	// is not ported.
+	Start func(EventStart) bool
+	// Eligible calls the event's getEligibleParty with the party's online members. Without
+	// it getEligibleParty is not ported.
+	Eligible func(online []PartyMember) []PartyMember
+
+	mu        sync.Mutex
+	props     map[string]string
+	instances map[string]*EventInstance
+}
+
+// Property returns a property of the event, or nil if it is not set.
+func (em *EventManager) Property(key string) *string {
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	return lookUp(em.props, key)
+}
+
+// SetProperty sets a property of the event.
+func (em *EventManager) SetProperty(key, value string) {
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	if em.props == nil {
+		em.props = map[string]string{}
+	}
+	em.props[key] = value
+}
+
+// Instance returns the running instance of that name, or nil.
+func (em *EventManager) Instance(name string) *EventInstance {
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	return em.instances[name]
+}
+
+// Instances returns the running instances, by name.
+func (em *EventManager) Instances() []*EventInstance {
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	all := make([]*EventInstance, 0, len(em.instances))
+	for _, in := range em.instances {
+		all = append(all, in)
+	}
+	slices.SortFunc(all, func(a, b *EventInstance) int { return cmp.Compare(a.name, b.name) })
+	return all
+}
+
+// lookUp is Properties.getProperty.
+func lookUp(props map[string]string, key string) *string {
+	if value, ok := props[key]; ok {
+		return &value
+	}
+	return nil
+}
+
+// EventHooks is what an EventInstance needs of the server.
+type EventHooks struct {
+	// Map is the event's own copy of a map.
+	Map func(mapID int32) Map
+	// Invoke calls a function of the event's script with the instance, and with the player
+	// if there is one, as in "playerEntry". It does nothing if there is no such function.
+	// It is never called with a lock held, but may be called while a script runs.
+	Invoke func(function string, in *EventInstance, player *Client)
+}
+
+// EventInstance is a running event: its players, maps, timer and state. It is the part of
+// scripting/event/EventInstanceManager.java that NPCs, portals and quests use, and is safe
+// for use by several goroutines.
+type EventInstance struct {
+	em    *EventManager
+	name  string
+	hooks EventHooks
+
+	mu       sync.Mutex
+	players  map[int32]*Client
+	leader   int32 // -1 for none
+	props    map[string]string
+	grid     map[int32]int32
+	gates    map[int32]string // by map, for whoever comes later
+	cleared  bool
+	disposed bool
+
+	stageExp, stageMeso []int32
+	rewards             map[int32]eventReward // by level, from 1
+
+	ends    time.Time
+	timer   *time.Timer
+	pending []*time.Timer // of Schedule
+}
+
+type eventReward struct {
+	items []ItemStack
+	exp   int32
+}
+
+// NewInstance adds an instance to the event. Port of EventManager.java newInstance.
+func (em *EventManager) NewInstance(name string, hooks EventHooks) *EventInstance {
+	in := &EventInstance{
+		em: em, name: name, hooks: hooks, leader: -1,
+		players: map[int32]*Client{}, props: map[string]string{}, grid: map[int32]int32{},
+		gates: map[int32]string{}, rewards: map[int32]eventReward{},
+	}
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	if em.instances == nil {
+		em.instances = map[string]*EventInstance{}
+	}
+	em.instances[name] = in
+	return in
+}
+
+// Name returns the name of the instance.
+func (in *EventInstance) Name() string { return in.name }
+
+// Map returns the event's own copy of a map.
+func (in *EventInstance) Map(mapID int32) Map { return in.hooks.Map(mapID) }
+
+// Players returns the players in the event, by id.
+func (in *EventInstance) Players() []*Client {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	all := make([]*Client, 0, len(in.players))
+	for _, c := range in.players {
+		all = append(all, c)
+	}
+	slices.SortFunc(all, func(a, b *Client) int { return cmp.Compare(a.Player.ID(), b.Player.ID()) })
+	return all
+}
+
+func (in *EventInstance) playerByID(id int32) *Client {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.players[id]
+}
+
+// Leader returns the id of the leader, or -1.
+func (in *EventInstance) Leader() int32 {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.leader
+}
+
+// SetLeader makes a player the leader.
+func (in *EventInstance) SetLeader(id int32) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.leader = id
+}
+
+// Register adds a player, unless they are in it already.
+// Port of EventInstanceManager.java registerPlayer.
+func (in *EventInstance) Register(c *Client) {
+	if c == nil {
+		return
+	}
+	id := c.Player.ID()
+	in.mu.Lock()
+	if in.disposed || in.players[id] != nil {
+		in.mu.Unlock()
+		return
+	}
+	in.players[id] = c
+	in.mu.Unlock()
+	setEvent(c, in)
+	in.hooks.Invoke("playerEntry", in, c)
+}
+
+func setEvent(c *Client, in *EventInstance) {
+	if host, ok := c.Player.(EventHost); ok {
+		host.SetEventInstance(in)
+	}
+}
+
+// Unregister takes a player out, which the event's script asks for when they leave.
+// Port of EventInstanceManager.java unregisterPlayer, without the event's exclusive items.
+func (in *EventInstance) Unregister(c *Client) {
+	in.hooks.Invoke("playerUnregistered", in, c)
+	in.mu.Lock()
+	id := c.Player.ID()
+	delete(in.players, id)
+	delete(in.grid, id)
+	in.mu.Unlock()
+	setEvent(c, nil)
+}
+
+// Property returns a property, or nil if it is not set.
+func (in *EventInstance) Property(key string) *string {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return lookUp(in.props, key)
+}
+
+// IntProperty returns a property as a number. It panics if there is none, as in Java, where
+// it throws a NumberFormatException.
+func (in *EventInstance) IntProperty(key string) int32 {
+	value := in.Property(key)
+	if value == nil {
+		panic("NumberFormatException: the event has no property " + key)
+	}
+	n, err := strconv.ParseInt(*value, 10, 32)
+	if err != nil {
+		panic("NumberFormatException: " + key + " is " + strconv.Quote(*value))
+	}
+	return int32(n)
+}
+
+// SetProperty sets a property.
+func (in *EventInstance) SetProperty(key, value string) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.props[key] = value
+}
+
+// SetCleared marks the event as won. The event then has no instance of this name any more,
+// though its players are still in it. Port of setEventCleared, without quest points.
+func (in *EventInstance) SetCleared() {
+	in.mu.Lock()
+	in.cleared = true
+	in.mu.Unlock()
+	in.em.drop(in)
+}
+
+func (em *EventManager) drop(in *EventInstance) {
+	em.mu.Lock()
+	defer em.mu.Unlock()
+	if em.instances[in.name] == in {
+		delete(em.instances, in.name)
+	}
+}
+
+// Cleared tells whether the event is won.
+func (in *EventInstance) Cleared() bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.cleared
+}
+
+// Dispose ends the event. Port of EventInstanceManager.java dispose.
+func (in *EventInstance) Dispose() {
+	in.mu.Lock()
+	if in.disposed {
+		in.mu.Unlock()
+		return
+	}
+	in.disposed = true // and not only after the call, which could end up here again
+	in.mu.Unlock()
+	in.hooks.Invoke("dispose", in, nil)
+
+	for _, c := range in.Players() {
+		setEvent(c, nil)
+	}
+	in.mu.Lock()
+	clear(in.players)
+	clear(in.props)
+	if in.timer != nil {
+		in.timer.Stop()
+		in.timer = nil
+	}
+	for _, t := range in.pending {
+		t.Stop()
+	}
+	in.pending = nil
+	in.mu.Unlock()
+	in.em.drop(in)
+}
+
+// StartTimer gives the event that long, shows everyone a clock, and calls scheduledTimeout
+// when it is over. Port of EventInstanceManager.java startEventTimer.
+func (in *EventInstance) StartTimer(milliseconds int64) {
+	length := time.Duration(milliseconds) * time.Millisecond
+	for _, c := range in.Players() {
+		c.send(clock(int32(milliseconds / 1000)))
+	}
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.disposed {
+		return
+	}
+	in.ends = time.Now().Add(length)
+	var timer *time.Timer
+	timer = time.AfterFunc(length, func() {
+		in.mu.Lock()
+		current := in.timer == timer // or it was stopped just now
+		in.mu.Unlock()
+		if current {
+			in.StopTimer()
+			in.hooks.Invoke("scheduledTimeout", in, nil)
+		}
+	})
+	in.timer = timer
+}
+
+// StopTimer stops the timer and takes the clock away.
+// Port of EventInstanceManager.java stopEventTimer.
+func (in *EventInstance) StopTimer() {
+	in.mu.Lock()
+	if in.timer != nil {
+		in.timer.Stop()
+		in.timer = nil
+	}
+	in.ends = time.Time{}
+	in.mu.Unlock()
+	for _, c := range in.Players() {
+		w := packet.NewOpcodeWriter(opcodes.Send_STOP_CLOCK)
+		w.WriteByteInt(0)
+		c.send(w)
+	}
+}
+
+// TimeLeft returns the milliseconds that the timer has left.
+func (in *EventInstance) TimeLeft() int64 {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.ends.IsZero() {
+		return -time.Now().UnixMilli() // 0 - (now - 0) in Java
+	}
+	return time.Until(in.ends).Milliseconds()
+}
+
+// Schedule calls a function of the event's script later.
+func (in *EventInstance) Schedule(function string, milliseconds int64) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	if in.disposed {
+		return
+	}
+	in.pending = append(in.pending, time.AfterFunc(time.Duration(milliseconds)*time.Millisecond, func() {
+		in.mu.Lock()
+		over := in.disposed
+		in.mu.Unlock()
+		if !over {
+			in.hooks.Invoke(function, in, nil)
+		}
+	}))
+}
+
+// SetStageRewards sets the experience and mesos for each stage: setEventClearStageExp and
+// setEventClearStageMeso.
+func (in *EventInstance) SetStageRewards(exp, meso []int32) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.stageExp, in.stageMeso = slices.Clone(exp), slices.Clone(meso)
+}
+
+// SetRewards sets the items of which a player gets one for clearing the event, and the
+// experience that comes with it. Port of setEventRewards.
+func (in *EventInstance) SetRewards(level int32, items []ItemStack, exp int32) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.rewards[level] = eventReward{slices.Clone(items), exp}
+}
+
+// SetGrid stores the number that the event keeps for a player: gridInsert.
+func (in *EventInstance) SetGrid(id, status int32) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.grid[id] = status
+}
+
+// stageReward counts stages from 1, and is 0 past the last one.
+func (in *EventInstance) stageReward(stage int32) (exp, meso int32) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	at := func(list []int32) int32 {
+		if int(stage) > len(list) {
+			return 0
+		}
+		if stage < 1 {
+			panic("stages count from 1")
+		}
+		return list[stage-1]
+	}
+	return at(in.stageExp), at(in.stageMeso)
+}
+
+func (in *EventInstance) giveStageReward(stage int32) {
+	exp, meso := in.stageReward(stage)
+	in.giveExp(exp, -1)
+	in.giveMeso(meso, -1)
+}
+
+// giveExp and giveMeso give everyone on a map, or everyone if it is -1, that much times
+// their rate.
+func (in *EventInstance) giveExp(gain, mapID int32) {
+	in.give(gain, mapID, func(p Player, host EventHost) { p.GainExp(gain * host.ExpRate()) })
+}
+
+func (in *EventInstance) giveMeso(gain, mapID int32) {
+	in.give(gain, mapID, func(p Player, host EventHost) { p.GainMeso(gain * host.MesoRate()) })
+}
+
+func (in *EventInstance) give(gain, mapID int32, to func(Player, EventHost)) {
+	if gain == 0 {
+		return
+	}
+	for _, c := range in.Players() {
+		if host, ok := c.Player.(EventHost); ok && (mapID == -1 || c.Player.MapID() == mapID) {
+			to(c.Player, host)
+		}
+	}
+}
+
+// giveReward returns false if the player has no room for some of the items.
+// Port of EventInstanceManager.java giveEventReward.
+func (in *EventInstance) giveReward(m *Manager, c *Client, level int32) bool {
+	in.mu.Lock()
+	reward, levels := in.rewards[level], len(in.rewards)
+	in.mu.Unlock()
+	if int(level) > levels {
+		return true
+	}
+	if len(reward.items) > 0 {
+		host, ok := c.Player.(EventHost)
+		for _, item := range reward.items {
+			if !ok || !host.HasEmptySlot(character.ItemInventoryType(item.ID)) {
+				return false
+			}
+		}
+		item := reward.items[rand.IntN(len(reward.items))]
+		(&interaction{manager: m, client: c}).gainItem(item.ID, item.Quantity, false, true, -1)
+	}
+	if reward.exp > 0 {
+		c.Player.GainExp(reward.exp)
+	}
+	return true
+}
+
+// showResult plays the effect and the sound of a stage that went well, or did not.
+func (in *EventInstance) showResult(mapID int32, effect, sound string) Map {
+	where := in.Map(mapID)
+	if where == nil {
+		panic("there is no such map")
+	}
+	where.Broadcast(environmentChange(effect, 3).Bytes())
+	where.Broadcast(environmentChange(sound, 4).Bytes())
+	return where
+}
+
+func (in *EventInstance) showClear(mapID int32, gate string, state int32) {
+	where := in.showResult(mapID, "quest/party/clear", "Party1/Clear")
+	if gate != "" {
+		where.Broadcast(environmentChange(gate, state).Bytes())
+		in.mu.Lock()
+		in.gates[mapID] = gate
+		in.mu.Unlock()
+	}
+}
+
+// linkPortal lets the players on to the next stage: the portal runs that script now.
+func (in *EventInstance) linkPortal(stage int32, portal, script string, mapID int32) {
+	in.giveStageReward(stage)
+	where := in.Map(mapID)
+	if where == nil {
+		panic("there is no such map")
+	}
+	if p := where.Portal(portal); p != nil {
+		if p.SetScript == nil {
+			panic("setScriptName is not ported yet")
+		}
+		p.SetScript(script)
+	}
+}
+
+func (in *EventInstance) warp(from int32, move func(Player)) {
+	for _, c := range in.Players() {
+		if from == -1 || c.Player.MapID() == from {
+			move(c.Player)
+		}
+	}
+}
+
+// eventRef is the parameter of methods that take an event instance.
+type eventRef struct{ *EventInstance }
+
+// eventHandle is an event instance as scripts see it.
+func (m *Manager) eventHandle(in *EventInstance) handle {
+	if in == nil {
+		return handle{}
+	}
+	leaderMap := func() (int32, bool) {
+		leader := in.playerByID(in.Leader())
+		if leader == nil {
+			return 0, false
+		}
+		return leader.Player.MapID(), true
+	}
+	gate := func(open bool) string {
+		if open {
+			return "gate"
+		}
+		return ""
+	}
+	wrong := func(mapID int32) { in.showResult(mapID, "quest/party/wrong_kor", "Party1/Failed") }
+	setInt := func(key string, value int32) { in.SetProperty(key, strconv.Itoa(int(value))) }
+	getMap := []any{func(id int32) handle { return m.mapHandle(in.Map(id)) }}
+	return handle{eventRef{in}, notPorted(eventNotPorted).extend(methods{
+		"getName":        {in.Name},
+		"getEm":          {func() handle { return m.managerHandle(in.em) }},
+		"getProperty":    {in.Property},
+		"getIntProperty": {in.IntProperty},
+		"setProperty":    {setInt, in.SetProperty},
+		"setIntProperty": {setInt},
+
+		"getPlayers":       {func() list { return m.characters(in.Players()) }},
+		"getPlayerCount":   {func() int32 { return int32(len(in.Players())) }},
+		"getPlayerById":    {func(id int32) handle { return m.character(in.playerByID(id)) }},
+		"getLeaderId":      {in.Leader},
+		"getLeader":        {func() handle { return m.character(in.playerByID(in.Leader())) }},
+		"isEventLeader":    {func(c charRef) bool { return c.Player.ID() == in.Leader() }},
+		"isLeader":         {func(c charRef) bool { return c.Player.ID() == in.Leader() }},
+		"setLeader":        {func(c charRef) { in.SetLeader(c.Player.ID()) }},
+		"registerPlayer":   {func(c charRef) { in.Register(c.Client) }},
+		"unregisterPlayer": {func(c charRef) { in.Unregister(c.Client) }},
+		// The event's script decides whether the player leaves.
+		"removePlayer": {func(c charRef) { in.hooks.Invoke("playerExit", in, c.Client) }},
+		"isEventTeamTogether": {func() bool {
+			players := in.Players()
+			return !slices.ContainsFunc(players, func(c *Client) bool {
+				return c.Player.MapID() != players[0].Player.MapID()
+			})
+		}},
+
+		"gridInsert": {func(c charRef, status int32) { in.SetGrid(c.Player.ID(), status) }},
+		"gridCheck": {func(c charRef) int32 {
+			in.mu.Lock()
+			defer in.mu.Unlock()
+			if status, ok := in.grid[c.Player.ID()]; ok {
+				return status
+			}
+			return -1
+		}},
+		"gridRemove": {func(c charRef) {
+			in.mu.Lock()
+			defer in.mu.Unlock()
+			delete(in.grid, c.Player.ID())
+		}},
+		"gridSize": {func() int32 {
+			in.mu.Lock()
+			defer in.mu.Unlock()
+			return int32(len(in.grid))
+		}},
+		"gridClear": {func() {
+			in.mu.Lock()
+			defer in.mu.Unlock()
+			clear(in.grid)
+		}},
+
+		"startEventTimer":   {in.StartTimer},
+		"restartEventTimer": {func(milliseconds int64) { in.StopTimer(); in.StartTimer(milliseconds) }},
+		"stopEventTimer":    {in.StopTimer},
+		"getTimeLeft":       {in.TimeLeft},
+		"schedule":          {in.Schedule},
+
+		"clearPQ":         {func() { in.hooks.Invoke("clearPQ", in, nil) }},
+		"setEventCleared": {in.SetCleared},
+		"isEventCleared":  {in.Cleared},
+		"dispose":         {in.Dispose},
+
+		"getMapInstance": getMap,
+		"getInstanceMap": getMap,
+		"dropMessage": {func(kind int32, message string) {
+			for _, c := range in.Players() {
+				c.send(serverNotice(kind, message))
+			}
+		}},
+		"warpEventTeam": {
+			func(to int32) { in.warp(-1, func(p Player) { p.ChangeMap(to) }) },
+			func(from, to int32) { in.warp(from, func(p Player) { p.ChangeMap(to) }) },
+		},
+		"warpEventTeamToMapSpawnPoint": {
+			func(to, portal int32) { in.warp(-1, func(p Player) { p.ChangeMapToPortal(to, portal) }) },
+			func(from, to, portal int32) { in.warp(from, func(p Player) { p.ChangeMapToPortal(to, portal) }) },
+		},
+
+		"showWrongEffect": {
+			func() {
+				mapID, ok := leaderMap()
+				if !ok {
+					panic("the event has no leader") // getLeader().getMapId()
+				}
+				wrong(mapID)
+			},
+			wrong,
+		},
+		"showClearEffect": {
+			func() {
+				if mapID, ok := leaderMap(); ok {
+					in.showClear(mapID, "", 0)
+				}
+			},
+			func(hasGate bool) {
+				if mapID, ok := leaderMap(); ok {
+					in.showClear(mapID, gate(hasGate), 2)
+				}
+			},
+			func(mapID int32) { in.showClear(mapID, "", 0) },
+			func(hasGate bool, mapID int32) { in.showClear(mapID, gate(hasGate), 2) },
+			in.showClear,
+		},
+
+		"giveEventPlayersExp":         {func(gain int32) { in.giveExp(gain, -1) }, in.giveExp},
+		"giveEventPlayersMeso":        {func(gain int32) { in.giveMeso(gain, -1) }, in.giveMeso},
+		"giveEventPlayersStageReward": {in.giveStageReward},
+		"getClearStageBonus": {func(stage int32) list {
+			exp, meso := in.stageReward(stage)
+			return list{exp, meso}
+		}},
+		"giveEventReward": {
+			func(c charRef) bool { return in.giveReward(m, c.Client, 1) },
+			func(c charRef, level int32) bool { return in.giveReward(m, c.Client, level) },
+		},
+		// Scripts count stages from 0, and these two from 1.
+		"linkToNextStage": {func(stage int32, family string, mapID int32) {
+			in.linkPortal(stage, "next00", family+strconv.Itoa(int(stage-1)), mapID)
+		}},
+		"linkPortalToScript": {in.linkPortal},
+	})}
+}
+
+type managerRef struct{ *EventManager }
+
+// managerHandle is an event as other scripts see it.
+func (m *Manager) managerHandle(em *EventManager) handle {
+	if em == nil {
+		return handle{}
+	}
+	setInt := func(key string, value int32) { em.SetProperty(key, strconv.Itoa(int(value))) }
+	h := notPorted(managerNotPorted).extend(methods{
+		"getName":        {func() string { return em.Name }},
+		"getProperty":    {em.Property},
+		"setProperty":    {setInt, em.SetProperty},
+		"setIntProperty": {setInt},
+		"getInstance":    {func(name string) handle { return m.eventHandle(em.Instance(name)) }},
+		"getInstances": {func() list {
+			var all list
+			for _, in := range em.Instances() {
+				all = append(all, m.eventHandle(in))
+			}
+			return all
+		}},
+	})
+	if em.Start != nil {
+		h["startInstance"] = []any{
+			func(c charRef) bool { return em.Start(EventStart{Lobby: -1, Player: c.Client, Difficulty: 1}) },
+			func(lobby int32, c charRef) bool {
+				return em.Start(EventStart{Lobby: lobby, Player: c.Client, Difficulty: 1})
+			},
+			func(p partyRef, where mapRef) bool {
+				return em.Start(EventStart{Lobby: -1, Party: p.Party, Map: where.Map})
+			},
+			func(p partyRef, where mapRef, difficulty int32) bool {
+				return em.Start(EventStart{Lobby: -1, Party: p.Party, Map: where.Map, Difficulty: difficulty})
+			},
+			func(lobby int32, p partyRef, where mapRef, difficulty int32) bool {
+				return em.Start(EventStart{Lobby: lobby, Party: p.Party, Map: where.Map, Difficulty: difficulty})
+			},
+		}
+	}
+	if em.Eligible != nil {
+		h["getEligibleParty"] = []any{func(p partyRef) list {
+			if p.Party == nil {
+				return nil
+			}
+			return m.members(em.Eligible(p.online()))
+		}}
+	}
+	return handle{managerRef{em}, h}
+}
+
+// eventInstance is the event the player is in, or nil.
+func (i *interaction) eventInstance() *EventInstance {
+	if host, ok := i.player().(EventHost); ok {
+		return host.EventInstance()
+	}
+	return nil
+}
+
+// eventMethods are the methods of AbstractPlayerInteraction.java about events.
+func (i *interaction) eventMethods() methods {
+	host, ok := i.player().(EventHost)
+	if !ok {
+		return nil
+	}
+	return methods{
+		"getEventInstance": {func() handle { return i.manager.eventHandle(host.EventInstance()) }},
+		"getEventManager":  {func(name string) handle { return i.manager.managerHandle(host.EventManager(name)) }},
+		"isEventLeader": {func() bool {
+			in := host.EventInstance()
+			return in != nil && in.Leader() == i.player().ID()
+		}},
+	}
+}
+
+// What scripts call on an event instance and on an event that needs more: monsters by
+// themselves, the Invocable of the event's script, and the queue of the guild quest.
+var (
+	eventNotPorted   = []string{"getMonster", "invokeScriptFunction"}
+	managerNotPorted = []string{
+		"addGuildToQueue", "getEligibleParty", "getIv", "getQueueSize", "isQueueFull", "startInstance",
+	}
+)

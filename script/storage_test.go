@@ -141,7 +141,7 @@ func TestStorageDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = db.Close() }()
+	t.Cleanup(func() { _ = db.Close() }) // after those of load
 	ctx, account := context.Background(), int32(987654321)
 	load := func(world int32) *Storage {
 		t.Helper()

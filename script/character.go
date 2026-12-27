@@ -38,7 +38,7 @@ func (i *interaction) playerMethods() methods {
 		"getName":          {p.Name},
 		"getGender":        {p.Gender},
 		"getLevel":         {p.Level},
-		"getJob":           {func() methods { return methods{"getId": {p.JobID}} }},
+		"getJob":           {func() methods { return jobMethods(p.JobID()) }},
 		"getMapId":         {p.MapID},
 		"getMeso":          {p.Meso},
 		"gainMeso":         {p.GainMeso},
@@ -55,7 +55,14 @@ func (i *interaction) playerMethods() methods {
 	})
 	if host, ok := p.(MapHost); ok {
 		h["getMap"] = []any{func() handle { return i.manager.mapHandle(host.Map()) }}
-		h["getWarpMap"] = []any{func(id int32) handle { return i.manager.mapHandle(host.WarpMap(id)) }}
+		h["getWarpMap"] = []any{func(id int32) handle { return i.manager.mapHandle(i.warpMap(host)(id)) }}
+	}
+	if host, ok := p.(PartyHost); ok {
+		h["getParty"] = []any{func() handle { return i.manager.partyHandle(host.Party()) }}
+	}
+	if host, ok := p.(EventHost); ok {
+		h["getEventInstance"] = []any{func() handle { return i.manager.eventHandle(host.EventInstance()) }}
+		h["getExpRate"], h["getMesoRate"] = []any{host.ExpRate}, []any{host.MesoRate}
 	}
 	if host, ok := p.(StorageHost); ok {
 		h["getStorage"] = []any{func() handle { return host.Storage().handle() }}

@@ -1,11 +1,11 @@
 {
   "total_scripts": 1916,
-  "passed": 1590,
-  "failed": 326,
+  "passed": 1729,
+  "failed": 187,
   "static_java_type_scripts": 235,
   "by_category": {
-    "api_gap": 260,
-    "java_type": 64,
+    "api_gap": 116,
+    "java_type": 69,
     "script_bug": 2
   },
   "by_kind": {
@@ -38,11 +38,11 @@
     },
     "npc": {
       "total": 709,
-      "passed": 539,
+      "passed": 592,
       "load_failed": 13,
-      "run_failed": 157,
-      "api_gap": 125,
-      "java_type": 43,
+      "run_failed": 104,
+      "api_gap": 68,
+      "java_type": 47,
       "script_bug": 2
     },
     "other": {
@@ -56,19 +56,19 @@
     },
     "portal": {
       "total": 458,
-      "passed": 351,
+      "passed": 434,
       "load_failed": 0,
-      "run_failed": 107,
-      "api_gap": 105,
-      "java_type": 2,
+      "run_failed": 24,
+      "api_gap": 21,
+      "java_type": 3,
       "script_bug": 0
     },
     "quest": {
       "total": 253,
-      "passed": 209,
+      "passed": 212,
       "load_failed": 0,
-      "run_failed": 44,
-      "api_gap": 30,
+      "run_failed": 41,
+      "api_gap": 27,
       "java_type": 14,
       "script_bug": 0
     },
@@ -84,25 +84,14 @@
   },
   "missing_apis": [
     {
-      "name": "getEventInstance",
-      "count": 110,
+      "name": "isUsingOldPqNpcStyle",
+      "count": 10,
       "examples": [
-        "npc/1052013.js",
-        "npc/1061018.js",
-        "npc/2032002.js",
-        "npc/2040035.js",
-        "npc/2040036.js"
-      ]
-    },
-    {
-      "name": "getEventManager",
-      "count": 24,
-      "examples": [
-        "npc/1052007.js",
-        "npc/1104000.js",
-        "npc/2030013_old.js",
-        "npc/2040003.js",
-        "npc/2040034.js"
+        "npc/2040034.js",
+        "npc/2094000.js",
+        "npc/2095000.js",
+        "npc/2133000.js",
+        "npc/9000037.js"
       ]
     },
     {
@@ -117,17 +106,6 @@
       ]
     },
     {
-      "name": "isEventLeader",
-      "count": 7,
-      "examples": [
-        "npc/1012114.js",
-        "npc/2013001.js",
-        "npc/2083001.js",
-        "npc/2094002.js",
-        "npc/9103000.js"
-      ]
-    },
-    {
       "name": "getHair",
       "count": 6,
       "examples": [
@@ -136,17 +114,6 @@
         "npc/2012007.js",
         "npc/2041009.js",
         "npc/2100005.js"
-      ]
-    },
-    {
-      "name": "getJob",
-      "count": 6,
-      "examples": [
-        "npc/1061009.js",
-        "npc/9201123.js",
-        "npc/9201124.js",
-        "npc/9201125.js",
-        "npc/9201126.js"
       ]
     },
     {
@@ -161,17 +128,6 @@
       ]
     },
     {
-      "name": "getJobNiche",
-      "count": 5,
-      "examples": [
-        "portal/glpqPortal00.js",
-        "portal/glpqPortal01.js",
-        "portal/glpqPortal02.js",
-        "portal/glpqPortal03.js",
-        "portal/glpqPortal04.js"
-      ]
-    },
-    {
       "name": "getRemainingSp",
       "count": 5,
       "examples": [
@@ -183,23 +139,13 @@
       ]
     },
     {
-      "name": "getEventSM",
+      "name": "cancelCPQLobby",
       "count": 4,
       "examples": [
-        "portal/EBoat1.js",
-        "portal/EBoat2.js",
-        "portal/OBoat1.js",
-        "portal/OBoat2.js"
-      ]
-    },
-    {
-      "name": "getParty",
-      "count": 4,
-      "examples": [
-        "npc/2042005.js",
-        "npc/cpqchallenge.js",
-        "npc/cpqchallenge2.js",
-        "portal/party3_gardenin.js"
+        "npc/2042003.js",
+        "npc/2042004.js",
+        "npc/2042008.js",
+        "npc/2042009.js"
       ]
     },
     {
@@ -220,16 +166,6 @@
         "npc/9000017.js",
         "npc/9000036.js",
         "npc/9201101.js"
-      ]
-    },
-    {
-      "name": "warpParty",
-      "count": 4,
-      "examples": [
-        "npc/2042003.js",
-        "npc/2042004.js",
-        "npc/2042008.js",
-        "npc/2042009.js"
       ]
     },
     {
@@ -333,6 +269,14 @@
       ]
     },
     {
+      "name": "gmLevel",
+      "count": 2,
+      "examples": [
+        "npc/2040043.js",
+        "npc/9900001.js"
+      ]
+    },
+    {
       "name": "isGM",
       "count": 2,
       "examples": [
@@ -354,6 +298,14 @@
       "examples": [
         "npc/1096003.js",
         "npc/1096005.js"
+      ]
+    },
+    {
+      "name": "setChallenged",
+      "count": 2,
+      "examples": [
+        "npc/cpqchallenge.js",
+        "npc/cpqchallenge2.js"
       ]
     },
     {
@@ -415,17 +367,17 @@
       ]
     },
     {
-      "name": "getExpRate",
-      "count": 1,
-      "examples": [
-        "npc/2032003.js"
-      ]
-    },
-    {
       "name": "getFamilyEntry",
       "count": 1,
       "examples": [
         "quest/2232.js"
+      ]
+    },
+    {
+      "name": "getGuild",
+      "count": 1,
+      "examples": [
+        "npc/9040003.js"
       ]
     },
     {
@@ -464,6 +416,13 @@
       ]
     },
     {
+      "name": "getMonster",
+      "count": 1,
+      "examples": [
+        "npc/9201115.js"
+      ]
+    },
+    {
       "name": "getMount",
       "count": 1,
       "examples": [
@@ -482,13 +441,6 @@
       "count": 1,
       "examples": [
         "npc/rank_user.js"
-      ]
-    },
-    {
-      "name": "gmLevel",
-      "count": 1,
-      "examples": [
-        "npc/9900001.js"
       ]
     },
     {
@@ -513,6 +465,13 @@
       ]
     },
     {
+      "name": "isGuildLeader",
+      "count": 1,
+      "examples": [
+        "npc/9040000.js"
+      ]
+    },
+    {
       "name": "isMarried",
       "count": 1,
       "examples": [
@@ -524,6 +483,13 @@
       "count": 1,
       "examples": [
         "portal/cannon_tuto_09.js"
+      ]
+    },
+    {
+      "name": "partyMembersInMap",
+      "count": 1,
+      "examples": [
+        "npc/2042005.js"
       ]
     },
     {
@@ -881,14 +847,6 @@
       "error": "npc/1012104.js: action: GoError: getHair: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/1012114.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isEventLeader",
-      "error": "npc/1012114.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1022000.js",
       "kind": "npc",
       "stage": "run",
@@ -921,22 +879,6 @@
       "error": "npc/1052001.js: start: ReferenceError: Java is not defined at start (npc/1052001.js:37:27(1))"
     },
     {
-      "script": "npc/1052007.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/1052007.js: action: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1052013.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/1052013.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1052101.js",
       "kind": "npc",
       "stage": "run",
@@ -953,28 +895,12 @@
       "error": "npc/1052107.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/1061009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJob",
-      "error": "npc/1061009.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1061014.js",
       "kind": "npc",
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
       "error": "evaluate npc/1061014.js: ReferenceError: Java is not defined at npc/1061014.js:31:24(6)"
-    },
-    {
-      "script": "npc/1061018.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/1061018.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1063000.js",
@@ -1063,14 +989,6 @@
       "category": "java_type",
       "detail": "Java",
       "error": "npc/1102003.js: start: ReferenceError: Java is not defined at start (npc/1102003.js:36:27(9))"
-    },
-    {
-      "script": "npc/1104000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/1104000.js: action: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1104201.js",
@@ -1177,14 +1095,6 @@
       "error": "npc/2012033.js: start: ReferenceError: Java is not defined at action (npc/2012033.js:49:35(42))"
     },
     {
-      "script": "npc/2013001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isEventLeader",
-      "error": "npc/2013001.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2020008.js",
       "kind": "npc",
       "stage": "run",
@@ -1225,116 +1135,20 @@
       "error": "evaluate npc/2030013.js: ReferenceError: Java is not defined at npc/2030013.js:32:24(6)"
     },
     {
-      "script": "npc/2030013_old.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/2030013_old.js: action: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2032002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2032002.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2032003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpRate",
-      "error": "npc/2032003.js: action: GoError: getExpRate: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/2040003.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2040034.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/2040034.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040035.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040035.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040036.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040036.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040037.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040037.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040038.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040038.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040039.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040039.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040040.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040040.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040042.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040042.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/2040034.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2040043.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040043.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040044.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040044.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "gmLevel",
+      "error": "npc/2040043.js: start: GoError: gmLevel: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2040046.js",
@@ -1343,14 +1157,6 @@
       "category": "api_gap",
       "detail": "getBuddylist",
       "error": "npc/2040046.js: action: GoError: getBuddylist: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040047_old.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2040047_old.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2041009.js",
@@ -1389,40 +1195,40 @@
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "warpParty",
-      "error": "npc/2042003.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "cancelCPQLobby",
+      "error": "npc/2042003.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2042004.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "warpParty",
-      "error": "npc/2042004.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "cancelCPQLobby",
+      "error": "npc/2042004.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2042005.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getParty",
-      "error": "npc/2042005.js: start: GoError: getParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "partyMembersInMap",
+      "error": "npc/2042005.js: start: GoError: partyMembersInMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2042008.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "warpParty",
-      "error": "npc/2042008.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "cancelCPQLobby",
+      "error": "npc/2042008.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2042009.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "warpParty",
-      "error": "npc/2042009.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "cancelCPQLobby",
+      "error": "npc/2042009.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2081005.js",
@@ -1457,28 +1263,12 @@
       "error": "npc/2083000.js: start: ReferenceError: Java is not defined at action (npc/2083000.js:47:32(42))"
     },
     {
-      "script": "npc/2083001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isEventLeader",
-      "error": "npc/2083001.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2083004.js",
       "kind": "npc",
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
       "error": "evaluate npc/2083004.js: ReferenceError: Java is not defined at npc/2083004.js:32:24(6)"
-    },
-    {
-      "script": "npc/2090005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/2090005.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2091005.js",
@@ -1489,28 +1279,28 @@
       "error": "npc/2091005.js: start: ReferenceError: Java is not defined at start (npc/2091005.js:45:24(14))"
     },
     {
+      "script": "npc/2091005_old.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2091005_old.js: start: ReferenceError: Java is not defined at start (npc/2091005_old.js:49:31(27))"
+    },
+    {
       "script": "npc/2094000.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/2094000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2094002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isEventLeader",
-      "error": "npc/2094002.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/2094000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2095000.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/2095000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/2095000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2100002.js",
@@ -1604,65 +1394,25 @@
       "script": "npc/2112000.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2112000.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2112005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2112005.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2112006.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2112006.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2112007.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2112007.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2112000.js: start: ReferenceError: Java is not defined at action (npc/2112000.js:96:41(138))"
     },
     {
       "script": "npc/2112010.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2112010.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2112013.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2112013.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2112018.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2112018.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2112010.js: start: ReferenceError: Java is not defined at action (npc/2112010.js:96:41(138))"
     },
     {
       "script": "npc/2133000.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/2133000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/2133000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2141000.js",
@@ -1679,22 +1429,6 @@
       "category": "java_type",
       "detail": "Java",
       "error": "evaluate npc/2141001.js: ReferenceError: Java is not defined at npc/2141001.js:34:24(6)"
-    },
-    {
-      "script": "npc/2141002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/2141002.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9000004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9000004.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9000012.js",
@@ -1733,8 +1467,8 @@
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9000037.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/9000037.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9000049.js",
@@ -1749,8 +1483,8 @@
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9020000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/9020000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9020001.js",
@@ -1773,24 +1507,16 @@
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9040000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9040001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9040001.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isGuildLeader",
+      "error": "npc/9040000.js: action: GoError: isGuildLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9040003.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9040003.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "getGuild",
+      "error": "npc/9040003.js: start: GoError: getGuild: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9040004.js",
@@ -1801,14 +1527,6 @@
       "error": "npc/9040004.js: start: GoError: displayGuildRanks: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/9040006.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9040006.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/9040008.js",
       "kind": "npc",
       "stage": "run",
@@ -1817,52 +1535,20 @@
       "error": "npc/9040008.js: start: GoError: displayGuildRanks: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/9040009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9040009.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9040010.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9040010.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9103000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isEventLeader",
-      "error": "npc/9103000.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/9103001.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9103001.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9103002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9103002.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/9103001.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9105004.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9105004.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/9105004.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9120201.js",
@@ -1871,14 +1557,6 @@
       "category": "java_type",
       "detail": "Java",
       "error": "evaluate npc/9120201.js: ReferenceError: Java is not defined at npc/9120201.js:31:24(6)"
-    },
-    {
-      "script": "npc/9120202.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9120202.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201002.js",
@@ -1895,38 +1573,6 @@
       "category": "api_gap",
       "detail": "isMarried",
       "error": "npc/9201004.js: start: GoError: isMarried: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201006.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201006.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201007.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201007.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201009.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201010.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201010.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201011.js",
@@ -1953,52 +1599,20 @@
       "error": "npc/9201039.js: action: GoError: getCosmeticItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/9201044.js",
+      "script": "npc/9201047.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201044.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201045.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201045.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201046.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201046.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/9201047.js: start: ReferenceError: Java is not defined at action (npc/9201047.js:70:45(124))"
     },
     {
       "script": "npc/9201048.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9201048.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201049.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201049.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201068.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9201068.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/9201048.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201101.js",
@@ -2007,14 +1621,6 @@
       "category": "api_gap",
       "detail": "sendDefault",
       "error": "npc/9201101.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201112.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201112.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201113.js",
@@ -2029,56 +1635,8 @@
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201115.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201123.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJob",
-      "error": "npc/9201123.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201124.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJob",
-      "error": "npc/9201124.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201125.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJob",
-      "error": "npc/9201125.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201126.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJob",
-      "error": "npc/9201126.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201127.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJob",
-      "error": "npc/9201127.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201134.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9201134.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "getMonster",
+      "error": "npc/9201115.js: action: GoError: getMonster: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9209000.js",
@@ -2093,24 +1651,8 @@
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "npc/9220018.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9220020.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isEventLeader",
-      "error": "npc/9220020.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9270033.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "npc/9270033.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "isUsingOldPqNpcStyle",
+      "error": "npc/9220018.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9270038.js",
@@ -2181,16 +1723,16 @@
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getParty",
-      "error": "npc/cpqchallenge.js: start: GoError: getParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "setChallenged",
+      "error": "npc/cpqchallenge.js: start: GoError: setChallenged: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/cpqchallenge2.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getParty",
-      "error": "npc/cpqchallenge2.js: start: GoError: getParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "setChallenged",
+      "error": "npc/cpqchallenge2.js: start: GoError: setChallenged: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/gachaponInfo.js",
@@ -2217,36 +1759,12 @@
       "error": "npc/waterOfLife.js: start: GoError: getDriedPets: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "portal/Depart_ToKerning.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "portal/Depart_ToKerning.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "portal/DragonEggNotice.js",
       "kind": "portal",
       "stage": "run",
       "category": "api_gap",
       "detail": "sendImage",
       "error": "portal/DragonEggNotice.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/DragonEggNotice.js:9:17(22))"
-    },
-    {
-      "script": "portal/EBoat1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventSM",
-      "error": "portal/EBoat1.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/EBoat2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventSM",
-      "error": "portal/EBoat2.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/MCrevive3.js",
@@ -2263,86 +1781,6 @@
       "category": "api_gap",
       "detail": "getTeam",
       "error": "portal/MCrevive4.js: enter: GoError: getTeam: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/OBoat1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventSM",
-      "error": "portal/OBoat1.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/OBoat2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventSM",
-      "error": "portal/OBoat2.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/Populatus00.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "portal/Populatus00.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/Spacegaga_out0.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/Spacegaga_out0.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/Spacegaga_out1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/Spacegaga_out1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/Spacegaga_out2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/Spacegaga_out2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/Spacegaga_out3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/Spacegaga_out3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/TD_Boss_enter.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "portal/TD_Boss_enter.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/TD_neo_inTree.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "portal/TD_neo_inTree.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/Zakum03.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/Zakum03.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/aranTutorOut2.js",
@@ -2401,46 +1839,6 @@
       "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "portal/davy2_hd1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/davy2_hd1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/davy3_hd1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/davy3_hd1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/davy_next0.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/davy_next0.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/davy_next2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/davy_next2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/davy_next3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/davy_next3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "portal/dojang_next.js",
       "kind": "portal",
       "stage": "run",
@@ -2465,174 +1863,6 @@
       "error": "portal/evanRoom1.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/evanRoom1.js:9:17(22))"
     },
     {
-      "script": "portal/exit_puppeteer.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/exit_puppeteer.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortal0.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortal0.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortal00.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJobNiche",
-      "error": "portal/glpqPortal00.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal00.js:2:44(7))"
-    },
-    {
-      "script": "portal/glpqPortal01.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJobNiche",
-      "error": "portal/glpqPortal01.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal01.js:2:44(7))"
-    },
-    {
-      "script": "portal/glpqPortal02.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJobNiche",
-      "error": "portal/glpqPortal02.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal02.js:2:44(7))"
-    },
-    {
-      "script": "portal/glpqPortal03.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJobNiche",
-      "error": "portal/glpqPortal03.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal03.js:2:44(7))"
-    },
-    {
-      "script": "portal/glpqPortal04.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJobNiche",
-      "error": "portal/glpqPortal04.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal04.js:2:44(7))"
-    },
-    {
-      "script": "portal/glpqPortal1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortal1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortal2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortal2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortal3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortal3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortal4.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortal4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortal5.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortal5.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortal6.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortal6.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/glpqPortalDummy.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/glpqPortalDummy.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/guild1F00.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/guild1F00.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/guild1F01.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/guild1F01.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/guild1F02.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/guild1F02.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/guild1F03.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/guild1F03.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/guild1F04.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/guild1F04.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/guildwaitingenter.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/guildwaitingenter.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/guyfawkes0_esc.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/guyfawkes0_esc.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "portal/highposition.js",
       "kind": "portal",
       "stage": "run",
@@ -2641,188 +1871,12 @@
       "error": "portal/highposition.js: enter: GoError: runMapScript: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "portal/hontale_C.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isEventLeader",
-      "error": "portal/hontale_C.js: enter: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "portal/jail_out.js",
       "kind": "portal",
       "stage": "run",
       "category": "api_gap",
       "detail": "getJailTimeLeft",
       "error": "portal/jail_out.js: enter: GoError: getJailTimeLeft: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr1_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr1_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr1_pt00.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr1_pt00.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr2_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr2_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr4_r1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr4_r1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr4_r2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr4_r2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr4_r3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr4_r3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr4_r4.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr4_r4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jnr5_rp.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/jnr5_rp.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/kpq0.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/kpq0.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/kpq1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/kpq1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/kpq2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/kpq2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/kpq3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/kpq3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/kpq4.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/kpq4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq0.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq0.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq4.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq5.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq5.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq6.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq6.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/lpq7.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/lpq7.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/mc_out.js",
@@ -2841,14 +1895,6 @@
       "error": "portal/metro_Chat00.js: enter: TypeError: Object has no member 'showWZEffect' at enter (portal/metro_Chat00.js:2:20(4))"
     },
     {
-      "script": "portal/outMagiclib.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/outMagiclib.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "portal/outTemple.js",
       "kind": "portal",
       "stage": "run",
@@ -2857,92 +1903,12 @@
       "error": "portal/outTemple.js: enter: GoError: useItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "portal/out_pepeking.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/out_pepeking.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party3_gardenin.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getParty",
-      "error": "portal/party3_gardenin.js: enter: GoError: getParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party3_jail1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party3_jail1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party3_jail2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party3_jail2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party3_jail3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party3_jail3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "portal/party3_jailin.js",
       "kind": "portal",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party3_jailin.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party3_r4pt.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party3_r4pt.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party3_r6pt.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party3_r6pt.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party3_room8.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party3_room8.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/party6_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/party6_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/raid_rest.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/raid_rest.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "portal/party3_jailin.js: enter: ReferenceError: Java is not defined at enterLeverSequence (portal/party3_jailin.js:33:31(114))"
     },
     {
       "script": "portal/rankDeveloperRoom.js",
@@ -2951,94 +1917,6 @@
       "category": "java_type",
       "detail": "Java",
       "error": "portal/rankDeveloperRoom.js: enter: ReferenceError: Java is not defined at enter (portal/rankDeveloperRoom.js:3:24(10))"
-    },
-    {
-      "script": "portal/rnj1_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj1_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rnj1_pt00.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj1_pt00.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rnj2_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj2_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rnj4_r1.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj4_r1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rnj4_r2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj4_r2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rnj4_r3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj4_r3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rnj4_r4.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj4_r4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rnj5_rp.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/rnj5_rp.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/s4mind_end.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/s4mind_end.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/s4ship_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/s4ship_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/s4super_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventInstance",
-      "error": "portal/s4super_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/tamepig_out2.js",
@@ -3241,22 +2119,6 @@
       "error": "quest/21302.js: end: GoError: changeJobById: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "quest/21401.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "quest/21401.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/21613.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "quest/21613.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "quest/21748.js",
       "kind": "quest",
       "stage": "run",
@@ -3311,14 +2173,6 @@
       "category": "api_gap",
       "detail": "getFamilyEntry",
       "error": "quest/2232.js: start: GoError: getFamilyEntry: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/2245.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEventManager",
-      "error": "quest/2245.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/22502.js",

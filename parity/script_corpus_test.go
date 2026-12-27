@@ -84,6 +84,7 @@ type corpusPlayer struct {
 	progress map[int32]string
 	saved    map[string]int32
 	reactors []script.MapObject
+	event    *script.EventInstance
 }
 
 func newCorpusPlayer() *corpusPlayer {
@@ -108,7 +109,7 @@ func (*corpusPlayer) GainExp(int32)                                            {
 func (*corpusPlayer) GainFame(int32)                                           {}
 func (*corpusPlayer) QuestExpRate() int32                                      { return 1 }
 func (*corpusPlayer) QuestMesoRate() int32                                     { return 1 }
-func (*corpusPlayer) IsPartyLeader() bool                                      { return false }
+func (*corpusPlayer) IsPartyLeader() bool                                      { return true }
 func (p *corpusPlayer) ChangeMap(id int32)                                     { p.mapID = id }
 func (p *corpusPlayer) ChangeMapToPortal(id, _ int32)                          { p.mapID = id }
 func (p *corpusPlayer) ChangeMapToPortalName(id int32, _ string)               { p.mapID = id }

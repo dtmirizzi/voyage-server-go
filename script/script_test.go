@@ -35,6 +35,9 @@ type game struct {
 	medal            bool
 	maps             map[int32]*fakeMap
 	storage          *Storage
+	event            *EventInstance
+	managers         map[string]*EventManager
+	party            *Party
 	vars             map[int32]int32
 	level            int32 // 0 for 30
 }
