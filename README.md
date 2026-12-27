@@ -15,11 +15,25 @@ never modified by this project).
 
 | Path | Contents |
 |---|---|
-| `crypto/` | MapleAES-OFB + Shanda ciphers (port of `net/encryption/*.java`) |
-| `net/packet/` | Little-endian packet reader/writer |
-| `net/opcodes/` | Recv/Send opcode enums (port of `net/opcodes/*.java`) |
-| `cmd/voyaged/` | Server binary |
-| `docs/` | Plan and agent task specs |
+| `crypto/` | MapleAES-OFB + Shanda ciphers (port of `net/encryption/*.java`) and `crypto/golden/` Java parity vectors |
+| `net/packet/` | Little-endian packet reader/writer (`ByteBufInPacket`/`ByteBufOutPacket`) |
+| `net/opcodes/` | Full Recv (180) and Send (308) opcode enums (port of `net/opcodes/*.java`) |
+| `config/` | `config.yaml` loader, defaults, env overrides, and MySQL DSN builder |
+| `world/` | World/channel topology, port assignment, rates, and capacity status |
+| `database/` | MySQL pool and account/login-state/ban/char-list queries |
+| `character/` | Character model, EXP/job tables, inventories, skills, and SQL row codecs |
+| `data/` | Extracted `.img.json` lazy asset provider, typed node tree, UOL resolution, and `DataTool` helpers |
+| `data/wzsrc/` | Direct-from-`.wz` provider adapter with JSON parity tests |
+| `wz/` | PKG1 `.wz` binary reader, PNG/DXT codecs, and round-trip writer |
+| `gamemap/` | Map model, `FootholdTree` spatial search, portals, life spawns, and lazy map `Registry` |
+| `movement/` | Movement path parser, position/stance applier, and encoder |
+| `chat/` | General/whisper/multi/spouse/admin chat handlers, packets, and `@`/`!` command dispatcher |
+| `script/` | Goja JavaScript runtime and `cm` NPC/quest/portal scripting bridge |
+| `server/login/` | Login TCP server, handshake, auth, server/character list, and channel handoff |
+| `server/channel/` | Channel TCP server, migration, enter-world sequence, movement, chat, and character persistence |
+| `testclient/` | Synthetic v83 client, login/channel flows, in-process E2E test, and golden session captures |
+| `cmd/voyaged/` | Server binary (`-login`, `-channel`) |
+| `docs/` | Porting plan (`PLAN.md`), quality discipline (`QUALITY.md`), findings (`FINDINGS.md`), status snapshot (`STATUS.md`), and task specs |
 
 ## Working rules (all agents)
 
