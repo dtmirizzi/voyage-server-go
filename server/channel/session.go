@@ -467,6 +467,50 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				s.handleShop(p)
 			}
+		case opcodes.Recv_ENTER_CASHSHOP:
+			if s.player != nil {
+				return s.handleEnterCashShop(ctx)
+			}
+		case opcodes.Recv_HIRED_MERCHANT_REQUEST:
+			if s.player != nil {
+				return s.handleHiredMerchantRequest(ctx)
+			}
+		case opcodes.Recv_FREDRICK_ACTION:
+			if s.player != nil {
+				return s.handleFredrickAction(ctx, p)
+			}
+		case opcodes.Recv_PLAYER_INTERACTION:
+			if s.player != nil {
+				return s.handlePlayerInteraction(ctx, p)
+			}
+		case opcodes.Recv_ENTER_MTS:
+			if s.player != nil {
+				return s.handleEnterMTS(ctx)
+			}
+		case opcodes.Recv_CHECK_CASH:
+			if s.player != nil {
+				return s.handleCheckCash(ctx)
+			}
+		case opcodes.Recv_CASHSHOP_OPERATION:
+			if s.player != nil {
+				return s.handleCashOperation(ctx, p)
+			}
+		case opcodes.Recv_COUPON_CODE:
+			if s.player != nil {
+				return s.handleCouponCode(ctx, p)
+			}
+		case opcodes.Recv_MTS_CHARGE:
+			if s.player != nil {
+				s.handleMTSCharge()
+			}
+		case opcodes.Recv_MTS_CHECK_CASH:
+			if s.player != nil {
+				return s.handleMTSCheckCash(ctx)
+			}
+		case opcodes.Recv_MTS_OPERATION:
+			if s.player != nil {
+				return s.handleMTSOperation(ctx, p)
+			}
 		default:
 			s.log.Debug("no handler for packet", "opcode", op)
 		}
