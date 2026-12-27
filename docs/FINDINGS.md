@@ -1,0 +1,59 @@
+# Findings
+
+Parity bugs found in review that need a fix by the package's owner. Each entry has
+steps to reproduce it. Smaller observations are in the review log of
+[QUALITY.md](QUALITY.md). When fixing one, add a regression test and set its status.
+
+## F-1: character list is misaligned for a job 2001 (Evan) character
+
+- **Status:** open. Found in Pass 2 at `dd0998d`.
+- **Where:** `hasSPTable` in [`server/login/packets.go`](../server/login/packets.go) (line 272).
+- **Java:** `constants/game/GameConstants.java:hasSPTable` returns true for `EVAN` (2001),
+  `EVAN1` (2200) and `EVAN2` to `EVAN10` (2210 to 2218). The Go function leaves out 2001.
+- **Effect:** `addCharStats` writes the SP of a 2001 character as a 2-byte number where Java
+  writes a table (1 byte when all SP is 0). Every later field of the `CHARLIST` packet is
+  shifted. The web client also expects the table for 2001
+  (`Voyage-Client/src/net/proto.js:hasSpTable`), so it misreads the rest of the list,
+  including any characters after this one.
+- **Reach:** no character creator makes a 2001, but the GM command `job 2001` does
+  (`client/command/commands/gm2/JobCommand.java`). The login goldens only have a 2211.
+- **Reproduce:** in a test in `server/login`:
+
+  ```go
+  c := database.Character{ID: 1, Name: "evan", Level: 1, Job: 2001, SP: make([]int, 10)}
+  p := charList([]database.Character{c}, 2, 3).Bytes()[2:]
+  _, err := testclient.ParseCharList(p)
+  // len(p) is 147, Java's is 146
+  // err: packet: ReadInt(4) at position 146 is outside a packet of 147 bytes
+  ```
+
+  With job 2200 or 2210 the same code gives 146 bytes and parses.
+- **Suggested fix:** use `character.Job.HasSPTable`, which has all eleven jobs, and drop the copy.
+  `character/job_test.go` has no case for `Evan` (2001) either; add one.
+
+## F-2: `data.GetFloat` does not truncate as Java does, which changes map spawn rates
+
+- **Status:** open. Found in Pass 2 at `dd0998d`.
+- **Where:** `GetFloat`, `GetFloatDefault` and `GetFloatPathDefault` in
+  [`data/lookups.go`](../data/lookups.go) (line 80 on).
+- **Java:** `provider/DataTool.java:getFloat` returns `(float) (long) value` for JSON data when
+  `USE_UNITPRICE_WITH_COMMA` is on, and the shipped `config.yaml` has it on. So Java reads a
+  `mobRate` of 1.5 as 1, 0.8 as 0 and 1.9999979734420776 as 1.
+- **Effect:** the Go functions of the same name return the fraction. The doc comment says so and
+  points to `GetFloatTruncated`, but the default is the one that differs from Java, and there is no
+  truncating variant that takes a path. All of Java's callers of `getFloat` are affected:
+  `MapFactory` (`mobRate`, `recovery`), `LifeFactory` (`firstAttack`) and `MonsterStatFetcher`.
+- **Reach:** nothing at `dd0998d` calls them, but `gamemap/map.go` (`0883396`, committed to `master`
+  during this review) does, for `mobRate` and `recovery`, and its test uses a `mobRate` of 1.5.
+  In the extracted assets 2,334 of the 5,261 maps with a `mobRate` have a fractional one, 357 of
+  them below 1. No map has a fractional `recovery`.
+- **Reproduce:**
+
+  ```go
+  n, _ := data.Parse([]byte(`{"mobRate": 1.5000001192092896, "low": 0.7999999523162842}`), "x.img")
+  data.GetFloat(n.Child("mobRate")) // 1.5000001, Java 1
+  data.GetFloat(n.Child("low"))     // 0.79999995, Java 0
+  ```
+
+- **Suggested fix:** make `GetFloat*` truncate, and give the exact read the special name. Until
+  then `gamemap` should use `GetFloatTruncated(info.Child("mobRate"), def)`.
