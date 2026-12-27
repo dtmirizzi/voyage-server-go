@@ -90,7 +90,7 @@ These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
 
 ## F-5: Concurrency audit — cross-goroutine Player mutations (restored entry)
 
-- **Status:** open. Found in Pass 3 concurrency audit at `c9eef33`; full table in
+- **Status:** resolved by the actor restructure `d3ef895` (see the Pass 3 table in QUALITY.md: cross-goroutine mutations converted to owner-goroutine application). Originally found in Pass 3 concurrency audit at `c9eef33`; full table in
   docs/QUALITY.md Pass 3. Cross-goroutine mutations in `tellBuddies` (Buddy.Channel)
   and `wornEquips` (equipsChecked, Equip.Wearing); unguarded `p.Char.GMLevel` read
   (chathandler.go); torn MapID()/Position() reads in /find; chat state split across
