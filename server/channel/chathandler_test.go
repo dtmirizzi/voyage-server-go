@@ -167,11 +167,7 @@ func TestChatHiddenGMVisibilityAndWhiteChat(t *testing.T) {
 	mod := h.join(30, 300)
 	h.drain(evan, admin, mod)
 
-	h.srv.mu.Lock()
-	adminPlayer := h.srv.player(0, 1)
-	h.srv.mu.Unlock()
-	adminPlayer.setHidden(true)
-	adminPlayer.setWhiteChat(true)
+	h.srv.change(t, 1, func(p *Player) { p.chat.hidden, p.chat.whiteChat = true, true })
 
 	// Hidden GM chats -> GM peers (Admin + Mod) get white-background CHATTEXT; regular player Evan hears nothing.
 	admin.client.send(generalChatRequest("gm only", chat.BalloonNormal))
@@ -287,7 +283,7 @@ func TestWhisperBuddyAndSpouseChatWired(t *testing.T) {
 
 	// 2. /find on the same channel returns map ID + position.
 	h.srv.mu.Lock()
-	spousePos := h.srv.player(0, 210).Position
+	spousePos := h.srv.player(0, 210).now.Load().position
 	h.srv.mu.Unlock()
 
 	wFind := request(opcodes.Recv_WHISPER)

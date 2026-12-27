@@ -34,13 +34,13 @@ func (s *session) handleMovePlayer(p *packet.Reader) error {
 	}
 
 	me := s.player
-	s.srv.mu.Lock()
-	defer s.srv.mu.Unlock()
 	at := movement.Apply(movement.Position{
 		X: me.Position.X, Y: me.Position.Y, Stance: me.Stance, Foothold: me.Foothold,
 	}, cmds)
 	me.Position = packet.Point{X: at.X, Y: at.Y}
 	me.Stance, me.Foothold = at.Stance, at.Foothold
+	// before the others are sent the path: one who enters after that must see where it ends
+	me.publishPosition()
 	if errors.Is(err, movement.ErrEmpty) {
 		return nil // Java says nothing about these
 	}
@@ -48,7 +48,9 @@ func (s *session) handleMovePlayer(p *packet.Reader) error {
 		return err
 	}
 	w := movePlayer(me.Char.ID, start, path)
-	s.srv.othersOnMap(me, func(o *Player) { o.send(w) })
+	s.srv.mu.Lock()
+	defer s.srv.mu.Unlock()
+	s.srv.othersOnMap(me, func(o *member, _ *view) { o.send(w) })
 	return nil
 }
 

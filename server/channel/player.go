@@ -12,8 +12,8 @@ const noMap = 999999999
 
 // Player is a character with everything else that is loaded for a channel server.
 //
-// Once a player is in the world, other sessions read it to show it to their clients. So
-// from then on Server.mu guards all of it.
+// It belongs to its session's goroutine: nobody else may read or write it. See actor.go for
+// what the others have.
 //
 // Port of the fields client/Character.java loadCharFromDB fills with channelserver true,
 // as far as something uses them yet.
@@ -49,11 +49,11 @@ type Player struct {
 	Stance   int8  // as its last move left it
 	Foothold int16 // the one it stands on, 0 in the air or before its first move
 
-	session       *session
-	world         int
-	channel       int  // the one it is on
-	equipsChecked bool // see wornEquips
-	save          saveState
+	session *session
+	member  *member // what the others have; nil until it enters the world
+	world   int
+	channel int // the one it is on
+	chat    chatState
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.

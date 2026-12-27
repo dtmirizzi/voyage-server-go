@@ -355,7 +355,8 @@ func TestLookOfCashItems(t *testing.T) {
 	}
 	w := serverMessage("")
 	n := len(w.Bytes())
-	srv.addCharEquips(w, p)
+	checked, _ := srv.wornEquips(p)
+	addCharEquips(w, p, checked)
 	got := hex.EncodeToString(w.Bytes()[n:])
 	hat := func(id int32) string { return fmt.Sprintf("01%02x%02x%02x00", id&255, id>>8&255, id>>16) }
 	want := hat(1002357) + "ff" + hat(1002000) + "ff" + "d3f81900" + strings.Repeat("00", 12)

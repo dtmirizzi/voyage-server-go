@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/chat"
 	"github.com/dtmirizzi/voyage-go/net/packet"
 	"github.com/dtmirizzi/voyage-go/world"
 )
@@ -58,8 +59,12 @@ type Server struct {
 	now     func() time.Time
 	seeds   func() [3]int32 // for the client's damage calculation
 
-	mu      sync.Mutex // guards what follows, and the players; nothing waits while holding it
-	players []*Player  // in the world, in the order they came
+	commands *chat.Dispatcher // only read
+	started  time.Time
+
+	mu        sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
+	players   []*member      // in the world, in the order they came
+	mutedMaps map[int32]bool // where only game masters may talk
 
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
@@ -67,7 +72,7 @@ type Server struct {
 // New returns a server that is not listening yet. handoff must be the one the login
 // server's clients are added to: nobody else can enter.
 func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, log *slog.Logger) *Server {
-	return &Server{
+	srv := &Server{
 		cfg:     cfg,
 		store:   store,
 		maps:    maps,
@@ -78,7 +83,12 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second},
 		now:     time.Now,
 		seeds:   func() [3]int32 { return [3]int32{rand.Int32(), rand.Int32(), rand.Int32()} },
+
+		commands:  chat.NewDefaultDispatcher(),
+		mutedMaps: make(map[int32]bool),
 	}
+	srv.started = srv.now()
+	return srv
 }
 
 // ListenAndServe runs a channel until ctx is done. Port 0 is the channel's own port, the
@@ -129,30 +139,43 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 
 // player returns a player in a world, or nil. srv.mu must be held.
 // Port of net/server/PlayerStorage.java getCharacterById.
-func (srv *Server) player(world int, id int32) *Player {
-	for _, p := range srv.players {
-		if p.world == world && p.Char.ID == id {
-			return p
+func (srv *Server) player(world int, id int32) *member {
+	for _, m := range srv.players {
+		if m.world == world && m.id == id {
+			return m
 		}
 	}
 	return nil
 }
 
-// othersOnMap calls f for every other player on p's map. srv.mu must be held.
-func (srv *Server) othersOnMap(p *Player, f func(other *Player)) {
-	for _, o := range srv.players {
-		if o != p && o.world == p.world && o.channel == p.channel && o.Map.ID() == p.Map.ID() {
-			f(o)
+// onMap calls f for every player on p's map, p as well, with what it looks like now.
+// srv.mu must be held, by p's owner.
+func (srv *Server) onMap(p *Player, f func(*member, *view)) {
+	for _, m := range srv.players {
+		if m.world != p.world || m.channel != p.channel {
+			continue
+		}
+		if v := m.now.Load(); v.mapID == p.Map.ID() {
+			f(m, v)
 		}
 	}
+}
+
+// othersOnMap is onMap without p.
+func (srv *Server) othersOnMap(p *Player, f func(*member, *view)) {
+	srv.onMap(p, func(m *member, v *view) {
+		if m != p.member {
+			f(m, v)
+		}
+	})
 }
 
 // broadcastGM sends to the game masters of a world. srv.mu must be held.
 // Port of net/server/Server.java broadcastGMMessage.
 func (srv *Server) broadcastGM(world int, w *packet.Writer) {
-	for _, p := range srv.players {
-		if p.world == world && p.Char.GMLevel > 1 {
-			p.send(w)
+	for _, m := range srv.players {
+		if m.world == world && m.gmLevel > 1 {
+			m.send(w)
 		}
 	}
 }

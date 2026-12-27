@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
@@ -40,48 +39,69 @@ func AutosaveFromEnv() (time.Duration, error) {
 	return d, nil
 }
 
-// saveState puts the saves of a player in order. Its lock is taken before Server.mu.
-type saveState struct {
-	mu   sync.Mutex
-	left bool // the last save was made: a later one could undo what a new login changed
-}
-
 // characterUpdate is a statement that saves a character. It holds copies, so the
-// character may change while it runs.
+// owner may go on changing the character while it runs.
 type characterUpdate struct {
 	id    int32
 	query string
 	args  []any
 }
 
-// saveCharacter stores a player's row in the characters table, with every column Java
-// updates. last is for a player that left: nothing is saved after that.
+// saveLast stores the row of a player that is leaving. Its owner calls it, after which
+// nothing is saved. An autosave that is being written is waited for: it is older.
 //
-// The items, skills, quests, keys and so on that Java saves with it are not: nothing on a
-// channel changes them yet, but for the Blessing of the Fairy, which every login sets.
+// The items, skills, quests, keys and so on that Java saves with the row are not saved:
+// nothing on a channel changes them yet, but for the Blessing of the Fairy, which every
+// login sets.
 //
 // Port of client/Character.java saveCharToDB, the characters part.
-func (srv *Server) saveCharacter(ctx context.Context, p *Player, last bool) error {
-	p.save.mu.Lock()
-	defer p.save.mu.Unlock()
-	if p.save.left {
-		return nil
-	}
-	p.save.left = last
-	u, err := srv.characterUpdate(p)
+func (srv *Server) saveLast(ctx context.Context, p *Player) error {
+	u, err := newCharacterUpdate(p)
 	if err != nil {
 		return err
 	}
+	if p.member != nil { // without one, nobody else could save it
+		p.member.saving.Lock()
+		defer p.member.saving.Unlock()
+	}
+	return srv.write(ctx, u)
+}
+
+// saveNow stores the row of a player in the world, as its owner says it is. It does nothing
+// if the player leaves, as that saves it: a save after that one could undo what a new login
+// changed. Java has the lock of saveCharToDB and its loggedIn check for that.
+func (srv *Server) saveNow(ctx context.Context, m *member) error {
+	m.saving.Lock()
+	defer m.saving.Unlock()
+	type result struct {
+		update characterUpdate
+		err    error
+	}
+	asking, cancel := context.WithTimeout(ctx, workTimeout) // the owner may be at the database
+	defer cancel()
+	r, err := ask(asking, m.session, func(p *Player) result {
+		u, err := newCharacterUpdate(p)
+		return result{u, err}
+	})
+	if errors.Is(err, errLeaving) {
+		return nil
+	}
+	if err = errors.Join(err, r.err); err != nil {
+		return err
+	}
+	return srv.write(ctx, r.update)
+}
+
+func (srv *Server) write(ctx context.Context, u characterUpdate) error {
 	ctx, cancel := context.WithTimeout(ctx, saveTimeout)
 	defer cancel()
 	return srv.store.SaveCharacter(ctx, u)
 }
 
-// characterUpdate makes the statement for a player as it is now. It refuses one that was
-// not loaded and put on a map: its row would be lost.
-func (srv *Server) characterUpdate(p *Player) (characterUpdate, error) {
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
+// newCharacterUpdate makes the statement for a player as it is now, with every column Java
+// updates. The owner calls it. It refuses a player that was not loaded and put on a map: its
+// row would be lost.
+func newCharacterUpdate(p *Player) (characterUpdate, error) {
 	if p.Char == nil || p.Char.ID <= 0 || p.Map == nil || p.session == nil {
 		return characterUpdate{}, errors.New("channel: refusing to save a player that is not fully loaded")
 	}
@@ -122,7 +142,7 @@ func (srv *Server) autosave(ctx context.Context, ch *world.Channel) {
 		case <-ticker.C:
 		}
 		srv.mu.Lock()
-		var players []*Player
+		var players []*member
 		for _, p := range srv.players {
 			if p.world == ch.WorldID() && p.channel == ch.ID() {
 				players = append(players, p)
@@ -134,8 +154,8 @@ func (srv *Server) autosave(ctx context.Context, ch *world.Channel) {
 				return // everyone is leaving, which saves them
 			}
 			// a save that has begun is finished
-			if err := srv.saveCharacter(context.WithoutCancel(ctx), p, false); err != nil {
-				srv.log.Error("autosave failed", "character", p.Char.ID, "err", err)
+			if err := srv.saveNow(context.WithoutCancel(ctx), p); err != nil {
+				srv.log.Error("autosave failed", "character", p.id, "err", err)
 			}
 		}
 	}

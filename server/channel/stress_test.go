@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -290,11 +291,14 @@ func TestStressTenConcurrentSessionsMoveAndChat(t *testing.T) {
 
 	sendWG.Wait()
 
-	// Wait for broadcasts from surviving sessions to arrive.
-	waitFor(t, func() bool {
-		return stats[0].moves.Load() >= int64(7*rounds) &&
-			stats[0].chats.Load() >= int64(7*rounds)
-	})
+	// Wait for broadcasts from surviving sessions to arrive, at every one of them.
+	for end := time.Now().Add(answerWait); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if !slices.ContainsFunc(stats[:8], func(st *stressStats) bool {
+			return st.moves.Load() < int64(7*rounds) || st.chats.Load() < int64(7*rounds)
+		}) {
+			break
+		}
+	}
 
 	// Verify surviving sessions received moves, chats, whispers, buddy & spouse chats.
 	for i := range 8 {
@@ -322,6 +326,10 @@ func TestStressTenConcurrentSessionsMoveAndChat(t *testing.T) {
 
 	for i := range numSessions {
 		id := int32(1000 + i)
+		// a player leaves the world first, and is saved and logged out after that
+		for end := time.Now().Add(answerWait); store.state(id) != database.NotLoggedIn && time.Now().Before(end); {
+			time.Sleep(time.Millisecond)
+		}
 		if st := store.state(id); st != database.NotLoggedIn {
 			t.Errorf("account %d final login state = %d, want NotLoggedIn", id, st)
 		}

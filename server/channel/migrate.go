@@ -80,13 +80,13 @@ func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 	id := r.ReadInt()
 	s.srv.mu.Lock()
 	online := s.srv.player(s.world, id)
-	var p *Player
-	if online != nil {
-		p = &Player{Char: online.Char} // for its account id, which does not change
-	}
 	s.srv.mu.Unlock()
 
-	if online == nil {
+	var p *Player
+	var account int32
+	if online != nil {
+		account = online.account
+	} else {
 		hwid, ok := s.srv.handoff.Take(s.remoteIP)
 		if !ok {
 			s.log.Info("refused a client that did not come from the login server", "character", id)
@@ -104,10 +104,10 @@ func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 			return err
 		}
 		p.sendExclusions() // Character.java:7050, so even a client refused below gets it
+		account = p.Char.AccountID
 		s.log.Debug("client came from the login server", "character", id, "hwid", hwid)
 	}
 
-	account := p.Char.AccountID
 	if _, busy := s.srv.attempting.LoadOrStore(account, nil); busy {
 		s.send(afterLoginError(10))
 		return nil

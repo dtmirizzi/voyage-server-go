@@ -37,16 +37,29 @@ func (f *fakeStore) saved() []characterUpdate {
 	return slices.Clone(f.saves)
 }
 
-// change changes a player in the world as a packet handler does.
-func (ts *testServer) change(t *testing.T, id int32, f func(*Player)) {
+// member returns a player in the world as other sessions know it.
+func (srv *Server) member(t *testing.T, id int32) *member {
 	t.Helper()
-	ts.mu.Lock()
-	defer ts.mu.Unlock()
-	p := ts.player(0, id)
-	if p == nil {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	m := srv.player(0, id)
+	if m == nil {
 		t.Fatalf("character %d is not in the world", id)
 	}
-	f(p)
+	return m
+}
+
+// change changes a player in the world as a packet handler does: in its own goroutine.
+func (srv *Server) change(t *testing.T, id int32, f func(*Player)) {
+	t.Helper()
+	_, err := ask(t.Context(), srv.member(t, id).session, func(p *Player) struct{} {
+		f(p)
+		srv.publish(p)
+		return struct{}{}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestSaveWhenTheConnectionEnds(t *testing.T) {
@@ -111,7 +124,7 @@ func TestHalfLoadedPlayerIsRefused(t *testing.T) {
 		"no map":     {Char: seedEvan().Char, session: &session{}},
 		"no session": {Char: seedEvan().Char, Map: m},
 	} {
-		if err := srv.saveCharacter(t.Context(), p, false); err == nil {
+		if err := srv.saveLast(t.Context(), p); err == nil {
 			t.Errorf("%s: saved", name)
 		}
 	}
@@ -150,8 +163,7 @@ func TestLastSaveIsLast(t *testing.T) {
 	store := newFakeStore()
 	ts := startServer(t, store, testMaps, fakeData{}, nil)
 	c, _ := ts.enter(t, 20, 200)
-	var p *Player
-	ts.change(t, 200, func(q *Player) { p = q })
+	evan := ts.member(t, 200)
 
 	began, goOn := make(chan struct{}, 2), make(chan struct{})
 	store.saving = func(characterUpdate) {
@@ -159,7 +171,7 @@ func TestLastSaveIsLast(t *testing.T) {
 		<-goOn
 	}
 	autosaved := make(chan error, 1)
-	go func() { autosaved <- ts.saveCharacter(context.Background(), p, false) }()
+	go func() { autosaved <- ts.saveNow(context.Background(), evan) }()
 	<-began
 	ts.change(t, 200, func(p *Player) { p.Char.Meso = 5 })
 	_ = c.conn.Close()
@@ -173,7 +185,7 @@ func TestLastSaveIsLast(t *testing.T) {
 	}
 	waitFor(t, func() bool { return store.state(20) == database.NotLoggedIn })
 
-	if err := ts.saveCharacter(t.Context(), p, false); err != nil {
+	if err := ts.saveNow(t.Context(), evan); err != nil {
 		t.Fatal(err)
 	}
 	saves := store.saved()

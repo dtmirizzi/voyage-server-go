@@ -798,26 +798,15 @@ func removePlayer(characterID int32) *packet.Writer {
 	return w
 }
 
-// spawnPlayer shows p to the player viewer: dropping in from above if entering, or else
-// the way its last move left it. There is nothing yet that could give a player buffs, a
-// chair, a shop, a chalkboard and so on, so they are all written as absent, and so is the
-// guild.
+// spawnPlayer shows a player to another one: dropping in from above if entering, or else the
+// way its last move left it. look is from member.look. There is nothing yet that could give a
+// player buffs, a chair, a shop, a chalkboard and so on, so they are all written as absent,
+// and so is the guild.
 // Port of tools/PacketCreator.java spawnPlayerMapObject.
-func (srv *Server) spawnPlayer(viewer, p *Player, entering bool) *packet.Writer {
-	c := p.Char
+func spawnPlayer(viewer *view, m *member, v *view, look []byte, entering bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SPAWN_PLAYER)
-	w.WriteInt(c.ID)
-	w.WriteByteInt(int(c.Level))
-	w.WriteMapleString(c.Name)
-	w.WriteMapleString("") // guild
-	w.WriteZeroBytes(6)
-	addForeignBuffs(w)
-	w.WriteShort(int(c.Job))
-	srv.addCharLook(w, p)
-	w.WriteInt(int32(c.Inventory(character.InventoryCash).CountByID(heartShapedChocolate)))
-	w.WriteInt(0) // item effect
-	w.WriteInt(0) // chair
-	at, stance, foothold := p.Position, p.Stance, p.Foothold
+	w.WriteBytes(look)
+	at, stance, foothold := v.position, v.stance, v.foothold
 	if entering {
 		at.Y -= 42
 		stance, foothold = 6, 0
@@ -825,6 +814,34 @@ func (srv *Server) spawnPlayer(viewer, p *Player, entering bool) *packet.Writer 
 	w.WritePos(at)
 	w.WriteByteInt(int(stance))
 	w.WriteShort(int(foothold))
+	w.WriteBytes(v.looks.rest)
+	addMarriageRingLook(w, viewer, m.id, v.looks.ring)
+	w.WriteBytes(v.looks.end)
+	return w
+}
+
+// spawnStart is what spawnPlayer writes up to the position, with these items worn.
+func spawnStart(p *Player, worn []*character.Item) []byte {
+	c := p.Char
+	w := packet.NewWriter()
+	w.WriteInt(c.ID)
+	w.WriteByteInt(int(c.Level))
+	w.WriteMapleString(c.Name)
+	w.WriteMapleString("") // guild
+	w.WriteZeroBytes(6)
+	addForeignBuffs(w)
+	w.WriteShort(int(c.Job))
+	addCharLook(w, p, worn)
+	w.WriteInt(int32(c.Inventory(character.InventoryCash).CountByID(heartShapedChocolate)))
+	w.WriteInt(0) // item effect
+	w.WriteInt(0) // chair
+	return w.Bytes()
+}
+
+// spawnRest is what spawnPlayer writes between the foothold and the marriage ring.
+func spawnRest(p *Player) []byte {
+	c := p.Char
+	w := packet.NewWriter()
 	w.WriteByteInt(0)
 	for i, pet := range p.Pets {
 		if pet != nil {
@@ -839,7 +856,12 @@ func (srv *Server) spawnPlayer(viewer, p *Player, entering bool) *packet.Writer 
 	w.WriteByteInt(0) // chalkboard
 	addRingLook(w, p.CrushRings)
 	addRingLook(w, p.FriendshipRings)
-	addMarriageRingLook(w, viewer, p)
+	return w.Bytes()
+}
+
+// spawnEnd is what spawnPlayer writes after the marriage ring.
+func spawnEnd(p *Player) []byte {
+	w := packet.NewWriter()
 	cards := receivedCards(p)
 	w.WriteBool(len(cards) > 0)
 	if len(cards) > 0 {
@@ -851,7 +873,7 @@ func (srv *Server) spawnPlayer(viewer, p *Player, entering bool) *packet.Writer 
 	w.WriteBool(false) // berserk
 	w.WriteByteInt(0)
 	w.WriteByteInt(0) // team
-	return w
+	return w.Bytes()
 }
 
 // heartShapedChocolate shows how many a character has. Port of constants/id/ItemId.java.
@@ -876,14 +898,14 @@ func addForeignBuffs(w *packet.Writer) {
 }
 
 // Port of tools/PacketCreator.java addCharLook, with mega false.
-func (srv *Server) addCharLook(w *packet.Writer, p *Player) {
+func addCharLook(w *packet.Writer, p *Player, worn []*character.Item) {
 	c := p.Char
 	w.WriteByteInt(int(c.Gender))
 	w.WriteByteInt(int(c.Skin))
 	w.WriteInt(c.Face)
 	w.WriteBool(true)
 	w.WriteInt(c.Hair)
-	srv.addCharEquips(w, p)
+	addCharEquips(w, p, worn)
 }
 
 // lookSlots maps a body slot to an item id and keeps the order of insertion.
@@ -910,12 +932,12 @@ func (l *lookSlots) write(w *packet.Writer) {
 	w.WriteByteInt(0xFF)
 }
 
-// addCharEquips writes the visible items, then the ones that cash items cover.
+// addCharEquips writes the visible ones of the worn items, then the ones that cash items cover.
 // Port of tools/PacketCreator.java addCharEquips.
-func (srv *Server) addCharEquips(w *packet.Writer, p *Player) {
+func addCharEquips(w *packet.Writer, p *Player, worn []*character.Item) {
 	const cashWeapon = 111
 	var shown, covered lookSlots
-	for _, it := range srv.wornEquips(p) {
+	for _, it := range worn {
 		slot := int16(int8(-it.Position))
 		_, taken := shown.items[slot]
 		switch {
@@ -947,40 +969,6 @@ func (srv *Server) addCharEquips(w *packet.Writer, p *Player) {
 	}
 }
 
-// wornEquips returns the equipment whose requirements the character meets, counting all
-// equipment's stats. As in Java only the first call checks; later ones return everything.
-// Port of server/ItemInformationProvider.java canWearEquipment(Character, Collection).
-func (srv *Server) wornEquips(p *Player) []*character.Item {
-	c := p.Char
-	items := c.Inventory(character.InventoryEquipped).Items()
-	if p.equipsChecked || c.Job.IsGM() {
-		return items
-	}
-	p.equipsChecked = true
-	str, dex, int_, luk := c.Str, c.Dex, c.Int, c.Luk
-	for _, it := range items {
-		if e := it.Equip; e != nil {
-			str += int32(e.Str)
-			dex += int32(e.Dex)
-			int_ += int32(e.Int)
-			luk += int32(e.Luk)
-		}
-	}
-	var worn []*character.Item
-	for _, it := range items {
-		r := srv.data.Equip(it.ItemID)
-		if r.ReqLevel > c.Level || r.ReqDex > dex || r.ReqStr > str || r.ReqLuk > luk || r.ReqInt > int_ ||
-			r.ReqFame > 0 && r.ReqFame > c.Fame {
-			continue
-		}
-		if it.Equip != nil {
-			it.Equip.Wearing = true
-		}
-		worn = append(worn, it)
-	}
-	return worn
-}
-
 // addRingLook writes the first ring that is worn.
 // Port of tools/PacketCreator.java addRingLook.
 func addRingLook(w *packet.Writer, rings []Ring) {
@@ -996,19 +984,19 @@ func addRingLook(w *packet.Writer, rings []Ring) {
 	w.WriteByteInt(0)
 }
 
+// addMarriageRingLook writes the worn ring of the character id, or none if it is nil.
 // Port of tools/PacketCreator.java addMarriageRingLook.
-func addMarriageRingLook(w *packet.Writer, viewer, p *Player) {
-	r := p.MarriageRing
-	if p.Char.PartnerID <= 0 || r == nil || !r.Worn {
+func addMarriageRingLook(w *packet.Writer, viewer *view, id int32, r *Ring) {
+	if r == nil {
 		w.WriteByteInt(0)
 		return
 	}
 	w.WriteByteInt(1)
-	if viewer.Char.PartnerID == p.Char.ID {
+	if viewer.partnerID == id {
 		w.WriteInt(0)
 		w.WriteInt(0)
 	} else {
-		w.WriteInt(p.Char.ID)
+		w.WriteInt(id)
 		w.WriteInt(r.PartnerID)
 	}
 	w.WriteInt(r.ItemID)

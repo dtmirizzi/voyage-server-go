@@ -43,6 +43,9 @@ type session struct {
 	log            *slog.Logger
 	out            chan []byte // unencrypted packets
 
+	inbox   chan func(*Player) // what others want done with the player, see post
+	leaving chan struct{}      // closed when nothing more is done from the inbox
+
 	player *Player // nil until it entered the world
 	pongs  int     // pong packets received
 }
@@ -60,6 +63,8 @@ func newSession(srv *Server, ch *world.Channel, conn net.Conn) *session {
 		remoteIP: ip,
 		log:      srv.log.With("remote", ip, "channel", ch.ID()),
 		out:      make(chan []byte, sendQueue),
+		inbox:    make(chan func(*Player), inboxSize),
+		leaving:  make(chan struct{}),
 	}
 }
 
@@ -163,7 +168,8 @@ func (s *session) run(ctx context.Context) {
 	<-writerDone
 }
 
-// loop handles packets and timers one at a time until the connection ends.
+// loop handles packets, timers and what others post one at a time until the connection
+// ends. Everything that is done with the player is done here, or in leaveWorld after it.
 func (s *session) loop(ctx context.Context, packets <-chan []byte) {
 	idle := time.NewTimer(s.srv.timing.idle)
 	defer idle.Stop()
@@ -177,6 +183,8 @@ func (s *session) loop(ctx context.Context, packets <-chan []byte) {
 			}
 			idle.Reset(s.srv.timing.idle)
 			s.within(ctx, func(ctx context.Context) { s.dispatch(ctx, payload) })
+		case do := <-s.inbox: // only a player in the world is known to anyone
+			do(s.player)
 		case <-idle.C:
 			// Port of client/Client.java checkIfIdle.
 			pingedWith = s.pongs
@@ -316,11 +324,12 @@ func (s *session) leaveWorld(ctx context.Context) {
 		return
 	}
 	s.player = nil
+	close(s.leaving)
 	func() {
 		s.srv.mu.Lock()
 		defer s.srv.mu.Unlock()
 		for i, o := range s.srv.players {
-			if o == p {
+			if o == p.member {
 				s.srv.players = append(s.srv.players[:i:i], s.srv.players[i+1:]...)
 				break
 			}
@@ -329,12 +338,12 @@ func (s *session) leaveWorld(ctx context.Context) {
 			partner.send(partnerMoved(p.Char.ID, -1))
 		}
 		s.srv.groups.PartyOnline(p, false)
-		s.srv.othersOnMap(p, func(o *Player) { o.send(removePlayer(p.Char.ID)) })
+		s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
 		s.srv.tellBuddies(p, -1)
 	}()
 	s.ch.RemovePlayer()
 	// before the account is logged out: the next login must find what is saved here
-	if err := s.srv.saveCharacter(ctx, p, true); err != nil {
+	if err := s.srv.saveLast(ctx, p); err != nil {
 		s.log.Error("could not save the character", "character", p.Char.ID, "name", p.Char.Name, "err", err)
 	}
 	if err := s.srv.store.SetLastLogout(ctx, p.Char.ID, s.srv.now()); err != nil {

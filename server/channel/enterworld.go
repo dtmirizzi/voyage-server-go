@@ -85,9 +85,13 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	}
 	timers := srv.questTimers(p, now)
 
-	looks := srv.lockWithLooks(p)
+	p.placePets()
+	p.member = newMember(p)
+	srv.publish(p)
+
+	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	srv.players = append(srv.players, p)
+	srv.players = append(srv.players, p.member)
 	s.send(serverMessage(s.ch.ServerMessage())) // 228, in Channel.addPlayer
 
 	s.send(info)                                                        // 243
@@ -97,11 +101,11 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.send(autoPot(opcodes.Send_AUTO_HP_POT, p.Keys[autoHPKey].Action)) // 255
 	s.send(autoPot(opcodes.Send_AUTO_MP_POT, p.Keys[autoMPKey].Action)) // 258
 
-	srv.enterMap(p, looks) // 260
+	srv.enterMap(p) // 260
 
 	srv.tellBuddies(p, s.channel) // 265
 	for _, b := range p.Buddies { // 266-270
-		if o := srv.player(p.world, b.ID); o != nil && o.buddy(c.ID) != nil {
+		if o := srv.player(p.world, b.ID); o != nil && o.now.Load().buddies[c.ID] {
 			b.Channel = o.channel
 		}
 	}
@@ -127,7 +131,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 		p.BuddyRequests = p.BuddyRequests[:n-1]
 		channel := -1
 		for _, o := range srv.players {
-			if o.world == p.world && o.Char.Name == r.Name {
+			if o.world == p.world && o.name == r.Name {
 				channel = o.channel
 			}
 		}
@@ -161,7 +165,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 		s.send(parcelNotice(quick)) // 412
 	}
 	if partner := srv.partner(p); partner != nil { // 424-432
-		s.send(partnerMoved(partner.Char.ID, partner.Char.MapID))
+		s.send(partnerMoved(partner.id, partner.now.Load().mapID))
 		partner.send(partnerMoved(c.ID, c.MapID))
 	}
 	if srv.cfg.ScriptedNPCs != nil {
@@ -170,62 +174,35 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.log.Info("player entered", "character", c.ID, "name", c.Name, "map", c.MapID)
 }
 
-// knownEquips is GameData with the equipment that was looked up beforehand.
-type knownEquips struct {
-	GameData
-	equips map[int32]EquipInfo
-}
-
-func (k knownEquips) Equip(itemID int32) EquipInfo { return k.equips[itemID] }
-
-// lockWithLooks locks srv.mu once it has the info of all equipment that showing p and the
-// others on its map to each other needs. It returns a server to write their looks with,
-// which does not go to the game data for that.
-//
-// Who is on the map is only known under the lock, and the info must be looked up without
-// it, so this goes on until nobody has come whose equipment is still unknown.
-func (srv *Server) lockWithLooks(p *Player) *Server {
-	known := make(map[int32]EquipInfo)
-	for {
-		var missing []int32
-		need := func(o *Player) {
-			if o.equipsChecked || o.Char.Job.IsGM() {
-				return // wornEquips does not look
-			}
-			for _, it := range o.Char.Inventory(character.InventoryEquipped).Items() {
-				if _, ok := known[it.ItemID]; !ok {
-					missing = append(missing, it.ItemID)
-				}
-			}
-		}
-		srv.mu.Lock()
-		need(p)
-		srv.othersOnMap(p, need)
-		if len(missing) == 0 {
-			return &Server{data: knownEquips{srv.data, known}}
-		}
-		srv.mu.Unlock()
-		for _, id := range missing {
-			known[id] = srv.data.Equip(id)
-		}
-	}
-}
-
-// enterMap shows a player to the others on its map, and them to it. srv.mu must be held,
-// and looks is from lockWithLooks.
-// Port of server/maps/MapleMap.java addPlayer and sendObjectPlacement.
-func (srv *Server) enterMap(p *Player, looks *Server) {
-	for i, pet := range p.Pets {
+// placePets puts the summoned pets where the player is.
+// Port of the part of server/maps/MapleMap.java addPlayer that does so.
+func (p *Player) placePets() {
+	for _, pet := range p.Pets {
 		if pet == nil {
 			break
 		}
 		pet.Position = p.Map.GroundBelow(p.Position)
+	}
+}
+
+// enterMap shows a player to the others on its map, and them to it. srv.mu must be held.
+// Port of server/maps/MapleMap.java addPlayer and sendObjectPlacement.
+func (srv *Server) enterMap(p *Player) {
+	for i, pet := range p.Pets {
+		if pet == nil {
+			break
+		}
 		p.send(showPet(p, i)) // 2409
 	}
-	p.sendExclusions()                                                             // 2414
-	srv.othersOnMap(p, func(o *Player) { o.send(looks.spawnPlayer(o, p, true)) })  // 2450
-	srv.othersOnMap(p, func(o *Player) { p.send(looks.spawnPlayer(p, o, false)) }) // 2453
-	p.send(resetForcedStats())                                                     // 2497
+	p.sendExclusions() // 2414
+	me, mine := p.member, p.member.now.Load()
+	srv.othersOnMap(p, func(o *member, v *view) {
+		o.send(spawnPlayer(v, me, mine, me.look(mine), true)) // 2450
+	})
+	srv.othersOnMap(p, func(o *member, v *view) {
+		p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
+	})
+	p.send(resetForcedStats()) // 2497
 }
 
 // sendExclusions sends what the summoned pets do not pick up.
@@ -239,22 +216,32 @@ func (p *Player) sendExclusions() {
 }
 
 // tellBuddies tells a player's online buddies which channel it is on, -1 for none.
-// srv.mu must be held. Port of net/server/world/World.java updateBuddies.
+// srv.mu must be held.
+//
+// Their lists are theirs to change, in the order of these calls. The packets are sent at
+// once instead, so that they stay between what Java sends before and after them.
+//
+// Port of net/server/world/World.java updateBuddies.
 func (srv *Server) tellBuddies(p *Player, channel int) {
+	id := p.Char.ID
 	for _, b := range p.Buddies {
 		o := srv.player(p.world, b.ID)
-		if o == nil {
+		if o == nil || !o.now.Load().buddies[id] {
 			continue
 		}
-		if me := o.buddy(p.Char.ID); me != nil {
-			me.Channel = channel
-			o.send(buddyChannel(p.Char.ID, max(channel-1, -1)))
+		o.send(buddyChannel(id, max(channel-1, -1)))
+		if !o.session.post(func(o *Player) {
+			if me := o.buddy(id); me != nil {
+				me.Channel = channel
+			}
+		}) {
+			o.session.close() // as with packets: one that does not keep up is dropped
 		}
 	}
 }
 
 // partner returns the online spouse of a player, or nil. srv.mu must be held.
-func (srv *Server) partner(p *Player) *Player {
+func (srv *Server) partner(p *Player) *member {
 	if p.Char.PartnerID <= 0 {
 		return nil
 	}

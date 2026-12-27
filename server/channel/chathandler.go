@@ -2,113 +2,36 @@ package channel
 
 import (
 	"errors"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
-	"weak"
 
 	"github.com/dtmirizzi/voyage-go/chat"
 	"github.com/dtmirizzi/voyage-go/net/packet"
 )
 
-// Per-player and per-server chat runtime state kept outside Player and Server
-// structs so chat wiring does not contend with other channel-server tasks.
-// Weak keys with runtime.AddCleanup ensure entries are reclaimed when a Player
-// or Server is garbage-collected.
-
-type playerChatState struct {
-	mu                 sync.Mutex
+// chatState is what chat needs of a player and the character's row does not have. It is a
+// part of the Player, so its owner's alone; what others look at is in the view.
+type chatState struct {
 	lastSpam           time.Time
-	hidden             bool
-	whiteChat          bool
-	inCashShop         bool
+	hidden             bool // from players, by a game master; in the view
+	whiteChat          bool // a game master's white background
+	inCashShop         bool // in the view
 	lastCommandMessage string
 	expDisabled        bool
 	chalkboard         string
 }
 
-type serverChatState struct {
-	mu         sync.Mutex
-	dispatcher *chat.Dispatcher
-	startedAt  time.Time
-	mutedMaps  map[int32]bool
-}
-
-var (
-	playerChatMu     sync.Mutex
-	playerChatStates = make(map[weak.Pointer[Player]]*playerChatState)
-
-	serverChatMu     sync.Mutex
-	serverChatStates = make(map[weak.Pointer[Server]]*serverChatState)
-)
-
-func getPlayerChatState(p *Player) *playerChatState {
-	wp := weak.Make(p)
-	playerChatMu.Lock()
-	defer playerChatMu.Unlock()
-	if st, ok := playerChatStates[wp]; ok {
-		return st
-	}
-	st := &playerChatState{}
-	playerChatStates[wp] = st
-	runtime.AddCleanup(p, func(k weak.Pointer[Player]) {
-		playerChatMu.Lock()
-		delete(playerChatStates, k)
-		playerChatMu.Unlock()
-	}, wp)
-	return st
-}
-
-func getServerChatState(srv *Server) *serverChatState {
-	wp := weak.Make(srv)
-	serverChatMu.Lock()
-	defer serverChatMu.Unlock()
-	if st, ok := serverChatStates[wp]; ok {
-		return st
-	}
-	st := &serverChatState{
-		dispatcher: chat.NewDefaultDispatcher(),
-		startedAt:  srv.now(),
-		mutedMaps:  make(map[int32]bool),
-	}
-	serverChatStates[wp] = st
-	runtime.AddCleanup(srv, func(k weak.Pointer[Server]) {
-		serverChatMu.Lock()
-		delete(serverChatStates, k)
-		serverChatMu.Unlock()
-	}, wp)
-	return st
-}
-
-// setHidden sets a player's GM hide visibility flag for chat routing.
-func (p *Player) setHidden(hidden bool) {
-	st := getPlayerChatState(p)
-	st.mu.Lock()
-	st.hidden = hidden
-	st.mu.Unlock()
-}
-
-// setWhiteChat sets whether a GM player uses the white-background chat style.
-func (p *Player) setWhiteChat(enabled bool) {
-	st := getPlayerChatState(p)
-	st.mu.Lock()
-	st.whiteChat = enabled
-	st.mu.Unlock()
-}
-
 // setMapMuted toggles whether general chat is muted for non-GMs on mapID.
 func (srv *Server) setMapMuted(mapID int32, muted bool) {
-	st := getServerChatState(srv)
-	st.mu.Lock()
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
 	if muted {
-		st.mutedMaps[mapID] = true
+		srv.mutedMaps[mapID] = true
 	} else {
-		delete(st.mutedMaps, mapID)
+		delete(srv.mutedMaps, mapID)
 	}
-	st.mu.Unlock()
 }
 
 // handleChat handles Recv_GENERAL_CHAT (0x0031): validates via chat/, routes @/!
@@ -136,11 +59,8 @@ func (s *session) handleChat(r *packet.Reader) (err error) {
 		return nil
 	}
 
-	srvChat := getServerChatState(s.srv)
 	adapter := newChatPlayerAdapter(s, p)
-	cmdCtx := s.newCommandContext(p, adapter, srvChat)
-
-	_, err = chat.HandleGeneralChat(s.srv.now(), adapter, srvChat.dispatcher, cmdCtx, r)
+	_, err = chat.HandleGeneralChat(s.srv.now(), adapter, s.srv.commands, s.newCommandContext(p, adapter), r)
 	return err
 }
 
@@ -220,101 +140,47 @@ func (s *session) handleCloseChalkboard() {
 	chat.HandleCloseChalkboard(newChatPlayerAdapter(s, p))
 }
 
-func (s *session) newCommandContext(p *Player, adapter *chatPlayerAdapter, srvChat *serverChatState) *chat.CommandContext {
+func (s *session) newCommandContext(p *Player, adapter *chatPlayerAdapter) *chat.CommandContext {
 	return &chat.CommandContext{
 		Player:        adapter,
 		ExpToggle:     adapter,
 		Stats:         adapter,
 		Online:        worldOnlineProvider{srv: s.srv, world: p.world},
-		ServerStarted: srvChat.startedAt,
+		ServerStarted: s.srv.started,
 		Now:           s.srv.now,
 	}
 }
 
-// chatPlayerAdapter bridges channel's session/Player to the chat package's handler
-// and command interfaces.
+// chatPlayerAdapter is the player whose packet is handled, for the chat package. It uses
+// the Player itself, so it is only for the player's own goroutine. Others are a
+// remotePlayer.
 type chatPlayerAdapter struct {
-	s  *session
-	p  *Player
-	st *playerChatState
+	s *session
+	p *Player
 }
 
 func newChatPlayerAdapter(s *session, p *Player) *chatPlayerAdapter {
-	return &chatPlayerAdapter{
-		s:  s,
-		p:  p,
-		st: getPlayerChatState(p),
-	}
+	return &chatPlayerAdapter{s: s, p: p}
 }
 
 func (a *chatPlayerAdapter) ID() int32    { return a.p.Char.ID }
 func (a *chatPlayerAdapter) Name() string { return a.p.Char.Name }
 
-func (a *chatPlayerAdapter) GMLevel() int {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	return int(a.p.Char.GMLevel)
-}
-
-func (a *chatPlayerAdapter) Hidden() bool {
-	a.st.mu.Lock()
-	defer a.st.mu.Unlock()
-	return a.st.hidden
-}
-
-func (a *chatPlayerAdapter) WhiteChat() bool {
-	a.st.mu.Lock()
-	defer a.st.mu.Unlock()
-	return a.st.whiteChat
-}
+func (a *chatPlayerAdapter) GMLevel() int           { return int(a.p.Char.GMLevel) }
+func (a *chatPlayerAdapter) Hidden() bool           { return a.p.chat.hidden }
+func (a *chatPlayerAdapter) WhiteChat() bool        { return a.p.chat.whiteChat }
+func (a *chatPlayerAdapter) Channel() int           { return a.p.channel }
+func (a *chatPlayerAdapter) MapID() int32           { return a.p.Map.ID() }
+func (a *chatPlayerAdapter) Position() packet.Point { return a.p.Position }
+func (a *chatPlayerAdapter) InCashShop() bool       { return a.p.chat.inCashShop }
+func (a *chatPlayerAdapter) PartnerID() int32       { return a.p.Char.PartnerID }
+func (a *chatPlayerAdapter) HasParty() bool         { return a.p.Char.PartyID > 0 }
+func (a *chatPlayerAdapter) GuildID() int32         { return a.p.Char.GuildID }
 
 func (a *chatPlayerAdapter) MapMuted() bool {
-	mapID := a.MapID()
-	srvChat := getServerChatState(a.s.srv)
-	srvChat.mu.Lock()
-	defer srvChat.mu.Unlock()
-	return srvChat.mutedMaps[mapID]
-}
-
-func (a *chatPlayerAdapter) Channel() int { return a.p.channel }
-
-func (a *chatPlayerAdapter) MapID() int32 {
 	a.s.srv.mu.Lock()
 	defer a.s.srv.mu.Unlock()
-	if a.p.Map != nil {
-		return a.p.Map.ID()
-	}
-	return a.p.Char.MapID
-}
-
-func (a *chatPlayerAdapter) Position() packet.Point {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	return a.p.Position
-}
-
-func (a *chatPlayerAdapter) InCashShop() bool {
-	a.st.mu.Lock()
-	defer a.st.mu.Unlock()
-	return a.st.inCashShop
-}
-
-func (a *chatPlayerAdapter) PartnerID() int32 {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	return a.p.Char.PartnerID
-}
-
-func (a *chatPlayerAdapter) HasParty() bool {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	return a.p.Char.PartyID > 0
-}
-
-func (a *chatPlayerAdapter) GuildID() int32 {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	return a.p.Char.GuildID
+	return a.s.srv.mutedMaps[a.MapID()]
 }
 
 func (a *chatPlayerAdapter) AllianceID() int32 {
@@ -322,45 +188,15 @@ func (a *chatPlayerAdapter) AllianceID() int32 {
 	return 0
 }
 
-func (a *chatPlayerAdapter) HasVisibleBuddy(charID int32) bool {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	return a.p.buddy(charID) != nil
-}
+func (a *chatPlayerAdapter) HasVisibleBuddy(charID int32) bool { return a.p.buddy(charID) != nil }
 
-func (a *chatPlayerAdapter) LastChatSpam() time.Time {
-	a.st.mu.Lock()
-	defer a.st.mu.Unlock()
-	return a.st.lastSpam
-}
+func (a *chatPlayerAdapter) LastChatSpam() time.Time          { return a.p.chat.lastSpam }
+func (a *chatPlayerAdapter) RecordChatSpam(now time.Time)     { a.p.chat.lastSpam = now }
+func (a *chatPlayerAdapter) SetLastCommandMessage(msg string) { a.p.chat.lastCommandMessage = msg }
+func (a *chatPlayerAdapter) ToggleExpGain()                   { a.p.chat.expDisabled = !a.p.chat.expDisabled }
+func (a *chatPlayerAdapter) ClearChalkboard()                 { a.p.chat.chalkboard = "" }
 
-func (a *chatPlayerAdapter) RecordChatSpam(now time.Time) {
-	a.st.mu.Lock()
-	a.st.lastSpam = now
-	a.st.mu.Unlock()
-}
-
-func (a *chatPlayerAdapter) SetLastCommandMessage(msg string) {
-	a.st.mu.Lock()
-	a.st.lastCommandMessage = msg
-	a.st.mu.Unlock()
-}
-
-func (a *chatPlayerAdapter) ToggleExpGain() {
-	a.st.mu.Lock()
-	a.st.expDisabled = !a.st.expDisabled
-	a.st.mu.Unlock()
-}
-
-func (a *chatPlayerAdapter) ClearChalkboard() {
-	a.st.mu.Lock()
-	a.st.chalkboard = ""
-	a.st.mu.Unlock()
-}
-
-func (a *chatPlayerAdapter) SendPacket(w *packet.Writer) {
-	a.p.send(w)
-}
+func (a *chatPlayerAdapter) SendPacket(w *packet.Writer) { a.p.send(w) }
 
 // BroadcastMap sends w to everyone on p's map (self + others).
 // Ported from server/maps/MapleMap.java:broadcastMessage(Packet).
@@ -368,11 +204,7 @@ func (a *chatPlayerAdapter) BroadcastMap(w *packet.Writer) {
 	srv := a.s.srv
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	for _, o := range srv.players {
-		if sameMap(o, a.p) {
-			o.send(w)
-		}
-	}
+	srv.onMap(a.p, func(m *member, _ *view) { m.send(w) })
 }
 
 // BroadcastMapGM sends w only to GMs (GMLevel > 1) on p's map (including self if GM).
@@ -381,20 +213,20 @@ func (a *chatPlayerAdapter) BroadcastMapGM(w *packet.Writer) {
 	srv := a.s.srv
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	for _, o := range srv.players {
-		if sameMap(o, a.p) && chat.IsGM(int(o.Char.GMLevel)) {
-			o.send(w)
+	srv.onMap(a.p, func(m *member, _ *view) {
+		if chat.IsGM(int(m.gmLevel)) {
+			m.send(w)
 		}
-	}
+	})
 }
 
 func (a *chatPlayerAdapter) BroadcastWorld(w *packet.Writer) {
 	srv := a.s.srv
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	for _, o := range srv.players {
-		if o.world == a.p.world {
-			o.send(w)
+	for _, m := range srv.players {
+		if m.world == a.p.world {
+			m.send(w)
 		}
 	}
 }
@@ -403,9 +235,9 @@ func (a *chatPlayerAdapter) BroadcastChannel(w *packet.Writer) {
 	srv := a.s.srv
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	for _, o := range srv.players {
-		if o.world == a.p.world && o.channel == a.p.channel {
-			o.send(w)
+	for _, m := range srv.players {
+		if m.world == a.p.world && m.channel == a.p.channel {
+			m.send(w)
 		}
 	}
 }
@@ -418,68 +250,66 @@ func (a *chatPlayerAdapter) Disconnect() {
 	a.s.close()
 }
 
-func (a *chatPlayerAdapter) RemainingAP() int {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	return int(a.p.Char.RemainingAP)
+func (a *chatPlayerAdapter) RemainingAP() int { return int(a.p.Char.RemainingAP) }
+
+// stat returns where a stat is kept, or nil.
+func (a *chatPlayerAdapter) stat(kind chat.StatKind) *int32 {
+	switch kind {
+	case chat.StatStr:
+		return &a.p.Char.Str
+	case chat.StatDex:
+		return &a.p.Char.Dex
+	case chat.StatInt:
+		return &a.p.Char.Int
+	case chat.StatLuk:
+		return &a.p.Char.Luk
+	default:
+		return nil
+	}
 }
 
 func (a *chatPlayerAdapter) StatValue(kind chat.StatKind) int {
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	switch kind {
-	case chat.StatStr:
-		return int(a.p.Char.Str)
-	case chat.StatDex:
-		return int(a.p.Char.Dex)
-	case chat.StatInt:
-		return int(a.p.Char.Int)
-	case chat.StatLuk:
-		return int(a.p.Char.Luk)
-	default:
-		return 0
+	if stat := a.stat(kind); stat != nil {
+		return int(*stat)
 	}
+	return 0
 }
 
 func (a *chatPlayerAdapter) AssignStat(kind chat.StatKind, amount int) bool {
-	if amount <= 0 {
+	stat := a.stat(kind)
+	if stat == nil || amount <= 0 || int(a.p.Char.RemainingAP) < amount || int(*stat)+amount > chat.DefaultMaxAP {
 		return false
 	}
-	a.s.srv.mu.Lock()
-	defer a.s.srv.mu.Unlock()
-	if int(a.p.Char.RemainingAP) < amount {
-		return false
-	}
-	var field *int32
-	switch kind {
-	case chat.StatStr:
-		field = &a.p.Char.Str
-	case chat.StatDex:
-		field = &a.p.Char.Dex
-	case chat.StatInt:
-		field = &a.p.Char.Int
-	case chat.StatLuk:
-		field = &a.p.Char.Luk
-	default:
-		return false
-	}
-	if int(*field)+amount > chat.DefaultMaxAP {
-		return false
-	}
-	*field += int32(amount)
+	*stat += int32(amount)
 	a.p.Char.RemainingAP -= int32(amount)
+	a.s.srv.publish(a.p) // it may now be able to wear more
 	return true
 }
 
-func sameMap(a, b *Player) bool {
-	if a.world != b.world || a.channel != b.channel {
-		return false
-	}
-	if a.Map == nil || b.Map == nil {
-		return a.Char.MapID == b.Char.MapID
-	}
-	return a.Map.ID() == b.Map.ID()
+// remotePlayer is another player for the chat package, as it was when it was looked up.
+// So where it is and on which map belong together.
+type remotePlayer struct {
+	*member
+	v *view
 }
+
+func (r remotePlayer) ID() int32                         { return r.id }
+func (r remotePlayer) Name() string                      { return r.name }
+func (r remotePlayer) GMLevel() int                      { return int(r.gmLevel) }
+func (r remotePlayer) Channel() int                      { return r.channel }
+func (r remotePlayer) Hidden() bool                      { return r.v.hidden }
+func (r remotePlayer) MapID() int32                      { return r.v.mapID }
+func (r remotePlayer) Position() packet.Point            { return r.v.position }
+func (r remotePlayer) InCashShop() bool                  { return r.v.inCashShop }
+func (r remotePlayer) HasVisibleBuddy(charID int32) bool { return r.v.buddies[charID] }
+func (r remotePlayer) SendPacket(w *packet.Writer)       { r.send(w) }
+
+// The rest of chat.WhisperPlayer is about who talks, which a remotePlayer never does.
+
+func (r remotePlayer) LastChatSpam() time.Time  { return time.Time{} }
+func (r remotePlayer) RecordChatSpam(time.Time) {}
+func (r remotePlayer) AlertPacketEdit(string)   {}
+func (r remotePlayer) Disconnect()              { r.session.close() }
 
 // worldPlayerLookup implements chat.PlayerLookup over Server.players for a single world.
 // Name lookup is case-insensitive, matching net/server/PlayerStorage.java:getCharacterByName.
@@ -491,9 +321,9 @@ type worldPlayerLookup struct {
 func (l worldPlayerLookup) FindByName(name string) chat.WhisperPlayer {
 	l.srv.mu.Lock()
 	defer l.srv.mu.Unlock()
-	for _, o := range l.srv.players {
-		if o.world == l.world && strings.EqualFold(o.Char.Name, name) {
-			return newChatPlayerAdapter(o.session, o)
+	for _, m := range l.srv.players {
+		if m.world == l.world && strings.EqualFold(m.name, name) {
+			return remotePlayer{m, m.now.Load()}
 		}
 	}
 	return nil
@@ -502,11 +332,11 @@ func (l worldPlayerLookup) FindByName(name string) chat.WhisperPlayer {
 func (l worldPlayerLookup) FindByID(id int32) chat.WhisperPlayer {
 	l.srv.mu.Lock()
 	defer l.srv.mu.Unlock()
-	o := l.srv.player(l.world, id)
-	if o == nil {
+	m := l.srv.player(l.world, id)
+	if m == nil {
 		return nil
 	}
-	return newChatPlayerAdapter(o.session, o)
+	return remotePlayer{m, m.now.Load()}
 }
 
 // channelMultiChatRouter delivers buddy chat; party/guild/alliance chat are left
@@ -545,9 +375,9 @@ func (w worldOnlineProvider) OnlineChannels() []chat.OnlineChannel {
 			channelIDs = append(channelIDs, o.channel)
 		}
 		byChannel[o.channel] = append(byChannel[o.channel], chat.OnlinePlayer{
-			Name:    o.Char.Name,
-			GMLevel: int(o.Char.GMLevel),
-			MapName: mapDisplayName(o),
+			Name:    o.name,
+			GMLevel: int(o.gmLevel),
+			MapName: stringMapID(o.now.Load().mapID),
 		})
 	}
 	slices.Sort(channelIDs)
@@ -556,13 +386,6 @@ func (w worldOnlineProvider) OnlineChannels() []chat.OnlineChannel {
 		out = append(out, chat.OnlineChannel{ChannelID: chID, Players: byChannel[chID]})
 	}
 	return out
-}
-
-func mapDisplayName(p *Player) string {
-	if p.Map != nil {
-		return stringMapID(p.Map.ID())
-	}
-	return stringMapID(p.Char.MapID)
 }
 
 func stringMapID(id int32) string {

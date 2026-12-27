@@ -42,7 +42,8 @@ func (ts *testServer) where(t *testing.T, id int32) where {
 	if p == nil {
 		t.Fatalf("player %d is not there", id)
 	}
-	return where{p.Position, p.Stance, p.Foothold}
+	v := p.now.Load()
+	return where{v.position, v.stance, v.foothold}
 }
 
 const (
