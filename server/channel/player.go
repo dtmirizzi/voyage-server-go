@@ -53,6 +53,7 @@ type Player struct {
 	world         int
 	channel       int  // the one it is on
 	equipsChecked bool // see wornEquips
+	save          saveState
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.

@@ -124,6 +124,12 @@ func serveChannel(ctx context.Context, handoff *channel.Handoff) error {
 	if key := os.Getenv("VOYAGE_CLIENT_KEY"); key != "" {
 		cfg.AuthenticatedClient, cfg.ClientKey = true, key
 	}
+	if cfg.Autosave, err = channel.AutosaveFromEnv(); err != nil {
+		return err
+	}
+	if !game.Server.UseAutosave {
+		cfg.Autosave = 0
+	}
 	ch := world.FromConfig(game)[0].Channel(1)
 	if port != ch.Port() {
 		slog.Warn("the login server sends clients to another port than the channel's", "sent to", ch.Port(), "channel", port)

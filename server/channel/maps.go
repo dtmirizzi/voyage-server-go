@@ -29,6 +29,9 @@ type MapHandle interface {
 	Portal(id int32) (packet.Point, bool)
 	// GroundBelow returns the point just above the foothold under p.
 	GroundBelow(p packet.Point) packet.Point
+	// SavePoint returns the map and the spawn point where a character that leaves the
+	// game at a point comes back.
+	SavePoint(at packet.Point, dead bool) (mapID, spawnPoint int32)
 }
 
 // GameMaps is the Maps of the game data. The maps are shared by all channels, as nothing

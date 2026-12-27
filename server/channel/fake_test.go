@@ -32,6 +32,9 @@ type fakeStore struct {
 	logouts map[int32]time.Time
 	history []database.LoginState // everything stored
 
+	saves  []characterUpdate
+	saving func(characterUpdate) // if set, called before a save is stored
+
 	checking chan struct{} // if set, AccountLoginState announces itself here and waits
 }
 
@@ -102,6 +105,16 @@ func (f *fakeStore) SetLastLogout(_ context.Context, id int32, at time.Time) err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.logouts[id] = at
+	return nil
+}
+
+func (f *fakeStore) SaveCharacter(_ context.Context, u characterUpdate) error {
+	if f.saving != nil {
+		f.saving(u)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.saves = append(f.saves, u)
 	return nil
 }
 
@@ -330,6 +343,8 @@ func (m fakeMap) Portal(id int32) (packet.Point, bool) {
 }
 
 func (m fakeMap) GroundBelow(p packet.Point) packet.Point { return packet.Point{X: p.X, Y: 87} }
+
+func (m fakeMap) SavePoint(packet.Point, bool) (mapID, spawnPoint int32) { return m.id, 1 }
 
 // testServer is a running channel 1 of world 0.
 type testServer struct {

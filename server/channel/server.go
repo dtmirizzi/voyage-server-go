@@ -26,11 +26,12 @@ type Config struct {
 	AuthenticatedClient bool          // AUTHENTICATED_CLIENT
 	ClientKey           string        // CLIENT_KEY
 	ScriptedNPCs        []ScriptedNPC // NPCS_SCRIPTABLE; nil is USE_NPCS_SCRIPTABLE off
+	Autosave            time.Duration // between autosaves; 0 is USE_AUTOSAVE off
 }
 
 // DefaultConfig returns the values of the Java server's config.yaml.
 func DefaultConfig() Config {
-	return Config{ScriptedNPCs: []ScriptedNPC{{ID: 9001105, Name: "Rescue Gaga!"}}}
+	return Config{ScriptedNPCs: []ScriptedNPC{{ID: 9001105, Name: "Rescue Gaga!"}}, Autosave: defaultAutosave}
 }
 
 // timing holds the connection's timeouts, which tests shorten.
@@ -103,6 +104,9 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer stop()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
+	saving, stopSaving := context.WithCancel(ctx) // to end the autosave when Serve fails
+	defer stopSaving()
+	sessions.Go(func() { srv.autosave(saving, ch) })
 	for {
 		conn, err := ln.Accept()
 		if ctx.Err() != nil {

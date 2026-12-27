@@ -27,6 +27,7 @@ type Store interface {
 	// of yet, and whether one of those is by quick delivery. It is then told.
 	TakeParcelNotice(ctx context.Context, characterID int32) (arrived, quick bool, err error)
 	SetLastLogout(ctx context.Context, characterID int32, at time.Time) error
+	SaveCharacter(ctx context.Context, u characterUpdate) error
 }
 
 // Note is a message left for a character. Port of model/Note.java.
@@ -57,6 +58,7 @@ func OpenDB(ctx context.Context, dsn string) (*DB, error) {
 	}
 	cfg.ParseTime = true
 	cfg.Loc = time.UTC
+	cfg.ClientFoundRows = true // an update that changes nothing still found its row, as in Java
 	connector, err := mysql.NewConnector(cfg)
 	if err != nil {
 		_ = accounts.Close()
@@ -101,8 +103,8 @@ func (d *DB) one(ctx context.Context, dest []any, query string, args ...any) (bo
 // Player loads a character and what belongs to it.
 //
 // Java also deletes the cooldowns, the diseases and the pending buddy requests it loads,
-// and writes back what is left of them when the character is saved. Nothing here saves
-// characters yet, so they stay in the database, and diseases are not looked at.
+// and writes back what is left of them when the character is saved. saveCharacter does not
+// write them, so they stay in the database, and diseases are not looked at.
 //
 // Port of client/Character.java loadCharFromDB, with channelserver true, without the
 // parts that need the map or the game data.

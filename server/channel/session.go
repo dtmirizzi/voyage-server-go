@@ -263,6 +263,30 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player == nil {
 				return s.handleLoggedIn(ctx, p)
 			}
+		case opcodes.Recv_GENERAL_CHAT:
+			if s.player != nil {
+				return s.handleChat(p)
+			}
+		case opcodes.Recv_CLOSE_CHALKBOARD:
+			if s.player != nil {
+				s.handleCloseChalkboard()
+			}
+		case opcodes.Recv_ADMIN_CHAT:
+			if s.player != nil {
+				return s.handleAdminChat(p)
+			}
+		case opcodes.Recv_MULTI_CHAT:
+			if s.player != nil {
+				return s.handleMultiChat(p)
+			}
+		case opcodes.Recv_WHISPER:
+			if s.player != nil {
+				return s.handleWhisper(p)
+			}
+		case opcodes.Recv_SPOUSE_CHAT:
+			if s.player != nil {
+				return s.handleSpouseChat(p)
+			}
 		case opcodes.Recv_MOVE_PLAYER:
 			if s.player != nil {
 				return s.handleMovePlayer(p)
@@ -281,9 +305,8 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 	}
 }
 
-// leaveWorld takes the player out of the world and logs its account out.
-//
-// The character is not saved: nothing changes it yet, except for its last logout.
+// leaveWorld takes the player out of the world, saves it and logs its account out. It runs
+// however the connection ended. There is no player unless all of it was loaded.
 //
 // Port of client/Client.java disconnectInternal and removePlayer, of net/server/world/
 // World.java loggedOff, and of server/maps/MapleMap.java removePlayer.
@@ -310,6 +333,10 @@ func (s *session) leaveWorld(ctx context.Context) {
 		s.srv.tellBuddies(p, -1)
 	}()
 	s.ch.RemovePlayer()
+	// before the account is logged out: the next login must find what is saved here
+	if err := s.srv.saveCharacter(ctx, p, true); err != nil {
+		s.log.Error("could not save the character", "character", p.Char.ID, "name", p.Char.Name, "err", err)
+	}
 	if err := s.srv.store.SetLastLogout(ctx, p.Char.ID, s.srv.now()); err != nil {
 		s.log.Error("could not store the last logout", "character", p.Char.ID, "err", err)
 	}
