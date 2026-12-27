@@ -67,7 +67,7 @@ func (m *Manager) QuestGaps(c *Client, quest int16, cannot ...string) []string {
 
 // handles returns the objects, besides the player, that scripts of this player can get.
 func (m *Manager) handles(c *Client) []methods {
-	var all []methods
+	all := []methods{m.clientHandle(c).methods, m.channelMethods(c)}
 	if host, ok := c.Player.(MapHost); ok {
 		all = append(all, m.mapHandle(host.Map()).methods)
 	}

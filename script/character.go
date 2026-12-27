@@ -45,6 +45,8 @@ func (i *interaction) playerMethods() methods {
 		"changeMap":        {p.ChangeMap, p.ChangeMapToPortal, p.ChangeMapToPortalName},
 		"saveLocation":     {p.SaveLocation},
 		"getSavedLocation": {p.SavedLocation},
+		"getClient":        {func() handle { return i.manager.clientHandle(i.client) }},
+		"setCS":            {p.SetCS},
 		"message":          {func(message string) { i.send(serverNotice(5, message)) }},
 		"dropMessage": {
 			func(message string) { i.send(serverNotice(0, message)) },
@@ -54,6 +56,9 @@ func (i *interaction) playerMethods() methods {
 	if host, ok := p.(MapHost); ok {
 		h["getMap"] = []any{func() handle { return i.manager.mapHandle(host.Map()) }}
 		h["getWarpMap"] = []any{func(id int32) handle { return i.manager.mapHandle(host.WarpMap(id)) }}
+	}
+	if host, ok := p.(StorageHost); ok {
+		h["getStorage"] = []any{func() handle { return host.Storage().handle() }}
 	}
 	if host, ok := p.(Positioned); ok {
 		h["getPosition"] = []any{func() handle { return pointHandle(host.Position()) }}
@@ -67,7 +72,7 @@ var playerNotPorted = []string{
 	"addDojoPointsByMap", "canHold", "changeJob", "countItem", "disbandGuild",
 	"enteredScript", "forceUpdateItem", "gainAriantPoints", "gainExp",
 	"genericGuildMessage", "getAbstractPlayerInteraction", "getAriantColiseum",
-	"getAriantPoints", "getBuddylist", "getCashShop", "getClient", "getDojoPoints",
+	"getAriantPoints", "getBuddylist", "getCashShop", "getDojoPoints",
 	"getDojoStage", "getEventInstance", "getEvents", "getExp", "getExpRate", "getFace",
 	"getFamilyEntry", "getFestivalPoints", "getFinishedDojoTutorial", "getGuild",
 	"getGuildId", "getGuildRank", "getHair", "getHp", "getInventory", "getJobStyle",
@@ -78,7 +83,7 @@ var playerNotPorted = []string{
 	"haveItem", "haveItemEquipped", "haveItemWithId", "increaseGuildCapacity", "isAlive",
 	"isCygnus", "isGM", "isMale", "isMarried", "isRecvPartySearchInviteEnabled", "levelUp",
 	"peekSavedLocation", "removePartyQuestItem", "resetStats", "sendPacket",
-	"setBuddyCapacity", "setCS", "setChalkboard", "setChallenged", "setDojoPoints",
+	"setBuddyCapacity", "setChalkboard", "setChallenged", "setDojoPoints",
 	"setDojoStage", "setFinishedDojoTutorial", "setMarriageItemId", "setName",
 	"setNpcCooldown", "setPartyQuest", "setPartyQuestItemObtained", "setVanquisherKills",
 	"setVanquisherStage", "showHint", "toggleRecvPartySearchInvite", "updateHp",

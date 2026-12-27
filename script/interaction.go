@@ -164,6 +164,8 @@ func (i *interaction) methods() methods {
 	self := []any{func() handle { return i.manager.character(i.client) }}
 	return m.extend(i.mapMethods()).extend(methods{
 		"getPlayer":    self,
+		"getClient":    {func() handle { return i.manager.clientHandle(i.client) }},
+		"c":            {property(func() any { return i.manager.clientHandle(i.client) })},
 		"getChar":      self,
 		"getJobId":     {p.JobID},
 		"getLevel":     {p.Level},
@@ -679,7 +681,7 @@ var (
 	interactionNotPorted = []string{
 		"canGetFirstJob", "canHoldAllAfterRemoving", "cancelItem",
 		"countAllMonstersOnMap", "countMonster", "createExpedition", "displayAranIntro",
-		"dojoEnergy", "endExpedition", "evolvePet", "gainAndEquip", "getClient",
+		"dojoEnergy", "endExpedition", "evolvePet", "gainAndEquip",
 		"getDriedPets", "getEventInstance", "getEventManager", "getExpedition",
 		"getExpeditionMemberNames", "getGuild", "getInventory", "getJailTimeLeft", "getJob",
 		"getMap", "getMarketPortalId", "getMonsterLifeFactory", "getParty", "getPyramid",

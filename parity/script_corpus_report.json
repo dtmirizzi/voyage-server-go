@@ -1,11 +1,11 @@
 {
   "total_scripts": 1916,
-  "passed": 1548,
-  "failed": 368,
+  "passed": 1590,
+  "failed": 326,
   "static_java_type_scripts": 235,
   "by_category": {
-    "api_gap": 303,
-    "java_type": 63,
+    "api_gap": 260,
+    "java_type": 64,
     "script_bug": 2
   },
   "by_kind": {
@@ -38,11 +38,11 @@
     },
     "npc": {
       "total": 709,
-      "passed": 497,
+      "passed": 539,
       "load_failed": 13,
-      "run_failed": 199,
-      "api_gap": 168,
-      "java_type": 42,
+      "run_failed": 157,
+      "api_gap": 125,
+      "java_type": 43,
       "script_bug": 2
     },
     "other": {
@@ -95,17 +95,6 @@
       ]
     },
     {
-      "name": "getStorage",
-      "count": 25,
-      "examples": [
-        "npc/1002005.js",
-        "npc/1012009.js",
-        "npc/1022005.js",
-        "npc/1032006.js",
-        "npc/1052017.js"
-      ]
-    },
-    {
       "name": "getEventManager",
       "count": 24,
       "examples": [
@@ -114,17 +103,6 @@
         "npc/2030013_old.js",
         "npc/2040003.js",
         "npc/2040034.js"
-      ]
-    },
-    {
-      "name": "setCS",
-      "count": 15,
-      "examples": [
-        "npc/1012002.js",
-        "npc/1022003.js",
-        "npc/1022004.js",
-        "npc/1032002.js",
-        "npc/1052002.js"
       ]
     },
     {
@@ -147,17 +125,6 @@
         "npc/2083001.js",
         "npc/2094002.js",
         "npc/9103000.js"
-      ]
-    },
-    {
-      "name": "getClient",
-      "count": 6,
-      "examples": [
-        "npc/1063017.js",
-        "portal/EBoat1.js",
-        "portal/EBoat2.js",
-        "portal/OBoat1.js",
-        "portal/OBoat2.js"
       ]
     },
     {
@@ -213,6 +180,16 @@
         "quest/20313.js",
         "quest/20314.js",
         "quest/20315.js"
+      ]
+    },
+    {
+      "name": "getEventSM",
+      "count": 4,
+      "examples": [
+        "portal/EBoat1.js",
+        "portal/EBoat2.js",
+        "portal/OBoat1.js",
+        "portal/OBoat2.js"
       ]
     },
     {
@@ -308,14 +285,6 @@
       ]
     },
     {
-      "name": "cm.c",
-      "count": 2,
-      "examples": [
-        "npc/2100.js",
-        "npc/9201057.js"
-      ]
-    },
-    {
       "name": "displayGuildRanks",
       "count": 2,
       "examples": [
@@ -401,6 +370,13 @@
       "examples": [
         "npc/2082003.js",
         "portal/outTemple.js"
+      ]
+    },
+    {
+      "name": "changeMap (overload)",
+      "count": 1,
+      "examples": [
+        "portal/mc_out.js"
       ]
     },
     {
@@ -889,30 +865,6 @@
       "error": "npc/1002003.js: action: GoError: getBuddylist: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/1002005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1002005.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1012002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1012002.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1012009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1012009.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1012100.js",
       "kind": "npc",
       "stage": "run",
@@ -945,52 +897,12 @@
       "error": "npc/1022000.js: start: ReferenceError: Java is not defined at start (npc/1022000.js:38:27(1))"
     },
     {
-      "script": "npc/1022003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1022003.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1022004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1022004.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1022005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1022005.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1032001.js",
       "kind": "npc",
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
       "error": "npc/1032001.js: start: ReferenceError: Java is not defined at start (npc/1032001.js:38:27(1))"
-    },
-    {
-      "script": "npc/1032002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1032002.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1032006.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1032006.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1032102.js",
@@ -1009,22 +921,6 @@
       "error": "npc/1052001.js: start: ReferenceError: Java is not defined at start (npc/1052001.js:37:27(1))"
     },
     {
-      "script": "npc/1052002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1052002.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1052003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1052003.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1052007.js",
       "kind": "npc",
       "stage": "run",
@@ -1041,14 +937,6 @@
       "error": "npc/1052013.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/1052017.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1052017.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1052101.js",
       "kind": "npc",
       "stage": "run",
@@ -1063,22 +951,6 @@
       "category": "api_gap",
       "detail": "weakenAreaBoss",
       "error": "npc/1052107.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1061000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1061000.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1061008.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1061008.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1061009.js",
@@ -1132,9 +1004,9 @@
       "script": "npc/1063017.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "getClient",
-      "error": "npc/1063017.js: action: GoError: getClient: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1063017.js: action: ReferenceError: Java is not defined at action (npc/1063017.js:33:37(71))"
     },
     {
       "script": "npc/1081001.js",
@@ -1151,22 +1023,6 @@
       "category": "java_type",
       "detail": "Java",
       "error": "npc/1090000.js: start: ReferenceError: Java is not defined at start (npc/1090000.js:39:27(1))"
-    },
-    {
-      "script": "npc/1091003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/1091003.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1091004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1091004.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1096003.js",
@@ -1191,14 +1047,6 @@
       "category": "java_type",
       "detail": "Java",
       "error": "npc/11000.js: start: ReferenceError: Java is not defined at start (npc/11000.js:22:25(1))"
-    },
-    {
-      "script": "npc/1100000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1100000.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1101001.js",
@@ -1233,36 +1081,12 @@
       "error": "npc/1104201.js: start: ReferenceError: java is not defined at action (npc/1104201.js:45:42(86))"
     },
     {
-      "script": "npc/1200000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/1200000.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1202010.js",
       "kind": "npc",
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
       "error": "npc/1202010.js: start: ReferenceError: Java is not defined at start (npc/1202010.js:8:27(1))"
-    },
-    {
-      "script": "npc/2010003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/2010003.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2010006.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2010006.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2010007.js",
@@ -1361,22 +1185,6 @@
       "error": "npc/2013001.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/2020002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/2020002.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2020004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2020004.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2020008.js",
       "kind": "npc",
       "stage": "run",
@@ -1447,30 +1255,6 @@
       "category": "api_gap",
       "detail": "getEventManager",
       "error": "npc/2040003.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040014.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/2040014.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040020.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/2040020.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040021.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/2040021.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2040034.js",
@@ -1569,14 +1353,6 @@
       "error": "npc/2040047_old.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/2041008.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2041008.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2041009.js",
       "kind": "npc",
       "stage": "run",
@@ -1649,46 +1425,6 @@
       "error": "npc/2042009.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/2050004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2050004.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2060008.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2060008.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2070000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2070000.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2080000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/2080000.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2080005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2080005.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2081005.js",
       "kind": "npc",
       "stage": "run",
@@ -1737,14 +1473,6 @@
       "error": "evaluate npc/2083004.js: ReferenceError: Java is not defined at npc/2083004.js:32:24(6)"
     },
     {
-      "script": "npc/2090000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2090000.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2090005.js",
       "kind": "npc",
       "stage": "run",
@@ -1759,14 +1487,6 @@
       "category": "java_type",
       "detail": "Java",
       "error": "npc/2091005.js: start: ReferenceError: Java is not defined at start (npc/2091005.js:45:24(14))"
-    },
-    {
-      "script": "npc/2093003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2093003.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2094000.js",
@@ -1791,22 +1511,6 @@
       "category": "api_gap",
       "detail": "getEventManager",
       "error": "npc/2095000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2100.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cm.c",
-      "error": "npc/2100.js: start: TypeError: Cannot read property 'getPlayer' of undefined at start (npc/2100.js:31:12(3))"
-    },
-    {
-      "script": "npc/2100000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2100000.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2100002.js",
@@ -1879,14 +1583,6 @@
       "category": "api_gap",
       "detail": "isGM",
       "error": "npc/2101018.js: start: GoError: isGM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2110000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/2110000.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2111025.js",
@@ -2073,14 +1769,6 @@
       "error": "npc/9030000.js: start: GoError: hasMerchant: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/9030100.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/9030100.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/9040000.js",
       "kind": "npc",
       "stage": "run",
@@ -2175,14 +1863,6 @@
       "category": "api_gap",
       "detail": "getEventManager",
       "error": "npc/9105004.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9120009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/9120009.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9120201.js",
@@ -2313,36 +1993,12 @@
       "error": "npc/9201049.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/9201057.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cm.c",
-      "error": "npc/9201057.js: start: TypeError: Cannot read property 'getPlayer' of undefined at start (npc/9201057.js:2:12(3))"
-    },
-    {
       "script": "npc/9201068.js",
       "kind": "npc",
       "stage": "run",
       "category": "api_gap",
       "detail": "getEventManager",
       "error": "npc/9201068.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201081.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/9201081.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201096.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setCS",
-      "error": "npc/9201096.js: start: GoError: setCS: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201101.js",
@@ -2473,28 +2129,12 @@
       "error": "npc/9270041.js: action: GoError: haveItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/9270042.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/9270042.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/9270047.js",
       "kind": "npc",
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
       "error": "evaluate npc/9270047.js: ReferenceError: Java is not defined at npc/9270047.js:32:24(6)"
-    },
-    {
-      "script": "npc/9270054.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getStorage",
-      "error": "npc/9270054.js: start: GoError: getStorage: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9300010.js",
@@ -2597,16 +2237,16 @@
       "kind": "portal",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getClient",
-      "error": "portal/EBoat1.js: enter: GoError: getClient: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "getEventSM",
+      "error": "portal/EBoat1.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/EBoat2.js",
       "kind": "portal",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getClient",
-      "error": "portal/EBoat2.js: enter: GoError: getClient: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "getEventSM",
+      "error": "portal/EBoat2.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/MCrevive3.js",
@@ -2629,16 +2269,16 @@
       "kind": "portal",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getClient",
-      "error": "portal/OBoat1.js: enter: GoError: getClient: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "getEventSM",
+      "error": "portal/OBoat1.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/OBoat2.js",
       "kind": "portal",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getClient",
-      "error": "portal/OBoat2.js: enter: GoError: getClient: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "getEventSM",
+      "error": "portal/OBoat2.js: enter: GoError: getEventSM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/Populatus00.js",
@@ -3189,8 +2829,8 @@
       "kind": "portal",
       "stage": "run",
       "category": "api_gap",
-      "detail": "getClient",
-      "error": "portal/mc_out.js: enter: GoError: getClient: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "detail": "changeMap (overload)",
+      "error": "portal/mc_out.js: enter: TypeError: changeMap: no overload takes the arguments [[object Object]] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/metro_Chat00.js",

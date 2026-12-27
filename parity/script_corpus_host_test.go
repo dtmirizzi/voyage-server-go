@@ -36,6 +36,16 @@ func (p *corpusPlayer) setUp(src string) {
 	}
 }
 
+func (*corpusPlayer) World() int32              { return 0 }
+func (*corpusPlayer) Channel() int32            { return 1 }
+func (*corpusPlayer) Disconnect()               {}
+func (*corpusPlayer) StoredVar(int32) int32     { return 0 }
+func (*corpusPlayer) SetStoredVar(int32, int32) {}
+
+func (*corpusPlayer) Storage() *script.Storage {
+	return script.NewStorage(1, 4, 0, nil, script.StorageData{})
+}
+
 type corpusMap struct {
 	p  *corpusPlayer
 	id int32

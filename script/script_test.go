@@ -1,6 +1,7 @@
 package script
 
 import (
+	"cmp"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -33,6 +34,9 @@ type game struct {
 	npcOnMap         bool
 	medal            bool
 	maps             map[int32]*fakeMap
+	storage          *Storage
+	vars             map[int32]int32
+	level            int32 // 0 for 30
 }
 
 func newGame(t *testing.T, loader Loader) *game {
@@ -92,7 +96,7 @@ func (g *game) BroadcastToMap(p []byte) { g.note("map %x", p) }
 func (g *game) ID() int32            { return 7 }
 func (g *game) Name() string         { return "Tester" }
 func (g *game) Gender() int32        { return 1 }
-func (g *game) Level() int32         { return 30 }
+func (g *game) Level() int32         { return cmp.Or(g.level, 30) }
 func (g *game) JobID() int32         { return g.job }
 func (g *game) GainExp(n int32)      { g.note("exp %d", n) }
 func (g *game) GainFame(n int32)     { g.note("fame %d", n) }
