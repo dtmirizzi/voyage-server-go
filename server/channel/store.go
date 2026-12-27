@@ -27,8 +27,20 @@ type Store interface {
 	// of yet, and whether one of those is by quick delivery. It is then told.
 	TakeParcelNotice(ctx context.Context, characterID int32) (arrived, quick bool, err error)
 	SetLastLogout(ctx context.Context, characterID int32, at time.Time) error
-	SaveCharacter(ctx context.Context, u characterUpdate) error
+	// SaveCharacter runs u's statement. It fails if there is no such character.
+	SaveCharacter(ctx context.Context, u CharacterUpdate) error
 }
+
+// CharacterUpdate is a save of a character. It is exported so that other packages can
+// implement Store; they read it with its CharacterID and Statement methods.
+type CharacterUpdate = characterUpdate
+
+// CharacterID returns the id of the character that is saved.
+func (u characterUpdate) CharacterID() int32 { return u.id }
+
+// Statement returns the SQL statement that saves the character, and its arguments. They
+// are copies of the character's values, and must not be changed.
+func (u characterUpdate) Statement() (query string, args []any) { return u.query, u.args }
 
 // Note is a message left for a character. Port of model/Note.java.
 type Note struct {

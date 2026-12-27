@@ -99,5 +99,7 @@ These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
 
 ## F-6: Exported channel.Store interface leaks unexported characterUpdate (restored entry)
 
-- **Status:** open. Found in Pass 3. `Store` interface signature references the
-  unexported `characterUpdate` type; API usability fix pending.
+- **Status:** fixed: `SaveCharacter` takes the exported `CharacterUpdate`, read with its
+  `CharacterID` and `Statement` methods. Found in Pass 3: the `Store`
+  interface referenced the unexported `characterUpdate` type, so no other package could
+  implement it.
