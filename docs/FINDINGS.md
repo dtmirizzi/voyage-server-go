@@ -57,6 +57,27 @@ steps to reproduce it. Smaller observations are in the review log of
 
 - **Suggested fix:** make `GetFloat*` truncate, and give the exact read the special name.
 
+## F-3: players already on a map are shown with stance 0 and foothold 0
+
+- **Status:** fixed in `8f21f5b`. Found in Pass 3 at `c9eef33`.
+- **Where:** `spawnPlayer` in [`server/channel/packets.go`](../server/channel/packets.go).
+- **Java:** `tools/PacketCreator.java:spawnPlayerMapObject` writes `getStance()` and
+  `getStandingFh()` unless the player is entering the map, which is stance 6 and foothold 0.
+- **Effect:** who arrived saw the others in the wrong pose until they next moved.
+- **Regression test:** `TestSpawnShowsStanceAndFoothold`.
+
+## F-4: entering the world reads game data while holding `Server.mu`
+
+- **Status:** fixed in `fafba1a`. Found in Pass 3 at `c9eef33`.
+- **Where:** `enterWorld` in [`server/channel/enterworld.go`](../server/channel/enterworld.go),
+  through `wornEquips` and the quest timers.
+- **Effect:** `Assets` may read and parse a file, and `onceMap.get` keeps its lock meanwhile, so even
+  a cached lookup could wait for another session's read, and every session on the server with it.
+- **Fix:** the quest timers and the equipment of everyone to be shown are looked up before the lock.
+  `onceMap.get` itself is unchanged: sessions that enter at the same time still wait for each
+  other's reads, but no longer under `Server.mu`.
+- **Regression test:** `TestGameDataIsReadWithoutTheLock`.
+
 ## Other Pass 2 findings that are fixed
 
 These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
