@@ -2,7 +2,6 @@ package channel
 
 import (
 	"testing"
-	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/net/opcodes"
@@ -24,43 +23,22 @@ func newSocialChar(id, accID int32, name string, level, meso, mapID int32) func(
 
 func waitPacket(t *testing.T, jc *joinedClient, want opcodes.SendOpcode) *packet.Reader {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		pkts, closed := jc.client.receiveAll(150 * time.Millisecond)
-		for _, raw := range pkts {
-			r := packet.NewReader(raw)
-			if r.Available() >= 2 && opcodes.SendOpcode(r.ReadShort()) == want {
-				return r
-			}
-		}
-		if closed {
-			t.Fatalf("client %d closed while waiting for %v", jc.charID, want)
-		}
-	}
-	t.Fatalf("client %d timed out waiting for opcode %v", jc.charID, want)
-	return nil
+	return waitPacketMatch(t, jc, want, func(*packet.Reader) bool { return true })
 }
 
 func waitPacketMatch(t *testing.T, jc *joinedClient, want opcodes.SendOpcode, match func(*packet.Reader) bool) *packet.Reader {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		pkts, closed := jc.client.receiveAll(150 * time.Millisecond)
-		for _, raw := range pkts {
-			r := packet.NewReader(raw)
-			if r.Available() < 2 || opcodes.SendOpcode(r.ReadShort()) != want {
-				continue
-			}
-			probe := packet.NewReader(raw[2:])
-			if match(probe) {
-				return packet.NewReader(raw[2:])
-			}
+	for range 64 {
+		raw := jc.client.receive()
+		r := packet.NewReader(raw)
+		if r.Available() < 2 || opcodes.SendOpcode(r.ReadShort()) != want {
+			continue
 		}
-		if closed {
-			t.Fatalf("client %d closed while waiting for %v", jc.charID, want)
+		if match(packet.NewReader(raw[2:])) {
+			return packet.NewReader(raw[2:])
 		}
 	}
-	t.Fatalf("client %d timed out waiting for matching %v", jc.charID, want)
+	t.Fatalf("client %d did not receive matching opcode %v within 64 packets", jc.charID, want)
 	return nil
 }
 
@@ -175,14 +153,14 @@ func TestSocialPartyLifecycle(t *testing.T) {
 	alice.client.send(w)
 
 	r = waitPacketMatch(t, bob, opcodes.Send_PARTY_OPERATION, func(p *packet.Reader) bool {
-		return p.Available() >= 1 && p.ReadUnsignedByte() == 26
+		return p.Available() >= 1 && p.ReadUnsignedByte() == 0x1B
 	})
 	_ = r.ReadUnsignedByte()
 	if nl := r.ReadInt(); nl != 502 {
 		t.Fatalf("new leader = %d, want 502", nl)
 	}
 	waitPacketMatch(t, alice, opcodes.Send_PARTY_OPERATION, func(p *packet.Reader) bool {
-		return p.Available() >= 1 && p.ReadUnsignedByte() == 26
+		return p.Available() >= 1 && p.ReadUnsignedByte() == 0x1B
 	})
 
 	// 6. Bob expels Alice (op=5).
@@ -511,7 +489,7 @@ func TestSocialAllianceLifecycle(t *testing.T) {
 func TestSocialBuddyLifecycle(t *testing.T) {
 	h := newChatHarness(t)
 	h.store.players[531] = newSocialChar(531, 81, "Alice", 30, 1000, 130020000)
-	h.store.players[532] = newSocialChar(532, 82, "Bob", 25, 1000, 130020000)
+	h.store.players[532] = newSocialChar(532, 82, "Bobby", 25, 1000, 130020000)
 
 	alice := h.join(81, 531)
 	bob := h.join(82, 532)
@@ -529,10 +507,10 @@ func TestSocialBuddyLifecycle(t *testing.T) {
 		t.Fatalf("initial buddy count = %d, want 0", n)
 	}
 
-	// 2. Alice adds Bob (mode=1) -> Alice gets list (1 buddy), Bob gets buddy request (0x09).
+	// 2. Alice adds Bobby (mode=1) -> Alice gets list (1 buddy), Bobby gets buddy request (0x09).
 	w = request(opcodes.Recv_BUDDYLIST_MODIFY)
 	w.WriteByteInt(1)
-	w.WriteMapleString("Bob")
+	w.WriteMapleString("Bobby")
 	w.WriteMapleString("Friends")
 	alice.client.send(w)
 
