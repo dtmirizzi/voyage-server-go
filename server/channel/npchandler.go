@@ -40,6 +40,7 @@ type NPCs struct {
 	GameData
 	scripts *script.Manager
 	names   func() *data.Node // String/Npc.img, nil if it can't be read
+	mobs    func() *data.Node // String/Mob.img, nil if it can't be read
 	book    *questBook
 	random  func(n int32) int32 // a number from 0 to below n
 }
@@ -73,7 +74,19 @@ func WithNPCs(game GameData, assetsDir, scriptsDir string, log *slog.Logger) (*N
 			}
 			return n
 		}),
+		mobs: sync.OnceValue(func() *data.Node {
+			n, err := strs.GetData("Mob.img")
+			if err != nil {
+				log.Error("could not read the monster names", "err", err)
+			}
+			return n
+		}),
 	}, nil
+}
+
+// mobName returns a monster's name. Port of server/life/LifeFactory.java getMonster.
+func (n *NPCs) mobName(id int32) string {
+	return data.GetStringPathDefault(strconv.Itoa(int(id))+"/name", n.mobs(), "MISSINGNO")
 }
 
 // name returns an NPC's name. Port of server/life/LifeFactory.java getNPC.
@@ -131,13 +144,21 @@ func (s *session) npcsHere() []mapNPC {
 }
 
 // showNPCs shows the client the NPCs on its map. Java does it in the middle of entering
-// the map, before RESET_FORCED_STAT; here it comes after everything else. No client is
-// made an NPC's controller, so NPCs stand still: NPC_ACTION is not handled yet.
+// the map, before RESET_FORCED_STAT; here it comes after everything else. Who comes first
+// controls them.
 // Port of server/maps/MapleMap.java sendObjectPlacement and server/life/NPC.java
 // sendSpawnData.
 func (s *session) showNPCs() {
-	for _, n := range s.npcsHere() {
+	list := s.npcsHere()
+	if len(list) == 0 {
+		return
+	}
+	mine := s.srv.npcKeepers.claim(s.player.field(), s.player.member, list)
+	for _, n := range list {
 		s.send(spawnNPC(n))
+		if mine {
+			s.send(controlNPC(n))
+		}
 	}
 }
 
@@ -188,7 +209,7 @@ func (s *session) endNPCTalk() {
 // handleNPCTalk starts a conversation with the NPC that was clicked. The NPC must be on
 // the player's map; like Java, it does not check how far away the player is.
 //
-// Not ported: Duey, shops (the customs folder's too) and player NPCs. Java sends nothing
+// Not ported: Duey, the customs folder's shops and player NPCs. Java sends nothing
 // for an NPC with neither a script nor a shop; here the client is always let go on.
 //
 // Port of net/server/channel/handlers/NPCTalkHandler.java.
@@ -223,6 +244,10 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 		started = game.scripts.StartNPC(talk.client, id, oid, "")
 	}
 	if !started {
+		if sh := s.srv.shop(id, true); sh != nil && s.player.shop == nil {
+			s.openShop(sh)
+			return
+		}
 		s.log.Warn("NPC has no script that works", "npc", id, "name", game.name(id))
 		s.send(chat.EnableActions())
 	}

@@ -291,7 +291,7 @@ func (s *session) enterChannel(ctx context.Context, characterID int32) error {
 		s.send(afterLoginError(10))
 		return nil
 	}
-	ip, port, err := s.srv.cfg.channelAddr(s.remoteIP, s.world, s.channel)
+	ip, port, err := s.srv.cfg.ChannelAddr(s.remoteIP, s.world, s.channel)
 	if err != nil {
 		return err
 	}

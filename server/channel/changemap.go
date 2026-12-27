@@ -236,7 +236,7 @@ func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal)
 
 	warp := warpToMap(me, to.ID(), portal, srv.now())
 	from := me.field()
-	me.chasing, me.mapLoaded = false, false
+	me.chasing, me.mapLoaded, me.shop = false, false, nil
 	me.Map, me.Char.MapID, me.Position = to, to.ID(), at
 	me.Foothold = 0 // the stance stays
 	me.placePets()

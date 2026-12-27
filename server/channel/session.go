@@ -42,6 +42,7 @@ type session struct {
 	in             *bufio.Reader
 	ciphers        *crypto.ClientCiphers
 	remoteIP       string // "null" when unknown, as in Java
+	hwid           string // of its machine, for the next channel
 	log            *slog.Logger
 	out            chan []byte // unencrypted packets
 
@@ -49,6 +50,7 @@ type session struct {
 	leaving chan struct{}      // closed when nothing more is done from the inbox
 
 	player *Player // nil until it entered the world
+	moved  bool    // the player went to another channel
 	pongs  int     // pong packets received
 }
 
@@ -186,7 +188,9 @@ func (s *session) loop(ctx context.Context, packets <-chan []byte) {
 			idle.Reset(s.srv.timing.idle)
 			s.within(ctx, func(ctx context.Context) { s.dispatch(ctx, payload) })
 		case do := <-s.inbox: // only a player in the world is known to anyone
-			do(s.player)
+			if s.player != nil { // it may have left for another channel
+				do(s.player)
+			}
 		case <-idle.C:
 			// Port of client/Client.java checkIfIdle.
 			pingedWith = s.pongs
@@ -270,7 +274,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		case opcodes.Recv_PONG:
 			s.pongs++
 		case opcodes.Recv_PLAYER_LOGGEDIN:
-			if s.player == nil {
+			if s.player == nil && !s.moved {
 				if err := s.handleLoggedIn(ctx, p); err != nil {
 					return err
 				}
@@ -351,7 +355,170 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				s.handleMapLoaded()
 			}
+		case opcodes.Recv_PARTY_OPERATION:
+			if s.player != nil {
+				return s.handlePartyOperation(p)
+			}
+		case opcodes.Recv_DENY_PARTY_REQUEST:
+			if s.player != nil {
+				return s.handleDenyPartyRequest(p)
+			}
+		case opcodes.Recv_GUILD_OPERATION:
+			if s.player != nil {
+				return s.handleGuildOperation(ctx, p)
+			}
+		case opcodes.Recv_DENY_GUILD_REQUEST:
+			if s.player != nil {
+				return s.handleDenyGuildRequest(p)
+			}
+		case opcodes.Recv_ALLIANCE_OPERATION:
+			if s.player != nil {
+				return s.handleAllianceOperation(ctx, p)
+			}
+		case opcodes.Recv_DENY_ALLIANCE_REQUEST:
+			if s.player != nil {
+				return s.handleDenyAllianceRequest(p)
+			}
+		case opcodes.Recv_BUDDYLIST_MODIFY:
+			if s.player != nil {
+				return s.handleBuddylistModify(ctx, p)
+			}
+		case opcodes.Recv_MESSENGER:
+			if s.player != nil {
+				return s.handleMessenger(p)
+			}
+		case opcodes.Recv_OPEN_FAMILY_PEDIGREE:
+			if s.player != nil {
+				s.handleOpenFamilyPedigree(p)
+			}
+		case opcodes.Recv_OPEN_FAMILY:
+			if s.player != nil {
+				s.handleOpenFamily()
+			}
+		case opcodes.Recv_ADD_FAMILY:
+			if s.player != nil {
+				s.handleAddFamily(ctx, p)
+			}
+		case opcodes.Recv_SEPARATE_FAMILY_BY_SENIOR, opcodes.Recv_SEPARATE_FAMILY_BY_JUNIOR:
+			if s.player != nil {
+				s.handleSeparateFamily(p)
+			}
+		case opcodes.Recv_ACCEPT_FAMILY:
+			if s.player != nil {
+				s.handleAcceptFamily(ctx, p)
+			}
+		case opcodes.Recv_USE_FAMILY:
+			if s.player != nil {
+				return s.handleUseFamily(p)
+			}
+		case opcodes.Recv_CHANGE_FAMILY_MESSAGE:
+			if s.player != nil {
+				s.handleChangeFamilyMessage(p)
+			}
+		case opcodes.Recv_FAMILY_SUMMON_RESPONSE:
+			if s.player != nil {
+				return s.handleFamilySummonResponse(p)
+			}
+		case opcodes.Recv_ITEM_MOVE:
+			if s.player != nil {
+				s.handleItemMove(p)
+			}
+		case opcodes.Recv_ITEM_SORT:
+			if s.player != nil {
+				s.handleItemMerge(p)
+			}
+		case opcodes.Recv_ITEM_SORT2:
+			if s.player != nil {
+				s.handleItemSort(p)
+			}
+		case opcodes.Recv_USE_ITEM, opcodes.Recv_USE_RETURN_SCROLL:
+			if s.player != nil {
+				s.handleUseItem(p)
+			}
+		case opcodes.Recv_USE_UPGRADE_SCROLL:
+			if s.player != nil {
+				s.handleScroll(p)
+			}
+		case opcodes.Recv_USE_SKILL_BOOK:
+			if s.player != nil {
+				s.handleSkillBook(p)
+			}
+		case opcodes.Recv_USE_CATCH_ITEM:
+			if s.player != nil {
+				s.handleCatchItem(p)
+			}
+		case opcodes.Recv_USE_MOUNT_FOOD:
+			if s.player != nil {
+				s.handleMountFood(p)
+			}
+		case opcodes.Recv_PET_FOOD:
+			if s.player != nil {
+				s.handlePetFood(p)
+			}
+		case opcodes.Recv_USE_CASH_ITEM:
+			if s.player != nil {
+				s.handleCashItem(p)
+			}
+		case opcodes.Recv_MESO_DROP:
+			if s.player != nil {
+				s.handleMesoDrop(p)
+			}
+		case opcodes.Recv_ITEM_PICKUP:
+			if s.player != nil {
+				s.handlePickup(p)
+			}
+		case opcodes.Recv_NPC_SHOP:
+			if s.player != nil {
+				s.handleShop(p)
+			}
+		case opcodes.Recv_ENTER_CASHSHOP:
+			if s.player != nil {
+				return s.handleEnterCashShop(ctx)
+			}
+		case opcodes.Recv_HIRED_MERCHANT_REQUEST:
+			if s.player != nil {
+				return s.handleHiredMerchantRequest(ctx)
+			}
+		case opcodes.Recv_FREDRICK_ACTION:
+			if s.player != nil {
+				return s.handleFredrickAction(ctx, p)
+			}
+		case opcodes.Recv_PLAYER_INTERACTION:
+			if s.player != nil {
+				return s.handlePlayerInteraction(ctx, p)
+			}
+		case opcodes.Recv_ENTER_MTS:
+			if s.player != nil {
+				return s.handleEnterMTS(ctx)
+			}
+		case opcodes.Recv_CHECK_CASH:
+			if s.player != nil {
+				return s.handleCheckCash(ctx)
+			}
+		case opcodes.Recv_CASHSHOP_OPERATION:
+			if s.player != nil {
+				return s.handleCashOperation(ctx, p)
+			}
+		case opcodes.Recv_COUPON_CODE:
+			if s.player != nil {
+				return s.handleCouponCode(ctx, p)
+			}
+		case opcodes.Recv_MTS_CHARGE:
+			if s.player != nil {
+				s.handleMTSCharge()
+			}
+		case opcodes.Recv_MTS_CHECK_CASH:
+			if s.player != nil {
+				return s.handleMTSCheckCash(ctx)
+			}
+		case opcodes.Recv_MTS_OPERATION:
+			if s.player != nil {
+				return s.handleMTSOperation(ctx, p)
+			}
 		default:
+			if s.player != nil {
+				return s.handleMisc(ctx, op, p)
+			}
 			s.log.Debug("no handler for packet", "opcode", op)
 		}
 		return nil
@@ -366,7 +533,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 //
 // Port of client/Client.java disconnectInternal and removePlayer, of net/server/world/
 // World.java loggedOff, and of server/maps/MapleMap.java removePlayer.
-func (s *session) leaveWorld(ctx context.Context) {
+func (s *session) leaveWorld(ctx context.Context) { s.leaveAs(ctx, database.NotLoggedIn) }
+
+// leaveAs is leaveWorld for an account that ends up in the given state.
+func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	p := s.player
 	if p == nil {
 		return
@@ -399,6 +569,6 @@ func (s *session) leaveWorld(ctx context.Context) {
 	if err := s.srv.store.SetLastLogout(ctx, p.Char.ID, s.srv.now()); err != nil {
 		s.log.Error("could not store the last logout", "character", p.Char.ID, "err", err)
 	}
-	s.setLoginState(ctx, p.Char.AccountID, database.NotLoggedIn)
+	s.setLoginState(ctx, p.Char.AccountID, state)
 	s.log.Info("player left", "character", p.Char.ID, "name", p.Char.Name)
 }

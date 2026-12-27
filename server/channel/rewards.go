@@ -25,6 +25,13 @@ func (t *npcTalk) gainExp(gain int32) { t.gainExpShown(gain, true, true) }
 // gainExpShown is the port of client/Character.java gainExp(int, int, true, boolean, boolean)
 // without a party, and of gainExpInternal. Nobody has a pendant's bonus or a curse yet.
 func (t *npcTalk) gainExpShown(gain int32, inChat, white bool) {
+	t.addExp(gain, func(gain int32) { t.s.send(showExpGain(gain, inChat, white)) })
+}
+
+// gainExpSilently is gainExpShown without a message.
+func (t *npcTalk) gainExpSilently(gain int32) { t.addExp(gain, func(int32) {}) }
+
+func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 	c := t.p.Char
 	if gain < 0 {
 		gain = math.MaxInt32
@@ -35,7 +42,7 @@ func (t *npcTalk) gainExpShown(gain int32, inChat, white bool) {
 		c.Exp += int32(add)
 		t.s.send(statChanged(t.p, false, statValue{character.StatExp, c.Exp}))
 		if show && gain != 0 {
-			t.s.send(showExpGain(gain, inChat, white))
+			announce(gain)
 		}
 		for c.Exp >= character.ExpNeededForLevel(c.Level) {
 			t.levelUp()
@@ -162,7 +169,7 @@ func (t *npcTalk) showOthers(effect int) {
 // used ones that are spoken for already, and whether it fits.
 // Port of client/inventory/manipulator/InventoryManipulator.java checkSpaceProgressively.
 func (t *npcTalk) space(inv *character.Inventory, item script.ItemStack, used int) (slots int, ok bool) {
-	info, quantity := t.game().book.itemInfo(item.ID), int(item.Quantity)
+	info, quantity := t.s.srv.book().itemInfo(item.ID), int(item.Quantity)
 	if info.only && (inv.FindByID(item.ID) != nil || t.wornCount(item.ID) > 0) {
 		return 0, false
 	}
@@ -186,7 +193,7 @@ func (t *npcTalk) space(inv *character.Inventory, item script.ItemStack, used in
 func (t *npcTalk) fits(items []script.ItemStack, in func(itemID int32) *character.Inventory) bool {
 	var sums []script.ItemStack // what stacks together counts together
 	for _, it := range items {
-		if t.game().book.itemInfo(it.ID).only && it.Quantity > 1 {
+		if t.s.srv.book().itemInfo(it.ID).only && it.Quantity > 1 {
 			return false
 		}
 		i := slices.IndexFunc(sums, func(s script.ItemStack) bool { return s.ID == it.ID })
@@ -344,6 +351,7 @@ func (t *npcTalk) remove(kind character.InventoryType, itemID, quantity int32) {
 const (
 	inventoryAdd      = 0
 	inventoryQuantity = 1
+	inventoryMove     = 2
 	inventoryRemove   = 3
 )
 
@@ -356,27 +364,48 @@ func (t *npcTalk) changed(mode int32, it *character.Item) {
 
 // inventoryChange tells the client of a change, or of none, which it takes for a full
 // inventory. enableActions is for a change that the client waits for.
-// Port of tools/PacketCreator.java modifyInventory without moves.
 func (srv *Server) inventoryChange(p *Player, enableActions bool, m *character.ModifyInventory) *packet.Writer {
+	if m == nil {
+		return srv.inventoryChanges(p, enableActions)
+	}
+	return srv.inventoryChanges(p, enableActions, *m)
+}
+
+// inventoryChanges is the port of tools/PacketCreator.java modifyInventory. It may read game
+// data.
+func (srv *Server) inventoryChanges(p *Player, enableActions bool, all ...character.ModifyInventory) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_INVENTORY_OPERATION)
 	w.WriteBool(enableActions)
-	if m == nil {
-		w.WriteByteInt(0)
-		return w
-	}
-	w.WriteByteInt(1)
-	w.WriteByteInt(int(m.Mode))
-	w.WriteByteInt(int(m.Item.InventoryType()))
-	w.WriteShort(int(m.Item.Position))
-	switch m.Mode {
-	case inventoryAdd:
-		srv.addItemDetails(w, p, m.Item)
-	case inventoryQuantity:
-		w.WriteShort(int(m.Item.Quantity))
-	case inventoryRemove:
-		if m.Item.Position < 0 {
-			w.WriteByteInt(2)
+	w.WriteByteInt(len(all))
+	worn := 0 // 1 if something was taken off, 2 if something was put on or lost
+	for _, m := range all {
+		w.WriteByteInt(int(m.Mode))
+		w.WriteByteInt(int(m.Item.InventoryType()))
+		if m.Mode == inventoryMove {
+			w.WriteShort(int(m.OldPos))
+		} else {
+			w.WriteShort(int(m.Item.Position))
 		}
+		switch m.Mode {
+		case inventoryAdd:
+			srv.addItemDetails(w, p, m.Item)
+		case inventoryQuantity:
+			w.WriteShort(int(m.Item.Quantity))
+		case inventoryMove:
+			w.WriteShort(int(m.Item.Position))
+			if m.OldPos < 0 {
+				worn = 1
+			} else if m.Item.Position < 0 {
+				worn = 2
+			}
+		case inventoryRemove:
+			if m.Item.Position < 0 {
+				worn = 2
+			}
+		}
+	}
+	if worn > 0 {
+		w.WriteByteInt(worn)
 	}
 	return w
 }

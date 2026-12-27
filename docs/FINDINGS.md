@@ -103,3 +103,21 @@ These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
   `CharacterID` and `Statement` methods. Found in Pass 3: the `Store`
   interface referenced the unexported `characterUpdate` type, so no other package could
   implement it.
+
+## F-7: `enterWorld` spawns NPCs after `SET_NPC_SCRIPTABLE` and omits `SPAWN_NPC_REQUEST_CONTROLLER`
+
+- **Status:** open. Found by [`parity/golden_diff_test.go`](../parity/golden_diff_test.go) (`TestGoldenDiffLiveJava`) against the live Java server.
+- **Where:** `enterWorld` in [`server/channel/enterworld.go`](../server/channel/enterworld.go) and `showNPCs` in [`server/channel/npchandler.go`](../server/channel/npchandler.go).
+- **Java:** `server/maps/MapleMap.java:sendObjectPlacement` (lines 2913–2960) and `server/life/NPC.java:sendSpawnData` (lines 63–73).
+- **Effect:** On map entry, Java sends `SPAWN_NPC` (`0x0101`) paired with `SPAWN_NPC_REQUEST_CONTROLLER` (`0x0103`) inside `enterMap` **before** `FORCED_STAT_RESET` (`0x0023`) (and re-sends `SPAWN_NPC` in its ranged pass). Go sends `SPAWN_NPC` only once at the very end of `enterWorld` (after `SET_NPC_SCRIPTABLE`, `0x0107`) and never sends `SPAWN_NPC_REQUEST_CONTROLLER`. Clients therefore never become NPC controllers (`Recv_NPC_ACTION` is unserviced) and see NPCs appear out of Java's enter-world order. Individual `SPAWN_NPC` payload bytes match Java byte-for-byte once `oid` is masked.
+- **Reproduce:** run `go test -v -run TestGoldenDiffLiveJava/ereve_shinsoo ./parity/...` (or `cygnus_kiridu_npc`) against the live Java server on `127.0.0.1:8484/7575`.
+- **Suggested fix:** move `showNPCs` into `enterMap` before `resetForcedStats` and emit `Send_SPAWN_NPC_REQUEST_CONTROLLER` when assigning an NPC's controller (paired with `Recv_NPC_ACTION` support).
+
+## F-8: Cygnus NPC `1101001` (Shinsoo) script fails in Go due to missing `GameConstants` and `isCygnus` script bindings
+
+- **Status:** open. Found by [`parity/golden_diff_test.go`](../parity/golden_diff_test.go) (`TestGoldenDiffLiveJava/ereve_shinsoo`) against the live Java server.
+- **Where:** [`script/runtime.go`](../script/runtime.go), [`script/bind.go`](../script/bind.go), and `handleNPCTalk` in [`server/channel/npchandler.go`](../server/channel/npchandler.go).
+- **Java:** `scripts/npc/1101001.js`, `constants/game/GameConstants.java:getJobBranch`, and `client/Character.java:isCygnus`.
+- **Effect:** `scripts/npc/1101001.js` calls `Java.type('constants.game.GameConstants')`, `cm.getPlayer().isCygnus()`, and `GameConstants.getJobBranch(cm.getJob())`. When a player clicks Shinsoo (`1101001`) on Ereve (`130000000`), live Java opens the `Send_NPC_TALK` (`0x0130`) dialog (`"Don't stop training. Every ounce of your energy is required to protect the world of Maple...."`), whereas Go's script bridge errors out and `handleNPCTalk` falls back to sending only `Send_STAT_CHANGED` (`EnableActions`) with no dialog. By contrast, `scripts/npc/1102002.js` (Kiridu, pure `cm.sendOk`) matches live Java 100% byte-for-byte.
+- **Reproduce:** run `go test -v -run TestGoldenDiffLiveJava/ereve_shinsoo ./parity/...` against the live Java server: `phase npc_talk` shows Java `S->C: [NPC_TALK STAT_CHANGED]` vs Go `S->C: [STAT_CHANGED]`.
+- **Suggested fix:** register `constants.game.GameConstants` (including `getJobBranch`) in `Java.type` shims and expose `isCygnus()` on the `cm.getPlayer()` script player binding.

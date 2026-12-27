@@ -215,6 +215,11 @@ func serveChannel(ctx context.Context, handoff *channel.Handoff) error {
 	if !game.Server.UseAutosave {
 		cfg.Autosave = 0
 	}
+	loginCfg, err := loginConfigFromEnv(0)
+	if err != nil {
+		return err
+	}
+	cfg.ChannelAddr = loginCfg.ChannelAddr
 	ch := world.FromConfig(game)[0].Channel(1)
 	if port != ch.Port() {
 		slog.Warn("the login server sends clients to another port than the channel's", "sent to", ch.Port(), "channel", port)

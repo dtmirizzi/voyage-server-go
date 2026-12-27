@@ -28,6 +28,10 @@ type Config struct {
 	ClientKey           string        // CLIENT_KEY
 	ScriptedNPCs        []ScriptedNPC // NPCS_SCRIPTABLE; nil is USE_NPCS_SCRIPTABLE off
 	Autosave            time.Duration // between autosaves; 0 is USE_AUTOSAVE off
+
+	// ChannelAddr returns where a client at an address reaches another channel. Without it
+	// nobody can change channels.
+	ChannelAddr func(remoteIP string, world, channel int) (net.IP, int, error)
 }
 
 // DefaultConfig returns the values of the Java server's config.yaml.
@@ -67,6 +71,12 @@ type Server struct {
 	players   []*member      // in the world, in the order they came
 	mutedMaps map[int32]bool // where only game masters may talk
 	fields    map[fieldKey]*field
+	open      map[channelKey]bool // the channels being served
+
+	npcKeepers npcKeepers
+
+	loot  lootTables
+	shops shopCache
 
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
@@ -89,6 +99,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		commands:  chat.NewDefaultDispatcher(),
 		mutedMaps: make(map[int32]bool),
 		fields:    make(map[fieldKey]*field),
+		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
 	return srv
@@ -117,6 +128,8 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer stop()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
+	srv.setOpen(ch, true)
+	defer srv.setOpen(ch, false)
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails
 	defer stopTimers()
 	sessions.Go(func() { srv.autosave(timers, ch) })

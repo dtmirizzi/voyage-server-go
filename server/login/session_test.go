@@ -404,12 +404,12 @@ func TestChannelAddr(t *testing.T) {
 		{"172.32.0.1", 1, 2, "203.0.113.1", 7676},
 		{"8.8.8.8", 1, 1, "203.0.113.1", 7675},
 	} {
-		ip, port, err := cfg.channelAddr(tt.remote, tt.world, tt.channel)
+		ip, port, err := cfg.ChannelAddr(tt.remote, tt.world, tt.channel)
 		if err != nil || len(ip) != net.IPv4len || !ip.Equal(net.ParseIP(tt.ip)) || port != tt.port {
 			t.Errorf("%+v: got %v:%d, err %v", tt, ip, port, err)
 		}
 	}
-	if _, _, err := cfg.channelAddr("8.8.8.8", 0, -1); err == nil {
+	if _, _, err := cfg.ChannelAddr("8.8.8.8", 0, -1); err == nil {
 		t.Error("no error without a channel")
 	}
 }

@@ -105,6 +105,7 @@ func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 		}
 		p.sendExclusions() // Character.java:7050, so even a client refused below gets it
 		account = p.Char.AccountID
+		s.hwid = hwid
 		s.log.Debug("client came from the login server", "character", id, "hwid", hwid)
 	}
 

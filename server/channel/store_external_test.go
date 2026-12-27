@@ -46,6 +46,30 @@ func (outsideStore) SaveCharacter(_ context.Context, u channel.CharacterUpdate) 
 
 func (outsideStore) SaveProgress(context.Context, channel.CharacterUpdate) error { return nil }
 
+func (outsideStore) CharacterID(context.Context, string) (int32, int, error) { return -1, -1, nil }
+
+func (outsideStore) AddReport(context.Context, channel.Report) error { return nil }
+
+func (outsideStore) FameGiven(context.Context, int32, time.Time) ([]channel.Fame, error) {
+	return nil, nil
+}
+
+func (outsideStore) AddFame(context.Context, int32, int32, time.Time) error { return nil }
+
+func (outsideStore) AddNewYearCard(context.Context, channel.NewYearCard) (int32, error) {
+	return 0, nil
+}
+
+func (outsideStore) NewYearCard(context.Context, int32) (*channel.NewYearCard, error) {
+	return nil, database.ErrNotFound
+}
+
+func (outsideStore) AcceptNewYearCard(context.Context, int32, time.Time) error { return nil }
+
+func (outsideStore) Ban(context.Context, string, string) (bool, error) { return false, nil }
+
+func (outsideStore) Block(context.Context, int32, int32, string, time.Time) error { return nil }
+
 // Regression test for F-6 in docs/FINDINGS.md: SaveCharacter took an unexported type, so
 // this file did not compile.
 func TestStoreFromAnotherPackage(t *testing.T) {

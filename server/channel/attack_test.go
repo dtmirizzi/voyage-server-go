@@ -343,24 +343,24 @@ func TestParseAttack(t *testing.T) {
 		}
 	}
 	want(parse(attackClose, opcodes.Recv_CLOSE_RANGE_ATTACK, skillMesoExplosion, blows{5, []int32{1, 2, 3}}, blows{6, []int32{4}}),
-		attackTarget{5, []int32{1, 2, 3}}, attackTarget{6, []int32{4}})
+		attackTarget{5, 0, []int32{1, 2, 3}}, attackTarget{6, 0, []int32{4}})
 	a := parse(attackRanged, opcodes.Recv_RANGED_ATTACK, 3121004, blows{5, []int32{0}})
-	want(a, attackTarget{5, []int32{0}})
+	want(a, attackTarget{5, 0, []int32{0}})
 	if a.rangedDirection != 0x81 {
 		t.Errorf("direction %x", a.rangedDirection)
 	}
 	if a = parse(attackMagic, opcodes.Recv_MAGIC_ATTACK, 2121001, blows{5, []int32{99999}}); a.charge != 777 {
 		t.Errorf("charge %d", a.charge)
 	}
-	want(a, attackTarget{5, []int32{99999}})
+	want(a, attackTarget{5, 0, []int32{99999}})
 	// One named twice counts once.
-	want(parse(attackClose, opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{5, []int32{0}}, blows{5, []int32{1}}), attackTarget{5, []int32{1}})
+	want(parse(attackClose, opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{5, []int32{0}}, blows{5, []int32{1}}), attackTarget{5, 0, []int32{1}})
 	// Snipe's damage is the server's, and always critical.
 	if a = parse(attackRanged, opcodes.Recv_RANGED_ATTACK, skillSnipe, blows{5, []int32{1}}); a.targets[0].total() < 194999 || a.targets[0].blows[0] > 0 {
 		t.Errorf("snipe %v", a.targets)
 	}
 	// Too much for an int stays the most.
-	if n := (attackTarget{0, []int32{1 << 30, 1 << 30, 1 << 30}}).total(); n != 1<<31-1 {
+	if n := (attackTarget{0, 0, []int32{1 << 30, 1 << 30, 1 << 30}}).total(); n != 1<<31-1 {
 		t.Errorf("total %d", n)
 	}
 }

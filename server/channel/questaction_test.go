@@ -739,7 +739,7 @@ func TestQuestScriptItems(t *testing.T) {
 		t.Errorf("robe %+v", robe)
 	}
 	e := character.Equip{Str: 20, HP: 200, Luk: 1}
-	q.randomizeStats(&e) // the lowest, as all random numbers are 0
+	q.s.srv.randomizeStats(&e) // the lowest, as all random numbers are 0
 	if e != (character.Equip{Str: 18, HP: 190}) {
 		t.Errorf("%+v", e)
 	}

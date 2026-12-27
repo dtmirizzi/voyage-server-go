@@ -8,12 +8,15 @@ import (
 	"github.com/dtmirizzi/voyage-go/character"
 )
 
-// progress is a copy of what quests change and the character's row does not hold.
+// progress is a copy of what changes in the world and the character's row does not hold.
 type progress struct {
 	items  []savedItem
 	skills map[int32]character.Skill
 	areas  []AreaInfo
 	quests []Quest
+	cards  []MonsterCard
+
+	settings
 }
 
 type savedItem struct {
@@ -23,7 +26,7 @@ type savedItem struct {
 
 // copyProgress is called by the owner.
 func copyProgress(p *Player) *progress {
-	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas)}
+	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), settings: copySettings(p)}
 	for _, t := range []character.InventoryType{
 		character.InventoryEquip, character.InventoryUse, character.InventorySetup,
 		character.InventoryEtc, character.InventoryCash, character.InventoryEquipped,
@@ -48,7 +51,8 @@ func copyProgress(p *Player) *progress {
 	return c
 }
 
-// SaveProgress saves the row of a character with its items, skills, areas and quests, in
+// SaveProgress saves the row of a character with its items, skills, areas, quests and
+// settings, in
 // one transaction: with only some of it, a reward could be had twice.
 //
 // Port of those parts of client/Character.java saveCharToDB, and of
@@ -102,6 +106,12 @@ func (c *progress) save(ctx context.Context, tx execer, id int32) error {
 			return fmt.Errorf("skill %d: %w", skill, err)
 		}
 	}
+	for _, card := range c.cards {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO monsterbook (charid, cardid, level) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE level = ?",
+			id, card.ID, card.Level, card.Level); err != nil {
+			return fmt.Errorf("card %d: %w", card.ID, err)
+		}
+	}
 	for _, query := range []string{
 		"DELETE FROM area_info WHERE charid = ?",
 		"DELETE FROM medalmaps WHERE characterid = ?",
@@ -122,7 +132,7 @@ func (c *progress) save(ctx context.Context, tx execer, id int32) error {
 			return fmt.Errorf("quest %d: %w", q.ID, err)
 		}
 	}
-	return nil
+	return c.settings.save(ctx, tx, id)
 }
 
 func (q *Quest) save(insert func(string, ...any) (int64, error), id int32) error {

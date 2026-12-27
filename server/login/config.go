@@ -121,9 +121,9 @@ func (c *Config) world(id int) *World {
 // Port of net/server/coordinator/session/IpAddresses.java isLanAddress.
 var lanAddress = regexp.MustCompile(`10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[0-1])\.`)
 
-// channelAddr returns where a client reaches a channel server.
+// ChannelAddr returns where a client reaches a channel server.
 // Port of net/server/Server.java getInetSocket and getIP.
-func (c *Config) channelAddr(remoteIP string, world, channel int) (net.IP, int, error) {
+func (c *Config) ChannelAddr(remoteIP string, world, channel int) (net.IP, int, error) {
 	w := c.world(world)
 	if w == nil || channel < 1 || channel > w.Channels {
 		return nil, 0, fmt.Errorf("login: no channel %d in world %d", channel, world)

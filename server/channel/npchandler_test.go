@@ -471,15 +471,19 @@ func TestShowNPCs(t *testing.T) {
 	}}}
 	ts := startServer(t, newFakeStore(), npcMaps{m.npcs()}, fakeData{}, nil)
 	c, packets := ts.enter(t, 20, 200)
-	if len(packets) < 2 {
+	if len(packets) < 4 {
 		t.Fatal("too few packets")
 	}
 	for i, want := range []string{
 		"0101" + "02ca9a3b" + le32(1012000) + "9500" + "0b01" + "01" + "7e00" + "6300" + "c700" + "01",
 		"0101" + "03ca9a3b" + le32(phil) + "fbff" + "faff" + "00" + "0700" + "f8ff" + "0900" + "01",
 	} {
-		if got := hex.EncodeToString(packets[len(packets)-2+i]); got != want {
+		if got := hex.EncodeToString(packets[len(packets)-4+2*i]); got != want {
 			t.Errorf("NPC %d\n got %s\nwant %s", i, got, want)
+		}
+		// The first one on the map controls it.
+		if got := hex.EncodeToString(packets[len(packets)-3+2*i]); got != "030101"+want[4:] {
+			t.Errorf("control of NPC %d\n got %s", i, got)
 		}
 	}
 	c.send(click(firstObjectID)) // the server has no scripts

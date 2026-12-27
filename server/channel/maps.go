@@ -97,6 +97,8 @@ type GameData interface {
 	SkillExists(id int32) bool
 	// SkillEffect returns what a level of a skill does, and whether there is such a level.
 	SkillEffect(id, level int32) (SkillEffect, bool)
+	// SkillLevels returns how many levels a skill has.
+	SkillLevels(id int32) int32
 	Mob(id int32) (MobInfo, bool)
 }
 
@@ -117,7 +119,9 @@ type SkillEffect struct {
 	Damage                     int32 // percent
 	FixDamage                  int32 // -1 for none
 	Cooldown                   int32 // seconds
-	Mastery, X                 int32
+	Mastery, X, Y              int32
+	HP                         int32 // it heals
+	WAtk, MAtk                 int32 // of what it summons
 }
 
 // QuestInfo is what the client's quest list depends on.

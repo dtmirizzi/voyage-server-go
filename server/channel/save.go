@@ -53,9 +53,8 @@ type characterUpdate struct {
 // saveLast stores the row of a player that is leaving. Its owner calls it, after which
 // nothing is saved. An autosave that is being written is waited for: it is older.
 //
-// The items, skills, quests and areas are saved with the row if a quest changed any, see
-// SaveProgress. The keys and so on that Java saves too are not: nothing on a channel
-// changes them yet.
+// The items, skills, quests, areas and settings are saved with the row if any changed, see
+// SaveProgress.
 //
 // Port of client/Character.java saveCharToDB, the characters part.
 func (srv *Server) saveLast(ctx context.Context, p *Player) error {

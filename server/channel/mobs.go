@@ -48,11 +48,25 @@ type MobInfo struct {
 	TagBackground byte
 	Revives       []int32 // the monsters that take its place when it has died
 
+	// Attack and defense, weapon and magic.
+	PADamage, MADamage, PDDamage, MDDamage int32
+
+	Banish *Banish // where it sends players, nil if it does not
+
 	// SelfDestructs is for one that dies of having no more than SelfDestructHP left, in a
 	// way of its own.
 	SelfDestructs     bool
 	SelfDestructHP    int32
 	SelfDestructPlays int
+
+	Explodes   bool // what it drops is anyone's, and spread further
+	FreeForAll bool // what it drops is anyone's
+}
+
+// Banish is where a monster sends players. Port of server/life/LifeFactory.java BanishInfo.
+type Banish struct {
+	MapID       int32
+	Portal, Msg string
 }
 
 // Mob returns a kind of monster, and whether it exists.
@@ -67,6 +81,15 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
 		m.Exp, m.Boss = get("exp"), get("boss") > 0
+		m.Explodes, m.FreeForAll = get("explosiveReward") > 0, get("publicReward") > 0
+		m.PADamage, m.MADamage, m.PDDamage, m.MDDamage = get("PADamage"), get("MADamage"), get("PDDamage"), get("MDDamage")
+		if ban := n.Child("ban"); ban != nil {
+			m.Banish = &Banish{
+				MapID:  int32(data.GetIntPathDefault("banMap/0/field", ban, -1)),
+				Portal: data.GetStringPathDefault("banMap/0/portal", ban, "sp"),
+				Msg:    data.GetStringPathDefault("banMsg", ban, ""),
+			}
+		}
 		if gauges := a.bossGauges(); m.Boss && gauges != nil && gauges.Child(strconv.Itoa(int(id))) != nil {
 			m.TagColor, m.TagBackground = byte(get("hpTagColor")), byte(get("hpTagBgcolor"))
 		}
@@ -125,6 +148,8 @@ type field struct {
 	interval time.Duration
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
+	drops    []*drop       // in the order they fell
+	land     *gamemap.Map
 	lastID   int32
 }
 
@@ -171,7 +196,7 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 		return
 	}
 	f := &field{
-		key: key, capacity: d.MobCapacity, interval: time.Duration(d.MobInterval) * time.Millisecond,
+		key: key, land: d, capacity: d.MobCapacity, interval: time.Duration(d.MobInterval) * time.Millisecond,
 		lastID: firstObjectID - 1 + int32(len(d.NPCSpawns)), // see gameMap.npcs
 	}
 	now := srv.now()
@@ -274,6 +299,7 @@ func (srv *Server) updateFields(ch *world.Channel) {
 			continue
 		}
 		srv.respawnMobs(f)
+		srv.expireDrops(f)
 		for _, m := range f.mobs {
 			m.mp = min(m.mp+m.info.Level, m.info.MP)
 		}
@@ -383,10 +409,11 @@ func (srv *Server) showMobsAgain(p *Player) {
 	}
 }
 
-// releaseMobs gives the monsters a player controls to others. It must no longer be on the
+// releaseMobs gives the monsters and the NPCs a player controls to others. It must no longer be on the
 // field, and srv.mu must be held.
 // Port of client/Character.java releaseControlledMonsters.
 func (srv *Server) releaseMobs(key fieldKey, m *member) {
+	srv.handOverNPCs(key, m)
 	f := srv.fields[key]
 	if f == nil {
 		return

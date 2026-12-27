@@ -24,6 +24,12 @@ type questBook struct {
 
 	quests onceMap[int16, *questDef]
 	items  onceMap[int32, itemInfo]
+	uses   onceMap[int32, itemUse]
+
+	customs string // the customs folder, "" for none
+	custom  onceMap[struct{}, *data.Node]
+
+	infoNumbers onceMap[struct{}, map[int16]int16]
 }
 
 // openQuestBook reads the server's ASSETS_PATH.
@@ -51,6 +57,7 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 	}
 	var roots onceMap[string, *data.Node] // every quest is in the same few files
 	b := &questBook{
+		customs: filepath.Join(dir, "customs"),
 		quest: func(name string) *data.Node {
 			n, _ := roots.get(name, func() (*data.Node, error) { return read("Quest", name), nil })
 			return n
@@ -172,8 +179,9 @@ type questDef struct {
 	timeLimit                  int32 // seconds, 0 for none
 	timeLimit2                 int64 // milliseconds, 0 for none
 	medal                      bool
-	mobs                       []int32       // that count for it
-	mobCounts                  map[int32]int // how many of them complete it
+	mobs                       []int32            // that count for it
+	mobCounts                  map[int32]int      // how many of them complete it
+	itemCounts                 [2]map[int32]int32 // that it asks for
 	requirements               [2][]questRequirement
 	actions                    [2][]questAction
 	scripted                   [2]bool

@@ -351,6 +351,251 @@ func ParseChatText(payload []byte) (msg *ChatMessage, err error) {
 	}, nil
 }
 
+// SpawnedNPC is the parsed Send_SPAWN_NPC (0x101) payload.
+// Port of tools/PacketCreator.java:spawnNPC.
+type SpawnedNPC struct {
+	OID       int32
+	ID        int32
+	X         int16
+	Y         int16
+	FacesLeft bool
+	Foothold  int16
+	Rx0       int16
+	Rx1       int16
+	MiniMap   bool
+}
+
+// ParseSpawnNPC parses a Send_SPAWN_NPC (0x101) payload.
+func ParseSpawnNPC(payload []byte) (out *SpawnedNPC, err error) {
+	defer packet.Recover(&err)
+
+	r := packet.NewReader(payload)
+	return &SpawnedNPC{
+		OID:       r.ReadInt(),
+		ID:        r.ReadInt(),
+		X:         r.ReadShort(),
+		Y:         r.ReadShort(),
+		FacesLeft: r.ReadUnsignedByte() != 0,
+		Foothold:  r.ReadShort(),
+		Rx0:       r.ReadShort(),
+		Rx1:       r.ReadShort(),
+		MiniMap:   r.ReadUnsignedByte() != 0,
+	}, nil
+}
+
+// SpawnedMonster holds the header fields of Send_SPAWN_MONSTER (0xEC) or
+// Send_SPAWN_MONSTER_CONTROL (0xEE).
+// Port of tools/PacketCreator.java:spawnMonsterInternal.
+type SpawnedMonster struct {
+	OID      int32
+	Control  uint8
+	MobID    int32
+	X        int16
+	Y        int16
+	Stance   uint8
+	Foothold int16
+}
+
+// ParseSpawnMonster parses the leading fields of Send_SPAWN_MONSTER (0xEC) or
+// Send_SPAWN_MONSTER_CONTROL (0xEE).
+func ParseSpawnMonster(op opcodes.SendOpcode, payload []byte) (out *SpawnedMonster, err error) {
+	defer packet.Recover(&err)
+
+	r := packet.NewReader(payload)
+	if op == opcodes.Send_SPAWN_MONSTER_CONTROL {
+		_ = r.ReadUnsignedByte() // control mode (1=normal, 2=aggro)
+	}
+	m := &SpawnedMonster{
+		OID:     r.ReadInt(),
+		Control: r.ReadUnsignedByte(),
+		MobID:   r.ReadInt(),
+	}
+	if r.Available() >= 23 {
+		r.Skip(16) // 4x int32 status masks
+		m.X = r.ReadShort()
+		m.Y = r.ReadShort()
+		m.Stance = r.ReadUnsignedByte()
+		m.Foothold = r.ReadShort()
+	}
+	return m, nil
+}
+
+// NPCTalkDialog is the parsed Send_NPC_TALK (0x130) payload.
+// Port of Voyage-Client/src/net/channel/quests.js and script/packets.go.
+type NPCTalkDialog struct {
+	SpeakerType uint8
+	NPCID       int32
+	MsgType     uint8
+	Speaker     uint8
+	Text        string
+	Prev        bool
+	Next        bool
+}
+
+// ParseNPCTalk parses a Send_NPC_TALK (0x130) payload.
+func ParseNPCTalk(payload []byte) (out *NPCTalkDialog, err error) {
+	defer packet.Recover(&err)
+
+	r := packet.NewReader(payload)
+	d := &NPCTalkDialog{
+		SpeakerType: r.ReadUnsignedByte(),
+		NPCID:       r.ReadInt(),
+		MsgType:     r.ReadUnsignedByte(),
+		Speaker:     r.ReadUnsignedByte(),
+	}
+	if d.MsgType == 0 && (d.Speaker&4) != 0 {
+		d.NPCID = r.ReadInt()
+	}
+	if d.MsgType == 0x0E {
+		_ = r.ReadInt()
+	}
+	d.Text = r.ReadLengthPrefixedString()
+	if d.MsgType == 0 && r.Available() >= 2 {
+		d.Prev = r.ReadUnsignedByte() == 1
+		d.Next = r.ReadUnsignedByte() == 1
+	}
+	return d, nil
+}
+
+// BuildNPCTalkPayload builds a Recv_NPC_TALK (0x3A) payload.
+// Port of net/server/channel/handlers/NPCTalkHandler.java and Voyage-Client/src/net/channel/quests.js.
+func BuildNPCTalkPayload(oid int32, pos packet.Point) []byte {
+	w := packet.NewWriter()
+	w.WriteInt(oid)
+	w.WritePos(pos)
+	return w.Bytes()
+}
+
+// NPCTalk clicks the NPC with object ID oid at position pos.
+func (c *Client) NPCTalk(ctx context.Context, oid int32, pos packet.Point) error {
+	return c.SendContext(ctx, opcodes.Recv_NPC_TALK, BuildNPCTalkPayload(oid, pos))
+}
+
+// BuildNPCTalkMorePayload builds a Recv_NPC_TALK_MORE (0x3C) payload.
+// Port of net/server/channel/handlers/NPCMoreTalkHandler.java and Voyage-Client/src/net/channel/quests.js.
+func BuildNPCTalkMorePayload(lastType, action int8, selection *int32) []byte {
+	w := packet.NewWriter()
+	w.WriteByteInt(int(lastType))
+	w.WriteByteInt(int(action))
+	if selection != nil {
+		w.WriteInt(*selection)
+	}
+	return w.Bytes()
+}
+
+// NPCTalkMore sends an answer to an open NPC dialog.
+func (c *Client) NPCTalkMore(ctx context.Context, lastType, action int8, selection *int32) error {
+	return c.SendContext(ctx, opcodes.Recv_NPC_TALK_MORE, BuildNPCTalkMorePayload(lastType, action, selection))
+}
+
+// AttackTarget describes one monster hit in a Recv_CLOSE_RANGE_ATTACK (0x2C) packet.
+type AttackTarget struct {
+	OID     int32
+	Pos     packet.Point
+	Delay   int16
+	Damages []int32
+}
+
+// CloseRangeAttackRequest configures a Recv_CLOSE_RANGE_ATTACK (0x2C) packet.
+type CloseRangeAttackRequest struct {
+	Skill       int32
+	Display     uint8
+	Stance      uint16
+	FacingLeft  bool
+	AttackType  uint8
+	Speed       uint8
+	Tick        int32
+	Lines       uint8
+	Targets     []AttackTarget
+	AttackerPos packet.Point
+}
+
+// BuildCloseRangeAttackPayload builds a Recv_CLOSE_RANGE_ATTACK (0x2C) payload
+// matching Voyage-Client/src/net/channel/players.js and AbstractDealDamageHandler.java.
+func BuildCloseRangeAttackPayload(req CloseRangeAttackRequest) []byte {
+	lines := req.Lines
+	if lines == 0 {
+		lines = 1
+	}
+	speed := req.Speed
+	if speed == 0 {
+		speed = 4
+	}
+	w := packet.NewWriter()
+	w.WriteByteInt(0)
+	w.WriteByteInt((len(req.Targets) << 4) | int(lines&0x0F))
+	w.WriteInt(req.Skill)
+	w.WriteZeroBytes(8)
+	w.WriteByteInt(int(req.Display))
+	action := req.Stance & 0x7FFF
+	if req.FacingLeft {
+		action |= 0x8000
+	}
+	w.WriteShort(int(action))
+	w.WriteByteInt(int(req.AttackType))
+	w.WriteByteInt(int(speed))
+	w.WriteInt(req.Tick)
+	for _, tgt := range req.Targets {
+		w.WriteInt(tgt.OID)
+		w.WriteZeroBytes(4)
+		w.WritePos(tgt.Pos)
+		w.WritePos(tgt.Pos)
+		w.WriteShort(int(tgt.Delay))
+		for _, dmg := range tgt.Damages {
+			w.WriteInt(dmg)
+		}
+		w.WriteInt(0) // per-target CRC trailer
+	}
+	w.WritePos(req.AttackerPos)
+	return w.Bytes()
+}
+
+// CloseRangeAttack sends a Recv_CLOSE_RANGE_ATTACK (0x2C) packet.
+func (c *Client) CloseRangeAttack(ctx context.Context, req CloseRangeAttackRequest) error {
+	return c.SendContext(ctx, opcodes.Recv_CLOSE_RANGE_ATTACK, BuildCloseRangeAttackPayload(req))
+}
+
+// Drain reads packets until the connection stays quiet for quiet (using firstWait
+// before the very first packet). Auto-pongs Send_PING when enabled.
+func (c *Client) Drain(ctx context.Context, firstWait, quiet time.Duration) ([]ReceivedPacket, error) {
+	if firstWait <= 0 {
+		firstWait = 200 * time.Millisecond
+	}
+	if quiet <= 0 {
+		quiet = 100 * time.Millisecond
+	}
+	var pkts []ReceivedPacket
+	for {
+		wait := quiet
+		if len(pkts) == 0 {
+			wait = firstWait
+		}
+		readCtx, cancel := context.WithTimeout(ctx, wait)
+		op, body, err := c.RecvContext(readCtx)
+		cancel()
+		if err != nil {
+			if ctx.Err() != nil {
+				return pkts, ctx.Err()
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				return pkts, nil
+			}
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				return pkts, nil
+			}
+			return pkts, err
+		}
+		if op == opcodes.Send_PING && c.opts.autoPong {
+			if err := c.SendContext(ctx, opcodes.Recv_PONG, nil); err != nil {
+				return pkts, fmt.Errorf("testclient: auto-pong: %w", err)
+			}
+			continue
+		}
+		pkts = append(pkts, ReceivedPacket{Opcode: op, Payload: body})
+	}
+}
+
 // SnapshotE2E builds an E2ESessionCapture from all exchanges recorded on r across
 // both login and channel connections.
 func (r *Recorder) SnapshotE2E(scenario, loginAddr, channelAddr, account string, loginHello, channelHello Hello) *E2ESessionCapture {
