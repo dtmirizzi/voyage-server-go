@@ -6,7 +6,7 @@ steps to reproduce it. Smaller observations are in the review log of
 
 ## F-1: character list is misaligned for a job 2001 (Evan) character
 
-- **Status:** open. Found in Pass 2 at `dd0998d`.
+- **Status:** fixed in `1f94e70`. Found in Pass 2 at `dd0998d`.
 - **Where:** `hasSPTable` in [`server/login/packets.go`](../server/login/packets.go) (line 272).
 - **Java:** `constants/game/GameConstants.java:hasSPTable` returns true for `EVAN` (2001),
   `EVAN1` (2200) and `EVAN2` to `EVAN10` (2210 to 2218). The Go function leaves out 2001.
@@ -29,11 +29,11 @@ steps to reproduce it. Smaller observations are in the review log of
 
   With job 2200 or 2210 the same code gives 146 bytes and parses.
 - **Suggested fix:** use `character.Job.HasSPTable`, which has all eleven jobs, and drop the copy.
-  `character/job_test.go` has no case for `Evan` (2001) either; add one.
 
 ## F-2: `data.GetFloat` does not truncate as Java does, which changes map spawn rates
 
-- **Status:** open. Found in Pass 2 at `dd0998d`.
+- **Status:** fixed in `1055444`: `GetFloat*` truncate, and `GetFloatExact` replaces
+  `GetFloatTruncated`. `gamemap` needed no change. Found in Pass 2 at `dd0998d`.
 - **Where:** `GetFloat`, `GetFloatDefault` and `GetFloatPathDefault` in
   [`data/lookups.go`](../data/lookups.go) (line 80 on).
 - **Java:** `provider/DataTool.java:getFloat` returns `(float) (long) value` for JSON data when
@@ -55,5 +55,14 @@ steps to reproduce it. Smaller observations are in the review log of
   data.GetFloat(n.Child("low"))     // 0.79999995, Java 0
   ```
 
-- **Suggested fix:** make `GetFloat*` truncate, and give the exact read the special name. Until
-  then `gamemap` should use `GetFloatTruncated(info.Child("mobRate"), def)`.
+- **Suggested fix:** make `GetFloat*` truncate, and give the exact read the special name.
+
+## Other Pass 2 findings that are fixed
+
+These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
+
+| Finding | Fixed in | Notes |
+|---|---|---|
+| `config/config.go` is not formatted, so `make lint` fails | `0e8fc4f` | |
+| `wz.Read` overflows the stack on a directory loop | `964cb9e` | Also limits nested properties. Other kinds of malformed file were not reviewed. |
+| Captures keep PICs and PINs | `ea721f8` | Also covers `DELETE_CHAR`, `VIEW_ALL_WITH_PIC` and `VIEW_ALL_PIC_REGISTER`, which the finding missed. Birthdays in cash shop and trade packets are still kept. |
