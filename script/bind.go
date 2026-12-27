@@ -16,8 +16,16 @@ import (
 // and in range. A call that fits no overload throws a TypeError in the script.
 //
 // Parameters: int8 (byte), int16 (short), int32 (int), int64 (long), float64 (Double),
-// bool, string, *string (a String that may be null), []int32 (int[] or List<Integer>).
+// bool, any, string, *string (a String that may be null), []int32 (int[] or List<Integer>).
 type methods map[string][]any
+
+// extend adds the entries of other, replacing those with the same name.
+func (m methods) extend(other methods) methods {
+	for name, overloads := range other {
+		m[name] = overloads
+	}
+	return m
+}
 
 // toValue is vm.ToValue that also understands methods, where nil is null.
 func toValue(vm *goja.Runtime, value any) goja.Value {
@@ -147,6 +155,7 @@ func convertArg(vm *goja.Runtime, t reflect.Type, arg goja.Value) (reflect.Value
 			}
 			v.Index(i).Set(elem)
 		}
+	case reflect.Interface: // only notPortedOverloads, which ignores the value
 	default:
 		panic(fmt.Sprintf("script: unsupported parameter type %s", t))
 	}
