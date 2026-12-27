@@ -340,13 +340,13 @@ func addCharEquips(w *packet.Writer, equips []database.Equip) {
 			cashWeaponID = e.ItemID
 		}
 		slot := int16(int8(-e.Position))
-		under, taken := shown.items[slot]
+		_, taken := shown.items[slot]
 		switch {
 		case slot < 100 && !taken:
 			shown.put(slot, e.ItemID)
 		case slot > 100 && slot != cashWeapon:
 			slot -= 100
-			if under, taken = shown.items[slot]; taken {
+			if under, ok := shown.items[slot]; ok {
 				covered.put(slot, under)
 			}
 			shown.put(slot, e.ItemID)

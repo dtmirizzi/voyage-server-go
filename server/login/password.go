@@ -41,7 +41,7 @@ const noAccount = -3
 
 const (
 	maxLoginAttempts = 4
-	bcryptCost       = 12
+	javaBcryptCost   = 12
 	bcryptMaxLen     = 72 // bcrypt ignores the rest
 )
 
@@ -236,10 +236,16 @@ func hashInput(password string) []byte {
 	return []byte(password)[:utf8.RuneCountInString(password)]
 }
 
-func hashBcrypt(password string) (string, error) {
+// hashBcrypt hashes a password for accounts.password. Java's hashes say $2y$ where Go's
+// say $2a$; the two are the same algorithm.
+// Port of tools/BCrypt.java hashpw with gensalt(12).
+func (srv *Server) hashBcrypt(password string) (string, error) {
 	b := []byte(password)
-	hash, err := bcrypt.GenerateFromPassword(b[:min(len(b), bcryptMaxLen)], bcryptCost)
-	return string(hash), err
+	hash, err := bcrypt.GenerateFromPassword(b[:min(len(b), bcryptMaxLen)], srv.bcryptCost)
+	if err != nil {
+		return "", err
+	}
+	return "$2y$" + strings.TrimPrefix(string(hash), "$2a$"), nil
 }
 
 // register makes an account. Port of LoginPasswordHandler.java handlePacket (AUTOMATIC_REGISTER).
@@ -247,7 +253,7 @@ func (s *session) register(ctx context.Context, name, password string) error {
 	var hash string
 	if s.srv.cfg.BcryptMigration {
 		var err error
-		if hash, err = hashBcrypt(password); err != nil {
+		if hash, err = s.srv.hashBcrypt(password); err != nil {
 			return err
 		}
 	} else {
@@ -264,7 +270,7 @@ func (s *session) register(ctx context.Context, name, password string) error {
 
 // Port of LoginPasswordHandler.java handlePacket (BCRYPT_MIGRATION).
 func (s *session) migratePassword(ctx context.Context, name, password string) error {
-	hash, err := hashBcrypt(password)
+	hash, err := s.srv.hashBcrypt(password)
 	if err != nil {
 		return err
 	}

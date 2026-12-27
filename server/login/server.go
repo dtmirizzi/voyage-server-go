@@ -60,6 +60,8 @@ type Server struct {
 	log    *slog.Logger
 	timing timing
 
+	bcryptCost int // for new hashes; tests lower it
+
 	online onlineClients
 	bypass loginBypass
 }
@@ -70,9 +72,10 @@ func New(cfg Config, store Store, log *slog.Logger) (*Server, error) {
 		return nil, fmt.Errorf("login: %d worlds, but only %d have names", len(cfg.Worlds), len(worldNames))
 	}
 	return &Server{
-		cfg:   cfg,
-		store: store,
-		log:   log,
+		cfg:        cfg,
+		store:      store,
+		log:        log,
+		bcryptCost: javaBcryptCost,
 		timing: timing{
 			keyWait:   5 * time.Second,
 			idle:      30 * time.Second,
