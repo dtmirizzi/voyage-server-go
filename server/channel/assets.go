@@ -23,9 +23,11 @@ type Assets struct {
 	mob        *data.Provider
 	bossGauges func() *data.Node // the bosses that have an HP bar, nil if it can't be read
 
-	equips onceMap[int32, EquipInfo]
-	skills onceMap[int32, *data.Node] // by job
-	mobs   onceMap[int32, MobInfo]
+	equips       onceMap[int32, EquipInfo]
+	skills       onceMap[int32, *data.Node] // by job
+	mobs         onceMap[int32, MobInfo]
+	reactors     onceMap[int32, *reactorInfo]
+	reactorFiles func() (*data.Provider, error)
 
 	quests func() (check, info *data.Node)
 	book   func() *questBook // of the items, nil if it can't be opened
@@ -59,6 +61,13 @@ func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
 			return n.ChildByPath("MobGage/Mob")
 		}
 		return nil
+	})
+	a.reactorFiles = sync.OnceValues(func() (*data.Provider, error) {
+		p, err := data.NewProvider(filepath.Join(dir, "Reactor"))
+		if err != nil {
+			log.Error("maps have no reactors", "err", err)
+		}
+		return p, err
 	})
 	a.book = sync.OnceValue(func() *questBook {
 		b, err := openQuestBook(dir, log)

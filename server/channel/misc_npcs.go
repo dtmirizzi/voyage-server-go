@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/dtmirizzi/voyage-go/net/opcodes"
@@ -14,6 +15,8 @@ import (
 type npcKeepers struct {
 	mu sync.Mutex
 	m  map[fieldKey]npcKeeper
+
+	guests map[fieldKey][]mapNPC // those that are not in the map data
 }
 
 type npcKeeper struct {
@@ -33,6 +36,39 @@ func (k *npcKeepers) claim(key fieldKey, m *member, npcs []mapNPC) bool {
 		k.m[key] = npcKeeper{m, npcs}
 	}
 	return k.m[key].who == m
+}
+
+func (k *npcKeepers) guestsOf(key fieldKey) []mapNPC {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return slices.Clone(k.guests[key])
+}
+
+// addNPC adds an NPC that everyone on the map has been shown, and has someone control it.
+// srv.mu must be held.
+func (srv *Server) addNPC(key fieldKey, n mapNPC) {
+	k := &srv.npcKeepers
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.guests == nil {
+		k.guests = make(map[fieldKey][]mapNPC)
+	}
+	k.guests[key] = append(k.guests[key], n)
+	keeper := k.m[key]
+	keeper.npcs = append(slices.Clip(keeper.npcs), n)
+	srv.onField(key, func(o *member, _ *view) {
+		if keeper.who == nil {
+			keeper.who = o
+		}
+	})
+	if keeper.who == nil {
+		return
+	}
+	if k.m == nil {
+		k.m = make(map[fieldKey]npcKeeper)
+	}
+	k.m[key] = keeper
+	keeper.who.send(controlNPC(n))
 }
 
 func (k *npcKeepers) has(key fieldKey, m *member) bool {

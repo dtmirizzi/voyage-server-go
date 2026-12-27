@@ -22,7 +22,7 @@ import (
 // Everyone on a map sees all of it, but for quest items, which only those see who need them.
 //
 // Not ported, as there is none of it yet: parties, which share what their members' monsters
-// drop; pets that pick up; reactors that take items; buffs that raise what drops; and the
+// drop; pets that pick up; buffs that raise what drops; and the
 // scripts of items that run when they are picked up.
 
 const (
@@ -115,6 +115,7 @@ func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
 	d.oid = f.lastID
 	f.drops = append(f.drops, d)
 	srv.onField(f.key, func(o *member, _ *view) { srv.showDrop(o, f, d, dropFalls, from, delay) })
+	srv.feedReactors(f, d)
 }
 
 // showDrop shows a drop to someone on its map. srv.mu must be held.
@@ -593,11 +594,13 @@ type GlobalDrop struct {
 	Continent int32
 }
 
-// lootTables remembers what monsters drop. Port of the caches of
-// server/life/MonsterInformationProvider.java.
+// lootTables remembers what monsters and reactors drop. Port of the caches of
+// server/life/MonsterInformationProvider.java, and of the one of
+// scripting/reactor/ReactorScriptManager.java.
 type lootTables struct {
-	mobs   onceMap[int32, []MobDrop]
-	global onceMap[struct{}, []GlobalDrop]
+	mobs     onceMap[int32, []MobDrop]
+	global   onceMap[struct{}, []GlobalDrop]
+	reactors onceMap[int32, []ReactorDrop]
 }
 
 // loot is what is left of a dead monster until it has dropped.

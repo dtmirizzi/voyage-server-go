@@ -105,8 +105,9 @@ type mapNPC struct {
 // npcMap is a MapHandle that has NPCs.
 type npcMap interface{ npcs() []mapNPC }
 
-// npcs returns the NPCs in the order of the map data. Nothing adds or removes any, so
-// their object ids follow from that. Those that the map data hides are among them, as
+// npcs returns the NPCs in the order of the map data. It has the same ones all the time, so
+// their object ids follow from that; those that scripts add are in npcKeepers. Those that the
+// map data hides are among them, as
 // sendSpawnData in server/life/NPC.java does not look at that.
 // Port of server/maps/MapFactory.java loadLifeFromWz, without the plife table.
 func (g gameMap) npcs() []mapNPC {
@@ -137,10 +138,11 @@ func spawnNPC(n mapNPC) *packet.Writer {
 
 // npcsHere returns the NPCs on the player's map.
 func (s *session) npcsHere() []mapNPC {
+	guests := s.srv.npcKeepers.guestsOf(s.player.field())
 	if m, ok := s.player.Map.(npcMap); ok {
-		return m.npcs()
+		return append(m.npcs(), guests...)
 	}
-	return nil
+	return guests
 }
 
 // showNPCs shows the client the NPCs on its map. Java does it in the middle of entering
@@ -173,6 +175,7 @@ type npcTalk struct {
 	p        *Player
 	client   *script.Client
 	cooldown time.Time // when the last conversation ended
+	reacting bool      // the script of a reactor is running
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit

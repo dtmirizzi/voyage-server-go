@@ -214,6 +214,17 @@ func isFreeMarketRoom(mapID int32) bool {
 // Port of client/Character.java changeMap(MapleMap, Portal) and changeMapInternal, and of
 // server/maps/MapleMap.java removePlayer.
 func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal) error {
+	return s.moveTo(id, choose, nil)
+}
+
+// changeMapAt takes the player to a place on another map that is no portal.
+// Port of client/Character.java changeMap(MapleMap, Point).
+func (s *session) changeMapAt(id int32, at packet.Point) error {
+	return s.moveTo(id, func(*gamemap.Map) *gamemap.Portal { return nil }, &at)
+}
+
+// moveTo is changeMap, or with a place changeMapAt.
+func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, place *packet.Point) error {
 	srv, me := s.srv, s.player
 	// The map may have to be read from the disk, so this comes before the lock.
 	to, err := srv.maps.Map(id)
@@ -234,6 +245,10 @@ func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal)
 		return fmt.Errorf("channel: map %d has no portal %d", id, portal)
 	}
 
+	if place != nil {
+		at, portal = *place, firstDoorPortal
+		me.chasing, me.Position = true, at
+	}
 	warp := warpToMap(me, to.ID(), portal, srv.now())
 	from := me.field()
 	me.chasing, me.mapLoaded, me.shop = false, false, nil
@@ -257,7 +272,7 @@ func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal)
 	if partner := srv.partner(me); partner != nil {
 		partner.send(partnerMoved(me.Char.ID, to.ID()))
 	}
-	s.send(movingObstacles())
+	s.send(movingObstacles(srv.fields[me.field()]))
 	return nil
 }
 
@@ -290,11 +305,18 @@ func warpToMap(p *Player, mapID, portal int32, now time.Time) *packet.Writer {
 	return w
 }
 
-// movingObstacles lists the parts of the map that move, which are none.
+// movingObstacles lists the parts of a map that reactors have set going or stopped. f may be nil.
 // Port of tools/PacketCreator.java environmentMoveList.
-func movingObstacles() *packet.Writer {
+func movingObstacles(f *field) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_FIELD_OBSTACLE_ONOFF_LIST)
-	w.WriteInt(0)
+	if f == nil {
+		f = &field{}
+	}
+	w.WriteInt(int32(len(f.moving)))
+	for _, p := range f.moving {
+		w.WriteMapleString(p.name)
+		w.WriteInt(p.kind)
+	}
 	return w
 }
 

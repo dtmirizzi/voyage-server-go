@@ -62,7 +62,8 @@ type Server struct {
 	log     *slog.Logger
 	timing  timing
 	now     func() time.Time
-	seeds   func() [3]int32 // for the client's damage calculation
+	after   func(time.Duration, func()) *time.Timer // time.AfterFunc
+	seeds   func() [3]int32                         // for the client's damage calculation
 
 	commands *chat.Dispatcher // only read
 	started  time.Time
@@ -71,6 +72,7 @@ type Server struct {
 	players   []*member      // in the world, in the order they came
 	mutedMaps map[int32]bool // where only game masters may talk
 	fields    map[fieldKey]*field
+	doors     []*door
 	open      map[channelKey]bool // the channels being served
 
 	npcKeepers npcKeepers
@@ -94,6 +96,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		log:     log,
 		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second, respawn: respawnInterval},
 		now:     time.Now,
+		after:   time.AfterFunc,
 		seeds:   func() [3]int32 { return [3]int32{rand.Int32(), rand.Int32(), rand.Int32()} },
 
 		commands:  chat.NewDefaultDispatcher(),

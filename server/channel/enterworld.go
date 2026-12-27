@@ -215,6 +215,8 @@ func (srv *Server) enterMap(p *Player) {
 	})
 	srv.showMobs(p) // 2453
 	srv.showDrops(p)
+	srv.showReactors(p)
+	srv.showDoors(p)
 	p.send(resetForcedStats()) // 2497
 }
 

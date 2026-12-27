@@ -138,7 +138,7 @@ func attackMP(root *data.Node) (costs []int32) {
 
 var errNoMob = errors.New("channel: no such monster")
 
-// field is the monsters of a map on one channel. Server.mu guards all of it.
+// field is the monsters, drops and reactors of a map on one channel. Server.mu guards all of it.
 //
 // It is made when the first player comes, and stays: whoever comes back finds the monsters
 // where they were. Port of those parts of server/maps/MapleMap.java.
@@ -149,6 +149,8 @@ type field struct {
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
 	drops    []*drop       // in the order they fell
+	reactors []*reactor
+	moving   []movingPart // in the order they were last changed
 	land     *gamemap.Map
 	lastID   int32
 }
@@ -222,10 +224,15 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 		}
 	}
 
+	srv.addReactors(f, d)
+
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if srv.fields[key] == nil { // someone may have been faster
 		srv.fields[key] = f
+		for _, r := range f.reactors {
+			srv.enterState(f, r)
+		}
 	}
 }
 

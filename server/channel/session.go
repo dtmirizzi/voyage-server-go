@@ -515,6 +515,18 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleMTSOperation(ctx, p)
 			}
+		case opcodes.Recv_DAMAGE_REACTOR:
+			if s.player != nil {
+				s.handleReactorHit(p)
+			}
+		case opcodes.Recv_TOUCHING_REACTOR:
+			if s.player != nil {
+				s.handleReactorTouch(p)
+			}
+		case opcodes.Recv_USE_DOOR:
+			if s.player != nil {
+				return s.handleUseDoor(p)
+			}
 		default:
 			if s.player != nil {
 				return s.handleMisc(ctx, op, p)
@@ -542,6 +554,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		return
 	}
 	s.endNPCTalk()
+	s.srv.closeDoor(p)
 	s.player = nil
 	close(s.leaving)
 	func() {

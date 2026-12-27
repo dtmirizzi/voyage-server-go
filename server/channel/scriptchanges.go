@@ -12,12 +12,13 @@ import (
 	"github.com/dtmirizzi/voyage-go/script"
 )
 
-// The methods of script.Player that change the player. They work for quest scripts only,
+// The methods of script.Player that change the player. They work for quest and
+// reactor scripts only,
 // see refuse.
 
-// changing refuses if it is not a quest's script that wants something changed.
+// changing refuses if it is not a quest's or a reactor's script that wants something changed.
 func (t *npcTalk) changing() {
-	if t.game().scripts.QuestConversation(t.client) == nil {
+	if !t.reacting && t.game().scripts.QuestConversation(t.client) == nil {
 		t.refuse()
 	}
 }
