@@ -36,6 +36,8 @@ type Store interface {
 	CharacterWorlds(ctx context.Context, accountID int32) (map[int32]int8, error)
 	CharacterSlots(ctx context.Context, accountID int32) (int8, error)
 	Characters(ctx context.Context, accountID int32, world int) ([]database.Character, error)
+	CharacterDeletionChecks(ctx context.Context, characterID int32) (database.DeletionChecks, error)
+	DeleteCharacter(ctx context.Context, characterID int32) error
 }
 
 // timing holds the connection's timeouts, which tests shorten.
@@ -45,6 +47,8 @@ type timing struct {
 	pongWait  time.Duration // Client.java checkIfIdle
 	loginIdle time.Duration // Server.java registerLoginState
 	idleCheck time.Duration // Server.java disconnectIdlesOnLoginTask
+	// Client.java canRequestCharlist
+	viewAllWait time.Duration
 }
 
 // Server is the login server.
@@ -82,6 +86,8 @@ func New(cfg Config, store Store, log *slog.Logger) (*Server, error) {
 			pongWait:  15 * time.Second,
 			loginIdle: 10 * time.Minute,
 			idleCheck: 5 * time.Minute,
+
+			viewAllWait: 877 * time.Millisecond,
 		},
 	}, nil
 }

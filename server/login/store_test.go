@@ -33,6 +33,10 @@ type fakeStore struct {
 	macBans   []string
 	lookupErr error // what AccountByName fails with
 	stateErr  error // what SetLoginState fails with
+
+	deletion  map[int32]database.DeletionChecks // by character; the zero value blocks nothing
+	deleteErr error                             // what DeleteCharacter fails with
+	deleted   []int32
 }
 
 // seededStore holds what testdata/seed.sql leaves in the database.
@@ -233,4 +237,31 @@ func (f *fakeStore) Characters(_ context.Context, id int32, world int) ([]databa
 		}
 	}
 	return chars, nil
+}
+
+func (f *fakeStore) CharacterDeletionChecks(_ context.Context, id int32) (database.DeletionChecks, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c, ok := f.deletion[id]; ok {
+		return c, nil
+	}
+	for _, chars := range f.chars {
+		if slices.ContainsFunc(chars, func(c database.Character) bool { return c.ID == id }) {
+			return database.DeletionChecks{FamilyID: -1}, nil
+		}
+	}
+	return database.DeletionChecks{}, database.ErrNotFound
+}
+
+func (f *fakeStore) DeleteCharacter(_ context.Context, id int32) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	f.deleted = append(f.deleted, id)
+	for account, chars := range f.chars {
+		f.chars[account] = slices.DeleteFunc(chars, func(c database.Character) bool { return c.ID == id })
+	}
+	return nil
 }

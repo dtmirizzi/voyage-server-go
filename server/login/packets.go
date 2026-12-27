@@ -1,6 +1,7 @@
 package login
 
 import (
+	"math/rand/v2"
 	"net"
 	"strconv"
 	"time"
@@ -203,18 +204,20 @@ func charList(chars []database.Character, picMode int, slots int8) *packet.Write
 	w.WriteByteInt(0) // status
 	w.WriteByteInt(len(chars))
 	for i := range chars {
-		addCharEntry(w, &chars[i])
+		addCharEntry(w, &chars[i], false)
 	}
 	w.WriteByteInt(picMode)
 	w.WriteInt(int32(slots))
 	return w
 }
 
-// Port of tools/PacketCreator.java addCharEntry (viewall false).
-func addCharEntry(w *packet.Writer, c *database.Character) {
+// Port of tools/PacketCreator.java addCharEntry.
+func addCharEntry(w *packet.Writer, c *database.Character, viewAll bool) {
 	addCharStats(w, c)
 	addCharLook(w, c)
-	w.WriteBool(c.FamilyID > 0)
+	if !viewAll {
+		w.WriteBool(c.FamilyID > 0)
+	}
 	niche := c.Job / 100 % 10 // client/Job.java getJobNiche
 	if c.GM > 1 || niche == 8 || niche == 9 {
 		w.WriteByteInt(0) // no ranking
@@ -355,4 +358,60 @@ func addCharEquips(w *packet.Writer, equips []database.Equip) {
 	for range 3 {
 		w.WriteInt(0) // pet
 	}
+}
+
+// Port of tools/PacketCreator.java showAllCharacter.
+func viewAllCount(worlds, chars int) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_VIEW_ALL_CHAR)
+	if chars > 0 {
+		w.WriteByteInt(1)
+	} else {
+		w.WriteByteInt(5) // cannot find any
+	}
+	w.WriteInt(int32(worlds))
+	w.WriteInt(int32(chars))
+	return w
+}
+
+// Port of tools/PacketCreator.java showAllCharacterInfo.
+func viewAllWorld(world int, chars []database.Character, usePIC bool) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_VIEW_ALL_CHAR)
+	w.WriteByteInt(0)
+	w.WriteByteInt(world)
+	w.WriteByteInt(len(chars))
+	for i := range chars {
+		addCharEntry(w, &chars[i], true)
+	}
+	if usePIC {
+		w.WriteByteInt(1)
+	} else {
+		w.WriteByteInt(2)
+	}
+	return w
+}
+
+// Port of tools/PacketCreator.java deleteCharResponse.
+func deleteCharResponse(characterID int32, result int) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_DELETE_CHAR_RESPONSE)
+	w.WriteInt(characterID)
+	w.WriteByteInt(result)
+	return w
+}
+
+// zeroTime is tools/PacketCreator.java ZERO_TIME, what getTime(-2) gives.
+const zeroTime = 94354848000000000
+
+// Port of tools/PacketCreator.java sendGuestTOS.
+func guestTOS() *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_GUEST_ID_LOGIN)
+	w.WriteShort(0x100)
+	w.WriteInt(rand.Int32N(999999))
+	w.WriteZeroBytes(3)
+	w.WriteMapleString("")
+	w.WriteZeroBytes(2)
+	w.WriteLong(zeroTime)
+	w.WriteLong(fileTime(time.Now()))
+	w.WriteInt(0)
+	w.WriteMapleString("http://maplesolaxia.com")
+	return w
 }

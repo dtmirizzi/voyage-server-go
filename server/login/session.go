@@ -52,6 +52,8 @@ type session struct {
 	world, channel  int
 	characterWorlds map[int32]int8
 	slots           int8
+	visibleWorlds   int       // the worlds in the last server list sent
+	serverListAt    time.Time // when it was sent
 	gender          int8
 	pin, pic        string
 	hwid            string // "" when unknown

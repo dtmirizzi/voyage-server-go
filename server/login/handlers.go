@@ -28,9 +28,8 @@ type handler struct {
 	handle func(*session, context.Context, *packet.Reader) error
 }
 
-// handlers lists the ported login handlers. Still to come are guest login, creating and
-// deleting characters, checking a name, and the "view all characters" screen; their
-// packets are ignored.
+// handlers lists the ported login handlers. Still to come are creating characters and
+// checking a name; their packets are ignored.
 // Port of net/PacketProcessor.java registerCommonHandlers and registerLoginHandlers.
 var handlers map[opcodes.RecvOpcode]handler
 
@@ -50,6 +49,13 @@ func init() { // not a plain initializer: dispatch reads it, which would be a cy
 		opcodes.Recv_CHAR_SELECT:          {loggedInOnly, (*session).handleCharSelected},
 		opcodes.Recv_CHAR_SELECT_WITH_PIC: {loggedInOnly, (*session).handleCharSelectedWithPIC},
 		opcodes.Recv_REGISTER_PIC:         {loggedInOnly, (*session).handleRegisterPIC},
+		opcodes.Recv_GUEST_LOGIN:          {loggedInOnly, (*session).handleGuestLogin},
+		opcodes.Recv_DELETE_CHAR:          {loggedInOnly, (*session).handleDeleteChar},
+
+		opcodes.Recv_VIEW_ALL_CHAR:         {loggedInOnly, (*session).handleViewAllChar},
+		opcodes.Recv_PICK_ALL_CHAR:         {loggedInOnly, (*session).handlePickAllChar},
+		opcodes.Recv_VIEW_ALL_WITH_PIC:     {loggedInOnly, (*session).handleViewAllWithPIC},
+		opcodes.Recv_VIEW_ALL_PIC_REGISTER: {loggedInOnly, (*session).handleViewAllPICRegister},
 	}
 }
 
@@ -176,6 +182,8 @@ func (s *session) handleServerList(context.Context, *packet.Reader) error {
 	s.send(endOfServerList())
 	s.send(selectWorld(0))
 	s.send(recommendedWorlds(s.srv.cfg.Worlds))
+	s.visibleWorlds = len(s.srv.cfg.Worlds) // client/Client.java requestedServerlist
+	s.serverListAt = time.Now()
 	return nil
 }
 
