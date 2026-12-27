@@ -38,6 +38,10 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 		for _, c := range n.Children() {
 			items = append(items, script.ItemStack{ID: intOf(c, "id", 0), Quantity: int16(intOf(c, "count", 0))})
 		}
+		q.itemCounts[part] = make(map[int32]int32)
+		for _, it := range items {
+			q.itemCounts[part][it.ID] = int32(it.Quantity)
+		}
 		add(1, func(t *npcTalk, _ int32) bool { return t.hasQuestItems(b, items) })
 	case "quest":
 		type need struct{ quest, status int32 }

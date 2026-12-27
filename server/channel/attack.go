@@ -86,6 +86,7 @@ type attack struct {
 // is the damage with the top bit set.
 type attackTarget struct {
 	oid   int32
+	delay int16 // until its drops fall, in milliseconds
 	blows []int32
 }
 
@@ -161,7 +162,7 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 		if exploding {
 			blows = int(max(p.ReadSignedByte(), 0))
 		} else {
-			p.Skip(2) // the delay, which only drops need
+			t.delay = p.ReadShort()
 		}
 		for i := range blows {
 			damage, over := max(p.ReadInt(), 0), limit

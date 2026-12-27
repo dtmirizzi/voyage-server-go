@@ -28,6 +28,7 @@ type Assets struct {
 	mobs   onceMap[int32, MobInfo]
 
 	quests func() (check, info *data.Node)
+	book   func() *questBook // of the items, nil if it can't be opened
 }
 
 // OpenAssets indexes the files below dir, the server's ASSETS_PATH.
@@ -58,6 +59,13 @@ func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
 			return n.ChildByPath("MobGage/Mob")
 		}
 		return nil
+	})
+	a.book = sync.OnceValue(func() *questBook {
+		b, err := openQuestBook(dir, log)
+		if err != nil {
+			log.Error("items can't be used", "err", err)
+		}
+		return b
 	})
 	return a, nil
 }

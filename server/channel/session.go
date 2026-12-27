@@ -351,6 +351,70 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				s.handleMapLoaded()
 			}
+		case opcodes.Recv_PARTY_OPERATION:
+			if s.player != nil {
+				return s.handlePartyOperation(p)
+			}
+		case opcodes.Recv_DENY_PARTY_REQUEST:
+			if s.player != nil {
+				return s.handleDenyPartyRequest(p)
+			}
+		case opcodes.Recv_GUILD_OPERATION:
+			if s.player != nil {
+				return s.handleGuildOperation(ctx, p)
+			}
+		case opcodes.Recv_DENY_GUILD_REQUEST:
+			if s.player != nil {
+				return s.handleDenyGuildRequest(p)
+			}
+		case opcodes.Recv_ALLIANCE_OPERATION:
+			if s.player != nil {
+				return s.handleAllianceOperation(ctx, p)
+			}
+		case opcodes.Recv_DENY_ALLIANCE_REQUEST:
+			if s.player != nil {
+				return s.handleDenyAllianceRequest(p)
+			}
+		case opcodes.Recv_BUDDYLIST_MODIFY:
+			if s.player != nil {
+				return s.handleBuddylistModify(ctx, p)
+			}
+		case opcodes.Recv_MESSENGER:
+			if s.player != nil {
+				return s.handleMessenger(p)
+			}
+		case opcodes.Recv_OPEN_FAMILY_PEDIGREE:
+			if s.player != nil {
+				s.handleOpenFamilyPedigree(p)
+			}
+		case opcodes.Recv_OPEN_FAMILY:
+			if s.player != nil {
+				s.handleOpenFamily()
+			}
+		case opcodes.Recv_ADD_FAMILY:
+			if s.player != nil {
+				s.handleAddFamily(ctx, p)
+			}
+		case opcodes.Recv_SEPARATE_FAMILY_BY_SENIOR, opcodes.Recv_SEPARATE_FAMILY_BY_JUNIOR:
+			if s.player != nil {
+				s.handleSeparateFamily(p)
+			}
+		case opcodes.Recv_ACCEPT_FAMILY:
+			if s.player != nil {
+				s.handleAcceptFamily(ctx, p)
+			}
+		case opcodes.Recv_USE_FAMILY:
+			if s.player != nil {
+				return s.handleUseFamily(p)
+			}
+		case opcodes.Recv_CHANGE_FAMILY_MESSAGE:
+			if s.player != nil {
+				s.handleChangeFamilyMessage(p)
+			}
+		case opcodes.Recv_FAMILY_SUMMON_RESPONSE:
+			if s.player != nil {
+				return s.handleFamilySummonResponse(p)
+			}
 		default:
 			s.log.Debug("no handler for packet", "opcode", op)
 		}

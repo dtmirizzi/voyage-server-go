@@ -162,7 +162,7 @@ func (t *npcTalk) showOthers(effect int) {
 // used ones that are spoken for already, and whether it fits.
 // Port of client/inventory/manipulator/InventoryManipulator.java checkSpaceProgressively.
 func (t *npcTalk) space(inv *character.Inventory, item script.ItemStack, used int) (slots int, ok bool) {
-	info, quantity := t.game().book.itemInfo(item.ID), int(item.Quantity)
+	info, quantity := t.s.srv.book().itemInfo(item.ID), int(item.Quantity)
 	if info.only && (inv.FindByID(item.ID) != nil || t.wornCount(item.ID) > 0) {
 		return 0, false
 	}
@@ -344,6 +344,7 @@ func (t *npcTalk) remove(kind character.InventoryType, itemID, quantity int32) {
 const (
 	inventoryAdd      = 0
 	inventoryQuantity = 1
+	inventoryMove     = 2
 	inventoryRemove   = 3
 )
 
@@ -356,27 +357,48 @@ func (t *npcTalk) changed(mode int32, it *character.Item) {
 
 // inventoryChange tells the client of a change, or of none, which it takes for a full
 // inventory. enableActions is for a change that the client waits for.
-// Port of tools/PacketCreator.java modifyInventory without moves.
 func (srv *Server) inventoryChange(p *Player, enableActions bool, m *character.ModifyInventory) *packet.Writer {
+	if m == nil {
+		return srv.inventoryChanges(p, enableActions)
+	}
+	return srv.inventoryChanges(p, enableActions, *m)
+}
+
+// inventoryChanges is the port of tools/PacketCreator.java modifyInventory. It may read game
+// data.
+func (srv *Server) inventoryChanges(p *Player, enableActions bool, all ...character.ModifyInventory) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_INVENTORY_OPERATION)
 	w.WriteBool(enableActions)
-	if m == nil {
-		w.WriteByteInt(0)
-		return w
-	}
-	w.WriteByteInt(1)
-	w.WriteByteInt(int(m.Mode))
-	w.WriteByteInt(int(m.Item.InventoryType()))
-	w.WriteShort(int(m.Item.Position))
-	switch m.Mode {
-	case inventoryAdd:
-		srv.addItemDetails(w, p, m.Item)
-	case inventoryQuantity:
-		w.WriteShort(int(m.Item.Quantity))
-	case inventoryRemove:
-		if m.Item.Position < 0 {
-			w.WriteByteInt(2)
+	w.WriteByteInt(len(all))
+	worn := 0 // 1 if something was taken off, 2 if something was put on or lost
+	for _, m := range all {
+		w.WriteByteInt(int(m.Mode))
+		w.WriteByteInt(int(m.Item.InventoryType()))
+		if m.Mode == inventoryMove {
+			w.WriteShort(int(m.OldPos))
+		} else {
+			w.WriteShort(int(m.Item.Position))
 		}
+		switch m.Mode {
+		case inventoryAdd:
+			srv.addItemDetails(w, p, m.Item)
+		case inventoryQuantity:
+			w.WriteShort(int(m.Item.Quantity))
+		case inventoryMove:
+			w.WriteShort(int(m.Item.Position))
+			if m.OldPos < 0 {
+				worn = 1
+			} else if m.Item.Position < 0 {
+				worn = 2
+			}
+		case inventoryRemove:
+			if m.Item.Position < 0 {
+				worn = 2
+			}
+		}
+	}
+	if worn > 0 {
+		w.WriteByteInt(worn)
 	}
 	return w
 }

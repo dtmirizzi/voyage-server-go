@@ -538,14 +538,14 @@ func updateSkill(id int32, s character.Skill) *packet.Writer {
 	return w
 }
 
-// Port of tools/PacketCreator.java updateMount, without a level up.
-func updateMount(characterID int32, m character.Mount) *packet.Writer {
+// Port of tools/PacketCreator.java updateMount.
+func updateMount(characterID int32, m character.Mount, levelUp bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SET_TAMING_MOB_INFO)
 	w.WriteInt(characterID)
 	w.WriteInt(m.Level)
 	w.WriteInt(m.Exp)
 	w.WriteInt(m.Tiredness)
-	w.WriteByteInt(0)
+	w.WriteBool(levelUp)
 	return w
 }
 

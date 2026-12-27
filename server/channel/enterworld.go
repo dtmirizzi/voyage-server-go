@@ -147,7 +147,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.send(updateSkill(blessingID, blessing)) // 364
 
 	if c.Inventory(character.InventoryEquipped).Item(mountSlot) != nil {
-		s.send(updateMount(c.ID, c.Mount)) // 376
+		s.send(updateMount(c.ID, c.Mount, false)) // 376
 	}
 	for _, w := range timers {
 		s.send(w) // 379
