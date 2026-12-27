@@ -7,28 +7,25 @@ package parity
 import (
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 )
 
 const javaRepo = "/Users/dtmirizzi/voyage-monorepo/apps/Voyage-Server"
 
 // TestHandlerCoverage: no Java-registered opcode may lack a Go dispatch case.
-// Excluded (documented, intentional): opcodes whose Java handler is a stub or
-// admin-only tooling not applicable to parity (keep this list EMPTY unless
-// the exclusion is justified in docs/ROADMAP.md).
-var excluded = map[string]string{}
-
 func TestHandlerCoverage(t *testing.T) {
 	pp, err := os.ReadFile(javaRepo + "/src/main/java/net/PacketProcessor.java")
 	if err != nil {
 		t.Skipf("Java reference not present: %v", err)
 	}
+	goCovers := loadGoCovers(t)
 	re := regexp.MustCompile(`registerHandler\(RecvOpcode\.(\w+),\s*new\s+\w+\(\)`)
 	var missing []string
 	seen := map[string]bool{}
 	for _, m := range re.FindAllStringSubmatch(string(pp), -1) {
 		op := m[1]
-		if seen[op] || excluded[op] != "" {
+		if seen[op] {
 			continue
 		}
 		seen[op] = true
@@ -38,21 +35,30 @@ func TestHandlerCoverage(t *testing.T) {
 	}
 	if len(missing) > 0 {
 		t.Errorf("FULL PORT INCOMPLETE: %d of %d Java handlers unported. Missing: %v",
-			len(missing), len(seen), missing)
+			len(missing), len(seen), strings.Join(missing, ", "))
 	}
 }
 
-// goCovers is generated from the Go dispatchers by parity/gen.sh; regenerate
-// with `go generate ./parity` after adding dispatch cases.
-//go:generate sh gen.sh
-func init() {
-	body, err := os.ReadFile("gocovers.txt")
-	if err != nil {
-		return // generated file absent: fall back to the embedded table
+// loadGoCovers reads the generated opcode list (gen.sh) or falls back to
+// grepping the Go source directly.
+func loadGoCovers(t *testing.T) map[string]bool {
+	covers := map[string]bool{}
+	if body, err := os.ReadFile("gocovers.txt"); err == nil {
+		for _, op := range strings.Fields(string(body)) {
+			covers[op] = true
+		}
+		return covers
 	}
-	re := regexp.MustCompile(`\S+`)
-	goCovers = map[string]bool{}
-	for _, op := range re.FindAllString(body, -1) {
-		goCovers[op] = true
+	t.Log("gocovers.txt absent: grepping Go source (run go generate ./parity)")
+	re := regexp.MustCompile(`opcodes\.Recv_([A-Z0-9_]+)`)
+	for _, f := range []string{"server/channel/session.go", "server/login/handlers.go"} {
+		body, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		for _, m := range re.FindAllStringSubmatch(string(body), -1) {
+			covers[m[1]] = true
+		}
 	}
+	return covers
 }
