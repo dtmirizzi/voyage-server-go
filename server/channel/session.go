@@ -287,6 +287,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				s.handleNPCTalkMore(p)
 			}
+		case opcodes.Recv_QUEST_ACTION:
+			if s.player != nil {
+				s.handleQuestAction(p)
+			}
 		case opcodes.Recv_GENERAL_CHAT:
 			if s.player != nil {
 				return s.handleChat(p)
