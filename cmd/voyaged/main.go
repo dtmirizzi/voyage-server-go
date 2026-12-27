@@ -1,6 +1,6 @@
 // Package main is the Voyage game server, a Go port of comcad/Voyage-Server
 // (itself a Cosmic fork). It can run the login server and one channel server, together
-// or alone. See docs/PLAN.md.
+// or alone. See docs/PLAN.md and docs/RUNNING.md.
 package main
 
 import (
@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"syscall"
 
@@ -22,29 +23,48 @@ import (
 	"github.com/dtmirizzi/voyage-go/world"
 )
 
-// devChannelPort is the channel's port unless VOYAGE_CHANNEL_PORT is set. It leaves 7575
-// and up to a Java server running beside this one.
-const devChannelPort = 7585
+const (
+	// devLoginPort is the login port used by -all unless VOYAGE_LOGIN_PORT is set.
+	// It leaves 8484 to a Java server running beside this one.
+	devLoginPort = 8485
+
+	// devChannelPort is the channel's port unless VOYAGE_CHANNEL_PORT is set.
+	// It leaves 7575-7577 to a Java server running beside this one, while staying
+	// inside the web client relay's allowed 7575-7699 channel range.
+	devChannelPort = 7585
+)
 
 func main() {
+	runAll := flag.Bool("all", false, fmt.Sprintf(
+		"run login + channel 1 together in dev mode (default ports %d/%d; override with VOYAGE_LOGIN_PORT/VOYAGE_CHANNEL_PORT)",
+		devLoginPort, devChannelPort))
 	runLogin := flag.Bool("login", false, "run the login server (port: VOYAGE_LOGIN_PORT, database: VOYAGE_DB)")
 	runChannel := flag.Bool("channel", false, fmt.Sprintf(
-		"run channel 1 of world 0 (port: VOYAGE_CHANNEL_PORT, default %d; database: VOYAGE_DB; game data: ASSETS_PATH)", devChannelPort))
+		"run channel 1 of world 0 (port: VOYAGE_CHANNEL_PORT, default %d; database: VOYAGE_DB; game data: VOYAGE_ASSETS or ASSETS_PATH)", devChannelPort))
 	flag.Parse()
-	if !*runLogin && !*runChannel {
-		fmt.Println("voyaged: nothing to run; use -login and -channel (see docs/PLAN.md)")
+
+	wantLogin := *runLogin || *runAll
+	wantChannel := *runChannel || *runAll
+	if !wantLogin && !wantChannel {
+		fmt.Println("voyaged: nothing to run; use -all, -login, or -channel (see docs/RUNNING.md)")
 		return
 	}
+
+	defaultLoginPort := config.DefaultLoginPort
+	if *runAll {
+		defaultLoginPort = devLoginPort
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *runLogin, *runChannel); err != nil {
+	if err := run(ctx, wantLogin, wantChannel, defaultLoginPort); err != nil {
 		slog.Error("voyaged stopped", "err", err)
 		os.Exit(1)
 	}
 }
 
 // run runs the chosen servers until ctx is done or one of them fails, which ends both.
-func run(ctx context.Context, runLogin, runChannel bool) error {
+func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var handoff *channel.Handoff // nil when no channel here waits for the login's clients
@@ -53,11 +73,11 @@ func run(ctx context.Context, runLogin, runChannel bool) error {
 	}
 	var servers []func(context.Context) error
 	if runLogin {
-		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, handoff) })
+		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, defaultLoginPort, handoff) })
 	}
 	if runChannel {
 		if !runLogin {
-			slog.Warn("the channel lets in only clients of a login server in the same process: run it with -login as well")
+			slog.Warn("the channel lets in only clients of a login server in the same process: run it with -login or -all")
 		}
 		servers = append(servers, func(ctx context.Context) error { return serveChannel(ctx, handoff) })
 	}
@@ -73,8 +93,58 @@ func run(ctx context.Context, runLogin, runChannel bool) error {
 	return errors.Join(errs...)
 }
 
-func serveLogin(ctx context.Context, handoff *channel.Handoff) error {
+func loginConfigFromEnv(defaultPort int) (login.Config, error) {
 	cfg, err := login.ConfigFromEnv()
+	if err != nil {
+		return cfg, err
+	}
+	if os.Getenv("VOYAGE_LOGIN_PORT") == "" {
+		cfg.Port = defaultPort
+	}
+	return cfg, nil
+}
+
+func channelPortFromEnv(defaultPort int) (int, error) {
+	v := os.Getenv("VOYAGE_CHANNEL_PORT")
+	if v == "" {
+		return defaultPort, nil
+	}
+	p, err := strconv.ParseUint(v, 10, 16)
+	if err != nil || p == 0 {
+		return 0, fmt.Errorf("bad VOYAGE_CHANNEL_PORT %q", v)
+	}
+	return int(p), nil
+}
+
+// resolveAssetsPath locates the extracted voyage-assets directory.
+// Precedence: VOYAGE_ASSETS > ASSETS_PATH > existing ../voyage-assets >
+// existing ~/voyage-monorepo/voyage-assets > fallback default.
+func resolveAssetsPath(fallback string) string {
+	if dir := os.Getenv("VOYAGE_ASSETS"); dir != "" {
+		return dir
+	}
+	if dir := os.Getenv("ASSETS_PATH"); dir != "" {
+		return dir
+	}
+	if isDir(fallback) {
+		return fallback
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		candidate := filepath.Join(home, "voyage-monorepo", "voyage-assets")
+		if isDir(candidate) {
+			return candidate
+		}
+	}
+	return fallback
+}
+
+func isDir(p string) bool {
+	info, err := os.Stat(p)
+	return err == nil && info.IsDir()
+}
+
+func serveLogin(ctx context.Context, defaultPort int, handoff *channel.Handoff) error {
+	cfg, err := loginConfigFromEnv(defaultPort)
 	if err != nil {
 		return err
 	}
@@ -94,21 +164,15 @@ func serveLogin(ctx context.Context, handoff *channel.Handoff) error {
 }
 
 func serveChannel(ctx context.Context, handoff *channel.Handoff) error {
-	port := devChannelPort
-	if v := os.Getenv("VOYAGE_CHANNEL_PORT"); v != "" {
-		p, err := strconv.ParseUint(v, 10, 16)
-		if err != nil || p == 0 {
-			return fmt.Errorf("bad VOYAGE_CHANNEL_PORT %q", v)
-		}
-		port = int(p)
+	port, err := channelPortFromEnv(devChannelPort)
+	if err != nil {
+		return err
 	}
 	game := config.Default()
-	if dir := os.Getenv("ASSETS_PATH"); dir != "" {
-		game.Server.AssetsPath = dir
-	}
+	game.Server.AssetsPath = resolveAssetsPath(game.Server.AssetsPath)
 	maps, err := gamemap.NewRegistryFromAssets(game.Server.AssetsPath)
 	if err != nil {
-		return fmt.Errorf("game data (is ASSETS_PATH right?): %w", err)
+		return fmt.Errorf("game data (is VOYAGE_ASSETS / ASSETS_PATH right?): %w", err)
 	}
 	assets, err := channel.OpenAssets(game.Server.AssetsPath, slog.Default())
 	if err != nil {
