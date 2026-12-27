@@ -56,6 +56,7 @@ type Player struct {
 	channel int // the one it is on
 	chat    chatState
 	misc    miscState
+	misc2   misc2State
 
 	mapLoaded bool // the client has loaded its map, so it may leave it
 	chasing   bool // the next map change is to Position and not to the portal

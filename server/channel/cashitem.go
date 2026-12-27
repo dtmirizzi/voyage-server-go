@@ -34,7 +34,7 @@ var sealDays = map[int32]int64{itemSealingLock: 0, 5061000: 7, 5061001: 30, 5061
 // have an answer.
 //
 // Not ported, as there is none of it yet: AP and SP resets; Maple TV; kites; notes; weather;
-// the Owl of Minerva; Duey; avatar megaphones; taking back a new name or world; Maple Life; and
+// Duey; avatar megaphones; taking back a new name or world; Maple Life; and
 // the incubator, which gives nothing in Java either. They are not used up.
 //
 // Port of net/server/channel/handlers/UseCashItemHandler.java.
@@ -80,6 +80,8 @@ func (s *session) handleCashItem(p *packet.Reader) {
 			defer s.send(w)
 			used = true
 		}
+	case 523: // the Owl of Minerva
+		used = s.searchShops(p.ReadInt())
 	case 524:
 		used = s.feedCashFood(id)
 	case 530:

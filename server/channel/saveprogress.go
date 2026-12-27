@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/character"
+	"github.com/dtmirizzi/voyage-go/script"
 )
 
 // progress is a copy of what changes in the world and the character's row does not hold.
@@ -15,6 +16,8 @@ type progress struct {
 	areas  []AreaInfo
 	quests []Quest
 	cards  []MonsterCard
+
+	storage *script.Storage // nil if it was never opened
 
 	settings
 }
@@ -26,7 +29,7 @@ type savedItem struct {
 
 // copyProgress is called by the owner.
 func copyProgress(p *Player) *progress {
-	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), settings: copySettings(p)}
+	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), settings: copySettings(p), storage: p.misc2.storage}
 	for _, t := range []character.InventoryType{
 		character.InventoryEquip, character.InventoryUse, character.InventorySetup,
 		character.InventoryEtc, character.InventoryCash, character.InventoryEquipped,
@@ -71,6 +74,11 @@ func (d *DB) SaveProgress(ctx context.Context, u characterUpdate) error {
 	}
 	if err := u.progress.save(ctx, tx, u.id); err != nil {
 		return fmt.Errorf("channel: save character %d: %w", u.id, err)
+	}
+	if st := u.progress.storage; st != nil {
+		if err := st.Save(ctx, tx); err != nil {
+			return fmt.Errorf("channel: save character %d: %w", u.id, err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("channel: save character %d: %w", u.id, err)

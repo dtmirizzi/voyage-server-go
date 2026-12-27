@@ -527,6 +527,14 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleUseDoor(p)
 			}
+		case opcodes.Recv_PET_AUTO_POT, opcodes.Recv_PET_LOOT, opcodes.Recv_STORAGE, opcodes.Recv_DUEY_ACTION,
+			opcodes.Recv_BBS_OPERATION, opcodes.Recv_PARTY_SEARCH_START, opcodes.Recv_PARTY_SEARCH_UPDATE,
+			opcodes.Recv_OWL_ACTION, opcodes.Recv_OWL_WARP, opcodes.Recv_ADMIN_SHOP, opcodes.Recv_MAKER_SKILL,
+			opcodes.Recv_CASHSHOP_SURPRISE, opcodes.Recv_FIELD_DAMAGE_MOB, opcodes.Recv_COCONUT,
+			opcodes.Recv_SNOWBALL, opcodes.Recv_WEDDING_ACTION, opcodes.Recv_WEDDING_TALK_MORE:
+			if s.player != nil {
+				return s.handleMisc2(ctx, op, p)
+			}
 		default:
 			if s.player != nil {
 				return s.handleMisc(ctx, op, p)
