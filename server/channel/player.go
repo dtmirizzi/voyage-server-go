@@ -65,6 +65,8 @@ type Player struct {
 
 	shop *Shop // the one it is in, or nil
 
+	buffs []*buff // those in effect, the newest last
+
 	// unsaved is set for good once the items, skills, quests, areas or settings (keys,
 	// macros and so on) have changed. Until then saves leave their rows alone.
 	unsaved bool

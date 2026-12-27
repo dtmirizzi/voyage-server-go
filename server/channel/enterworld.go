@@ -61,9 +61,8 @@ func (s *session) prepare(p *Player) error {
 // PlayerLoggedinHandler.java; the order is what enterworld_test.go checks.
 //
 // Not ported, each with nothing to send for a player who has none of it: buffs and
-// diseases kept from another channel, hiding game masters, map scripts, NPCs
-// and the rest of a map's objects, clocks and boats, messengers, events, and the timers
-// that end cooldowns, items and quests. Families, guilds and parties go through Groups.
+// diseases kept from another channel, hiding game masters, map scripts, the rest of a
+// map's objects, clocks and boats, messengers, events, and the timers that end items. Families, guilds and parties go through Groups.
 //
 // Port of net/server/channel/handlers/PlayerLoggedinHandler.java handlePacket from line
 // 228 on.
@@ -85,6 +84,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 		s.log.Error("could not look for parcels", "character", c.ID, "err", err)
 	}
 	timers := srv.questTimers(p, now)
+	s.watchCooldowns(now)
 
 	p.placePets()
 	p.member = newMember(p)
@@ -213,7 +213,8 @@ func (srv *Server) enterMap(p *Player) {
 			p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
 		}
 	})
-	srv.showMobs(p) // 2453
+	p.session.showNPCs() // 2453
+	srv.showMobs(p)      // 2453
 	srv.showDrops(p)
 	srv.showReactors(p)
 	srv.showDoors(p)

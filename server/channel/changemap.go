@@ -268,7 +268,6 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	me.member.now.Store(now) // from here on the others see it on the new map
 	srv.releaseMobs(from, me.member)
 	srv.enterMap(me)
-	s.showNPCs()
 	if partner := srv.partner(me); partner != nil {
 		partner.send(partnerMoved(me.Char.ID, to.ID()))
 	}

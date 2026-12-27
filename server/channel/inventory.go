@@ -560,8 +560,8 @@ func (s *session) itemInUse(p *packet.Reader) *character.Item {
 
 // handleUseItem uses a potion or a return scroll. The latter is only gone if it worked.
 //
-// Buffs are not ported yet, so what does nothing else is not used up. Nobody can be poisoned
-// or cursed either, and the cures do nothing.
+// Of buffs only the plain stats are ported, see skills.go, so what only gives others is not
+// used up. Nobody can be poisoned or cursed yet, and the cures do nothing.
 //
 // Port of net/server/channel/handlers/UseItemHandler.java.
 func (s *session) handleUseItem(p *packet.Reader) {
@@ -576,7 +576,7 @@ func (s *session) handleUseItem(p *packet.Reader) {
 	case id == itemAllCure, id == itemEyedrop, id == itemTonic, id == itemHolyWater:
 		s.take(inv, it, 1, false)
 		s.enableActions()
-	case use.onlyBuffs():
+	case use.onlyBuffs() && !s.srv.hasItemBuff(id):
 		s.tell(chat.NoticePinkText, "This item can't be used yet.")
 		s.enableActions()
 	case id >= itemFirstTownScroll:
@@ -587,7 +587,9 @@ func (s *session) handleUseItem(p *packet.Reader) {
 	default:
 		s.take(inv, it, 1, false)
 		s.enableActions()
-		s.applyItem(use)
+		if s.applyItem(use) {
+			s.useItemBuff(id)
+		}
 		if id == itemHappyBirthday {
 			s.srv.mu.Lock()
 			defer s.srv.mu.Unlock()
@@ -603,8 +605,8 @@ func (e itemEffect) onlyBuffs() bool {
 }
 
 // applyItem has an item do what it does, and reports whether it could.
-// Port of server/StatEffect.java applyTo for items, without buffs, and of client/Character.java
-// applyHpMpChange.
+// Port of server/StatEffect.java applyTo for items, but for the buff, which is useItemBuff,
+// and of client/Character.java applyHpMpChange.
 func (s *session) applyItem(e itemEffect) bool {
 	c := s.player.Char
 	maxHP, maxMP := s.player.maxPools()

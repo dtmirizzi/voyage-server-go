@@ -279,7 +279,6 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 					return err
 				}
 				if s.player != nil {
-					s.showNPCs()
 					s.watchQuests()
 				}
 			}
@@ -347,6 +346,18 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			// Java's TouchMonsterDamageHandler.java hits only with a full energy bar or Body
 			// Pressure, and nobody can have either yet.
 			s.log.Debug("ignored an attack by touch")
+		case opcodes.Recv_SPECIAL_MOVE:
+			if s.player != nil {
+				return s.handleSpecialMove(p)
+			}
+		case opcodes.Recv_CANCEL_BUFF:
+			if s.player != nil {
+				s.handleCancelBuff(p)
+			}
+		case opcodes.Recv_CANCEL_ITEM_EFFECT:
+			if s.player != nil {
+				s.handleCancelItemEffect(p)
+			}
 		case opcodes.Recv_CHANGE_MAP:
 			if s.player != nil {
 				return s.handleChangeMap(p)

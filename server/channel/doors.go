@@ -14,8 +14,7 @@ import (
 // Mystic Doors: one stands where a priest cast it and leads to a door portal of the nearest
 // town, and back. Only its owner and that one's party can use it.
 //
-// They come from a skill, which nobody can use yet: whatever ports SPECIAL_MOVE has to call
-// openDoor, give the magic rock back if that fails, and call closeDoor when the skill ends.
+// They come from a skill, see castDoor in skills.go.
 //
 // Not ported: doors stay at their portal when the party changes, and are not in the packets
 // that list the party.

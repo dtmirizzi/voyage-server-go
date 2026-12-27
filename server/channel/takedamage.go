@@ -29,8 +29,8 @@ const (
 // receiving STAT_CHANGED(HP=0) and sends Recv_CHANGE_MAP, which
 // changemap.go:respawn handles (warp to ReturnMap + restore HP to 50).
 //
-// Buff-state hooks (Power Guard, Body Pressure, Combo Barrier, Achilles, High
-// Defense, Magic Guard, Meso Guard, Mana Reflection, mob diseases, battleship)
+// Magic Guard is applied. The other buff-state hooks (Power Guard, Body Pressure,
+// Combo Barrier, Achilles, High Defense, Meso Guard, Mana Reflection, mob diseases, battleship)
 // are logged as stubs until the buff subsystem is ported.
 //
 // Port of net/server/channel/handlers/TakeDamageHandler.java:handlePacket.
@@ -103,8 +103,12 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 				"character", me.Char.ID, "element", element, "damage", damage)
 		}
 		// Buff hooks (Power Guard, Body Pressure, Combo Barrier, Achilles, High Defense,
-		// Magic Guard, Meso Guard, Battleship) will adjust damage/mpAttack here once ported.
-		s.applyDamageHPMP(-damage, -mpAttack)
+		// Meso Guard, Battleship) will adjust damage/mpAttack here once ported.
+		hp, mp := damage, mpAttack
+		if mpAttack == 0 {
+			hp, mp = me.guard(damage) // Magic Guard
+		}
+		s.applyDamageHPMP(-hp, -mp)
 	}
 
 	// Broadcast DAMAGE_PLAYER to other players on the map (repeatToSource = false).
@@ -170,7 +174,7 @@ func (s *session) applyDamageHPMP(hpDelta, mpDelta int32) {
 
 // onPlayerDead executes the server-side death rules when HP reaches 0:
 // marks the player's published view as dead, applies EXP loss (unless Beginner,
-// Safety Charm, or FieldLimitNoExpDecrease), logs buff/debuff cancel stubs, and
+// Safety Charm, or FieldLimitNoExpDecrease), ends the buffs, and
 // sends EnableActions. The client displays the tombstone/revive modal and sends
 // Recv_CHANGE_MAP to trigger changemap.go:respawn (warp to ReturnMap + HP=50).
 //
@@ -182,8 +186,7 @@ func (s *session) onPlayerDead() {
 	// Publish dead=true in member.now so mob controller handoff skips this player.
 	me.publishPosition()
 
-	s.log.Debug("player died; buff/debuff/chair cancel hooks not yet ported",
-		"character", c.ID, "name", c.Name, "map", c.MapID)
+	s.cancelAllBuffs() // debuffs and chairs are not ported
 
 	// EXP loss on death (Character.java:7532-7553):
 	// Beginners lose 0 EXP; maps with FieldLimitNoExpDecrease lose 0 EXP;

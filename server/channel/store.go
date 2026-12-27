@@ -120,8 +120,9 @@ func (d *DB) one(ctx context.Context, dest []any, query string, args ...any) (bo
 // Player loads a character and what belongs to it.
 //
 // Java also deletes the cooldowns, the diseases and the pending buddy requests it loads,
-// and writes back what is left of them when the character is saved. saveCharacter does not
-// write them, so they stay in the database, and diseases are not looked at.
+// and writes back what is left of them when the character is saved. Here they stay in the
+// database: the cooldowns until a save of the progress replaces them, the requests for
+// good, and diseases are not looked at.
 //
 // Port of client/Character.java loadCharFromDB, with channelserver true, without the
 // parts that need the map or the game data.

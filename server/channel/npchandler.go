@@ -145,9 +145,9 @@ func (s *session) npcsHere() []mapNPC {
 	return guests
 }
 
-// showNPCs shows the client the NPCs on its map. Java does it in the middle of entering
-// the map, before RESET_FORCED_STAT; here it comes after everything else. Who comes first
-// controls them.
+// showNPCs shows the client the NPCs on its map, in the middle of entering it. Who comes first
+// controls them. Then each is shown again, as Java's pass over what is in view does, which is
+// the whole map with USE_MAXRANGE on as in config.yaml. srv.mu must be held.
 // Port of server/maps/MapleMap.java sendObjectPlacement and server/life/NPC.java
 // sendSpawnData.
 func (s *session) showNPCs() {
@@ -161,6 +161,9 @@ func (s *session) showNPCs() {
 		if mine {
 			s.send(controlNPC(n))
 		}
+	}
+	for _, n := range list {
+		s.send(spawnNPC(n))
 	}
 }
 

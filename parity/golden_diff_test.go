@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -858,10 +859,7 @@ func resolveAssetsAndScripts() (assetsDir, scriptsDir string, err error) {
 // knownDivergences documents every open parity bug already filed in docs/FINDINGS.md
 // so TestGoldenDiffLiveJava fails ONLY on new/undocumented divergences in covered flows.
 // Key format: "<scenario>/<phase>:<kind>" or "<scenario>/<phase>:<kind>:<dir>:<opcode>#<idx>".
-var knownDivergences = map[string]string{
-	"ereve_shinsoo/enter:opcode_sequence_S->C":     "F-7: Go spawns NPCs after SET_NPC_SCRIPTABLE and omits SPAWN_NPC_REQUEST_CONTROLLER",
-	"cygnus_kiridu_npc/enter:opcode_sequence_S->C": "F-7: Go spawns NPCs after SET_NPC_SCRIPTABLE and omits SPAWN_NPC_REQUEST_CONTROLLER",
-}
+var knownDivergences = map[string]string{}
 
 // coveredPhases lists phases where any new divergence FAILS the test.
 // Phases outside this set emit warnings only.
@@ -872,6 +870,10 @@ var coveredPhases = map[string]bool{
 	"chat":     true,
 	"npc_talk": true,
 	"attack":   true,
+
+	"buff":        true,
+	"cooldown":    true,
+	"buff_cancel": true,
 }
 
 // TestGoldenDiffLiveJava drives an identical scripted session (login, enter,
@@ -928,6 +930,16 @@ func TestGoldenDiffLiveJava(t *testing.T) {
 		})
 	})
 
+	// Nimble Feet is a buff with a cooldown: cast, cast again while it cools, and cancel.
+	t.Run("nimble_feet_buff", func(t *testing.T) {
+		runAndDiffScenario(t, ctx, rawDB, goLoginAddr, goChanAddr, scenarioSpec{
+			name:   "nimble_feet_buff",
+			mapID:  cygnusMapID,
+			buff:   1002,
+			phases: []string{"login", "enter", "buff", "cooldown", "buff_cancel"},
+		})
+	})
+
 	t.Run("cygnus_training_mob_attack", func(t *testing.T) {
 		runAndDiffScenario(t, ctx, rawDB, goLoginAddr, goChanAddr, scenarioSpec{
 			name:      "cygnus_training_mob_attack",
@@ -955,6 +967,7 @@ type scenarioSpec struct {
 	name      string
 	mapID     int32
 	npcID     int32
+	buff      int32 // a beginner skill to learn at level 3, cast and cancel
 	moves     []moveStep
 	chat      string
 	attack    bool
@@ -982,6 +995,20 @@ func runAndDiffScenario(
 		t.Fatalf("create Go throwaway account: %v", err)
 	}
 	defer cleanGo()
+
+	if spec.buff != 0 {
+		for _, a := range []throwawayAccount{javaAcct, goAcct} {
+			if _, err := rawDB.ExecContext(ctx, "INSERT INTO skills (characterid, skillid, skilllevel, masterlevel, expiration) VALUES (?, ?, 3, 0, -1)", a.charID, spec.buff); err != nil {
+				t.Fatalf("teach the skill: %v", err)
+			}
+			if _, err := rawDB.ExecContext(ctx, "UPDATE characters SET mp = 50, maxmp = 50 WHERE id = ?", a.charID); err != nil {
+				t.Fatalf("give MP: %v", err)
+			}
+			defer func() {
+				_, _ = rawDB.ExecContext(context.Background(), "DELETE FROM cooldowns WHERE charid = ?", a.charID)
+			}()
+		}
+	}
 
 	javaRun, err := runScenarioSession(ctx, javaLoginAddr, "", javaAcct, spec)
 	if err != nil {
@@ -1168,6 +1195,29 @@ func runScenarioSession(
 				_, _ = cc.Drain(ctx, 250*time.Millisecond, 100*time.Millisecond)
 			}
 			break
+		}
+	}
+
+	// Phases: buff, cooldown, buff_cancel
+	if spec.buff != 0 {
+		skill := binary.LittleEndian.AppendUint32(nil, uint32(spec.buff))
+		cast := append(append([]byte{1, 0, 0, 0}, skill...), 3, 0, 0) // time, skill, level, delay
+		for _, step := range []struct {
+			phase   string
+			op      opcodes.RecvOpcode
+			payload []byte
+		}{
+			{"buff", opcodes.Recv_SPECIAL_MOVE, cast},
+			{"cooldown", opcodes.Recv_SPECIAL_MOVE, cast},
+			{"buff_cancel", opcodes.Recv_CANCEL_BUFF, skill},
+		} {
+			rec.setPhase(step.phase)
+			if err := cc.SendContext(ctx, step.op, step.payload); err != nil {
+				return run, fmt.Errorf("%s: %w", step.phase, err)
+			}
+			if _, err := cc.Drain(ctx, 600*time.Millisecond, 200*time.Millisecond); err != nil {
+				return run, fmt.Errorf("drain after %s: %w", step.phase, err)
+			}
 		}
 	}
 

@@ -125,8 +125,9 @@ func TestPortal(t *testing.T) {
 		t.Fatalf("\n got %x\nwant %s", got, want)
 	}
 	if ops, want := opsOf(got), []opcodes.SendOpcode{
-		opcodes.Send_SET_FIELD, opcodes.Send_SPAWN_PET, opcodes.Send_PET_EXCEPTION_LIST, opcodes.Send_FORCED_STAT_RESET,
-		opcodes.Send_SPAWN_NPC, opcodes.Send_SPAWN_NPC_REQUEST_CONTROLLER, opcodes.Send_FIELD_OBSTACLE_ONOFF_LIST,
+		opcodes.Send_SET_FIELD, opcodes.Send_SPAWN_PET, opcodes.Send_PET_EXCEPTION_LIST,
+		opcodes.Send_SPAWN_NPC, opcodes.Send_SPAWN_NPC_REQUEST_CONTROLLER, opcodes.Send_SPAWN_NPC, opcodes.Send_FORCED_STAT_RESET,
+		opcodes.Send_FIELD_OBSTACLE_ONOFF_LIST,
 	}; !slices.Equal(ops, want) {
 		t.Errorf("\n got %v\nwant %v", ops, want)
 	}

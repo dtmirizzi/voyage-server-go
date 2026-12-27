@@ -19,6 +19,7 @@ const bagItems = `{
 	"2000000": {"info": {"price": 50, "slotMax": 100}, "spec": {"hp": 50}},
 	"2000005": {"info": {"slotMax": 100}, "spec": {"hpR": 50, "mpR": 50}},
 	"2002000": {"info": {"slotMax": 100}, "spec": {"pad": 5, "time": 60000}},
+	"2210000": {"info": {"slotMax": 100}, "spec": {"morph": 1, "time": 60000}},
 	"2050004": {"info": {"slotMax": 100}, "spec": {"poison": 1}},
 	"2030000": {"info": {"slotMax": 100}, "spec": {"moveTo": 999999999}},
 	"2030001": {"info": {"slotMax": 100}, "spec": {"moveTo": 104000000}},
@@ -309,10 +310,15 @@ func TestUseItem(t *testing.T) {
 	b.ask(potion(4, 2050004), gone(4), enabled)
 	b.ask(potion(1, 2000000), enabled) // it is gone
 	b.ask(potion(3, 2000000), enabled) // something else is there
-	b.ask(potion(3, 2002000), pinkText("This item can't be used yet."), enabled)
+	// A potion with a morph does nothing yet. One with a plain stat buffs, until cancelled.
+	b.put(use, 5, 2210000, 1)
+	b.ask(potion(5, 2210000), pinkText("This item can't be used yet."), enabled)
+	b.ask(potion(3, 2002000), gone(3), enabled, hpMP(200, 60),
+		give("0000000001000000", false, buffField(5, -2002000, time.Minute)))
+	b.ask(req(opcodes.Recv_CANCEL_ITEM_EFFECT, int32(-2002000)), "2100"+noFirstMask+"0000000001000000")
 	b.p.Char.HP = 0
-	b.ask(potion(3, 2002000), enabled)
-	b.holds(use, "3:2002000*1")
+	b.ask(potion(5, 2210000), enabled)
+	b.holds(use, "5:2210000*1")
 }
 
 func scrollRequest(scroll, slot, white int) *packet.Writer {

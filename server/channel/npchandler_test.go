@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -463,7 +464,8 @@ func TestNPCTalkMoreOfAQuest(t *testing.T) {
 	}
 }
 
-// NPCs are shown after everything else that entering the world sends.
+// NPCs are shown in the middle of entering the map: each with its controller, then each
+// again, then FORCED_STAT_RESET.
 func TestShowNPCs(t *testing.T) {
 	m := gameMap{&gamemap.Map{ID: evanMap, NPCSpawns: []gamemap.LifeSpawn{
 		{ID: 1012000, Pos: data.Point{X: 149, Y: 200}, Cy: 267, F: 0, Foothold: 126, Rx0: 99, Rx1: 199},
@@ -471,19 +473,23 @@ func TestShowNPCs(t *testing.T) {
 	}}}
 	ts := startServer(t, newFakeStore(), npcMaps{m.npcs()}, fakeData{}, nil)
 	c, packets := ts.enter(t, 20, 200)
-	if len(packets) < 4 {
-		t.Fatal("too few packets")
+	at := slices.IndexFunc(packets, func(p []byte) bool { return opcodeOf(p) == opcodes.Send_SPAWN_NPC })
+	if at < 0 || len(packets) < at+7 || opcodeOf(packets[at+6]) != opcodes.Send_FORCED_STAT_RESET {
+		t.Fatalf("not before FORCED_STAT_RESET: %v", hexes(packets))
 	}
 	for i, want := range []string{
 		"0101" + "02ca9a3b" + le32(1012000) + "9500" + "0b01" + "01" + "7e00" + "6300" + "c700" + "01",
 		"0101" + "03ca9a3b" + le32(phil) + "fbff" + "faff" + "00" + "0700" + "f8ff" + "0900" + "01",
 	} {
-		if got := hex.EncodeToString(packets[len(packets)-4+2*i]); got != want {
+		if got := hex.EncodeToString(packets[at+2*i]); got != want {
 			t.Errorf("NPC %d\n got %s\nwant %s", i, got, want)
 		}
 		// The first one on the map controls it.
-		if got := hex.EncodeToString(packets[len(packets)-3+2*i]); got != "030101"+want[4:] {
+		if got := hex.EncodeToString(packets[at+2*i+1]); got != "030101"+want[4:] {
 			t.Errorf("control of NPC %d\n got %s", i, got)
+		}
+		if got := hex.EncodeToString(packets[at+4+i]); got != want {
+			t.Errorf("NPC %d again\n got %s\nwant %s", i, got, want)
 		}
 	}
 	c.send(click(firstObjectID)) // the server has no scripts

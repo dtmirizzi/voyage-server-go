@@ -5,7 +5,6 @@ import (
 	"math"
 	"math/rand/v2"
 	"slices"
-	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/chat"
@@ -223,7 +222,8 @@ func (s *session) criticalOver(a *attack) int64 {
 }
 
 // fightingStats returns the character's stats with its equipment and what it shoots with.
-// Port of client/Character.java reapplyLocalStats and recalcEquipStats, without buffs.
+// Port of client/Character.java reapplyLocalStats and recalcEquipStats; of the buffs only
+// those of weapon attack are ported.
 func (s *session) fightingStats() (str, dex, luk, watk int32) {
 	c := s.player.Char
 	str, dex, luk = c.Str, c.Dex, c.Luk
@@ -238,6 +238,8 @@ func (s *session) fightingStats() (str, dex, luk, watk int32) {
 	case c.Job.IsA(character.Bowmaster):
 		watk += s.skillEffect(3120005).X
 	}
+	buffed, _ := s.player.buffValue(buffWAtk)
+	watk += buffed
 	blessing, _ := c.Skills.Get(c.Job.Type()*10000000 + 12)
 	watk += int32(blessing.Level)
 	if game := s.npcTalk().game(); game != nil {
@@ -345,8 +347,8 @@ func (s *session) skillEffect(id int32) SkillEffect {
 
 // handleAttack shows an attack to the others, and hits the monsters it names.
 //
-// Not ported, as there is none of it yet: buffs, so neither combo orbs, which finishers need,
-// nor energy, Shadow Partner and the like; what skills do to monsters other than damage; drops
+// Not ported, as there is none of it yet: the buffs of attacks, so neither combo orbs, which
+// finishers need, nor energy, Shadow Partner and the like; what skills do to monsters other than damage; drops
 // and with them Steal and Pickpocket; the dojo and its Bamboo; summons and mists.
 //
 // Port of handlePacket in net/server/channel/handlers/CloseRangeDamageHandler.java and
@@ -495,23 +497,10 @@ func (s *session) startCooldown(a *attack) bool {
 	if a.effect == nil || a.effect.Cooldown <= 0 {
 		return true
 	}
-	me, now := s.player, s.srv.now().UnixMilli()
-	if slices.ContainsFunc(me.Cooldowns, func(c Cooldown) bool { return c.SkillID == a.skill && now < c.Start+c.Length }) {
+	if s.cooling(a.skill) {
 		return false
 	}
-	length := time.Duration(a.effect.Cooldown) * time.Second
-	begun := Cooldown{SkillID: a.skill, Start: now, Length: length.Milliseconds()}
-	me.Cooldowns = append(slices.DeleteFunc(me.Cooldowns, func(c Cooldown) bool { return c.SkillID == a.skill }), begun)
-	s.send(skillCooldown(a.skill, a.effect.Cooldown))
-	// Port of client/Character.java skillCooldownTask, which looks every 1.5 seconds.
-	time.AfterFunc(length, func() {
-		s.post(func(p *Player) {
-			if i := slices.Index(p.Cooldowns, begun); i >= 0 {
-				p.Cooldowns = slices.Delete(p.Cooldowns, i, i+1)
-				p.send(skillCooldown(begun.SkillID, 0))
-			}
-		})
-	})
+	s.addCooldown(a.skill, a.effect.Cooldown)
 	return true
 }
 
