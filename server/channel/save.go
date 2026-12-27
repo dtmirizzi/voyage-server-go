@@ -2,6 +2,7 @@ package channel
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math"
@@ -45,14 +46,16 @@ type characterUpdate struct {
 	id    int32
 	query string
 	args  []any
+
+	progress *progress // nil if only the row is saved
 }
 
 // saveLast stores the row of a player that is leaving. Its owner calls it, after which
 // nothing is saved. An autosave that is being written is waited for: it is older.
 //
-// The items, skills, quests, keys and so on that Java saves with the row are not saved:
-// nothing on a channel changes them yet, but for the Blessing of the Fairy, which every
-// login sets.
+// The items, skills, quests and areas are saved with the row if a quest changed any, see
+// SaveProgress. The keys and so on that Java saves too are not: nothing on a channel
+// changes them yet.
 //
 // Port of client/Character.java saveCharToDB, the characters part.
 func (srv *Server) saveLast(ctx context.Context, p *Player) error {
@@ -95,6 +98,9 @@ func (srv *Server) saveNow(ctx context.Context, m *member) error {
 func (srv *Server) write(ctx context.Context, u characterUpdate) error {
 	ctx, cancel := context.WithTimeout(ctx, saveTimeout)
 	defer cancel()
+	if u.progress != nil {
+		return srv.store.SaveProgress(ctx, u)
+	}
 	return srv.store.SaveCharacter(ctx, u)
 }
 
@@ -108,12 +114,25 @@ func newCharacterUpdate(p *Player) (characterUpdate, error) {
 	c := *p.Char // only MapID and SpawnPoint of the copy change
 	c.MapID, c.SpawnPoint = p.Map.SavePoint(p.Position, c.HP < 1)
 	query, args := character.UpdateCharacterSQL(&c)
-	return characterUpdate{c.ID, query, args}, nil
+	u := characterUpdate{id: c.ID, query: query, args: args}
+	if p.unsaved {
+		u.progress = copyProgress(p)
+	}
+	return u, nil
 }
 
 // SaveCharacter runs a save. It fails if there is no such character.
 func (d *DB) SaveCharacter(ctx context.Context, u characterUpdate) error {
-	res, err := d.sql.ExecContext(ctx, u.query, u.args...)
+	return saveRow(ctx, d.sql, u)
+}
+
+// execer is a database or a transaction.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func saveRow(ctx context.Context, db execer, u characterUpdate) error {
+	res, err := db.ExecContext(ctx, u.query, u.args...)
 	if err != nil {
 		return fmt.Errorf("channel: save character %d: %w", u.id, err)
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -39,6 +40,8 @@ type NPCs struct {
 	GameData
 	scripts *script.Manager
 	names   func() *data.Node // String/Npc.img, nil if it can't be read
+	book    *questBook
+	random  func(n int32) int32 // a number from 0 to below n
 }
 
 // WithNPCs adds the conversations in scriptsDir, the Java server's scripts folder, to the
@@ -53,10 +56,16 @@ func WithNPCs(game GameData, assetsDir, scriptsDir string, log *slog.Logger) (*N
 	if err != nil {
 		return nil, fmt.Errorf("channel: NPC names: %w", err)
 	}
+	book, err := openQuestBook(assetsDir, log)
+	if err != nil {
+		return nil, err
+	}
 	loader := script.Loader{CustomsDir: filepath.Join(assetsDir, "customs"), ScriptsDir: scriptsDir}
 	return &NPCs{
 		GameData: game,
-		scripts:  script.NewManager(loader, noQuestScripts{}, log),
+		scripts:  script.NewManager(loader, book, log),
+		book:     book,
+		random:   rand.Int32N,
 		names: sync.OnceValue(func() *data.Node {
 			n, err := strs.GetData("Npc.img")
 			if err != nil {
@@ -72,18 +81,12 @@ func (n *NPCs) name(id int32) string {
 	return data.GetStringPathDefault(strconv.Itoa(int(id))+"/name", n.names(), "MISSINGNO")
 }
 
-// noQuestScripts lets no scripted quest start: QUEST_ACTION is not handled yet.
-type noQuestScripts struct{}
-
-func (noQuestScripts) HasScriptRequirement(int16, bool) bool { return false }
-func (noQuestScripts) IsAutoComplete(int16) bool             { return false }
-func (noQuestScripts) IsMedalQuest(int16) bool               { return false }
-
 // mapNPC is an NPC on a map. Port of the fields of server/life/NPC.java that are sent.
 type mapNPC struct {
-	oid, id             int32
-	x, cy, fh, rx0, rx1 int
-	facesRight          bool // the f of the map data is 1
+	oid, id      int32
+	x, y, cy     int
+	fh, rx0, rx1 int
+	facesRight   bool // the f of the map data is 1
 }
 
 // npcMap is a MapHandle that has NPCs.
@@ -98,7 +101,7 @@ func (g gameMap) npcs() []mapNPC {
 	for i, n := range g.m.NPCSpawns {
 		list[i] = mapNPC{
 			oid: firstObjectID + int32(i), id: int32(n.ID),
-			x: n.Pos.X, cy: n.Cy, fh: n.Foothold, rx0: n.Rx0, rx1: n.Rx1, facesRight: n.F == 1,
+			x: n.Pos.X, y: n.Pos.Y, cy: n.Cy, fh: n.Foothold, rx0: n.Rx0, rx1: n.Rx1, facesRight: n.F == 1,
 		}
 	}
 	return list
@@ -141,13 +144,23 @@ func (s *session) showNPCs() {
 // npcTalk is a session's side of its conversations. It belongs to the session's goroutine,
 // like the player, and scripts run there too, so reading the player takes no lock.
 //
-// It is the script.Player of the conversations. Scripts can look at the player and talk,
-// but not change anything yet: those methods end the conversation with refuse.
+// It is the script.Player of the conversations. All scripts can look at the player and
+// talk. Those of quests can also change it, see scriptchanges.go; for others the methods
+// that would do so end the conversation with refuse.
 type npcTalk struct {
 	s        *session
 	p        *Player
 	client   *script.Client
 	cooldown time.Time // when the last conversation ended
+
+	delayed []func()      // news about quests, sent when the conversation ends
+	timers  []*time.Timer // that end quests with a time limit
+}
+
+// game returns the game data, or nil if this server has no conversations and no quests.
+func (t *npcTalk) game() *NPCs {
+	game, _ := t.s.srv.data.(*NPCs)
+	return game
 }
 
 func (s *session) npcTalk() *npcTalk {
@@ -161,8 +174,13 @@ func (s *session) npcTalk() *npcTalk {
 // endNPCTalk ends the player's conversation when it leaves.
 // Port of client/Client.java closePlayerScriptInteractions.
 func (s *session) endNPCTalk() {
-	if game, ok := s.srv.data.(*NPCs); ok && s.npc != nil {
-		game.scripts.Close(s.npc.client)
+	if s.npc != nil {
+		if game := s.npc.game(); game != nil {
+			game.scripts.Close(s.npc.client)
+		}
+		for _, timer := range s.npc.timers {
+			timer.Stop()
+		}
 	}
 	s.npc = nil
 }
@@ -282,12 +300,15 @@ func rawPacket(payload []byte) *packet.Writer {
 
 var errNoChanges = errors.New("scripts cannot change the player yet")
 
+const cannotYet = "This NPC can't do that yet."
+
 // refuse ends the conversation, by failing the script, and tells the player why. It is for
-// everything that would change the player or its map. Those parts are missing or, like
-// items and quests, would not be saved. If only some of them worked, a script could take
-// the player's mesos and then fail to give what they were for.
+// what is not ported, and for everything that would change the player in the script of an
+// NPC. Those use much that is missing. If only some of it worked, a script could take the
+// player's mesos and then fail to give what they were for. Quest scripts are looked
+// through for that before they start, see script.Manager.QuestGaps.
 func (t *npcTalk) refuse() {
-	t.s.send(chat.ServerNotice(chat.NoticePinkText, "This NPC can't do that yet."))
+	t.tell(chat.NoticePinkText, cannotYet)
 	t.s.send(chat.EnableActions())
 	panic(errNoChanges)
 }
@@ -329,10 +350,10 @@ func (t *npcTalk) Meso() int32 {
 // IsPartyLeader is false, as there are no parties yet.
 func (t *npcTalk) IsPartyLeader() bool { return false }
 
-// QuestExpRate is not used while GainExp is refused.
+// QuestExpRate is 1, as in config.yaml.
 func (t *npcTalk) QuestExpRate() int32 { return 1 }
 
-// QuestMesoRate is not used while GainMeso is refused.
+// QuestMesoRate is 1, as in config.yaml.
 func (t *npcTalk) QuestMesoRate() int32 { return 1 }
 
 // ItemQuantity is the port of client/Character.java getItemQuantity.
@@ -375,10 +396,9 @@ func (t *npcTalk) QuestStatus(quest int32) script.QuestStatus {
 }
 
 // QuestProgress is the port of scripting/AbstractPlayerInteraction.java getQuestProgress.
-// The info number is known only for started quests.
 func (t *npcTalk) QuestProgress(quest, infoNumber int32) string {
 	status, text := t.questNow(quest, infoNumber)
-	if infoNumber > 0 && status == script.QuestStarted && int32(t.s.srv.data.Quest(int16(quest)).InfoNumber) == infoNumber {
+	if number, _ := t.game().book.def(int16(quest)).infoFor(int32(status)); infoNumber > 0 && int32(number) == infoNumber {
 		_, text = t.questNow(infoNumber, 0)
 	}
 	return text
@@ -436,70 +456,11 @@ func (t *npcTalk) SetNPCCooldown(at time.Time) { t.cooldown = at }
 // SetCS does nothing: there is no crafting to end.
 func (t *npcTalk) SetCS(bool) {}
 
-// FlushDelayedQuestUpdates does nothing: no quest changes during a conversation.
-func (t *npcTalk) FlushDelayedQuestUpdates() {}
-
-// The methods of script.Player that would change something. See refuse.
-
-// GainExp is not ported yet.
-func (t *npcTalk) GainExp(int32) { t.refuse() }
-
-// GainFame is not ported yet.
-func (t *npcTalk) GainFame(int32) { t.refuse() }
-
-// GainMeso is not ported yet.
-func (t *npcTalk) GainMeso(int32) { t.refuse() }
-
-// ChangeMap is not ported yet.
-func (t *npcTalk) ChangeMap(int32) { t.refuse() }
-
-// ChangeMapToPortal is not ported yet.
-func (t *npcTalk) ChangeMapToPortal(int32, int32) { t.refuse() }
-
-// ChangeMapToPortalName is not ported yet.
-func (t *npcTalk) ChangeMapToPortalName(int32, string) { t.refuse() }
-
-// WarpEveryone is not ported yet.
-func (t *npcTalk) WarpEveryone(int32) { t.refuse() }
-
-// CanHoldAll is not ported yet. Scripts ask it before they give items.
-func (t *npcTalk) CanHoldAll([]script.ItemStack) bool { t.refuse(); return false }
-
-// CanHoldAfterRemoving is not ported yet.
-func (t *npcTalk) CanHoldAfterRemoving(script.ItemStack, int32, int32) bool {
-	t.refuse()
-	return false
+// FlushDelayedQuestUpdates is the port of client/Character.java flushDelayedUpdateQuests.
+func (t *npcTalk) FlushDelayedQuestUpdates() {
+	delayed := t.delayed
+	t.delayed = nil
+	for _, send := range delayed {
+		send()
+	}
 }
-
-// AddItem is not ported yet.
-func (t *npcTalk) AddItem(script.ItemStack, bool, int64) bool { t.refuse(); return false }
-
-// RemoveItem is not ported yet.
-func (t *npcTalk) RemoveItem(int32, int32) { t.refuse() }
-
-// RemoveEquipped is not ported yet.
-func (t *npcTalk) RemoveEquipped(int32, int32) { t.refuse() }
-
-// SetQuestProgress is not ported yet.
-func (t *npcTalk) SetQuestProgress(int32, int32, string) { t.refuse() }
-
-// ForceStartQuest is not ported yet.
-func (t *npcTalk) ForceStartQuest(int32, int32) bool { t.refuse(); return false }
-
-// ForceCompleteQuest is not ported yet.
-func (t *npcTalk) ForceCompleteQuest(int32, int32) bool { t.refuse(); return false }
-
-// UpdateAreaInfo is not ported yet.
-func (t *npcTalk) UpdateAreaInfo(int16, string) { t.refuse() }
-
-// BlockPortal is not ported yet.
-func (t *npcTalk) BlockPortal(string) { t.refuse() }
-
-// UnblockPortal is not ported yet.
-func (t *npcTalk) UnblockPortal(string) { t.refuse() }
-
-// SaveLocation is not ported yet.
-func (t *npcTalk) SaveLocation(string) { t.refuse() }
-
-// SavedLocation is not ported yet. It also clears what it returns.
-func (t *npcTalk) SavedLocation(string) int32 { t.refuse(); return 0 }

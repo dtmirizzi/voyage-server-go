@@ -391,6 +391,7 @@ func (i *interaction) playerMethods() methods {
 		"getName":          {p.Name},
 		"getGender":        {p.Gender},
 		"getLevel":         {p.Level},
+		"getJob":           {func() methods { return methods{"getId": {p.JobID}} }},
 		"getMapId":         {p.MapID},
 		"getMeso":          {p.Meso},
 		"gainMeso":         {p.GainMeso},
@@ -547,7 +548,7 @@ func (qm *QuestConversation) IsStart() bool {
 func (qm *QuestConversation) methods() methods {
 	p := qm.player()
 	quest := int32(qm.quest)
-	m := qm.Conversation.methods().extend(notPorted([]string{"getMedalName"}))
+	m := qm.Conversation.methods().extend(notPorted(questNotPorted))
 	start := func() bool { return qm.startQuest(quest) }
 	complete := func() bool { return qm.completeQuest(quest) }
 	m["forceStartQuest"] = append(m["forceStartQuest"], start)
@@ -715,5 +716,6 @@ var (
 		"setFace", "setHair", "setSkin", "showFredrick", "startAriantBattle", "startCPQ",
 		"startCPQ2", "upgradeAlliance",
 	}
+	questNotPorted  = []string{"getMedalName"}
 	portalNotPorted = []string{"hasLevel30Character", "runMapScript"}
 )

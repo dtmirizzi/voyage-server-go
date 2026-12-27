@@ -29,6 +29,9 @@ type Store interface {
 	SetLastLogout(ctx context.Context, characterID int32, at time.Time) error
 	// SaveCharacter runs u's statement. It fails if there is no such character.
 	SaveCharacter(ctx context.Context, u CharacterUpdate) error
+	// SaveProgress is SaveCharacter for a character whose items, skills, quests or areas
+	// have changed too. It saves all of it or nothing.
+	SaveProgress(ctx context.Context, u CharacterUpdate) error
 }
 
 // CharacterUpdate is a save of a character. It is exported so that other packages can
@@ -269,7 +272,7 @@ func (d *DB) loadQuests(ctx context.Context, p *Player) error {
 		var rowID, finished int64
 		var id int32
 		q := &Quest{CompletedAt: time.Now().UnixMilli()}
-		if err := row.Scan(&rowID, &id, &q.Status, &finished, &q.ExpiresAt); err != nil {
+		if err := row.Scan(&rowID, &id, &q.Status, &finished, &q.ExpiresAt, &q.Forfeited, &q.Completed); err != nil {
 			return err
 		}
 		q.ID = int16(id)
@@ -285,7 +288,21 @@ func (d *DB) loadQuests(ctx context.Context, p *Player) error {
 		}
 		byRow[rowID] = q
 		return nil
-	}, "SELECT queststatusid, quest, status, time, expires FROM queststatus WHERE characterid = ?", p.Char.ID)
+	}, "SELECT queststatusid, quest, status, time, expires, forfeited, completed FROM queststatus WHERE characterid = ?", p.Char.ID)
+	if err != nil {
+		return err
+	}
+	err = d.each(ctx, func(row character.Row) error {
+		var rowID int64
+		var mapID int32
+		if err := row.Scan(&rowID, &mapID); err != nil {
+			return err
+		}
+		if q := byRow[rowID]; q != nil && !slices.Contains(q.MedalMaps, mapID) {
+			q.MedalMaps = append(q.MedalMaps, mapID)
+		}
+		return nil
+	}, "SELECT queststatusid, mapid FROM medalmaps WHERE characterid = ?", p.Char.ID)
 	if err != nil {
 		return err
 	}

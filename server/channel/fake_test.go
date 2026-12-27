@@ -118,6 +118,10 @@ func (f *fakeStore) SaveCharacter(_ context.Context, u characterUpdate) error {
 	return nil
 }
 
+func (f *fakeStore) SaveProgress(ctx context.Context, u characterUpdate) error {
+	return f.SaveCharacter(ctx, u)
+}
+
 func seedAdmin() *Player {
 	c := character.New()
 	c.ID, c.AccountID, c.Name = 1, 1, "Admin"

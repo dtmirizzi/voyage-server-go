@@ -1,0 +1,187 @@
+package channel
+
+import (
+	"fmt"
+	"math"
+	"slices"
+
+	"github.com/dtmirizzi/voyage-go/character"
+	"github.com/dtmirizzi/voyage-go/gamemap"
+	"github.com/dtmirizzi/voyage-go/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/net/packet"
+	"github.com/dtmirizzi/voyage-go/script"
+)
+
+// The methods of script.Player that change the player. They work for quest scripts only,
+// see refuse.
+
+// changing refuses if it is not a quest's script that wants something changed.
+func (t *npcTalk) changing() {
+	if t.game().scripts.QuestConversation(t.client) == nil {
+		t.refuse()
+	}
+}
+
+// GainExp is the port of client/Character.java gainExp(int, true, true).
+func (t *npcTalk) GainExp(gain int32) {
+	t.changing()
+	t.gainExp(gain)
+}
+
+// GainFame is the port of client/Character.java gainFame(int).
+func (t *npcTalk) GainFame(delta int32) {
+	t.changing()
+	t.gainFame(delta)
+}
+
+// GainMeso is the port of client/Character.java gainMeso(int, true, false, true).
+func (t *npcTalk) GainMeso(gain int32) {
+	t.changing()
+	t.gainMeso(gain)
+}
+
+// ChangeMap is the port of client/Character.java changeMap(int).
+func (t *npcTalk) ChangeMap(mapID int32) { t.warp(mapID, randomSpawnPoint) }
+
+// ChangeMapToPortal is the port of client/Character.java changeMap(int, int).
+func (t *npcTalk) ChangeMapToPortal(mapID, portal int32) {
+	t.warp(mapID, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(int(portal)) })
+}
+
+// ChangeMapToPortalName is the port of client/Character.java changeMap(int, String).
+func (t *npcTalk) ChangeMapToPortalName(mapID int32, portal string) {
+	t.warp(mapID, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByName(portal) })
+}
+
+func (t *npcTalk) warp(mapID int32, choose func(*gamemap.Map) *gamemap.Portal) {
+	t.changing()
+	if err := t.s.changeMap(mapID, choose); err != nil {
+		panic(err)
+	}
+}
+
+// WarpEveryone is not ported yet.
+func (t *npcTalk) WarpEveryone(int32) { t.refuse() }
+
+// CanHoldAll is the port of client/inventory/Inventory.java checkSpots.
+func (t *npcTalk) CanHoldAll(items []script.ItemStack) bool {
+	t.changing() // scripts ask it before they give items
+	return t.canHold(items)
+}
+
+// CanHoldAfterRemoving is the port of scripting/AbstractPlayerInteraction.java canHold with
+// an item to remove.
+func (t *npcTalk) CanHoldAfterRemoving(item script.ItemStack, removeID, removeQuantity int32) bool {
+	t.changing()
+	return t.canHoldAfterRemoving([]script.ItemStack{item}, []script.ItemStack{{ID: removeID, Quantity: int16(removeQuantity)}})
+}
+
+// AddItem is the port of scripting/AbstractPlayerInteraction.java gainItem for a quantity
+// of 0 or more. Pets are not ported.
+func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64) bool {
+	t.changing()
+	inv := t.p.Char.Inventory(character.ItemInventoryType(item.ID))
+	book := t.game().book
+	if inv == nil || !book.itemInfo(item.ID).known {
+		panic(fmt.Sprintf("there is no item %d", item.ID))
+	}
+	if character.IsPet(item.ID) {
+		t.refuse()
+	}
+	if _, ok := t.space(inv, item, 0); !ok {
+		return false
+	}
+	it := character.NewItem(item.ID, 0, item.Quantity)
+	if inv.Type() == character.InventoryEquip {
+		it = book.newEquip(item.ID)
+		if accessory := item.ID >= 1110000 && item.ID < 1140000; accessory && it.Equip.UpgradeSlots <= 0 {
+			it.Equip.UpgradeSlots = 3
+		}
+		if randomStats {
+			t.randomizeStats(it.Equip)
+		}
+	}
+	if expires >= 0 {
+		it.SetExpiration(t.s.srv.now().UnixMilli() + expires)
+	}
+	if it.Equip != nil {
+		return t.addNew(it)
+	}
+	return t.addStack(book, it, false)
+}
+
+// randomizeStats is the port of server/ItemInformationProvider.java randomizeStats.
+func (t *npcTalk) randomizeStats(e *character.Equip) {
+	vary := func(limit float64, stats ...*int16) {
+		for _, s := range stats {
+			if *s != 0 {
+				by := int32(min(math.Ceil(float64(*s)*0.1), limit))
+				*s += int16(t.game().random(max(by*2+1, 1)) - by)
+			}
+		}
+	}
+	vary(5, &e.Str, &e.Dex, &e.Int, &e.Luk, &e.MAtk, &e.WAtk, &e.Acc, &e.Avoid, &e.Jump, &e.Speed)
+	vary(10, &e.WDef, &e.MDef, &e.HP, &e.MP)
+}
+
+// RemoveItem is the port of InventoryManipulator.java removeById for an item's own
+// inventory.
+func (t *npcTalk) RemoveItem(itemID, quantity int32) {
+	t.changing()
+	t.remove(character.ItemInventoryType(itemID), itemID, quantity)
+}
+
+// RemoveEquipped is RemoveItem for what the player wears.
+func (t *npcTalk) RemoveEquipped(itemID, quantity int32) {
+	t.changing()
+	t.remove(character.InventoryEquipped, itemID, quantity)
+}
+
+// SetQuestProgress is the port of client/Character.java setQuestProgress.
+func (t *npcTalk) SetQuestProgress(quest, infoNumber int32, progress string) {
+	t.changing()
+	t.setProgress(quest, infoNumber, progress)
+}
+
+// ForceStartQuest is the port of server/quest/Quest.java forceStart.
+func (t *npcTalk) ForceStartQuest(quest, npc int32) bool {
+	t.changing()
+	t.forceStart(int16(quest), npc)
+	return true
+}
+
+// ForceCompleteQuest is the port of server/quest/Quest.java forceComplete.
+func (t *npcTalk) ForceCompleteQuest(quest, npc int32) bool {
+	t.changing()
+	t.forceComplete(int16(quest), npc)
+	return true
+}
+
+// UpdateAreaInfo is the port of client/Character.java updateAreaInfo and of
+// tools/PacketCreator.java updateAreaInfo.
+func (t *npcTalk) UpdateAreaInfo(area int16, info string) {
+	t.changing()
+	if i := slices.IndexFunc(t.p.Areas, func(a AreaInfo) bool { return a.Area == area }); i >= 0 {
+		t.p.Areas[i].Info = info
+	} else {
+		t.p.Areas = append(t.p.Areas, AreaInfo{Area: area, Info: info})
+	}
+	t.p.unsaved = true
+	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO)
+	w.WriteByteInt(0x0A)
+	w.WriteShort(int(area))
+	w.WriteMapleString(info)
+	t.s.send(w)
+}
+
+// BlockPortal is not ported yet.
+func (t *npcTalk) BlockPortal(string) { t.refuse() }
+
+// UnblockPortal is not ported yet.
+func (t *npcTalk) UnblockPortal(string) { t.refuse() }
+
+// SaveLocation is not ported yet.
+func (t *npcTalk) SaveLocation(string) { t.refuse() }
+
+// SavedLocation is not ported yet. It also clears what it returns.
+func (t *npcTalk) SavedLocation(string) int32 { t.refuse(); return 0 }

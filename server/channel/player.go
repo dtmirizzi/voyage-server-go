@@ -57,6 +57,10 @@ type Player struct {
 
 	mapLoaded bool // the client has loaded its map, so it may leave it
 	chasing   bool // the next map change is to Position and not to the portal
+
+	// unsaved is set for good once the items, skills, quests or areas have changed. Until
+	// then saves leave their rows alone.
+	unsaved bool
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.
@@ -107,6 +111,10 @@ type Quest struct {
 	CompletedAt int64 // Unix milliseconds
 	ExpiresAt   int64 // Unix milliseconds, 0 for never
 	progress    []questProgress
+
+	Forfeited, Completed int32   // how often
+	MedalMaps            []int32 // visited for a medal
+	NPC                  int32   // where it was started or completed, 0 if unknown; not stored
 }
 
 type questProgress struct {

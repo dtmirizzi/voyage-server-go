@@ -11,7 +11,7 @@ import (
 func TestCharacterUpdateAccessors(t *testing.T) {
 	c := seedEvan().Char
 	query, args := character.UpdateCharacterSQL(c)
-	u := CharacterUpdate{c.ID, query, args}
+	u := CharacterUpdate{id: c.ID, query: query, args: args}
 	gotQuery, gotArgs := u.Statement()
 	if u.CharacterID() != c.ID || gotQuery != query || !slices.Equal(gotArgs, args) {
 		t.Errorf("character %d, %q, %v", u.CharacterID(), gotQuery, gotArgs)

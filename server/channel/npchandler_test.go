@@ -63,6 +63,7 @@ func npcServer(t *testing.T, dir string, store Store, change func(*Server)) *tes
 		GameData: fakeData{},
 		scripts:  script.NewManager(script.Loader{ScriptsDir: dir}, noQuestScripts{}, discard),
 		names:    func() *data.Node { return names },
+		book:     testBook(t),
 	}
 	return startServer(t, store, maps, game, change)
 }
@@ -392,6 +393,24 @@ func TestNPCTalkEndsWithTheConnection(t *testing.T) {
 	}
 }
 
+// noQuestScripts lets no scripted quest start.
+type noQuestScripts struct{}
+
+func (noQuestScripts) HasScriptRequirement(int16, bool) bool { return false }
+func (noQuestScripts) IsAutoComplete(int16) bool             { return false }
+func (noQuestScripts) IsMedalQuest(int16) bool               { return false }
+
+// emptyBook is game data without any quest or item.
+func emptyBook() *questBook {
+	none := func() *data.Node { return nil }
+	return &questBook{
+		quest: func(string) *data.Node { return none() },
+		item:  func(int32) *data.Node { return none() },
+		name:  func(int32) string { return "" },
+		skill: func(int32) *data.Node { return none() },
+	}
+}
+
 // questScripts lets a test open quest conversations.
 type questScripts struct{ noQuestScripts }
 
@@ -403,7 +422,7 @@ func TestNPCTalkMoreOfAQuest(t *testing.T) {
 	dir := writeScripts(t, map[string]string{"quest/5.js": `
 		function start(mode, type, selection) { qm.sendOk(["start", mode, type, selection, qm.getText()].join("/")); }
 		function end(mode, type, selection) { qm.sendOk(["end", mode, type, selection].join("/")); }`})
-	game := &NPCs{GameData: fakeData{}, scripts: script.NewManager(script.Loader{ScriptsDir: dir}, questScripts{}, discard)}
+	game := &NPCs{GameData: fakeData{}, scripts: script.NewManager(script.Loader{ScriptsDir: dir}, questScripts{}, discard), book: emptyBook()}
 	srv := New(DefaultConfig(), newFakeStore(), testMaps, game, &Handoff{}, discard)
 	s := &session{srv: srv, out: make(chan []byte, 10), log: discard}
 	p := NewPlayer(seedEvan().Char)
