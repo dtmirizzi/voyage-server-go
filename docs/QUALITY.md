@@ -82,4 +82,131 @@ packages (`git log -p -- <pkg>/`):
 Review passes are recorded below chronologically. The quality owner files findings here
 (and optionally via `git notes`) without directly modifying other packages.
 
-*(Pending first commits in `crypto/` and `net/`.)*
+### Pass 1 — Phase 1 (`crypto/`, `net/opcodes/`, `net/packet/`)
+
+- **Reviewed commits:**
+  - `8128e6c` `crypto: port Shanda`
+  - `d5ba110` `crypto: port MapleAESOFB`
+  - `e596fb1` `net/opcodes: port tables`
+  - `fe20ed3` `net/packet: port codec`
+- **Toolchain verification:** `make build test test-race lint cover fmt clean` and
+  `go vet ./...` all pass green (`golangci-lint`: 0 issues; `-race`: clean;
+  statement coverage: `crypto` 99.5%, `net/packet` 98.5%, `net/opcodes` 83.3%,
+  total 98.5%).
+- **Dependencies & hygiene:** `go.mod` has zero external dependencies (stdlib only).
+  No `TODO`/`FIXME`/`XXX` comments in `crypto/` or `net/`. Commit messages follow
+  the `<area>: <imperative summary>` convention. All ported symbols cite their Java
+  source files and methods.
+
+#### `crypto/` (`8128e6c`, `d5ba110`)
+
+- **Java parity spot-checks (line-by-line):**
+  1. `ShandaEncrypt` / `ShandaDecrypt` ([`crypto/shanda.go`](../crypto/shanda.go)) vs
+     `net/encryption/MapleCustomEncryption.java:encryptData` / `decryptData`:
+     6 alternating rounds, `dataLength` byte wrap, forward/reverse pass order, bit
+     rotations (`rollLeft`/`rollRight`), `0x48` / `0x13` constants, and in-place
+     mutation all match Java byte-for-byte.
+  2. `MapleAESOFB.cryptLocked` ([`crypto/aes.go`](../crypto/aes.go)) vs
+     `net/encryption/MapleAESOFB.java:crypt`:
+     32-byte `aesKey`, first chunk `0x5B0` (1456), subsequent chunks `0x5B4` (1460),
+     OFB state restart from `multiplyIV(c.iv)` at every chunk boundary, single-block
+     AES-256 ECB chaining, and trailing `NextIV` advancement (even on empty slice)
+     match Java exactly. Netty pipeline order (`ShandaEncrypt` before `Crypt` on
+     send; `Crypt` before `ShandaDecrypt` on receive) matches
+     `net/encryption/PacketEncoder.java:encode` and `PacketDecoder.java:decode`.
+  3. `MapleAESOFB.headerLocked` / `checkPacketLocked` / `morphIV`
+     ([`crypto/aes.go`](../crypto/aes.go)) vs
+     `MapleAESOFB.java:getPacketHeader`, `checkPacket`, `funnyShit`:
+     version byte-swap (`0xFFFF - version` for server send, `version` for recv per
+     `ClientCyphers.java:of`), header XOR masking, 256-byte `funnyBytes` S-box
+     (verified permutation), and 32-bit unsigned rotate-left by 3 match Java exactly.
+- **Test coverage & edge cases (99.5%):**
+  - Covers empty inputs, lengths `1..257` (including odd lengths and `uint8` wrap at
+    255/256/257), chunk boundaries (`1455..1457`, `2915..2917`, `4500`), hand-traced
+    single-step vectors for Shanda, `Header`, and `morphIV`, direct OFB keystream
+    restart verification, IV advancement across consecutive packets, error paths
+    preserving IV, and concurrent goroutine access under `-race`.
+- **Race-safety & API semantics:**
+  - `MapleAESOFB` guards `iv` with a `sync.Mutex`; `IV()` returns `[4]byte` by value;
+  - `EncodePacket` and `DecodePacket` allocate fresh slices (no input mutation or
+    output aliasing) and execute header + cipher + IV advance atomically under lock.
+  - `Crypt`, `Encrypt`, `Decrypt`, `ShandaEncrypt`, and `ShandaDecrypt` mutate the
+    input slice in place and document this clearly.
+- **Findings / non-blocking observations:**
+  - *Minor (API note):* `DecodePacket(frame)` checks `len(frame) < 4+n` and silently
+    ignores trailing bytes if `len(frame) > 4+n`. Fine for callers that slice frames
+    beforehand, though TCP stream framing in Phase 3 should use `ParseHeader` + exact
+    length read + `Decrypt` (or document trailing-byte behavior).
+  - *Minor (parity note):* `randomIVByte()` uses `crypto/rand` (`0..255`) rather than
+    Java's `(byte)(Math.random() * 255)` (`0..254`). Intentionally documented in
+    `aes.go`; strictly better entropy and wire-compatible.
+  - *Phase 2 follow-up:* Current vectors in `aes_test.go` and `shanda_test.go` are
+    hand-traced; Phase 2 will add JVM-executed golden vectors from the Java classes.
+
+#### `net/opcodes/` (`e596fb1`)
+
+- **Java parity spot-checks:**
+  1. `RecvOpcode` table ([`net/opcodes/recv.go`](../net/opcodes/recv.go)) vs
+     `net/opcodes/RecvOpcode.java`: 180 constants in declaration order; spot-checked
+     `Recv_CUSTOM_PACKET (0x3713)`, `Recv_LOGIN_PASSWORD (0x01)`, `Recv_WHISPER (0x78)`,
+     `Recv_MAPLETV (0xFFFE)`, `Recv_USE_HAMMER (0x104)` — exact match.
+  2. `SendOpcode` table ([`net/opcodes/send.go`](../net/opcodes/send.go)) vs
+     `net/opcodes/SendOpcode.java`: 308 constants in declaration order; spot-checked
+     `Send_LOGIN_STATUS (0x00)`, `Send_PING (0x11)`, `Send_SET_FIELD (0x7D)`,
+     `Send_SPAWN_NPC (0x101)`, `Send_VEGA_SCROLL (0x166)` — exact match.
+  3. `RecvOpcode.String` / `SendOpcode.String` vs `constants/net/OpcodeConstants.java`:
+     returns exact Java enum name or `"0x..."` hex fallback for unknown values.
+- **Test coverage & edge cases (83.3%):**
+  - Asserts exact counts (`180` recv, `308` send) using map literal uniqueness (so
+    duplicate values fail to compile), sample values, and `String()`.
+- **Race-safety & API semantics:**
+  - `recvNames` and `sendNames` are read-only package maps after initialization;
+    concurrent `String()` calls are race-free.
+- **Findings / non-blocking observations:**
+  - *Minor (test gap):* `TestOpcodeString` exercises the unknown-opcode fallback for
+    `SendOpcode(0xABC).String()` but not for `RecvOpcode` (`recv.go:String` at 66.7%).
+    Adding an unknown `RecvOpcode` case brings `net/opcodes` to 100%.
+
+#### `net/packet/` (`fe20ed3`)
+
+- **Java parity spot-checks (line-by-line):**
+  1. `Writer.WriteMapleString` / `WriteASCIIString` / `encodeASCII`
+     ([`net/packet/writer.go`](../net/packet/writer.go)) vs
+     `net/packet/ByteBufOutPacket.java:writeString` / `writeFixedString` and
+     `constants/string/CharsetConstants.java`: little-endian 2-byte length prefix
+     (no null terminator), US-ASCII encoding mapping non-ASCII runes (including
+     supplementary code points) to `'?'` (`0x3F`) — verified against live Java output
+     in `TestGoldenPackets`.
+  2. `Reader.ReadLengthPrefixedString` / `decodeASCII`
+     ([`net/packet/reader.go`](../net/packet/reader.go)) vs
+     `net/packet/ByteBufInPacket.java:readString`: reads signed `int16` length
+     (advancing `pos` by 2 even when length is negative or exceeds remaining bytes),
+     then panics with `*BoundsError` on invalid length and maps bytes `> 0x7F` to
+     `U+FFFD` matching `new String(bytes, US_ASCII)`.
+  3. `Reader.Bytes` / `String` / `ReadPos` / `Writer.WritePos` vs
+     `ByteBufInPacket.java:getBytes`, `toString`, `readPos` and
+     `ByteBufOutPacket.java:writePos`: `Reader.Bytes()` copies only unread bytes
+     (`buf[pos:]`), `String()` inserts `_` at reader position (`ByteBufInPacket[...]`),
+     and `WritePos`/`ReadPos` truncate/sign-extend `int16` coordinates identically.
+- **Test coverage & edge cases (98.5%):**
+  - Round-trips all primitive types (including negative values, `MinInt*`/`MaxInt*`,
+    `Inf`, empty and 32767-byte strings, embedded NUL, odd lengths), 12 golden packets
+    captured from Java `PacketCreator`/`ByteBufOutPacket`, bounds/panic recovery
+    including non-`BoundsError` re-panic, navigation (`Skip`/`Seek`/`Position`),
+    non-ASCII decode, and defensive copy checks.
+- **Race-safety & API semantics:**
+  - `Writer` explicitly documents non-thread-safety (matching `@NotThreadSafe` in
+    Java). `Writer.Bytes()`, `Reader.Bytes()`, and `Reader.ReadBytes()` all return
+    defensive copies.
+  - `NewReader(data)` documents zero-copy wrapping over `data`.
+- **Findings / non-blocking observations:**
+  - *Minor (doc note):* `Reader` is also not safe for concurrent use (mutates `r.pos`)
+    and shares backing memory with the slice passed to `NewReader(data)`; consider
+    adding a brief concurrency/aliasing note on `Reader` matching `Writer`'s doc
+    comment.
+  - *Minor (test gap):* `BoundsError.Error()` is at 0.0% coverage; asserting
+    `err.Error()` in `TestReaderBounds` would bring `net/packet` to 100%.
+
+**Pass 1 verdict:** Approved — no blocking parity, safety, or lint defects found across
+`crypto/`, `net/opcodes/`, or `net/packet/`.
+
