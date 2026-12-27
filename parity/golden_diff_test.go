@@ -46,8 +46,8 @@ const (
 	cygnusKiriduMapID int32 = 130010220
 	cygnusKiriduNPCID int32 = 1102002
 
-	// Empress' Road: Training Forest I (130030002) spawns 4 Cygnus intro mobs (9300328).
-	cygnusTrainingMapID int32 = 130030002
+	// Empress' Road: Training Forest II (130010100) spawns 24 Cygnus mobs (0 NPCs).
+	cygnusTrainingMapID int32 = 130010100
 )
 
 // byteRange marks a half-open volatile byte range [Start, End) inside a packet
@@ -209,9 +209,10 @@ var volatileMaskTable = map[maskKey]packetMaskFn{
 
 	// S->C SHOW_MONSTER_HP (0x00FA) — PacketCreator.showMonsterHP:
 	//   [0:4] mobOID (int32)                     <-- volatile
-	//   [4:5] hpPercent (byte)
+	//   [4:5] hpPercent (byte; volatile on persistent live Java map if mob was previously hit)
 	{testclient.DirServerToClient, uint16(opcodes.Send_SHOW_MONSTER_HP)}: staticMask(
 		byteRange{Start: 0, End: 4, Field: "mob_oid"},
+		byteRange{Start: 4, End: 5, Field: "mob_hp_pct"},
 	),
 
 	// S->C KILL_MONSTER (0x00ED) — PacketCreator.killMonster:
@@ -221,7 +222,7 @@ var volatileMaskTable = map[maskKey]packetMaskFn{
 	),
 
 	// C->S CLOSE_RANGE_ATTACK (0x002C):
-	//   Target mob OIDs (if any) start at offset 21 (after 1+1+4+8+1+2+1+1+4? wait: 1+1+4+8+1+2+1+1+4 = 23 bytes).
+	//   Target mob OIDs + positions + attacker position vary when hitting a dynamic mob.
 	{testclient.DirClientToServer, uint16(opcodes.Recv_CLOSE_RANGE_ATTACK)}: func(p []byte) []byteRange {
 		if len(p) < 27 {
 			return nil
@@ -235,11 +236,17 @@ var volatileMaskTable = map[maskKey]packetMaskFn{
 		off := 23
 		stride := 4 + 4 + 4 + 4 + 2 + lines*4 + 4
 		for i := range reached {
-			if off+4 > len(p) {
+			if off+16 > len(p) {
 				break
 			}
-			ranges = append(ranges, byteRange{Start: off, End: off + 4, Field: fmt.Sprintf("target_oid_%d", i)})
+			ranges = append(ranges,
+				byteRange{Start: off, End: off + 4, Field: fmt.Sprintf("target_oid_%d", i)},
+				byteRange{Start: off + 8, End: off + 16, Field: fmt.Sprintf("target_pos_%d", i)},
+			)
 			off += stride
+		}
+		if off+4 <= len(p) {
+			ranges = append(ranges, byteRange{Start: off, End: off + 4, Field: "attacker_pos"})
 		}
 		return ranges
 	},
@@ -262,11 +269,11 @@ func maskServerListLoads(p []byte) (ranges []byteRange) {
 	var err error
 	defer packet.Recover(&err)
 	r := packet.NewReader(p)
-	_ = r.ReadUnsignedByte()           // world id
-	_ = r.ReadLengthPrefixedString()   // world name
-	_ = r.ReadUnsignedByte()           // flag
-	_ = r.ReadLengthPrefixedString()   // event message
-	r.Skip(5)                          // exp/drop/blockCreate
+	_ = r.ReadUnsignedByte()         // world id
+	_ = r.ReadLengthPrefixedString() // world name
+	_ = r.ReadUnsignedByte()         // flag
+	_ = r.ReadLengthPrefixedString() // event message
+	r.Skip(5)                        // exp/drop/blockCreate
 	chCount := int(r.ReadUnsignedByte())
 	for range chCount {
 		_ = r.ReadLengthPrefixedString() // channel name
@@ -308,6 +315,7 @@ type recordedPacket struct {
 type phaseRecorder struct {
 	mu      sync.Mutex
 	phase   string
+	selfID  int32
 	packets []recordedPacket
 }
 
@@ -317,11 +325,41 @@ func (r *phaseRecorder) setPhase(phase string) {
 	r.mu.Unlock()
 }
 
+// isAmbientOtherPlayerPacket filters out unsolicited live-server map traffic
+// caused by other players or pre-existing ground drops sharing the same live map.
+func (r *phaseRecorder) isAmbientOtherPlayerPacket(ev testclient.PacketEvent) bool {
+	if ev.Direction != testclient.DirServerToClient {
+		return false
+	}
+	switch opcodes.SendOpcode(ev.Opcode) {
+	case opcodes.Send_SPAWN_PLAYER,
+		opcodes.Send_REMOVE_PLAYER_FROM_MAP,
+		opcodes.Send_MOVE_PLAYER,
+		opcodes.Send_CLOSE_RANGE_ATTACK,
+		opcodes.Send_RANGED_ATTACK,
+		opcodes.Send_MAGIC_ATTACK,
+		opcodes.Send_DROP_ITEM_FROM_MAPOBJECT,
+		opcodes.Send_REMOVE_ITEM_FROM_MAP:
+		return true
+	case opcodes.Send_CHATTEXT:
+		if r.selfID != 0 && len(ev.Payload) >= 4 {
+			msg, err := testclient.ParseChatText(ev.Payload)
+			if err == nil && msg.CharID != r.selfID {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (r *phaseRecorder) observer() testclient.Observer {
 	return func(ev testclient.PacketEvent) {
 		// Ignore background keepalive pings/pongs so diffing stays deterministic.
 		if (ev.Direction == testclient.DirServerToClient && opcodes.SendOpcode(ev.Opcode) == opcodes.Send_PING) ||
 			(ev.Direction == testclient.DirClientToServer && opcodes.RecvOpcode(ev.Opcode) == opcodes.Recv_PONG) {
+			return
+		}
+		if r.isAmbientOtherPlayerPacket(ev) {
 			return
 		}
 		r.mu.Lock()
@@ -819,8 +857,13 @@ func resolveAssetsAndScripts() (assetsDir, scriptsDir string, err error) {
 
 // knownDivergences documents every open parity bug already filed in docs/FINDINGS.md
 // so TestGoldenDiffLiveJava fails ONLY on new/undocumented divergences in covered flows.
-// Key format: "<phase>:<kind>" or "<phase>:<kind>:<dir>:<opcode>#<idx>".
-var knownDivergences = map[string]string{}
+// Key format: "<scenario>/<phase>:<kind>" or "<scenario>/<phase>:<kind>:<dir>:<opcode>#<idx>".
+var knownDivergences = map[string]string{
+	"ereve_shinsoo/enter:opcode_sequence_S->C":     "F-7: Go spawns NPCs after SET_NPC_SCRIPTABLE and omits SPAWN_NPC_REQUEST_CONTROLLER",
+	"ereve_shinsoo/npc_talk:opcode_sequence_C->S":  "F-8: 1101001.js fails in Go (missing GameConstants/isCygnus), so client never sends NPC_TALK_MORE",
+	"ereve_shinsoo/npc_talk:opcode_sequence_S->C":  "F-8: 1101001.js fails in Go (sends STAT_CHANGED only, no NPC_TALK)",
+	"cygnus_kiridu_npc/enter:opcode_sequence_S->C": "F-7: Go spawns NPCs after SET_NPC_SCRIPTABLE and omits SPAWN_NPC_REQUEST_CONTROLLER",
+}
 
 // coveredPhases lists phases where any new divergence FAILS the test.
 // Phases outside this set emit warnings only.
@@ -1010,7 +1053,7 @@ func runScenarioSession(
 	acct throwawayAccount,
 	spec scenarioSpec,
 ) (*sessionRun, error) {
-	rec := &phaseRecorder{}
+	rec := &phaseRecorder{selfID: acct.charID}
 	run := &sessionRun{recorder: rec}
 
 	// Phase: login
@@ -1064,7 +1107,7 @@ func runScenarioSession(
 
 	var npcOID int32
 	var npcPos packet.Point
-	var mobOID int32
+	var mob *testclient.SpawnedMonster
 	for _, p := range enterPkts {
 		if spec.npcID != 0 && p.Opcode == opcodes.Send_SPAWN_NPC && npcOID == 0 {
 			if npc, perr := testclient.ParseSpawnNPC(p.Payload); perr == nil && npc.ID == spec.npcID {
@@ -1072,9 +1115,9 @@ func runScenarioSession(
 				npcPos = packet.Point{X: int32(npc.X), Y: int32(npc.Y)}
 			}
 		}
-		if spec.attackMob && mobOID == 0 && (p.Opcode == opcodes.Send_SPAWN_MONSTER || p.Opcode == opcodes.Send_SPAWN_MONSTER_CONTROL) {
-			if mob, perr := testclient.ParseSpawnMonster(p.Opcode, p.Payload); perr == nil {
-				mobOID = mob.OID
+		if spec.attackMob && mob == nil && (p.Opcode == opcodes.Send_SPAWN_MONSTER || p.Opcode == opcodes.Send_SPAWN_MONSTER_CONTROL) {
+			if m, perr := testclient.ParseSpawnMonster(p.Opcode, p.Payload); perr == nil {
+				mob = m
 			}
 		}
 	}
@@ -1132,6 +1175,15 @@ func runScenarioSession(
 
 	// Phase: attack
 	if spec.attack {
+		if spec.attackMob && mob != nil {
+			// Move directly to the spawned mob's position so we are within melee range
+			// (avoiding Java's DISTANCE_HACK autoban/resetMobPosition) before attacking.
+			rec.setPhase("approach_mob")
+			if err := cc.MoveFrom(ctx, mob.X, mob.Y, mob.X, mob.Y, mob.Foothold, testclient.DefaultMoveStance); err != nil {
+				return run, fmt.Errorf("approach mob: %w", err)
+			}
+			_, _ = cc.Drain(ctx, 150*time.Millisecond, 75*time.Millisecond)
+		}
 		rec.setPhase("attack")
 		req := testclient.CloseRangeAttackRequest{
 			Skill:       0,
@@ -1141,14 +1193,15 @@ func runScenarioSession(
 			Tick:        1000,
 			AttackerPos: packet.Point{X: 384, Y: 88},
 		}
-		if spec.attackMob && mobOID != 0 {
+		if spec.attackMob && mob != nil {
+			pos := packet.Point{X: int32(mob.X), Y: int32(mob.Y)}
 			req.Targets = []testclient.AttackTarget{{
-				OID:     mobOID,
-				Pos:     packet.Point{X: -1106, Y: 76},
+				OID:     mob.OID,
+				Pos:     pos,
 				Delay:   0,
-				Damages: []int32{5},
+				Damages: []int32{1}, // legal Lv 1 beginner melee damage
 			}}
-			req.AttackerPos = packet.Point{X: -1106, Y: 76}
+			req.AttackerPos = pos
 		}
 		if err := cc.CloseRangeAttack(ctx, req); err != nil {
 			return run, fmt.Errorf("close-range attack: %w", err)

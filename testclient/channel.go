@@ -387,9 +387,13 @@ func ParseSpawnNPC(payload []byte) (out *SpawnedNPC, err error) {
 // Send_SPAWN_MONSTER_CONTROL (0xEE).
 // Port of tools/PacketCreator.java:spawnMonsterInternal.
 type SpawnedMonster struct {
-	OID     int32
-	Control uint8
-	MobID   int32
+	OID      int32
+	Control  uint8
+	MobID    int32
+	X        int16
+	Y        int16
+	Stance   uint8
+	Foothold int16
 }
 
 // ParseSpawnMonster parses the leading fields of Send_SPAWN_MONSTER (0xEC) or
@@ -401,11 +405,19 @@ func ParseSpawnMonster(op opcodes.SendOpcode, payload []byte) (out *SpawnedMonst
 	if op == opcodes.Send_SPAWN_MONSTER_CONTROL {
 		_ = r.ReadUnsignedByte() // control mode (1=normal, 2=aggro)
 	}
-	return &SpawnedMonster{
+	m := &SpawnedMonster{
 		OID:     r.ReadInt(),
 		Control: r.ReadUnsignedByte(),
 		MobID:   r.ReadInt(),
-	}, nil
+	}
+	if r.Available() >= 23 {
+		r.Skip(16) // 4x int32 status masks
+		m.X = r.ReadShort()
+		m.Y = r.ReadShort()
+		m.Stance = r.ReadUnsignedByte()
+		m.Foothold = r.ReadShort()
+	}
+	return m, nil
 }
 
 // NPCTalkDialog is the parsed Send_NPC_TALK (0x130) payload.
