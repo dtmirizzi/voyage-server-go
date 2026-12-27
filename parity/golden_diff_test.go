@@ -921,6 +921,17 @@ func TestGoldenDiffLiveJava(t *testing.T) {
 		})
 	})
 
+	// From the 3rd job on Shinsoo casts a blessing on a Cygnus Knight: cm.useItem.
+	t.Run("ereve_shinsoo_knight", func(t *testing.T) {
+		runAndDiffScenario(t, ctx, rawDB, goLoginAddr, goChanAddr, scenarioSpec{
+			name:   "ereve_shinsoo_knight",
+			mapID:  cygnusMapID,
+			npcID:  cygnusNPCID,
+			job:    1111,
+			phases: []string{"login", "enter", "npc_talk"},
+		})
+	})
+
 	t.Run("cygnus_kiridu_npc", func(t *testing.T) {
 		runAndDiffScenario(t, ctx, rawDB, goLoginAddr, goChanAddr, scenarioSpec{
 			name:   "cygnus_kiridu_npc",
@@ -967,6 +978,7 @@ type scenarioSpec struct {
 	name      string
 	mapID     int32
 	npcID     int32
+	job       int32 // the character's job, 0 to leave it as created
 	buff      int32 // a beginner skill to learn at level 3, cast and cancel
 	moves     []moveStep
 	chat      string
@@ -995,6 +1007,14 @@ func runAndDiffScenario(
 		t.Fatalf("create Go throwaway account: %v", err)
 	}
 	defer cleanGo()
+
+	if spec.job != 0 {
+		for _, a := range []throwawayAccount{javaAcct, goAcct} {
+			if _, err := rawDB.ExecContext(ctx, "UPDATE characters SET job = ? WHERE id = ?", spec.job, a.charID); err != nil {
+				t.Fatalf("set the job: %v", err)
+			}
+		}
+	}
 
 	if spec.buff != 0 {
 		for _, a := range []throwawayAccount{javaAcct, goAcct} {

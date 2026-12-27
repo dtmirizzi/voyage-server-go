@@ -51,6 +51,13 @@ type MapChanger interface {
 	TakeItem(oid int32)
 }
 
+// NPCSpawner is a Map on which scripts can put an NPC.
+type NPCSpawner interface {
+	// SpawnNPC is scripting/AbstractPlayerInteraction.java spawnNpc: the NPC of that id
+	// stands there, on the foothold below. Nothing happens for an id that no NPC has.
+	SpawnNPC(npcID int32, at Point)
+}
+
 // MapAreas is a Map with the areas of a party quest's puzzle.
 type MapAreas interface {
 	Areas() []Rect
@@ -406,6 +413,15 @@ func (i *interaction) mapMethods() methods {
 		"countAllMonstersOnMap": {func(id int32) int32 { return int32(len(existing(id).Objects(Monsters))) }},
 		"countMonster":          {func() int32 { return int32(len(host.Map().Objects(Monsters))) }},
 		"isAllReactorState":     {func(id, state int32) bool { return allReactorsIn(host.Map(), id, state) }},
+	}
+	if _, ok := host.Map().(NPCSpawner); ok {
+		h["spawnNpc"] = []any{func(id int32, at pointRef, where mapRef) {
+			spawner, ok := where.Map.(NPCSpawner)
+			if !ok {
+				panic("there is no such map")
+			}
+			spawner.SpawnNPC(id, at.Point)
+		}}
 	}
 	if _, ok := host.Map().(MapChanger); ok {
 		change := func(id int32) MapChanger { return existing(id).(MapChanger) }

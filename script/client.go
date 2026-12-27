@@ -12,6 +12,23 @@ type ChannelHost interface {
 	SetStoredVar(key, value int32)
 }
 
+// DojoHost is a Player on a channel that has the Mu Lung Dojo.
+type DojoHost interface {
+	// LookupPartyDojo is the dojo that the party of that id is in, or -1.
+	// Port of net/server/channel/Channel.java lookupPartyDojo.
+	LookupPartyDojo(partyID int32) int32
+	// IngressDojo takes a free dojo from the stage on, for the party if there is one. It
+	// returns which, -1 if all are taken or -2 if the party has one. Port of ingressDojo.
+	IngressDojo(partyDojo bool, party *Party, fromStage int32) int32
+	// ResetDojoMap starts the maps of a dojo over. Port of resetDojoMap.
+	ResetDojoMap(fromMapID int32)
+	// FreeDojoSectionIfEmpty gives a dojo back that nobody is in. Port of
+	// freeDojoSectionIfEmpty.
+	FreeDojoSectionIfEmpty(mapID int32)
+	// SetDojoStage is client/Character.java setDojoStage.
+	SetDojoStage(stage int32)
+}
+
 // clientHandle is a player's connection as scripts see it: getClient(), and the field c of
 // AbstractPlayerInteraction.java.
 func (m *Manager) clientHandle(c *Client) handle {
@@ -40,6 +57,23 @@ func (m *Manager) channelMethods(c *Client) methods {
 			"getStoredVar": {host.StoredVar},
 			"setStoredVar": {host.SetStoredVar},
 		})
+	}
+	if host, ok := c.Player.(DojoHost); ok {
+		// It takes a Party, and null has no dojo.
+		h["lookupPartyDojo"] = []any{func(party partyRef) int32 {
+			if party.Party == nil {
+				return -1
+			}
+			return host.LookupPartyDojo(party.ID)
+		}}
+		h["ingressDojo"] = []any{
+			func(partyDojo bool, fromStage int32) int32 { return host.IngressDojo(partyDojo, nil, fromStage) },
+			func(partyDojo bool, party partyRef, fromStage int32) int32 {
+				return host.IngressDojo(partyDojo, party.Party, fromStage)
+			},
+		}
+		h["resetDojoMap"] = []any{host.ResetDojoMap}
+		h["freeDojoSectionIfEmpty"] = []any{host.FreeDojoSectionIfEmpty}
 	}
 	if host, ok := c.Player.(MapHost); ok {
 		// Unlike getWarpMap, this is the channel's map even during an event.

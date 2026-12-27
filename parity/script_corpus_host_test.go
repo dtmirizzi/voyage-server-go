@@ -240,3 +240,15 @@ func (*corpusPlayer) GachaponLoot() []string                                    
 func (*corpusPlayer) GMCommands() []script.CommandLevel {
 	return make([]script.CommandLevel, 7)
 }
+
+// No expedition has been started, the party is in no dojo, and NPCs can be put anywhere.
+
+func (*corpusPlayer) Expedition(string) *script.Expedition              { return nil }
+func (*corpusPlayer) CreateExpedition(string, bool, int32, int32) int32 { return 0 }
+func (*corpusPlayer) EndExpedition(*script.Expedition)                  {}
+func (*corpusPlayer) LookupPartyDojo(int32) int32                       { return -1 }
+func (corpusMap) SpawnNPC(int32, script.Point)                          {}
+func (*corpusPlayer) IngressDojo(bool, *script.Party, int32) int32      { return 0 }
+func (*corpusPlayer) ResetDojoMap(int32)                                {}
+func (*corpusPlayer) FreeDojoSectionIfEmpty(int32)                      {}
+func (*corpusPlayer) SetDojoStage(int32)                                {}

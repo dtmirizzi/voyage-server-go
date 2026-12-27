@@ -55,6 +55,9 @@ func (i *interaction) playerMethods() methods {
 	})
 	h.extend(i.extraPlayerMethods())
 	h["sendPacket"] = []any{func(sent packetRef) { i.client.Sink.SendPacket(sent.payload) }}
+	if host, ok := p.(DojoHost); ok {
+		h["setDojoStage"] = []any{host.SetDojoStage}
+	}
 	if host, ok := p.(InventoryHost); ok {
 		h["getInventory"] = []any{func(t inventoryTypeRef) methods { return inventoryMethods(host, t.t) }}
 	}

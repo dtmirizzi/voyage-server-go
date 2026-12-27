@@ -1,10 +1,10 @@
 {
   "total_scripts": 1916,
-  "passed": 1888,
-  "failed": 28,
+  "passed": 1897,
+  "failed": 19,
   "static_java_type_scripts": 235,
   "by_category": {
-    "api_gap": 9,
+    "api_gap": 0,
     "java_type": 0,
     "script_bug": 19
   },
@@ -38,10 +38,10 @@
     },
     "npc": {
       "total": 709,
-      "passed": 694,
+      "passed": 703,
       "load_failed": 1,
-      "run_failed": 14,
-      "api_gap": 9,
+      "run_failed": 5,
+      "api_gap": 0,
       "java_type": 0,
       "script_bug": 6
     },
@@ -82,33 +82,7 @@
       "script_bug": 0
     }
   },
-  "missing_apis": [
-    {
-      "name": "getExpedition",
-      "count": 7,
-      "examples": [
-        "npc/1061014.js",
-        "npc/2030013.js",
-        "npc/2083004.js",
-        "npc/2141001.js",
-        "npc/9120201.js"
-      ]
-    },
-    {
-      "name": "lookupPartyDojo",
-      "count": 1,
-      "examples": [
-        "npc/2091005.js"
-      ]
-    },
-    {
-      "name": "spawnNpc",
-      "count": 1,
-      "examples": [
-        "npc/1104201.js"
-      ]
-    }
-  ],
+  "missing_apis": [],
   "java_type_classes": [
     {
       "name": "java.awt.Point",
@@ -507,14 +481,6 @@
   ],
   "failures": [
     {
-      "script": "npc/1061014.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpedition",
-      "error": "npc/1061014.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
       "script": "npc/1096003.js",
       "kind": "npc",
       "stage": "run",
@@ -531,44 +497,12 @@
       "error": "npc/1096005.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096005.js:17:29(37))"
     },
     {
-      "script": "npc/1104201.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "spawnNpc",
-      "error": "npc/1104201.js: start: GoError: spawnNpc: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
       "script": "npc/2023000.js",
       "kind": "npc",
       "stage": "run",
       "category": "script_bug",
       "detail": "warp (undefined)",
       "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
-      "script": "npc/2030013.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpedition",
-      "error": "npc/2030013.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
-      "script": "npc/2083004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpedition",
-      "error": "npc/2083004.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
-      "script": "npc/2091005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "lookupPartyDojo",
-      "error": "npc/2091005.js: action: GoError: lookupPartyDojo: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/2091005_old.js",
@@ -585,38 +519,6 @@
       "category": "script_bug",
       "detail": "removeNpc (fails in Java)",
       "error": "npc/2141000.js: action: TypeError: Object has no member 'removeNpc' at action (npc/2141000.js:12:21(9))"
-    },
-    {
-      "script": "npc/2141001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpedition",
-      "error": "npc/2141001.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
-      "script": "npc/9120201.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpedition",
-      "error": "npc/9120201.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
-      "script": "npc/9201113.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpedition",
-      "error": "npc/9201113.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
-    },
-    {
-      "script": "npc/9270047.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getExpedition",
-      "error": "npc/9270047.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/9900000.js",
