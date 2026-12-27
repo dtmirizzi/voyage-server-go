@@ -323,6 +323,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleMoveMob(p)
 			}
+		case opcodes.Recv_TAKE_DAMAGE:
+			if s.player != nil {
+				return s.handleTakeDamage(p)
+			}
 		case opcodes.Recv_CHANGE_MAP:
 			if s.player != nil {
 				return s.handleChangeMap(p)
