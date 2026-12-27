@@ -514,8 +514,8 @@ func TestRealAssetsEtcFullLoad(t *testing.T) {
 	if p.LoadCount() != int64(len(files)) {
 		t.Fatalf("LoadCount = %d, want %d", p.LoadCount(), len(files))
 	}
-	if totalNodes < 100000 {
-		t.Fatalf("Etc total node count = %d, expected >100k nodes across all 22 files", totalNodes)
+	if totalNodes != 110107 {
+		t.Fatalf("Etc total node count = %d, want 110107 across all 22 files", totalNodes)
 	}
 
 	// Spot check 1: BlockReason.img
@@ -605,15 +605,15 @@ func TestRealAssetsUOLSoundAndConvex(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetData(Cash/0501.img): %v", err)
 	}
-	rawUOL := cash0501.ChildByPath("05010000/stand2/0")
+	rawUOL := cash0501.ChildByPath("05010007/effect/stand2/0")
 	if rawUOL == nil || rawUOL.Type() != TypeUOL || GetString(rawUOL) != "../stand1/0" {
-		t.Fatalf("05010000/stand2/0 = (%v, %v), want TypeUOL ../stand1/0", rawUOL.Type(), rawUOL.Data())
+		t.Fatalf("05010007/effect/stand2/0 = (%v, %v), want TypeUOL ../stand1/0", rawUOL.Type(), rawUOL.Data())
 	}
 	target := rawUOL.Resolve()
 	if target == nil || target.Type() != TypeCanvas || target.Width() == 0 {
 		t.Fatalf("resolved ../stand1/0 = %v (type=%v w=%d)", target, target.Type(), target.Width())
 	}
-	if want := cash0501.ChildByPath("05010000/stand1/0"); target != want {
+	if want := cash0501.ChildByPath("05010007/effect/stand1/0"); target != want {
 		t.Fatalf("resolved UOL pointer mismatch: got %q, want %q", FullDataPath(target), FullDataPath(want))
 	}
 
