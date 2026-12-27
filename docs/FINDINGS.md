@@ -87,3 +87,17 @@ These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
 | `config/config.go` is not formatted, so `make lint` fails | `0e8fc4f` | |
 | `wz.Read` overflows the stack on a directory loop | `964cb9e` | Also limits nested properties. Other kinds of malformed file were not reviewed. |
 | Captures keep PICs and PINs | `ea721f8` | Also covers `DELETE_CHAR`, `VIEW_ALL_WITH_PIC` and `VIEW_ALL_PIC_REGISTER`, which the finding missed. Birthdays in cash shop and trade packets are still kept. |
+
+## F-5: Concurrency audit — cross-goroutine Player mutations (restored entry)
+
+- **Status:** open. Found in Pass 3 concurrency audit at `c9eef33`; full table in
+  docs/QUALITY.md Pass 3. Cross-goroutine mutations in `tellBuddies` (Buddy.Channel)
+  and `wornEquips` (equipsChecked, Equip.Wearing); unguarded `p.Char.GMLevel` read
+  (chathandler.go); torn MapID()/Position() reads in /find; chat state split across
+  4 mutexes. Race-free today via Server.mu, but violates single-goroutine player
+  ownership — the target of the Phase 7 restructure.
+
+## F-6: Exported channel.Store interface leaks unexported characterUpdate (restored entry)
+
+- **Status:** open. Found in Pass 3. `Store` interface signature references the
+  unexported `characterUpdate` type; API usability fix pending.
