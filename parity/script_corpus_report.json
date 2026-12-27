@@ -1,0 +1,4264 @@
+{
+  "total_scripts": 1916,
+  "passed": 1492,
+  "failed": 424,
+  "static_java_type_scripts": 235,
+  "by_category": {
+    "api_gap": 361,
+    "java_type": 62,
+    "script_bug": 1
+  },
+  "by_kind": {
+    "event": {
+      "total": 108,
+      "passed": 108,
+      "load_failed": 0,
+      "run_failed": 0,
+      "api_gap": 0,
+      "java_type": 0,
+      "script_bug": 0
+    },
+    "item": {
+      "total": 2,
+      "passed": 2,
+      "load_failed": 0,
+      "run_failed": 0,
+      "api_gap": 0,
+      "java_type": 0,
+      "script_bug": 0
+    },
+    "map": {
+      "total": 90,
+      "passed": 85,
+      "load_failed": 5,
+      "run_failed": 0,
+      "api_gap": 0,
+      "java_type": 5,
+      "script_bug": 0
+    },
+    "npc": {
+      "total": 709,
+      "passed": 481,
+      "load_failed": 13,
+      "run_failed": 215,
+      "api_gap": 186,
+      "java_type": 41,
+      "script_bug": 1
+    },
+    "other": {
+      "total": 4,
+      "passed": 4,
+      "load_failed": 0,
+      "run_failed": 0,
+      "api_gap": 0,
+      "java_type": 0,
+      "script_bug": 0
+    },
+    "portal": {
+      "total": 458,
+      "passed": 313,
+      "load_failed": 0,
+      "run_failed": 145,
+      "api_gap": 143,
+      "java_type": 2,
+      "script_bug": 0
+    },
+    "quest": {
+      "total": 253,
+      "passed": 207,
+      "load_failed": 0,
+      "run_failed": 46,
+      "api_gap": 32,
+      "java_type": 14,
+      "script_bug": 0
+    },
+    "reactor": {
+      "total": 292,
+      "passed": 292,
+      "load_failed": 0,
+      "run_failed": 0,
+      "api_gap": 0,
+      "java_type": 0,
+      "script_bug": 0
+    }
+  },
+  "missing_apis": [
+    {
+      "name": "getEventInstance",
+      "count": 102,
+      "examples": [
+        "npc/1052013.js",
+        "npc/1061018.js",
+        "npc/2032002.js",
+        "npc/2040035.js",
+        "npc/2040036.js"
+      ]
+    },
+    {
+      "name": "getMap",
+      "count": 59,
+      "examples": [
+        "npc/1012113.js",
+        "npc/1104002.js",
+        "npc/1104201.js",
+        "npc/2023000.js",
+        "npc/2042007.js"
+      ]
+    },
+    {
+      "name": "getStorage",
+      "count": 25,
+      "examples": [
+        "npc/1002005.js",
+        "npc/1012009.js",
+        "npc/1022005.js",
+        "npc/1032006.js",
+        "npc/1052017.js"
+      ]
+    },
+    {
+      "name": "getEventManager",
+      "count": 24,
+      "examples": [
+        "npc/1052007.js",
+        "npc/1104000.js",
+        "npc/2030013_old.js",
+        "npc/2040003.js",
+        "npc/2040034.js"
+      ]
+    },
+    {
+      "name": "setCS",
+      "count": 15,
+      "examples": [
+        "npc/1012002.js",
+        "npc/1022003.js",
+        "npc/1022004.js",
+        "npc/1032002.js",
+        "npc/1052002.js"
+      ]
+    },
+    {
+      "name": "sendImage",
+      "count": 8,
+      "examples": [
+        "portal/DragonEggNotice.js",
+        "portal/evanRoom1.js",
+        "quest/22002.js",
+        "quest/22003.js",
+        "quest/22004.js"
+      ]
+    },
+    {
+      "name": "isEventLeader",
+      "count": 7,
+      "examples": [
+        "npc/1012114.js",
+        "npc/2013001.js",
+        "npc/2083001.js",
+        "npc/2094002.js",
+        "npc/9103000.js"
+      ]
+    },
+    {
+      "name": "getClient",
+      "count": 6,
+      "examples": [
+        "npc/1063017.js",
+        "portal/EBoat1.js",
+        "portal/EBoat2.js",
+        "portal/OBoat1.js",
+        "portal/OBoat2.js"
+      ]
+    },
+    {
+      "name": "getHair",
+      "count": 6,
+      "examples": [
+        "npc/1012104.js",
+        "npc/1052101.js",
+        "npc/2012007.js",
+        "npc/2041009.js",
+        "npc/2100005.js"
+      ]
+    },
+    {
+      "name": "getJob",
+      "count": 6,
+      "examples": [
+        "npc/1061009.js",
+        "npc/9201123.js",
+        "npc/9201124.js",
+        "npc/9201125.js",
+        "npc/9201126.js"
+      ]
+    },
+    {
+      "name": "canGetFirstJob",
+      "count": 5,
+      "examples": [
+        "quest/20101.js",
+        "quest/20102.js",
+        "quest/20103.js",
+        "quest/20104.js",
+        "quest/20105.js"
+      ]
+    },
+    {
+      "name": "getJobNiche",
+      "count": 5,
+      "examples": [
+        "portal/glpqPortal00.js",
+        "portal/glpqPortal01.js",
+        "portal/glpqPortal02.js",
+        "portal/glpqPortal03.js",
+        "portal/glpqPortal04.js"
+      ]
+    },
+    {
+      "name": "getRemainingSp",
+      "count": 5,
+      "examples": [
+        "quest/20311.js",
+        "quest/20312.js",
+        "quest/20313.js",
+        "quest/20314.js",
+        "quest/20315.js"
+      ]
+    },
+    {
+      "name": "getWarpMap",
+      "count": 5,
+      "examples": [
+        "npc/1104200.js",
+        "npc/2091009.js",
+        "portal/enterInfo.js",
+        "quest/21746.js",
+        "quest/3933.js"
+      ]
+    },
+    {
+      "name": "getParty",
+      "count": 4,
+      "examples": [
+        "npc/2042005.js",
+        "npc/cpqchallenge.js",
+        "npc/cpqchallenge2.js",
+        "portal/party3_gardenin.js"
+      ]
+    },
+    {
+      "name": "haveItem",
+      "count": 4,
+      "examples": [
+        "npc/9270038.js",
+        "npc/9270041.js",
+        "portal/ariant_castle.js",
+        "portal/dragonNest.js"
+      ]
+    },
+    {
+      "name": "sendDefault",
+      "count": 4,
+      "examples": [
+        "npc/2082014.js",
+        "npc/9000017.js",
+        "npc/9000036.js",
+        "npc/9201101.js"
+      ]
+    },
+    {
+      "name": "warpParty",
+      "count": 4,
+      "examples": [
+        "npc/2042003.js",
+        "npc/2042004.js",
+        "npc/2042008.js",
+        "npc/2042009.js"
+      ]
+    },
+    {
+      "name": "getPet",
+      "count": 3,
+      "examples": [
+        "npc/1032102.js",
+        "quest/8185.js",
+        "quest/8189.js"
+      ]
+    },
+    {
+      "name": "gotPartyQuestItem",
+      "count": 3,
+      "examples": [
+        "npc/2020008.js",
+        "npc/2030006.js",
+        "npc/2030006_old.js"
+      ]
+    },
+    {
+      "name": "teachSkill",
+      "count": 3,
+      "examples": [
+        "portal/aranTutorOut2.js",
+        "portal/aranTutorOut3.js",
+        "quest/21748.js"
+      ]
+    },
+    {
+      "name": "weakenAreaBoss",
+      "count": 3,
+      "examples": [
+        "npc/1052107.js",
+        "npc/2111025.js",
+        "npc/2111026.js"
+      ]
+    },
+    {
+      "name": "cancelItem",
+      "count": 2,
+      "examples": [
+        "portal/templeenter.js",
+        "portal/undodraco.js"
+      ]
+    },
+    {
+      "name": "changeJobById",
+      "count": 2,
+      "examples": [
+        "quest/21302.js",
+        "quest/23011.js"
+      ]
+    },
+    {
+      "name": "cm.c",
+      "count": 2,
+      "examples": [
+        "npc/2100.js",
+        "npc/9201057.js"
+      ]
+    },
+    {
+      "name": "displayGuildRanks",
+      "count": 2,
+      "examples": [
+        "npc/9040004.js",
+        "npc/9040008.js"
+      ]
+    },
+    {
+      "name": "getAriantColiseum",
+      "count": 2,
+      "examples": [
+        "npc/2101015.js",
+        "npc/2101016.js"
+      ]
+    },
+    {
+      "name": "getBuddylist",
+      "count": 2,
+      "examples": [
+        "npc/1002003.js",
+        "npc/2040046.js"
+      ]
+    },
+    {
+      "name": "getGuildId",
+      "count": 2,
+      "examples": [
+        "npc/2010007.js",
+        "npc/2010009.js"
+      ]
+    },
+    {
+      "name": "getHp",
+      "count": 2,
+      "examples": [
+        "quest/1021.js",
+        "quest/21010.js"
+      ]
+    },
+    {
+      "name": "getTeam",
+      "count": 2,
+      "examples": [
+        "portal/MCrevive3.js",
+        "portal/MCrevive4.js"
+      ]
+    },
+    {
+      "name": "isGM",
+      "count": 2,
+      "examples": [
+        "npc/2101018.js",
+        "npc/9000049.js"
+      ]
+    },
+    {
+      "name": "openShopNPC",
+      "count": 2,
+      "examples": [
+        "npc/2100002.js",
+        "npc/2100003.js"
+      ]
+    },
+    {
+      "name": "sendDirectionInfo",
+      "count": 2,
+      "examples": [
+        "npc/1096003.js",
+        "npc/1096005.js"
+      ]
+    },
+    {
+      "name": "setDirectionStatus",
+      "count": 2,
+      "examples": [
+        "portal/cannon_tuto_06.js",
+        "portal/cannon_tuto_07.js"
+      ]
+    },
+    {
+      "name": "useItem",
+      "count": 2,
+      "examples": [
+        "npc/2082003.js",
+        "portal/outTemple.js"
+      ]
+    },
+    {
+      "name": "countItem",
+      "count": 1,
+      "examples": [
+        "portal/tamepig_out2.js"
+      ]
+    },
+    {
+      "name": "dropMessage (overload)",
+      "count": 1,
+      "examples": [
+        "portal/dojang_up.js"
+      ]
+    },
+    {
+      "name": "getCashShop",
+      "count": 1,
+      "examples": [
+        "npc/9300010.js"
+      ]
+    },
+    {
+      "name": "getCosmeticItem",
+      "count": 1,
+      "examples": [
+        "npc/9201039.js"
+      ]
+    },
+    {
+      "name": "getDriedPets",
+      "count": 1,
+      "examples": [
+        "npc/waterOfLife.js"
+      ]
+    },
+    {
+      "name": "getEvent",
+      "count": 1,
+      "examples": [
+        "npc/9000012.js"
+      ]
+    },
+    {
+      "name": "getExpRate",
+      "count": 1,
+      "examples": [
+        "npc/2032003.js"
+      ]
+    },
+    {
+      "name": "getFamilyEntry",
+      "count": 1,
+      "examples": [
+        "quest/2232.js"
+      ]
+    },
+    {
+      "name": "getGuildRank",
+      "count": 1,
+      "examples": [
+        "npc/2010008.js"
+      ]
+    },
+    {
+      "name": "getJailTimeLeft",
+      "count": 1,
+      "examples": [
+        "portal/jail_out.js"
+      ]
+    },
+    {
+      "name": "getJobStyle",
+      "count": 1,
+      "examples": [
+        "quest/3414_free10rate.js"
+      ]
+    },
+    {
+      "name": "getMarriageInstance",
+      "count": 1,
+      "examples": [
+        "npc/9201014.js"
+      ]
+    },
+    {
+      "name": "getMedalName",
+      "count": 1,
+      "examples": [
+        "quest/medalQuest.js"
+      ]
+    },
+    {
+      "name": "getMount",
+      "count": 1,
+      "examples": [
+        "quest/20527.js"
+      ]
+    },
+    {
+      "name": "getNpcCooldown",
+      "count": 1,
+      "examples": [
+        "portal/dojang_next.js"
+      ]
+    },
+    {
+      "name": "getPlayerNPCByScriptid",
+      "count": 1,
+      "examples": [
+        "npc/rank_user.js"
+      ]
+    },
+    {
+      "name": "getPosition",
+      "count": 1,
+      "examples": [
+        "npc/9209100.js"
+      ]
+    },
+    {
+      "name": "gmLevel",
+      "count": 1,
+      "examples": [
+        "npc/9900001.js"
+      ]
+    },
+    {
+      "name": "hasLevel30Character",
+      "count": 1,
+      "examples": [
+        "portal/tutoChatNPC.js"
+      ]
+    },
+    {
+      "name": "hasMerchant",
+      "count": 1,
+      "examples": [
+        "npc/9030000.js"
+      ]
+    },
+    {
+      "name": "isCygnus",
+      "count": 1,
+      "examples": [
+        "npc/9209000.js"
+      ]
+    },
+    {
+      "name": "isMarried",
+      "count": 1,
+      "examples": [
+        "npc/9201004.js"
+      ]
+    },
+    {
+      "name": "openNpc (overload)",
+      "count": 1,
+      "examples": [
+        "portal/cannon_tuto_09.js"
+      ]
+    },
+    {
+      "name": "peekSavedLocation",
+      "count": 1,
+      "examples": [
+        "npc/1081001.js"
+      ]
+    },
+    {
+      "name": "removeNpc",
+      "count": 1,
+      "examples": [
+        "npc/2141000.js"
+      ]
+    },
+    {
+      "name": "runMapScript",
+      "count": 1,
+      "examples": [
+        "portal/highposition.js"
+      ]
+    },
+    {
+      "name": "showWZEffect",
+      "count": 1,
+      "examples": [
+        "portal/metro_Chat00.js"
+      ]
+    }
+  ],
+  "java_type_classes": [
+    {
+      "name": "java.awt.Point",
+      "count": 83,
+      "examples": [
+        "event/AmoriaPQ.js",
+        "event/AreaBossBamboo.js",
+        "event/AreaBossCentipede.js",
+        "event/AreaBossDeo.js",
+        "event/AreaBossDoor1.js"
+      ]
+    },
+    {
+      "name": "server.life.LifeFactory",
+      "count": 81,
+      "examples": [
+        "event/AmoriaPQ.js",
+        "event/AreaBossBamboo.js",
+        "event/AreaBossCentipede.js",
+        "event/AreaBossDeo.js",
+        "event/AreaBossDoor1.js"
+      ]
+    },
+    {
+      "name": "tools.PacketCreator",
+      "count": 67,
+      "examples": [
+        "event/2xEvent.js",
+        "event/3rdJob_bowman.js",
+        "event/3rdJob_magician.js",
+        "event/3rdJob_mount.js",
+        "event/3rdJob_pirate.js"
+      ]
+    },
+    {
+      "name": "net.server.world.PartyCharacter[]",
+      "count": 40,
+      "examples": [
+        "event/AmoriaPQ.js",
+        "event/BalrogBattle.js",
+        "event/BalrogBattle_Easy.js",
+        "event/BossRushPQ.js",
+        "event/CafePQ_1.js"
+      ]
+    },
+    {
+      "name": "client.Job",
+      "count": 20,
+      "examples": [
+        "quest/2001.js",
+        "quest/20101.js",
+        "quest/20102.js",
+        "quest/20103.js",
+        "quest/20104.js"
+      ]
+    },
+    {
+      "name": "config.YamlConfig",
+      "count": 16,
+      "examples": [
+        "npc/2020008.js",
+        "npc/2020009.js",
+        "npc/2020010.js",
+        "npc/2020011.js",
+        "npc/2020013.js"
+      ]
+    },
+    {
+      "name": "client.inventory.InventoryType",
+      "count": 15,
+      "examples": [
+        "npc/1022101_old.js",
+        "npc/1032102.js",
+        "npc/1063000.js",
+        "npc/1063001.js",
+        "npc/1063002.js"
+      ]
+    },
+    {
+      "name": "constants.game.GameConstants",
+      "count": 14,
+      "examples": [
+        "npc/1012100.js",
+        "npc/1022000.js",
+        "npc/1032001.js",
+        "npc/1052001.js",
+        "npc/1090000.js"
+      ]
+    },
+    {
+      "name": "client.inventory.Item",
+      "count": 11,
+      "examples": [
+        "event/CafePQ_1.js",
+        "event/CafePQ_2.js",
+        "event/CafePQ_3.js",
+        "event/CafePQ_4.js",
+        "event/CafePQ_5.js"
+      ]
+    },
+    {
+      "name": "server.expeditions.ExpeditionType",
+      "count": 9,
+      "examples": [
+        "npc/1061014.js",
+        "npc/2030013.js",
+        "npc/2083004.js",
+        "npc/2101014.js",
+        "npc/2101017.js"
+      ]
+    },
+    {
+      "name": "client.BuffStat",
+      "count": 7,
+      "examples": [
+        "npc/2081005.js",
+        "npc/2103000.js",
+        "npc/2111015.js",
+        "portal/ariant_queens.js",
+        "quest/3314.js"
+      ]
+    },
+    {
+      "name": "server.life.PlayerNPC",
+      "count": 7,
+      "examples": [
+        "npc/1012100.js",
+        "npc/1022000.js",
+        "npc/1032001.js",
+        "npc/1052001.js",
+        "npc/1090000.js"
+      ]
+    },
+    {
+      "name": "java.awt.Rectangle",
+      "count": 5,
+      "examples": [
+        "npc/9020001.js",
+        "reactor/2519000.js",
+        "reactor/2519001.js",
+        "reactor/2519002.js",
+        "reactor/2519003.js"
+      ]
+    },
+    {
+      "name": "net.server.channel.handlers.RingActionHandler",
+      "count": 3,
+      "examples": [
+        "npc/9201002.js",
+        "npc/9201004.js",
+        "npc/9201011.js"
+      ]
+    },
+    {
+      "name": "constants.id.MapId",
+      "count": 2,
+      "examples": [
+        "npc/2091005.js",
+        "portal/dojang_up.js"
+      ]
+    },
+    {
+      "name": "net.server.Server",
+      "count": 2,
+      "examples": [
+        "event/2xEvent.js",
+        "portal/rankDeveloperRoom.js"
+      ]
+    },
+    {
+      "name": "net.server.channel.Channel",
+      "count": 2,
+      "examples": [
+        "npc/9201005.js",
+        "npc/9201008.js"
+      ]
+    },
+    {
+      "name": "tools.packets.WeddingPackets",
+      "count": 2,
+      "examples": [
+        "event/WeddingCathedral.js",
+        "event/WeddingChapel.js"
+      ]
+    },
+    {
+      "name": "client.Character",
+      "count": 1,
+      "examples": [
+        "npc/changeName.js"
+      ]
+    },
+    {
+      "name": "client.command.CommandsExecutor",
+      "count": 1,
+      "examples": [
+        "npc/commands.js"
+      ]
+    },
+    {
+      "name": "client.inventory.manipulator.InventoryManipulator",
+      "count": 1,
+      "examples": [
+        "npc/1032102.js"
+      ]
+    },
+    {
+      "name": "constants.game.ExpTable",
+      "count": 1,
+      "examples": [
+        "quest/20514.js"
+      ]
+    },
+    {
+      "name": "net.server.guild.Guild",
+      "count": 1,
+      "examples": [
+        "npc/2010007.js"
+      ]
+    },
+    {
+      "name": "server.ItemInformationProvider",
+      "count": 1,
+      "examples": [
+        "quest/20514.js"
+      ]
+    },
+    {
+      "name": "server.ShopFactory",
+      "count": 1,
+      "examples": [
+        "npc/11000.js"
+      ]
+    },
+    {
+      "name": "server.gachapon.Gachapon",
+      "count": 1,
+      "examples": [
+        "npc/gachaponInfo.js"
+      ]
+    }
+  ],
+  "script_bugs": [
+    {
+      "script": "npc/9900000.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "script_bug",
+      "detail": "syntax",
+      "error": "evaluate npc/9900000.js: SyntaxError: SyntaxError: Unexpected identifier at npc/9900000.js:75:21"
+    }
+  ],
+  "failures": [
+    {
+      "script": "map/onUserEnter/108010600.js",
+      "kind": "map",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate map/onUserEnter/108010600.js: ReferenceError: Java is not defined at map/onUserEnter/108010600.js:22:15(5)"
+    },
+    {
+      "script": "map/onUserEnter/108010610.js",
+      "kind": "map",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate map/onUserEnter/108010610.js: ReferenceError: Java is not defined at map/onUserEnter/108010610.js:22:15(5)"
+    },
+    {
+      "script": "map/onUserEnter/108010620.js",
+      "kind": "map",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate map/onUserEnter/108010620.js: ReferenceError: Java is not defined at map/onUserEnter/108010620.js:22:15(5)"
+    },
+    {
+      "script": "map/onUserEnter/108010630.js",
+      "kind": "map",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate map/onUserEnter/108010630.js: ReferenceError: Java is not defined at map/onUserEnter/108010630.js:22:15(5)"
+    },
+    {
+      "script": "map/onUserEnter/108010640.js",
+      "kind": "map",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate map/onUserEnter/108010640.js: ReferenceError: Java is not defined at map/onUserEnter/108010640.js:22:15(5)"
+    },
+    {
+      "script": "npc/1002003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getBuddylist",
+      "error": "npc/1002003.js: action: TypeError: Object has no member 'getBuddylist' at action (npc/1002003.js:57:55(90))"
+    },
+    {
+      "script": "npc/1002005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1002005.js: start: TypeError: Object has no member 'getStorage' at start (npc/1002005.js:23:30(5))"
+    },
+    {
+      "script": "npc/1012002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1012002.js: start: TypeError: Object has no member 'setCS' at start (npc/1012002.js:45:25(6))"
+    },
+    {
+      "script": "npc/1012009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1012009.js: start: TypeError: Object has no member 'getStorage' at start (npc/1012009.js:23:30(5))"
+    },
+    {
+      "script": "npc/1012100.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1012100.js: start: ReferenceError: Java is not defined at start (npc/1012100.js:37:27(1))"
+    },
+    {
+      "script": "npc/1012104.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHair",
+      "error": "npc/1012104.js: action: TypeError: Object has no member 'getHair' at action (npc/1012104.js:65:95(73))"
+    },
+    {
+      "script": "npc/1012113.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/1012113.js: start: TypeError: Object has no member 'getMap' at action (npc/1012113.js:39:34(18))"
+    },
+    {
+      "script": "npc/1012114.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isEventLeader",
+      "error": "npc/1012114.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1022000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1022000.js: start: ReferenceError: Java is not defined at start (npc/1022000.js:38:27(1))"
+    },
+    {
+      "script": "npc/1022003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1022003.js: start: TypeError: Object has no member 'setCS' at start (npc/1022003.js:42:25(6))"
+    },
+    {
+      "script": "npc/1022004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1022004.js: start: TypeError: Object has no member 'setCS' at start (npc/1022004.js:41:25(6))"
+    },
+    {
+      "script": "npc/1022005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1022005.js: start: TypeError: Object has no member 'getStorage' at start (npc/1022005.js:23:30(5))"
+    },
+    {
+      "script": "npc/1032001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1032001.js: start: ReferenceError: Java is not defined at start (npc/1032001.js:38:27(1))"
+    },
+    {
+      "script": "npc/1032002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1032002.js: start: TypeError: Object has no member 'setCS' at start (npc/1032002.js:42:25(6))"
+    },
+    {
+      "script": "npc/1032006.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1032006.js: start: TypeError: Object has no member 'getStorage' at start (npc/1032006.js:23:30(5))"
+    },
+    {
+      "script": "npc/1032102.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getPet",
+      "error": "npc/1032102.js: action: TypeError: Object has no member 'getPet' at action (npc/1032102.js:42:45(90))"
+    },
+    {
+      "script": "npc/1052001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1052001.js: start: ReferenceError: Java is not defined at start (npc/1052001.js:37:27(1))"
+    },
+    {
+      "script": "npc/1052002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1052002.js: start: TypeError: Object has no member 'setCS' at start (npc/1052002.js:48:25(6))"
+    },
+    {
+      "script": "npc/1052003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1052003.js: start: TypeError: Object has no member 'setCS' at start (npc/1052003.js:23:25(6))"
+    },
+    {
+      "script": "npc/1052007.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/1052007.js: action: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1052013.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/1052013.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1052017.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1052017.js: start: TypeError: Object has no member 'getStorage' at start (npc/1052017.js:23:30(5))"
+    },
+    {
+      "script": "npc/1052101.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHair",
+      "error": "npc/1052101.js: action: TypeError: Object has no member 'getHair' at action (npc/1052101.js:65:95(73))"
+    },
+    {
+      "script": "npc/1052107.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "weakenAreaBoss",
+      "error": "npc/1052107.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1061000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1061000.js: start: TypeError: Object has no member 'setCS' at start (npc/1061000.js:38:25(6))"
+    },
+    {
+      "script": "npc/1061008.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1061008.js: start: TypeError: Object has no member 'getStorage' at start (npc/1061008.js:23:30(5))"
+    },
+    {
+      "script": "npc/1061009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJob",
+      "error": "npc/1061009.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1061014.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/1061014.js: ReferenceError: Java is not defined at npc/1061014.js:31:24(6)"
+    },
+    {
+      "script": "npc/1061018.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/1061018.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1063000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1063000.js: start: ReferenceError: Java is not defined at start (npc/1063000.js:37:31(39))"
+    },
+    {
+      "script": "npc/1063001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1063001.js: start: ReferenceError: Java is not defined at start (npc/1063001.js:37:31(39))"
+    },
+    {
+      "script": "npc/1063002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1063002.js: start: ReferenceError: Java is not defined at start (npc/1063002.js:37:31(39))"
+    },
+    {
+      "script": "npc/1063017.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getClient",
+      "error": "npc/1063017.js: action: GoError: getClient: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1081001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "peekSavedLocation",
+      "error": "npc/1081001.js: start: TypeError: Object has no member 'peekSavedLocation' at start (npc/1081001.js:38:49(7))"
+    },
+    {
+      "script": "npc/1090000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1090000.js: start: ReferenceError: Java is not defined at start (npc/1090000.js:39:27(1))"
+    },
+    {
+      "script": "npc/1091003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/1091003.js: start: TypeError: Object has no member 'setCS' at start (npc/1091003.js:11:25(6))"
+    },
+    {
+      "script": "npc/1091004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1091004.js: start: TypeError: Object has no member 'getStorage' at start (npc/1091004.js:23:30(5))"
+    },
+    {
+      "script": "npc/1096003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendDirectionInfo",
+      "error": "npc/1096003.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096003.js:17:29(37))"
+    },
+    {
+      "script": "npc/1096005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendDirectionInfo",
+      "error": "npc/1096005.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096005.js:17:29(37))"
+    },
+    {
+      "script": "npc/11000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/11000.js: start: ReferenceError: Java is not defined at start (npc/11000.js:22:25(1))"
+    },
+    {
+      "script": "npc/1100000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1100000.js: start: TypeError: Object has no member 'getStorage' at start (npc/1100000.js:2:30(5))"
+    },
+    {
+      "script": "npc/1101001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1101001.js: start: ReferenceError: Java is not defined at start (npc/1101001.js:8:27(1))"
+    },
+    {
+      "script": "npc/1102003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1102003.js: start: ReferenceError: Java is not defined at start (npc/1102003.js:36:27(9))"
+    },
+    {
+      "script": "npc/1104000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/1104000.js: action: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1104002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/1104002.js: start: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1104200.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getWarpMap",
+      "error": "npc/1104200.js: action: GoError: getWarpMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1104201.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/1104201.js: start: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/1200000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/1200000.js: start: TypeError: Object has no member 'getStorage' at start (npc/1200000.js:33:30(5))"
+    },
+    {
+      "script": "npc/1202010.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/1202010.js: start: ReferenceError: Java is not defined at start (npc/1202010.js:8:27(1))"
+    },
+    {
+      "script": "npc/2010003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/2010003.js: start: TypeError: Object has no member 'setCS' at start (npc/2010003.js:39:25(6))"
+    },
+    {
+      "script": "npc/2010006.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2010006.js: start: TypeError: Object has no member 'getStorage' at start (npc/2010006.js:23:30(5))"
+    },
+    {
+      "script": "npc/2010007.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getGuildId",
+      "error": "npc/2010007.js: action: TypeError: Object has no member 'getGuildId' at action (npc/2010007.js:46:46(52))"
+    },
+    {
+      "script": "npc/2010008.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getGuildRank",
+      "error": "npc/2010008.js: action: TypeError: Object has no member 'getGuildRank' at action (npc/2010008.js:39:48(29))"
+    },
+    {
+      "script": "npc/2010009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getGuildId",
+      "error": "npc/2010009.js: start: TypeError: Object has no member 'getGuildId' at action (npc/2010009.js:43:38(24))"
+    },
+    {
+      "script": "npc/2012007.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHair",
+      "error": "npc/2012007.js: action: TypeError: Object has no member 'getHair' at action (npc/2012007.js:60:95(54))"
+    },
+    {
+      "script": "npc/2012027.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2012027.js: start: ReferenceError: Java is not defined at action (npc/2012027.js:49:35(42))"
+    },
+    {
+      "script": "npc/2012028.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2012028.js: start: ReferenceError: Java is not defined at action (npc/2012028.js:49:35(42))"
+    },
+    {
+      "script": "npc/2012029.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2012029.js: start: ReferenceError: Java is not defined at action (npc/2012029.js:49:35(42))"
+    },
+    {
+      "script": "npc/2012030.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2012030.js: start: ReferenceError: Java is not defined at action (npc/2012030.js:49:35(42))"
+    },
+    {
+      "script": "npc/2012031.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2012031.js: start: ReferenceError: Java is not defined at action (npc/2012031.js:49:35(42))"
+    },
+    {
+      "script": "npc/2012032.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2012032.js: start: ReferenceError: Java is not defined at action (npc/2012032.js:49:35(42))"
+    },
+    {
+      "script": "npc/2012033.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2012033.js: start: ReferenceError: Java is not defined at action (npc/2012033.js:49:35(42))"
+    },
+    {
+      "script": "npc/2013001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isEventLeader",
+      "error": "npc/2013001.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2020002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/2020002.js: start: TypeError: Object has no member 'setCS' at start (npc/2020002.js:39:25(6))"
+    },
+    {
+      "script": "npc/2020004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2020004.js: start: TypeError: Object has no member 'getStorage' at start (npc/2020004.js:23:30(5))"
+    },
+    {
+      "script": "npc/2020008.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "gotPartyQuestItem",
+      "error": "npc/2020008.js: start: TypeError: Object has no member 'gotPartyQuestItem' at action (npc/2020008.js:129:48(252))"
+    },
+    {
+      "script": "npc/2023000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/2023000.js: start: TypeError: Object has no member 'getMap' at action (npc/2023000.js:50:54(60))"
+    },
+    {
+      "script": "npc/2030006.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "gotPartyQuestItem",
+      "error": "npc/2030006.js: start: TypeError: Object has no member 'gotPartyQuestItem' at action (npc/2030006.js:105:49(46))"
+    },
+    {
+      "script": "npc/2030006_old.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "gotPartyQuestItem",
+      "error": "npc/2030006_old.js: start: TypeError: Object has no member 'gotPartyQuestItem' at start (npc/2030006_old.js:29:41(6))"
+    },
+    {
+      "script": "npc/2030013.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/2030013.js: ReferenceError: Java is not defined at npc/2030013.js:32:24(6)"
+    },
+    {
+      "script": "npc/2030013_old.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/2030013_old.js: action: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2032002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2032002.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2032002.js:52:50(37))"
+    },
+    {
+      "script": "npc/2032003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getExpRate",
+      "error": "npc/2032003.js: action: TypeError: Object has no member 'getExpRate' at action (npc/2032003.js:52:57(68))"
+    },
+    {
+      "script": "npc/2040003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/2040003.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2040014.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/2040014.js: start: TypeError: Object has no member 'setCS' at start (npc/2040014.js:47:25(6))"
+    },
+    {
+      "script": "npc/2040020.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/2040020.js: start: TypeError: Object has no member 'setCS' at start (npc/2040020.js:42:25(6))"
+    },
+    {
+      "script": "npc/2040021.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/2040021.js: start: TypeError: Object has no member 'setCS' at start (npc/2040021.js:41:25(6))"
+    },
+    {
+      "script": "npc/2040034.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/2040034.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2040035.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040035.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2040036.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040036.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040036.js:63:50(36))"
+    },
+    {
+      "script": "npc/2040037.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040037.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040037.js:63:50(36))"
+    },
+    {
+      "script": "npc/2040038.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040038.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040038.js:63:50(36))"
+    },
+    {
+      "script": "npc/2040039.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040039.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040039.js:63:50(36))"
+    },
+    {
+      "script": "npc/2040040.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040040.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040040.js:63:50(36))"
+    },
+    {
+      "script": "npc/2040042.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040042.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040042.js:64:50(36))"
+    },
+    {
+      "script": "npc/2040043.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040043.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040043.js:92:50(36))"
+    },
+    {
+      "script": "npc/2040044.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040044.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/2040044.js:57:50(36))"
+    },
+    {
+      "script": "npc/2040046.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getBuddylist",
+      "error": "npc/2040046.js: action: TypeError: Object has no member 'getBuddylist' at action (npc/2040046.js:62:55(90))"
+    },
+    {
+      "script": "npc/2040047_old.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2040047_old.js: action: TypeError: Object has no member 'getEventInstance' at action (npc/2040047_old.js:44:54(78))"
+    },
+    {
+      "script": "npc/2041008.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2041008.js: start: TypeError: Object has no member 'getStorage' at start (npc/2041008.js:33:30(5))"
+    },
+    {
+      "script": "npc/2041009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHair",
+      "error": "npc/2041009.js: action: TypeError: Object has no member 'getHair' at action (npc/2041009.js:65:95(73))"
+    },
+    {
+      "script": "npc/2042000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2042000.js: start: ReferenceError: Java is not defined at start (npc/2042000.js:27:24(4))"
+    },
+    {
+      "script": "npc/2042001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2042001.js: start: ReferenceError: Java is not defined at start (npc/2042001.js:27:24(4))"
+    },
+    {
+      "script": "npc/2042002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2042002.js: start: ReferenceError: Java is not defined at start (npc/2042002.js:27:24(4))"
+    },
+    {
+      "script": "npc/2042003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "warpParty",
+      "error": "npc/2042003.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2042004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "warpParty",
+      "error": "npc/2042004.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2042005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getParty",
+      "error": "npc/2042005.js: start: GoError: getParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2042007.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/2042007.js: start: TypeError: Object has no member 'getMap' at action (npc/2042007.js:38:39(79))"
+    },
+    {
+      "script": "npc/2042008.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "warpParty",
+      "error": "npc/2042008.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2042009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "warpParty",
+      "error": "npc/2042009.js: start: GoError: warpParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2050004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2050004.js: start: TypeError: Object has no member 'getStorage' at start (npc/2050004.js:23:30(5))"
+    },
+    {
+      "script": "npc/2060008.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2060008.js: start: TypeError: Object has no member 'getStorage' at start (npc/2060008.js:23:30(5))"
+    },
+    {
+      "script": "npc/2060009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/2060009.js: start: TypeError: Object has no member 'getMap' at start (npc/2060009.js:7:30(5))"
+    },
+    {
+      "script": "npc/2070000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2070000.js: start: TypeError: Object has no member 'getStorage' at start (npc/2070000.js:23:30(5))"
+    },
+    {
+      "script": "npc/2080000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/2080000.js: start: TypeError: Object has no member 'setCS' at start (npc/2080000.js:38:25(6))"
+    },
+    {
+      "script": "npc/2080005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2080005.js: start: TypeError: Object has no member 'getStorage' at start (npc/2080005.js:23:30(5))"
+    },
+    {
+      "script": "npc/2081005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2081005.js: start: ReferenceError: Java is not defined at isTransformed (npc/2081005.js:29:22(1))"
+    },
+    {
+      "script": "npc/2082003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "useItem",
+      "error": "npc/2082003.js: action: GoError: useItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2082014.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendDefault",
+      "error": "npc/2082014.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2083000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2083000.js: start: ReferenceError: Java is not defined at action (npc/2083000.js:47:32(42))"
+    },
+    {
+      "script": "npc/2083001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isEventLeader",
+      "error": "npc/2083001.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2083004.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/2083004.js: ReferenceError: Java is not defined at npc/2083004.js:32:24(6)"
+    },
+    {
+      "script": "npc/2090000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2090000.js: start: TypeError: Object has no member 'getStorage' at start (npc/2090000.js:23:30(5))"
+    },
+    {
+      "script": "npc/2090005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/2090005.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2091005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2091005.js: start: ReferenceError: Java is not defined at start (npc/2091005.js:45:24(14))"
+    },
+    {
+      "script": "npc/2091005_old.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/2091005_old.js: start: TypeError: Object has no member 'getMap' at start (npc/2091005_old.js:46:44(19))"
+    },
+    {
+      "script": "npc/2091009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getWarpMap",
+      "error": "npc/2091009.js: action: GoError: getWarpMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2093003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2093003.js: start: TypeError: Object has no member 'getStorage' at start (npc/2093003.js:23:30(5))"
+    },
+    {
+      "script": "npc/2094000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/2094000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2094002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isEventLeader",
+      "error": "npc/2094002.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2095000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/2095000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2100.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "cm.c",
+      "error": "npc/2100.js: start: TypeError: Cannot read property 'getPlayer' of undefined at start (npc/2100.js:31:12(3))"
+    },
+    {
+      "script": "npc/2100000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2100000.js: start: TypeError: Object has no member 'getStorage' at start (npc/2100000.js:23:30(5))"
+    },
+    {
+      "script": "npc/2100002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "openShopNPC",
+      "error": "npc/2100002.js: start: GoError: openShopNPC: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2100003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "openShopNPC",
+      "error": "npc/2100003.js: start: GoError: openShopNPC: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2100005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHair",
+      "error": "npc/2100005.js: action: TypeError: Object has no member 'getHair' at action (npc/2100005.js:47:93(82))"
+    },
+    {
+      "script": "npc/2100006.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHair",
+      "error": "npc/2100006.js: action: TypeError: Object has no member 'getHair' at action (npc/2100006.js:43:93(73))"
+    },
+    {
+      "script": "npc/2101014.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/2101014.js: ReferenceError: Java is not defined at npc/2101014.js:14:24(12)"
+    },
+    {
+      "script": "npc/2101015.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getAriantColiseum",
+      "error": "npc/2101015.js: start: TypeError: Object has no member 'getAriantColiseum' at start (npc/2101015.js:5:45(6))"
+    },
+    {
+      "script": "npc/2101016.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getAriantColiseum",
+      "error": "npc/2101016.js: start: TypeError: Object has no member 'getAriantColiseum' at start (npc/2101016.js:5:45(6))"
+    },
+    {
+      "script": "npc/2101017.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/2101017.js: ReferenceError: Java is not defined at npc/2101017.js:13:24(9)"
+    },
+    {
+      "script": "npc/2101018.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isGM",
+      "error": "npc/2101018.js: start: TypeError: Object has no member 'isGM' at start (npc/2101018.js:33:99(21))"
+    },
+    {
+      "script": "npc/2110000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/2110000.js: start: TypeError: Object has no member 'getStorage' at start (npc/2110000.js:23:30(5))"
+    },
+    {
+      "script": "npc/2111025.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "weakenAreaBoss",
+      "error": "npc/2111025.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2111026.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "weakenAreaBoss",
+      "error": "npc/2111026.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2112000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2112000.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2112005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2112005.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2112006.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2112006.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2112007.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2112007.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2112010.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2112010.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2112013.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2112013.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2112018.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2112018.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2133000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/2133000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/2141000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "removeNpc",
+      "error": "npc/2141000.js: action: TypeError: Object has no member 'removeNpc' at action (npc/2141000.js:12:21(9))"
+    },
+    {
+      "script": "npc/2141001.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/2141001.js: ReferenceError: Java is not defined at npc/2141001.js:34:24(6)"
+    },
+    {
+      "script": "npc/2141002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/2141002.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9000004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9000004.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/9000004.js:43:50(36))"
+    },
+    {
+      "script": "npc/9000012.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEvent",
+      "error": "npc/9000012.js: action: GoError: getEvent: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9000017.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendDefault",
+      "error": "npc/9000017.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9000019.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/9000019.js: start: ReferenceError: Java is not defined at action (npc/9000019.js:23:35(42))"
+    },
+    {
+      "script": "npc/9000036.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendDefault",
+      "error": "npc/9000036.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9000037.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9000037.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9000049.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isGM",
+      "error": "npc/9000049.js: start: TypeError: Object has no member 'isGM' at action (npc/9000049.js:47:36(35))"
+    },
+    {
+      "script": "npc/9020000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9020000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9020001.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/9020001.js: ReferenceError: Java is not defined at npc/9020001.js:40:19(27)"
+    },
+    {
+      "script": "npc/9030000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "hasMerchant",
+      "error": "npc/9030000.js: start: GoError: hasMerchant: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9030100.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/9030100.js: start: TypeError: Object has no member 'getStorage' at start (npc/9030100.js:23:30(5))"
+    },
+    {
+      "script": "npc/9040000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9040000.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9040001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9040001.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9040003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9040003.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/9040003.js:56:50(27))"
+    },
+    {
+      "script": "npc/9040004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "displayGuildRanks",
+      "error": "npc/9040004.js: start: GoError: displayGuildRanks: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9040006.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9040006.js: start: TypeError: Object has no member 'getMap' at start (npc/9040006.js:17:30(5))"
+    },
+    {
+      "script": "npc/9040008.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "displayGuildRanks",
+      "error": "npc/9040008.js: start: GoError: displayGuildRanks: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9040009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9040009.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/9040009.js:51:50(41))"
+    },
+    {
+      "script": "npc/9040010.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9040010.js: start: TypeError: Object has no member 'getEventInstance' at start (npc/9040010.js:23:46(5))"
+    },
+    {
+      "script": "npc/9103000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isEventLeader",
+      "error": "npc/9103000.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9103001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9103001.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9103002.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9103002.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9105004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9105004.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9120009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/9120009.js: start: TypeError: Object has no member 'getStorage' at start (npc/9120009.js:23:30(5))"
+    },
+    {
+      "script": "npc/9120201.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/9120201.js: ReferenceError: Java is not defined at npc/9120201.js:31:24(6)"
+    },
+    {
+      "script": "npc/9120202.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9120202.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201002.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/9201002.js: ReferenceError: Java is not defined at npc/9201002.js:30:20(16)"
+    },
+    {
+      "script": "npc/9201004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isMarried",
+      "error": "npc/9201004.js: start: TypeError: Object has no member 'isMarried' at action (npc/9201004.js:73:44(53))"
+    },
+    {
+      "script": "npc/9201006.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201006.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201007.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201007.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201009.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201009.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201010.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201010.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201011.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/9201011.js: ReferenceError: Java is not defined at npc/9201011.js:30:20(14)"
+    },
+    {
+      "script": "npc/9201014.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMarriageInstance",
+      "error": "npc/9201014.js: start: TypeError: Object has no member 'getMarriageInstance' at start (npc/9201014.js:40:54(6))"
+    },
+    {
+      "script": "npc/9201039.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getCosmeticItem",
+      "error": "npc/9201039.js: action: GoError: getCosmeticItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201044.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201044.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/9201044.js:154:50(36))"
+    },
+    {
+      "script": "npc/9201045.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201045.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/9201045.js:76:50(36))"
+    },
+    {
+      "script": "npc/9201046.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201046.js: start: TypeError: Object has no member 'getEventInstance' at action (npc/9201046.js:56:50(36))"
+    },
+    {
+      "script": "npc/9201048.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9201048.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201049.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201049.js: action: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201057.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "cm.c",
+      "error": "npc/9201057.js: start: TypeError: Cannot read property 'getPlayer' of undefined at start (npc/9201057.js:2:12(3))"
+    },
+    {
+      "script": "npc/9201068.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9201068.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201081.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/9201081.js: start: TypeError: Object has no member 'getStorage' at start (npc/9201081.js:23:30(5))"
+    },
+    {
+      "script": "npc/9201096.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setCS",
+      "error": "npc/9201096.js: start: TypeError: Object has no member 'setCS' at start (npc/9201096.js:36:25(6))"
+    },
+    {
+      "script": "npc/9201101.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendDefault",
+      "error": "npc/9201101.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201107.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9201107.js: start: TypeError: Object has no member 'getMap' at start (npc/9201107.js:8:37(23))"
+    },
+    {
+      "script": "npc/9201108.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9201108.js: start: TypeError: Object has no member 'getMap' at start (npc/9201108.js:8:37(23))"
+    },
+    {
+      "script": "npc/9201109.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9201109.js: start: TypeError: Object has no member 'getMap' at start (npc/9201109.js:8:37(23))"
+    },
+    {
+      "script": "npc/9201111.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9201111.js: start: TypeError: Object has no member 'getMap' at start (npc/9201111.js:5:30(5))"
+    },
+    {
+      "script": "npc/9201112.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201112.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201113.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/9201113.js: ReferenceError: Java is not defined at npc/9201113.js:32:24(6)"
+    },
+    {
+      "script": "npc/9201115.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201115.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201123.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJob",
+      "error": "npc/9201123.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201124.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJob",
+      "error": "npc/9201124.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201125.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJob",
+      "error": "npc/9201125.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201126.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJob",
+      "error": "npc/9201126.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201127.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJob",
+      "error": "npc/9201127.js: start: GoError: getJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201134.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9201134.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9201135.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9201135.js: start: TypeError: Object has no member 'getMap' at start (npc/9201135.js:39:30(5))"
+    },
+    {
+      "script": "npc/9209000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isCygnus",
+      "error": "npc/9209000.js: start: TypeError: Object has no member 'isCygnus' at action (npc/9209000.js:54:40(47))"
+    },
+    {
+      "script": "npc/9209100.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getPosition",
+      "error": "npc/9209100.js: start: TypeError: Object has no member 'getPosition' at action (npc/9209100.js:31:56(46))"
+    },
+    {
+      "script": "npc/9220004.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9220004.js: action: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9220018.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "npc/9220018.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9220020.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isEventLeader",
+      "error": "npc/9220020.js: start: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9270033.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "npc/9270033.js: start: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/9270038.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "haveItem",
+      "error": "npc/9270038.js: action: TypeError: Object has no member 'haveItem' at action (npc/9270038.js:56:76(64))"
+    },
+    {
+      "script": "npc/9270041.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "haveItem",
+      "error": "npc/9270041.js: action: TypeError: Object has no member 'haveItem' at action (npc/9270041.js:56:76(64))"
+    },
+    {
+      "script": "npc/9270042.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/9270042.js: start: TypeError: Object has no member 'getStorage' at start (npc/9270042.js:23:30(5))"
+    },
+    {
+      "script": "npc/9270043.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/9270043.js: start: TypeError: Object has no member 'getMap' at start (npc/9270043.js:35:64(40))"
+    },
+    {
+      "script": "npc/9270047.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "evaluate npc/9270047.js: ReferenceError: Java is not defined at npc/9270047.js:32:24(6)"
+    },
+    {
+      "script": "npc/9270054.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getStorage",
+      "error": "npc/9270054.js: start: TypeError: Object has no member 'getStorage' at start (npc/9270054.js:2:30(5))"
+    },
+    {
+      "script": "npc/9300010.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getCashShop",
+      "error": "npc/9300010.js: start: TypeError: Object has no member 'getCashShop' at action (npc/9300010.js:26:128(58))"
+    },
+    {
+      "script": "npc/9900000.js",
+      "kind": "npc",
+      "stage": "load",
+      "category": "script_bug",
+      "detail": "syntax",
+      "error": "evaluate npc/9900000.js: SyntaxError: SyntaxError: Unexpected identifier at npc/9900000.js:75:21"
+    },
+    {
+      "script": "npc/9900001.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "gmLevel",
+      "error": "npc/9900001.js: start: TypeError: Object has no member 'gmLevel' at start (npc/9900001.js:30:31(5))"
+    },
+    {
+      "script": "npc/9977777.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/9977777.js: start: ReferenceError: Java is not defined at action (npc/9977777.js:315:27(1))"
+    },
+    {
+      "script": "npc/commands.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/commands.js: start: ReferenceError: Java is not defined at writeHeavenMSCommands (npc/commands.js:18:30(1))"
+    },
+    {
+      "script": "npc/cpqchallenge.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getParty",
+      "error": "npc/cpqchallenge.js: start: GoError: getParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/cpqchallenge2.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getParty",
+      "error": "npc/cpqchallenge2.js: start: GoError: getParty: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/gachaponInfo.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/gachaponInfo.js: start: ReferenceError: Java is not defined at start (npc/gachaponInfo.js:30:22(1))"
+    },
+    {
+      "script": "npc/gachaponold.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "npc/gachaponold.js: start: TypeError: Object has no member 'getMap' at start (npc/gachaponold.js:42:64(24))"
+    },
+    {
+      "script": "npc/rank_user.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getPlayerNPCByScriptid",
+      "error": "npc/rank_user.js: start: GoError: getPlayerNPCByScriptid: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "npc/waterOfLife.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getDriedPets",
+      "error": "npc/waterOfLife.js: start: GoError: getDriedPets: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/Depart_ToKerning.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "portal/Depart_ToKerning.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/Depart_goBack00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/Depart_goBack00.js: enter: TypeError: Object has no member 'getMap' at enter (portal/Depart_goBack00.js:3:34(11))"
+    },
+    {
+      "script": "portal/Depart_goBack01.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/Depart_goBack01.js: enter: TypeError: Object has no member 'getMap' at enter (portal/Depart_goBack01.js:3:34(11))"
+    },
+    {
+      "script": "portal/Depart_goFoward0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/Depart_goFoward0.js: enter: TypeError: Object has no member 'getMap' at enter (portal/Depart_goFoward0.js:2:38(5))"
+    },
+    {
+      "script": "portal/Depart_goFoward1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/Depart_goFoward1.js: enter: TypeError: Object has no member 'getMap' at enter (portal/Depart_goFoward1.js:2:38(5))"
+    },
+    {
+      "script": "portal/DragonEggNotice.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "portal/DragonEggNotice.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/DragonEggNotice.js:9:17(22))"
+    },
+    {
+      "script": "portal/EBoat1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getClient",
+      "error": "portal/EBoat1.js: enter: TypeError: Object has no member 'getClient' at enter (portal/EBoat1.js:39:33(15))"
+    },
+    {
+      "script": "portal/EBoat2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getClient",
+      "error": "portal/EBoat2.js: enter: TypeError: Object has no member 'getClient' at enter (portal/EBoat2.js:39:33(15))"
+    },
+    {
+      "script": "portal/MCrevive3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getTeam",
+      "error": "portal/MCrevive3.js: enter: TypeError: Object has no member 'getTeam' at enter (portal/MCrevive3.js:7:35(7))"
+    },
+    {
+      "script": "portal/MCrevive4.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getTeam",
+      "error": "portal/MCrevive4.js: enter: TypeError: Object has no member 'getTeam' at enter (portal/MCrevive4.js:7:35(7))"
+    },
+    {
+      "script": "portal/OBoat1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getClient",
+      "error": "portal/OBoat1.js: enter: TypeError: Object has no member 'getClient' at enter (portal/OBoat1.js:40:33(15))"
+    },
+    {
+      "script": "portal/OBoat2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getClient",
+      "error": "portal/OBoat2.js: enter: TypeError: Object has no member 'getClient' at enter (portal/OBoat2.js:40:33(15))"
+    },
+    {
+      "script": "portal/Populatus00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "portal/Populatus00.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/Spacegaga_out0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/Spacegaga_out0.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/Spacegaga_out0.js:4:46(5))"
+    },
+    {
+      "script": "portal/Spacegaga_out1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/Spacegaga_out1.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/Spacegaga_out1.js:4:46(5))"
+    },
+    {
+      "script": "portal/Spacegaga_out2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/Spacegaga_out2.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/Spacegaga_out2.js:4:46(5))"
+    },
+    {
+      "script": "portal/Spacegaga_out3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/Spacegaga_out3.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/Spacegaga_out3.js:4:46(5))"
+    },
+    {
+      "script": "portal/TD_Boss_enter.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "portal/TD_Boss_enter.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/TD_neo_inTree.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "portal/TD_neo_inTree.js: enter: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/Zakum03.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/Zakum03.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/apqDoor.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/apqDoor.js: enter: TypeError: Object has no member 'getMap' at enter (portal/apqDoor.js:27:37(15))"
+    },
+    {
+      "script": "portal/aranTutorOut2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "teachSkill",
+      "error": "portal/aranTutorOut2.js: enter: GoError: teachSkill: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/aranTutorOut3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "teachSkill",
+      "error": "portal/aranTutorOut3.js: enter: GoError: teachSkill: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/ariant_castle.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "haveItem",
+      "error": "portal/ariant_castle.js: enter: TypeError: Object has no member 'haveItem' at enter (portal/ariant_castle.js:33:32(6))"
+    },
+    {
+      "script": "portal/ariant_queens.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "portal/ariant_queens.js: enter: ReferenceError: Java is not defined at isTigunMorphed (portal/ariant_queens.js:22:22(1))"
+    },
+    {
+      "script": "portal/cannon_tuto_06.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setDirectionStatus",
+      "error": "portal/cannon_tuto_06.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_06.js:2:26(4))"
+    },
+    {
+      "script": "portal/cannon_tuto_07.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "setDirectionStatus",
+      "error": "portal/cannon_tuto_07.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_07.js:2:26(4))"
+    },
+    {
+      "script": "portal/cannon_tuto_09.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "openNpc (overload)",
+      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/davy2_hd1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/davy2_hd1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/davy3_hd1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/davy3_hd1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/davy_next0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/davy_next0.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/davy_next2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/davy_next2.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/davy_next3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/davy_next3.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/davy_next4.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/davy_next4.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/dojang_next.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getNpcCooldown",
+      "error": "portal/dojang_next.js: enter: TypeError: Object has no member 'getNpcCooldown' at enter (portal/dojang_next.js:28:49(10))"
+    },
+    {
+      "script": "portal/dojang_tuto.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/dojang_tuto.js: enter: TypeError: Object has no member 'getMap' at enter (portal/dojang_tuto.js:30:30(5))"
+    },
+    {
+      "script": "portal/dojang_up.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "dropMessage (overload)",
+      "error": "portal/dojang_up.js: enter: TypeError: dropMessage: no overload takes the arguments [TypeError: Object has no member 'getMap'] at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/dragonNest.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "haveItem",
+      "error": "portal/dragonNest.js: enter: TypeError: Object has no member 'haveItem' at enter (portal/dragonNest.js:27:68(29))"
+    },
+    {
+      "script": "portal/enterInfo.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getWarpMap",
+      "error": "portal/enterInfo.js: enter: GoError: getWarpMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/evanRoom1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "portal/evanRoom1.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/evanRoom1.js:9:17(22))"
+    },
+    {
+      "script": "portal/exit_puppeteer.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/exit_puppeteer.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/gendergo.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/gendergo.js: enter: TypeError: Object has no member 'getMap' at enter (portal/gendergo.js:2:36(5))"
+    },
+    {
+      "script": "portal/ghostgate_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/ghostgate_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/ghostgate_open.js:30:30(5))"
+    },
+    {
+      "script": "portal/glpqPortal0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/glpqPortal0.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/glpqPortal00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJobNiche",
+      "error": "portal/glpqPortal00.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal00.js:2:44(7))"
+    },
+    {
+      "script": "portal/glpqPortal01.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJobNiche",
+      "error": "portal/glpqPortal01.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal01.js:2:44(7))"
+    },
+    {
+      "script": "portal/glpqPortal02.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJobNiche",
+      "error": "portal/glpqPortal02.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal02.js:2:44(7))"
+    },
+    {
+      "script": "portal/glpqPortal03.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJobNiche",
+      "error": "portal/glpqPortal03.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal03.js:2:44(7))"
+    },
+    {
+      "script": "portal/glpqPortal04.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJobNiche",
+      "error": "portal/glpqPortal04.js: enter: TypeError: Object has no member 'getJobNiche' at enter (portal/glpqPortal04.js:2:44(7))"
+    },
+    {
+      "script": "portal/glpqPortal1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/glpqPortal1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/glpqPortal2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/glpqPortal2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/glpqPortal3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/glpqPortal3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/glpqPortal4.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/glpqPortal4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/glpqPortal5.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/glpqPortal5.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/glpqPortal6.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/glpqPortal6.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/glpqPortalDummy.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/glpqPortalDummy.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/guild1F00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/guild1F00.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/guild1F01.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/guild1F01.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/guild1F02.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/guild1F02.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/guild1F03.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/guild1F03.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/guild1F04.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/guild1F04.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/guildwaitingenter.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/guildwaitingenter.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/guildwaitingenter.js:30:52(5))"
+    },
+    {
+      "script": "portal/guyfawkes0_esc.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/guyfawkes0_esc.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/highposition.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "runMapScript",
+      "error": "portal/highposition.js: enter: GoError: runMapScript: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/hontale_BtoB1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/hontale_BtoB1.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/hontale_C.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "isEventLeader",
+      "error": "portal/hontale_C.js: enter: GoError: isEventLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jail_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJailTimeLeft",
+      "error": "portal/jail_out.js: enter: GoError: getJailTimeLeft: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr1_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr1_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr1_pt00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr1_pt00.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr2_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr2_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr3_in0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/jnr3_in0.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr3_in1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/jnr3_in1.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr3_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/jnr3_out.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr4_r1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr4_r1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr4_r2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr4_r2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr4_r3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr4_r3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr4_r4.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr4_r4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr5_rp.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/jnr5_rp.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr6_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/jnr6_out.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr_201_0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/jnr_201_0.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/jnr_202.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/jnr_202.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/kinggate2_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/kinggate2_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/kinggate2_open.js:30:30(5))"
+    },
+    {
+      "script": "portal/kinggate_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/kinggate_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/kinggate_open.js:30:30(5))"
+    },
+    {
+      "script": "portal/kpq0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/kpq0.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/kpq0.js:27:46(5))"
+    },
+    {
+      "script": "portal/kpq1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/kpq1.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/kpq1.js:28:46(5))"
+    },
+    {
+      "script": "portal/kpq2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/kpq2.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/kpq2.js:28:46(5))"
+    },
+    {
+      "script": "portal/kpq3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/kpq3.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/kpq3.js:29:46(5))"
+    },
+    {
+      "script": "portal/kpq4.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/kpq4.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/kpq4.js:28:46(5))"
+    },
+    {
+      "script": "portal/lpq0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq0.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq0.js:29:46(7))"
+    },
+    {
+      "script": "portal/lpq1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq1.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq1.js:30:46(7))"
+    },
+    {
+      "script": "portal/lpq2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq2.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq2.js:29:46(7))"
+    },
+    {
+      "script": "portal/lpq3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq3.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq3.js:29:46(7))"
+    },
+    {
+      "script": "portal/lpq4.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq4.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq4.js:29:46(7))"
+    },
+    {
+      "script": "portal/lpq5.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq5.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq5.js:29:46(7))"
+    },
+    {
+      "script": "portal/lpq6.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq6.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq6.js:27:46(5))"
+    },
+    {
+      "script": "portal/lpq7.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/lpq7.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/lpq7.js:29:46(7))"
+    },
+    {
+      "script": "portal/mc_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getClient",
+      "error": "portal/mc_out.js: enter: TypeError: Object has no member 'getClient' at enter (portal/mc_out.js:27:42(18))"
+    },
+    {
+      "script": "portal/metalgate_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/metalgate_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/metalgate_open.js:30:30(5))"
+    },
+    {
+      "script": "portal/metro_Chat00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "showWZEffect",
+      "error": "portal/metro_Chat00.js: enter: TypeError: Object has no member 'showWZEffect' at enter (portal/metro_Chat00.js:2:20(4))"
+    },
+    {
+      "script": "portal/outMagiclib.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/outMagiclib.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/outTemple.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "useItem",
+      "error": "portal/outTemple.js: enter: GoError: useItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/out_pepeking.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/out_pepeking.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/outtestWolf.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/outtestWolf.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party3_gardenin.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getParty",
+      "error": "portal/party3_gardenin.js: enter: TypeError: Object has no member 'getParty' at enter (portal/party3_gardenin.js:2:32(5))"
+    },
+    {
+      "script": "portal/party3_jail1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/party3_jail1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party3_jail2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/party3_jail2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party3_jail3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/party3_jail3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party3_jailin.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/party3_jailin.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party3_r4pt.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/party3_r4pt.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party3_r6pt.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/party3_r6pt.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party3_room8.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/party3_room8.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party6_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/party6_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/party6_stage800.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/party6_stage800.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/raid_rest.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/raid_rest.js: enter: TypeError: Object has no member 'getEventInstance' at enter (portal/raid_rest.js:30:40(15))"
+    },
+    {
+      "script": "portal/raid_stage.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/raid_stage.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rankDeveloperRoom.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "portal/rankDeveloperRoom.js: enter: ReferenceError: Java is not defined at enter (portal/rankDeveloperRoom.js:3:24(10))"
+    },
+    {
+      "script": "portal/rnj1_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj1_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj1_pt00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj1_pt00.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj2_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj2_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj3_in0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/rnj3_in0.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj3_in1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/rnj3_in1.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj3_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/rnj3_out.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj4_r1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj4_r1.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj4_r2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj4_r2.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj4_r3.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj4_r3.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj4_r4.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj4_r4.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj5_rp.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/rnj5_rp.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj6_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/rnj6_out.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj_201_0.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/rnj_201_0.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/rnj_202.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/rnj_202.js: enter: GoError: getMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/s4berserk_move.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/s4berserk_move.js: enter: TypeError: Object has no member 'getMap' at enter (portal/s4berserk_move.js:23:30(5))"
+    },
+    {
+      "script": "portal/s4mind_end.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/s4mind_end.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/s4ship_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/s4ship_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/s4super_out.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventInstance",
+      "error": "portal/s4super_out.js: enter: GoError: getEventInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/secretgate1_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/secretgate1_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/secretgate1_open.js:29:30(5))"
+    },
+    {
+      "script": "portal/secretgate2_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/secretgate2_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/secretgate2_open.js:28:30(5))"
+    },
+    {
+      "script": "portal/secretgate3_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/secretgate3_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/secretgate3_open.js:28:30(5))"
+    },
+    {
+      "script": "portal/speargate_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/speargate_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/speargate_open.js:29:30(5))"
+    },
+    {
+      "script": "portal/statuegate_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/statuegate_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/statuegate_open.js:28:30(5))"
+    },
+    {
+      "script": "portal/stonegate_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/stonegate_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/stonegate_open.js:27:30(5))"
+    },
+    {
+      "script": "portal/tamepig_out2.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "countItem",
+      "error": "portal/tamepig_out2.js: enter: TypeError: Object has no member 'countItem' at enter (portal/tamepig_out2.js:28:42(34))"
+    },
+    {
+      "script": "portal/templeenter.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "cancelItem",
+      "error": "portal/templeenter.js: enter: GoError: cancelItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/tutoChatNPC.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "hasLevel30Character",
+      "error": "portal/tutoChatNPC.js: enter: GoError: hasLevel30Character: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/undodraco.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "cancelItem",
+      "error": "portal/undodraco.js: enter: GoError: cancelItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "portal/watergate_open.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMap",
+      "error": "portal/watergate_open.js: enter: TypeError: Object has no member 'getMap' at enter (portal/watergate_open.js:29:30(5))"
+    },
+    {
+      "script": "quest/1021.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHp",
+      "error": "quest/1021.js: start: TypeError: Object has no member 'getHp' at start (quest/1021.js:53:37(89))"
+    },
+    {
+      "script": "quest/2001.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/2001.js: end: ReferenceError: Java is not defined at end (quest/2001.js:16:31(30))"
+    },
+    {
+      "script": "quest/20101.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "canGetFirstJob",
+      "error": "quest/20101.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/20102.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "canGetFirstJob",
+      "error": "quest/20102.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/20103.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "canGetFirstJob",
+      "error": "quest/20103.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/20104.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "canGetFirstJob",
+      "error": "quest/20104.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/20105.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "canGetFirstJob",
+      "error": "quest/20105.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/20201.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20201.js: end: ReferenceError: Java is not defined at end (quest/20201.js:58:33(133))"
+    },
+    {
+      "script": "quest/20202.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20202.js: end: ReferenceError: Java is not defined at end (quest/20202.js:58:33(133))"
+    },
+    {
+      "script": "quest/20203.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20203.js: end: ReferenceError: Java is not defined at end (quest/20203.js:58:33(133))"
+    },
+    {
+      "script": "quest/20204.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20204.js: end: ReferenceError: Java is not defined at end (quest/20204.js:58:33(133))"
+    },
+    {
+      "script": "quest/20205.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20205.js: end: ReferenceError: Java is not defined at end (quest/20205.js:58:33(133))"
+    },
+    {
+      "script": "quest/20311.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getRemainingSp",
+      "error": "quest/20311.js: start: TypeError: Object has no member 'getRemainingSp' at start (quest/20311.js:50:46(81))"
+    },
+    {
+      "script": "quest/20312.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getRemainingSp",
+      "error": "quest/20312.js: start: TypeError: Object has no member 'getRemainingSp' at start (quest/20312.js:50:46(81))"
+    },
+    {
+      "script": "quest/20313.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getRemainingSp",
+      "error": "quest/20313.js: start: TypeError: Object has no member 'getRemainingSp' at start (quest/20313.js:50:46(81))"
+    },
+    {
+      "script": "quest/20314.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getRemainingSp",
+      "error": "quest/20314.js: start: TypeError: Object has no member 'getRemainingSp' at start (quest/20314.js:50:46(81))"
+    },
+    {
+      "script": "quest/20315.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getRemainingSp",
+      "error": "quest/20315.js: start: TypeError: Object has no member 'getRemainingSp' at start (quest/20315.js:50:46(81))"
+    },
+    {
+      "script": "quest/2034.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/2034.js: end: ReferenceError: Java is not defined at end (quest/2034.js:15:31(30))"
+    },
+    {
+      "script": "quest/20527.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMount",
+      "error": "quest/20527.js: start: TypeError: Object has no member 'getMount' at start (quest/20527.js:39:48(45))"
+    },
+    {
+      "script": "quest/21010.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getHp",
+      "error": "quest/21010.js: start: TypeError: Object has no member 'getHp' at start (quest/21010.js:48:33(76))"
+    },
+    {
+      "script": "quest/21302.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "changeJobById",
+      "error": "quest/21302.js: end: GoError: changeJobById: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/21401.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "quest/21401.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/21613.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "quest/21613.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/21746.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getWarpMap",
+      "error": "quest/21746.js: start: GoError: getWarpMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/21748.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "teachSkill",
+      "error": "quest/21748.js: end: GoError: teachSkill: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/22002.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "quest/22002.js: start: TypeError: Object has no member 'sendImage' at start (quest/22002.js:26:21(90))"
+    },
+    {
+      "script": "quest/22003.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "quest/22003.js: start: TypeError: Object has no member 'sendImage' at start (quest/22003.js:30:21(106))"
+    },
+    {
+      "script": "quest/22004.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "quest/22004.js: start: TypeError: Object has no member 'sendImage' at start (quest/22004.js:25:21(84))"
+    },
+    {
+      "script": "quest/22007.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "quest/22007.js: end: TypeError: Object has no member 'sendImage' at end (quest/22007.js:23:25(82))"
+    },
+    {
+      "script": "quest/22008.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "quest/22008.js: start: TypeError: Object has no member 'sendImage' at start (quest/22008.js:23:21(74))"
+    },
+    {
+      "script": "quest/2232.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getFamilyEntry",
+      "error": "quest/2232.js: start: TypeError: Object has no member 'getFamilyEntry' at start (quest/2232.js:4:52(5))"
+    },
+    {
+      "script": "quest/2245.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getEventManager",
+      "error": "quest/2245.js: start: GoError: getEventManager: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/22502.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "sendImage",
+      "error": "quest/22502.js: start: TypeError: Object has no member 'sendImage' at start (quest/22502.js:19:25(60))"
+    },
+    {
+      "script": "quest/23011.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "changeJobById",
+      "error": "quest/23011.js: end: GoError: changeJobById: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/3314.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3314.js: end: ReferenceError: Java is not defined at isPillUsed (quest/3314.js:24:22(1))"
+    },
+    {
+      "script": "quest/3414.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3414.js: end: ReferenceError: Java is not defined at end (quest/3414.js:16:31(30))"
+    },
+    {
+      "script": "quest/3414_free10rate.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getJobStyle",
+      "error": "quest/3414_free10rate.js: end: TypeError: Object has no member 'getJobStyle' at end (quest/3414_free10rate.js:17:44(37))"
+    },
+    {
+      "script": "quest/3437.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3437.js: end: ReferenceError: Java is not defined at end (quest/3437.js:16:31(30))"
+    },
+    {
+      "script": "quest/3452.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3452.js: end: ReferenceError: Java is not defined at end (quest/3452.js:11:35(29))"
+    },
+    {
+      "script": "quest/3454.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3454.js: end: ReferenceError: Java is not defined at end (quest/3454.js:48:35(42))"
+    },
+    {
+      "script": "quest/3833.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3833.js: end: ReferenceError: Java is not defined at end (quest/3833.js:9:35(19))"
+    },
+    {
+      "script": "quest/3933.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getWarpMap",
+      "error": "quest/3933.js: start: GoError: getWarpMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    },
+    {
+      "script": "quest/3941.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3941.js: start: ReferenceError: Java is not defined at isTigunMorphed (quest/3941.js:25:22(1))"
+    },
+    {
+      "script": "quest/8185.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getPet",
+      "error": "quest/8185.js: end: TypeError: Object has no member 'getPet' at end (quest/8185.js:64:42(124))"
+    },
+    {
+      "script": "quest/8189.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getPet",
+      "error": "quest/8189.js: end: TypeError: Object has no member 'getPet' at end (quest/8189.js:53:48(77))"
+    },
+    {
+      "script": "quest/medalQuest.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getMedalName",
+      "error": "quest/medalQuest.js: start: GoError: getMedalName: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func1 (native)"
+    }
+  ]
+}
