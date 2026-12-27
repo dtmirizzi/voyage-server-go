@@ -188,7 +188,7 @@ func (s *session) endNPCTalk() {
 // handleNPCTalk starts a conversation with the NPC that was clicked. The NPC must be on
 // the player's map; like Java, it does not check how far away the player is.
 //
-// Not ported: Duey, shops (the customs folder's too) and player NPCs. Java sends nothing
+// Not ported: Duey, the customs folder's shops and player NPCs. Java sends nothing
 // for an NPC with neither a script nor a shop; here the client is always let go on.
 //
 // Port of net/server/channel/handlers/NPCTalkHandler.java.
@@ -223,6 +223,10 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 		started = game.scripts.StartNPC(talk.client, id, oid, "")
 	}
 	if !started {
+		if sh := s.srv.shop(id, true); sh != nil && s.player.shop == nil {
+			s.openShop(sh)
+			return
+		}
 		s.log.Warn("NPC has no script that works", "npc", id, "name", game.name(id))
 		s.send(chat.EnableActions())
 	}

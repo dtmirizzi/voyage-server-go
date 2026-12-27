@@ -576,13 +576,13 @@ func (s *session) handleUseItem(p *packet.Reader) {
 	case id == itemAllCure, id == itemEyedrop, id == itemTonic, id == itemHolyWater:
 		s.take(inv, it, 1, false)
 		s.enableActions()
-	case id >= itemFirstTownScroll && id < itemFirstTownScroll+10000:
+	case use.onlyBuffs():
+		s.tell(chat.NoticePinkText, "This item can't be used yet.")
+		s.enableActions()
+	case id >= itemFirstTownScroll:
 		if s.applyItem(use) {
 			s.take(inv, it, 1, false)
 		}
-		s.enableActions()
-	case use.onlyBuffs():
-		s.tell(chat.NoticePinkText, "This item can't be used yet.")
 		s.enableActions()
 	default:
 		s.take(inv, it, 1, false)
@@ -804,15 +804,16 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 		e.UpgradeSlots++
 		return scrollWorked
 	case isChaosScroll(scroll) && scroll != 2049103: // Java's switch forgets that one
-		for _, stat := range e.Stats() {
+		for _, stat := range equipStats(e) {
 			if *stat > 0 {
 				*stat = int16(min(max(int32(*stat)+s.srv.random(11)-5, 0), math.MaxInt16))
 			}
 		}
 	default:
 		add := s.srv.book().itemInfo(scroll).stats
-		for i, by := range add.Stats() {
-			stat := e.Stats()[i]
+		stats := equipStats(e)
+		for i, by := range equipStats(&add) {
+			stat := stats[i]
 			*stat = int16(min(int32(*stat)+int32(*by), math.MaxInt16))
 		}
 	}
@@ -821,6 +822,12 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 	}
 	e.Level++
 	return scrollWorked
+}
+
+// equipStats returns what scrolls can change, in the order in which a Chaos Scroll does.
+func equipStats(e *character.Equip) []*int16 {
+	return []*int16{&e.Str, &e.Dex, &e.Int, &e.Luk, &e.Acc, &e.Avoid,
+		&e.WAtk, &e.WDef, &e.MAtk, &e.MDef, &e.Speed, &e.Jump, &e.HP, &e.MP}
 }
 
 // Port of tools/PacketCreator.java getScrollEffect.
@@ -897,8 +904,9 @@ var catchItems = map[int32]catching{
 }
 
 const (
-	itemFishNet = 2270008
-	mobPJunior  = 9500336
+	itemElementRock = 2270002
+	itemFishNet     = 2270008
+	mobPJunior      = 9500336
 )
 
 // handleCatchItem catches a monster that is weak enough.
@@ -949,13 +957,13 @@ func (s *session) handleCatchItem(p *packet.Reader) {
 			return
 		}
 		if how.below > 0 && m.hp >= m.info.HP/10*how.below || percent > 0 && m.hp >= m.info.HP/100*percent {
-			if id != 2270002 { // whose client may ask again at once
+			if how.cooldown > 0 && id != itemElementRock { // with that one may try again at once
 				me.lastCatch = now
 			}
 			s.send(catchFailed())
 			return
 		}
-		if id == itemFishNet || id == 2270002 {
+		if id == itemFishNet || id == itemElementRock {
 			me.lastCatch = now
 		}
 		w := packet.NewOpcodeWriter(opcodes.Send_CATCH_MONSTER_WITH_ITEM)

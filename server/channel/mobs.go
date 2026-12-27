@@ -53,6 +53,9 @@ type MobInfo struct {
 	SelfDestructs     bool
 	SelfDestructHP    int32
 	SelfDestructPlays int
+
+	Explodes   bool // what it drops is anyone's, and spread further
+	FreeForAll bool // what it drops is anyone's
 }
 
 // Mob returns a kind of monster, and whether it exists.
@@ -67,6 +70,7 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
 		m.Exp, m.Boss = get("exp"), get("boss") > 0
+		m.Explodes, m.FreeForAll = get("explosiveReward") > 0, get("publicReward") > 0
 		if gauges := a.bossGauges(); m.Boss && gauges != nil && gauges.Child(strconv.Itoa(int(id))) != nil {
 			m.TagColor, m.TagBackground = byte(get("hpTagColor")), byte(get("hpTagBgcolor"))
 		}
@@ -125,6 +129,8 @@ type field struct {
 	interval time.Duration
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
+	drops    []*drop       // in the order they fell
+	land     *gamemap.Map
 	lastID   int32
 }
 
@@ -171,7 +177,7 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 		return
 	}
 	f := &field{
-		key: key, capacity: d.MobCapacity, interval: time.Duration(d.MobInterval) * time.Millisecond,
+		key: key, land: d, capacity: d.MobCapacity, interval: time.Duration(d.MobInterval) * time.Millisecond,
 		lastID: firstObjectID - 1 + int32(len(d.NPCSpawns)), // see gameMap.npcs
 	}
 	now := srv.now()
@@ -274,6 +280,7 @@ func (srv *Server) updateFields(ch *world.Channel) {
 			continue
 		}
 		srv.respawnMobs(f)
+		srv.expireDrops(f)
 		for _, m := range f.mobs {
 			m.mp = min(m.mp+m.info.Level, m.info.MP)
 		}

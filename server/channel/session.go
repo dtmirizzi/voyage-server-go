@@ -415,6 +415,58 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleFamilySummonResponse(p)
 			}
+		case opcodes.Recv_ITEM_MOVE:
+			if s.player != nil {
+				s.handleItemMove(p)
+			}
+		case opcodes.Recv_ITEM_SORT:
+			if s.player != nil {
+				s.handleItemMerge(p)
+			}
+		case opcodes.Recv_ITEM_SORT2:
+			if s.player != nil {
+				s.handleItemSort(p)
+			}
+		case opcodes.Recv_USE_ITEM, opcodes.Recv_USE_RETURN_SCROLL:
+			if s.player != nil {
+				s.handleUseItem(p)
+			}
+		case opcodes.Recv_USE_UPGRADE_SCROLL:
+			if s.player != nil {
+				s.handleScroll(p)
+			}
+		case opcodes.Recv_USE_SKILL_BOOK:
+			if s.player != nil {
+				s.handleSkillBook(p)
+			}
+		case opcodes.Recv_USE_CATCH_ITEM:
+			if s.player != nil {
+				s.handleCatchItem(p)
+			}
+		case opcodes.Recv_USE_MOUNT_FOOD:
+			if s.player != nil {
+				s.handleMountFood(p)
+			}
+		case opcodes.Recv_PET_FOOD:
+			if s.player != nil {
+				s.handlePetFood(p)
+			}
+		case opcodes.Recv_USE_CASH_ITEM:
+			if s.player != nil {
+				s.handleCashItem(p)
+			}
+		case opcodes.Recv_MESO_DROP:
+			if s.player != nil {
+				s.handleMesoDrop(p)
+			}
+		case opcodes.Recv_ITEM_PICKUP:
+			if s.player != nil {
+				s.handlePickup(p)
+			}
+		case opcodes.Recv_NPC_SHOP:
+			if s.player != nil {
+				s.handleShop(p)
+			}
 		default:
 			s.log.Debug("no handler for packet", "opcode", op)
 		}

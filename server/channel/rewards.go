@@ -186,7 +186,7 @@ func (t *npcTalk) space(inv *character.Inventory, item script.ItemStack, used in
 func (t *npcTalk) fits(items []script.ItemStack, in func(itemID int32) *character.Inventory) bool {
 	var sums []script.ItemStack // what stacks together counts together
 	for _, it := range items {
-		if t.game().book.itemInfo(it.ID).only && it.Quantity > 1 {
+		if t.s.srv.book().itemInfo(it.ID).only && it.Quantity > 1 {
 			return false
 		}
 		i := slices.IndexFunc(sums, func(s script.ItemStack) bool { return s.ID == it.ID })

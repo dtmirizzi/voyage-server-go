@@ -207,7 +207,8 @@ func (srv *Server) enterMap(p *Player) {
 	srv.othersOnMap(p, func(o *member, v *view) {
 		p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
 	})
-	srv.showMobs(p)            // 2453
+	srv.showMobs(p) // 2453
+	srv.showDrops(p)
 	p.send(resetForcedStats()) // 2497
 }
 

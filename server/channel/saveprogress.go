@@ -14,6 +14,7 @@ type progress struct {
 	skills map[int32]character.Skill
 	areas  []AreaInfo
 	quests []Quest
+	cards  []MonsterCard
 }
 
 type savedItem struct {
@@ -23,7 +24,7 @@ type savedItem struct {
 
 // copyProgress is called by the owner.
 func copyProgress(p *Player) *progress {
-	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas)}
+	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards)}
 	for _, t := range []character.InventoryType{
 		character.InventoryEquip, character.InventoryUse, character.InventorySetup,
 		character.InventoryEtc, character.InventoryCash, character.InventoryEquipped,
@@ -100,6 +101,12 @@ func (c *progress) save(ctx context.Context, tx execer, id int32) error {
 		query, args := character.ReplaceSkillSQL(id, skill, s)
 		if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 			return fmt.Errorf("skill %d: %w", skill, err)
+		}
+	}
+	for _, card := range c.cards {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO monsterbook (charid, cardid, level) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE level = ?",
+			id, card.ID, card.Level, card.Level); err != nil {
+			return fmt.Errorf("card %d: %w", card.ID, err)
 		}
 	}
 	for _, query := range []string{

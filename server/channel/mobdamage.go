@@ -12,7 +12,7 @@ import (
 
 // Players hurting monsters, and what they get for killing them.
 //
-// Not ported yet: drops, parties, events, families, monsters that give a buff or belong to
+// Not ported yet: parties, events, families, monsters that give a buff or belong to
 // Zakum or Horntail, and equipment that gains exp, which config.yaml has off for all but a
 // few pieces.
 
@@ -37,6 +37,7 @@ type reward struct {
 	mob, exp int32
 	share    float32 // of exp, before the player's level is looked at
 	white    bool    // the exp is shown in white: it did a good part of the work
+	loot     *loot   // what the monster drops, instead of all that but killer
 }
 
 // hitMobs hurts the monsters of an attack that are on the map, and returns what those who
@@ -60,7 +61,7 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 		total += int64(damage)
 		srv.provoke(f, m, p.member, damage)
 		hit(m.info.HP, total)
-		rewards = append(rewards, srv.hurtMob(f, m, p, damage)...)
+		rewards = append(rewards, srv.hurtMob(f, m, p, damage, t.delay)...)
 	}
 	return rewards
 }
@@ -68,7 +69,7 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 // hurtMob takes HP from a monster and kills it if none is left.
 // Port of server/maps/MapleMap.java damageMonster, and of applyDamage and
 // broadcastMobHpBar in server/life/Monster.java.
-func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32) []reward {
+func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32, delay int16) []reward {
 	if damage <= 0 || m.hp <= 0 {
 		return nil
 	}
@@ -84,9 +85,9 @@ func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32) []reward {
 	}
 	switch {
 	case m.info.SelfDestructs && m.hp <= m.info.SelfDestructHP:
-		return srv.killMobBy(f, m, p, m.info.SelfDestructPlays)
+		return srv.killMobBy(f, m, p, m.info.SelfDestructPlays, delay)
 	case m.hp <= 0:
-		return srv.killMobBy(f, m, p, 1)
+		return srv.killMobBy(f, m, p, 1, delay)
 	}
 	return nil
 }
@@ -103,9 +104,9 @@ func (m *mob) addHurt(character int32, damage int64) {
 
 // killMobBy takes a monster off the map that a player has killed. Unlike Java, which gives
 // the exp first, it leaves the rewards to the caller: a player may only be changed by its own
-// session, and without the lock.
-// Port of server/maps/MapleMap.java killMonster, without drops.
-func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int) []reward {
+// session, and without the lock. delay is until what it drops falls, see drops.go.
+// Port of server/maps/MapleMap.java killMonster.
+func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay int16) []reward {
 	m.hp = -1 // what the bar of a dead boss shows
 	f.take(m, srv.now())
 	srv.showBossHP(f, m)
@@ -119,7 +120,7 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int) []rewar
 	m.release()
 	w := killMob(m.oid, animation)
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
-	return rewards
+	return append(rewards, reward{killer: p, loot: srv.lootOf(f, m, p, delay)})
 }
 
 // rewardsFor shares a monster's exp among those who hurt it and are still on its map, each
@@ -160,6 +161,10 @@ func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
 // give gives a player its reward, in its own time if it is not the one that is calling.
 // srv.mu must not be held.
 func (r reward) give() {
+	if r.loot != nil {
+		r.loot.drop(r.killer)
+		return
+	}
 	if r.killer != nil {
 		r.killer.session.gainFromMob(r)
 		return

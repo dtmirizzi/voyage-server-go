@@ -81,7 +81,7 @@ func (t *npcTalk) CanHoldAfterRemoving(item script.ItemStack, removeID, removeQu
 func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64) bool {
 	t.changing()
 	inv := t.p.Char.Inventory(character.ItemInventoryType(item.ID))
-	book := t.game().book
+	book := t.s.srv.book()
 	if inv == nil || !book.itemInfo(item.ID).known {
 		panic(fmt.Sprintf("there is no item %d", item.ID))
 	}
@@ -98,7 +98,7 @@ func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64
 			it.Equip.UpgradeSlots = 3
 		}
 		if randomStats {
-			t.randomizeStats(it.Equip)
+			t.s.srv.randomizeStats(it.Equip)
 		}
 	}
 	if expires >= 0 {
@@ -111,12 +111,12 @@ func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64
 }
 
 // randomizeStats is the port of server/ItemInformationProvider.java randomizeStats.
-func (t *npcTalk) randomizeStats(e *character.Equip) {
+func (srv *Server) randomizeStats(e *character.Equip) {
 	vary := func(limit float64, stats ...*int16) {
 		for _, s := range stats {
 			if *s != 0 {
 				by := int32(min(math.Ceil(float64(*s)*0.1), limit))
-				*s += int16(t.game().random(max(by*2+1, 1)) - by)
+				*s += int16(srv.random(by*2+1) - by)
 			}
 		}
 	}

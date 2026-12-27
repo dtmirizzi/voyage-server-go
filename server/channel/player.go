@@ -2,6 +2,7 @@ package channel
 
 import (
 	"slices"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/net/packet"
@@ -57,6 +58,10 @@ type Player struct {
 
 	mapLoaded bool // the client has loaded its map, so it may leave it
 	chasing   bool // the next map change is to Position and not to the portal
+
+	lastItemMove, lastPetFood, lastCatch, lastCashItem time.Time
+
+	shop *Shop // the one it is in, or nil
 
 	// unsaved is set for good once the items, skills, quests or areas have changed. Until
 	// then saves leave their rows alone.

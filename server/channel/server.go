@@ -68,6 +68,9 @@ type Server struct {
 	mutedMaps map[int32]bool // where only game masters may talk
 	fields    map[fieldKey]*field
 
+	loot  lootTables
+	shops shopCache
+
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
 

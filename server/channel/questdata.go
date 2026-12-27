@@ -27,6 +27,7 @@ type questBook struct {
 	uses   onceMap[int32, itemUse]
 
 	customs string // the customs folder, "" for none
+	custom  onceMap[struct{}, *data.Node]
 }
 
 // openQuestBook reads the server's ASSETS_PATH.
