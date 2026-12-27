@@ -7,6 +7,7 @@ import (
 
 	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/net/packet"
 )
 
 const (
@@ -70,7 +71,9 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	now := srv.now()
 	s.player = p // from here on leaveWorld undoes everything
 	s.ch.AddPlayer()
-	// What waits for the disk or the database comes first: srv.mu is held after that.
+	// What waits for the disk or the database comes first: srv.mu is held after that, and
+	// srv.data must not be used then, as even what it has cached can be behind a file that
+	// another session is reading.
 	info := srv.charInfo(p, s.channel, srv.seeds(), now)
 	notes, err := srv.store.Notes(ctx, c.Name)
 	if err != nil {
@@ -80,8 +83,9 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	if err != nil {
 		s.log.Error("could not look for parcels", "character", c.ID, "err", err)
 	}
+	timers := srv.questTimers(p, now)
 
-	srv.mu.Lock()
+	looks := srv.lockWithLooks(p)
 	defer srv.mu.Unlock()
 	srv.players = append(srv.players, p)
 	s.send(serverMessage(s.ch.ServerMessage())) // 228, in Channel.addPlayer
@@ -93,7 +97,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.send(autoPot(opcodes.Send_AUTO_HP_POT, p.Keys[autoHPKey].Action)) // 255
 	s.send(autoPot(opcodes.Send_AUTO_MP_POT, p.Keys[autoMPKey].Action)) // 258
 
-	srv.enterMap(p) // 260
+	srv.enterMap(p, looks) // 260
 
 	srv.tellBuddies(p, s.channel) // 265
 	for _, b := range p.Buddies { // 266-270
@@ -139,7 +143,9 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	if c.Inventory(character.InventoryEquipped).Item(mountSlot) != nil {
 		s.send(updateMount(c.ID, c.Mount)) // 376
 	}
-	srv.sendQuestTimers(p, now) // 379
+	for _, w := range timers {
+		s.send(w) // 379
+	}
 	if c.GMLevel > 1 {
 		title := "Admin "
 		if c.GMLevel < 6 {
@@ -164,9 +170,51 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.log.Info("player entered", "character", c.ID, "name", c.Name, "map", c.MapID)
 }
 
-// enterMap shows a player to the others on its map, and them to it. srv.mu must be held.
+// knownEquips is GameData with the equipment that was looked up beforehand.
+type knownEquips struct {
+	GameData
+	equips map[int32]EquipInfo
+}
+
+func (k knownEquips) Equip(itemID int32) EquipInfo { return k.equips[itemID] }
+
+// lockWithLooks locks srv.mu once it has the info of all equipment that showing p and the
+// others on its map to each other needs. It returns a server to write their looks with,
+// which does not go to the game data for that.
+//
+// Who is on the map is only known under the lock, and the info must be looked up without
+// it, so this goes on until nobody has come whose equipment is still unknown.
+func (srv *Server) lockWithLooks(p *Player) *Server {
+	known := make(map[int32]EquipInfo)
+	for {
+		var missing []int32
+		need := func(o *Player) {
+			if o.equipsChecked || o.Char.Job.IsGM() {
+				return // wornEquips does not look
+			}
+			for _, it := range o.Char.Inventory(character.InventoryEquipped).Items() {
+				if _, ok := known[it.ItemID]; !ok {
+					missing = append(missing, it.ItemID)
+				}
+			}
+		}
+		srv.mu.Lock()
+		need(p)
+		srv.othersOnMap(p, need)
+		if len(missing) == 0 {
+			return &Server{data: knownEquips{srv.data, known}}
+		}
+		srv.mu.Unlock()
+		for _, id := range missing {
+			known[id] = srv.data.Equip(id)
+		}
+	}
+}
+
+// enterMap shows a player to the others on its map, and them to it. srv.mu must be held,
+// and looks is from lockWithLooks.
 // Port of server/maps/MapleMap.java addPlayer and sendObjectPlacement.
-func (srv *Server) enterMap(p *Player) {
+func (srv *Server) enterMap(p *Player, looks *Server) {
 	for i, pet := range p.Pets {
 		if pet == nil {
 			break
@@ -174,10 +222,10 @@ func (srv *Server) enterMap(p *Player) {
 		pet.Position = p.Map.GroundBelow(p.Position)
 		p.send(showPet(p, i)) // 2409
 	}
-	p.sendExclusions()                                                           // 2414
-	srv.othersOnMap(p, func(o *Player) { o.send(srv.spawnPlayer(o, p, true)) })  // 2450
-	srv.othersOnMap(p, func(o *Player) { p.send(srv.spawnPlayer(p, o, false)) }) // 2453
-	p.send(resetForcedStats())                                                   // 2497
+	p.sendExclusions()                                                             // 2414
+	srv.othersOnMap(p, func(o *Player) { o.send(looks.spawnPlayer(o, p, true)) })  // 2450
+	srv.othersOnMap(p, func(o *Player) { p.send(looks.spawnPlayer(p, o, false)) }) // 2453
+	p.send(resetForcedStats())                                                     // 2497
 }
 
 // sendExclusions sends what the summoned pets do not pick up.
@@ -213,13 +261,14 @@ func (srv *Server) partner(p *Player) *Player {
 	return srv.player(p.world, p.Char.PartnerID)
 }
 
-// sendQuestTimers shows the time left for started quests that have a time limit.
+// questTimers shows the time left for started quests that have a time limit.
 // Port of client/Character.java reloadQuestExpirations.
-func (srv *Server) sendQuestTimers(p *Player, now time.Time) {
+func (srv *Server) questTimers(p *Player, now time.Time) (packets []*packet.Writer) {
 	for _, q := range p.Quests {
 		left := q.ExpiresAt - now.UnixMilli()
 		if q.Status == questStarted && q.ExpiresAt > 0 && left > 0 && srv.data.Quest(q.ID).TimeLimit > 0 {
-			p.send(questTimeLimit(q.ID, int32(left)))
+			packets = append(packets, questTimeLimit(q.ID, int32(left)))
 		}
 	}
+	return packets
 }

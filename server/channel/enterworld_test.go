@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/character"
@@ -273,6 +274,65 @@ func TestSpawnShowsStanceAndFoothold(t *testing.T) {
 	seen = packetsOf(packets, opcodes.Send_SPAWN_PLAYER)
 	if want := "1603c1ff" + "06" + "0000" + "00"; len(seen) != 1 || !strings.Contains(seen[0], want) { // 790, -21-42
 		t.Errorf("the one there got %v, want one with %s", seen, want)
+	}
+}
+
+// lockCheckedData notes the uses of the game data while its server's lock is held.
+type lockCheckedData struct {
+	fakeData
+	srv  *Server
+	mu   sync.Mutex
+	used int
+	bad  []string
+}
+
+func (d *lockCheckedData) check(what string, id int) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.used++
+	if !d.srv.mu.TryLock() {
+		d.bad = append(d.bad, fmt.Sprintf("%s %d", what, id))
+		return
+	}
+	d.srv.mu.Unlock()
+}
+
+func (d *lockCheckedData) Equip(id int32) EquipInfo {
+	d.check("equip", int(id))
+	return d.fakeData.Equip(id)
+}
+
+func (d *lockCheckedData) Quest(id int16) QuestInfo {
+	d.check("quest", int(id))
+	return d.fakeData.Quest(id)
+}
+
+func (d *lockCheckedData) SkillExists(id int32) bool {
+	d.check("skill", int(id))
+	return d.fakeData.SkillExists(id)
+}
+
+// Regression test for F-4: the game data may have to read a file, so nobody uses it while
+// holding the lock that every other session needs. The players come one at a time, so that
+// nobody else can be the one holding it.
+func TestGameDataIsReadWithoutTheLock(t *testing.T) {
+	store := newFakeStore()
+	store.players[210] = func() *Player {
+		p := seedSpouse()
+		p.Quests = []*Quest{{ID: 3900, Status: questStarted, ExpiresAt: testNow.UnixMilli() + 5000}}
+		return p
+	}
+	data := &lockCheckedData{}
+	ts := startServer(t, store, testMaps, data, func(srv *Server) { srv.data, data.srv = data, srv })
+	ts.enter(t, 20, 200)
+	_, packets := ts.enter(t, 21, 210) // and the looks of both are checked
+	if got := packetsOf(packets, opcodes.Send_UPDATE_QUEST_INFO); len(got) != 1 {
+		t.Errorf("quest timers %v, want one", got)
+	}
+	data.mu.Lock()
+	defer data.mu.Unlock()
+	if data.used == 0 || len(data.bad) > 0 {
+		t.Errorf("%d uses, with the lock held: %v", data.used, data.bad)
 	}
 }
 
