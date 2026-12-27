@@ -376,7 +376,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 		s.enableActions()
 	case 7: // mesos: more than 0 takes out
 		meso, have, held := int64(p.ReadInt()), int64(storage.Meso()), int64(c.Meso)
-		if !(meso > 0 && have >= meso || meso < 0 && held >= -meso) {
+		if (meso <= 0 || have < meso) && (meso >= 0 || held < -meso) {
 			if meso == 0 {
 				s.storageError(storageRefused)
 			} else {

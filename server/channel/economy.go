@@ -202,7 +202,6 @@ const (
 )
 
 // Fredrick NPC ID. Port of constants/id/NpcId.java FREDRICK.
-const npcIDFredrick = 9030000
 
 // tradeFee computes MapleStory's progressive trade / shop meso tax.
 // Port of server/Trade.java getFee.
@@ -2915,7 +2914,7 @@ func (s *session) piHandleExit(ctx context.Context, hub *economyHub) error {
 		delete(hub.merchantByChar, p.Char.ID)
 		if hm.ownerID == p.Char.ID {
 			if !hm.open {
-				// Cancelled before opening: close and return items
+				// Canceled before opening: close and return items
 				delete(hub.hiredMerchants, hm.objID)
 				delete(hub.merchantByOwner, p.Char.ID)
 				left := slices.Clone(hm.items)
@@ -3599,11 +3598,14 @@ func (s *session) piHandleMiniGame(hub *economyHub, action byte, r *packet.Reade
 			if g.isOmok {
 				pkt = miniGameStartOmokPacket(g.loser)
 			} else {
-				pairs := 6
-				if g.pieceType == 1 {
+				var pairs int
+				switch g.pieceType {
+				case 1:
 					pairs = 10
-				} else if g.pieceType == 2 {
+				case 2:
 					pairs = 15
+				default:
+					pairs = 6
 				}
 				g.matchesLeft = pairs
 				g.ownerPairs, g.visitPairs = 0, 0
@@ -5143,38 +5145,38 @@ func (s *session) handleMTSOperation(ctx context.Context, r *packet.Reader) erro
 
 func miniRoomErrorPacket(status byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piRoom)
-	w.WriteByte(0)
-	w.WriteByte(status)
+	_ = w.WriteByte(piRoom)
+	_ = w.WriteByte(0)
+	_ = w.WriteByte(status)
 	return w
 }
 
 func tradeStartPacket(tr *tradeSession, number byte, selfLook []byte, selfName string, partner ...any) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piRoom)
+	_ = w.WriteByte(piRoom)
 	if tr.isCash {
-		w.WriteByte(6)
+		_ = w.WriteByte(6)
 	} else {
-		w.WriteByte(3)
+		_ = w.WriteByte(3)
 	}
-	w.WriteByte(2)
-	w.WriteByte(number)
+	_ = w.WriteByte(2)
+	_ = w.WriteByte(number)
 	if number == 1 && len(partner) == 2 {
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 		w.WriteBytes(partner[0].([]byte))
 		w.WriteMapleString(partner[1].(string))
 	}
-	w.WriteByte(number)
+	_ = w.WriteByte(number)
 	w.WriteBytes(selfLook)
 	w.WriteMapleString(selfName)
-	w.WriteByte(0xFF)
+	_ = w.WriteByte(0xFF)
 	return w
 }
 
 func tradePartnerAddPacket(look []byte, name string) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
-	w.WriteByte(1)
+	_ = w.WriteByte(piVisit)
+	_ = w.WriteByte(1)
 	w.WriteBytes(look)
 	w.WriteMapleString(name)
 	return w
@@ -5182,11 +5184,11 @@ func tradePartnerAddPacket(look []byte, name string) *packet.Writer {
 
 func tradeInvitePacket(name string, isCash bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piInvite)
+	_ = w.WriteByte(piInvite)
 	if isCash {
-		w.WriteByte(6)
+		_ = w.WriteByte(6)
 	} else {
-		w.WriteByte(3)
+		_ = w.WriteByte(3)
 	}
 	w.WriteMapleString(name)
 	w.WriteBytes([]byte{0xB7, 0x50, 0x00, 0x00})
@@ -5195,88 +5197,88 @@ func tradeInvitePacket(name string, isCash bool) *packet.Writer {
 
 func tradeDeclinePacket(name string, reason byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piDecline)
-	w.WriteByte(reason)
+	_ = w.WriteByte(piDecline)
+	_ = w.WriteByte(reason)
 	w.WriteMapleString(name)
 	return w
 }
 
 func cashTradeBirthdayPacket(action byte, ok bool, value int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piOpenCash)
-	w.WriteByte(action)
-	w.WriteByte(6)
+	_ = w.WriteByte(piOpenCash)
+	_ = w.WriteByte(action)
+	_ = w.WriteByte(6)
 	w.WriteBool(ok)
 	w.WriteInt(value)
 	if action == 4 {
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 	}
 	return w
 }
 
 func (srv *Server) tradeItemAddPacket(p *Player, number byte, it *character.Item) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piSetItems)
-	w.WriteByte(number)
-	w.WriteByte(byte(it.Position))
+	_ = w.WriteByte(piSetItems)
+	_ = w.WriteByte(number)
+	_ = w.WriteByte(byte(it.Position))
 	srv.addItemDetails(w, p, it)
 	return w
 }
 
 func tradeMesoSetPacket(number byte, meso int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piSetMeso)
-	w.WriteByte(number)
+	_ = w.WriteByte(piSetMeso)
+	_ = w.WriteByte(number)
 	w.WriteInt(meso)
 	return w
 }
 
 func tradeConfirmationPacket() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piConfirm)
+	_ = w.WriteByte(piConfirm)
 	return w
 }
 
 func tradeResultPacket(number, operation byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
-	w.WriteByte(number)
-	w.WriteByte(operation)
+	_ = w.WriteByte(piExit)
+	_ = w.WriteByte(number)
+	_ = w.WriteByte(operation)
 	return w
 }
 
 func tradeChatPacket(name, msg string, seat byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piChat)
-	w.WriteByte(piChatThing)
-	w.WriteByte(seat)
+	_ = w.WriteByte(piChat)
+	_ = w.WriteByte(piChatThing)
+	_ = w.WriteByte(seat)
 	w.WriteMapleString(name + " : " + msg)
 	return w
 }
 
 func (srv *Server) playerShopPacket(p *Player, shop *playerShop, owner bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piRoom)
-	w.WriteByte(4)
-	w.WriteByte(4)
+	_ = w.WriteByte(piRoom)
+	_ = w.WriteByte(4)
+	_ = w.WriteByte(4)
 	if owner {
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 	} else {
-		w.WriteByte(1)
+		_ = w.WriteByte(1)
 	}
-	w.WriteByte(0)
+	_ = w.WriteByte(0)
 	w.WriteBytes(shop.ownerLook)
 	w.WriteMapleString(shop.ownerName)
 	for i, v := range shop.visitors {
 		if v != nil {
-			w.WriteByte(byte(i + 1))
+			_ = w.WriteByte(byte(i + 1))
 			w.WriteBytes(v.look)
 			w.WriteMapleString(v.name)
 		}
 	}
-	w.WriteByte(0xFF)
+	_ = w.WriteByte(0xFF)
 	w.WriteMapleString(shop.description)
-	w.WriteByte(0x10)
+	_ = w.WriteByte(0x10)
 	w.WriteByteInt(len(shop.items))
 	for _, si := range shop.items {
 		w.WriteShort(int(si.bundles))
@@ -5289,7 +5291,7 @@ func (srv *Server) playerShopPacket(p *Player, shop *playerShop, owner bool) *pa
 
 func (srv *Server) playerShopItemUpdatePacket(p *Player, shop *playerShop) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piUpdateMerchant)
+	_ = w.WriteByte(piUpdateMerchant)
 	w.WriteByteInt(len(shop.items))
 	for _, si := range shop.items {
 		w.WriteShort(int(si.bundles))
@@ -5302,7 +5304,7 @@ func (srv *Server) playerShopItemUpdatePacket(p *Player, shop *playerShop) *pack
 
 func playerShopOwnerUpdatePacket(sold soldRecord, pos int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piUpdatePlayerShop)
+	_ = w.WriteByte(piUpdatePlayerShop)
 	w.WriteByteInt(pos)
 	w.WriteShort(int(sold.quantity))
 	w.WriteMapleString(sold.buyer)
@@ -5311,16 +5313,16 @@ func playerShopOwnerUpdatePacket(sold soldRecord, pos int) *packet.Writer {
 
 func playerShopChatPacket(name, msg string, slot byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piChat)
-	w.WriteByte(piChatThing)
-	w.WriteByte(slot)
+	_ = w.WriteByte(piChat)
+	_ = w.WriteByte(piChatThing)
+	_ = w.WriteByte(slot)
 	w.WriteMapleString(name + " : " + msg)
 	return w
 }
 
 func playerShopNewVisitorPacket(look []byte, name string, slot int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteByteInt(slot)
 	w.WriteBytes(look)
 	w.WriteMapleString(name)
@@ -5329,7 +5331,7 @@ func playerShopNewVisitorPacket(look []byte, name string, slot int) *packet.Writ
 
 func playerShopRemoveVisitorPacket(slot int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
+	_ = w.WriteByte(piExit)
 	if slot != 0 {
 		w.WriteShort(slot)
 	}
@@ -5339,11 +5341,11 @@ func playerShopRemoveVisitorPacket(slot int) *packet.Writer {
 func updatePlayerShopBoxPacket(shop *playerShop) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_UPDATE_CHAR_BOX)
 	w.WriteInt(shop.ownerID)
-	w.WriteByte(4)
+	_ = w.WriteByte(4)
 	w.WriteInt(shop.objID)
 	w.WriteMapleString(shop.description)
-	w.WriteByte(0)
-	w.WriteByte(byte(shop.itemID % 100))
+	_ = w.WriteByte(0)
+	_ = w.WriteByte(byte(shop.itemID % 100))
 	cur := 1
 	for _, v := range shop.visitors {
 		if v != nil {
@@ -5351,23 +5353,23 @@ func updatePlayerShopBoxPacket(shop *playerShop) *packet.Writer {
 		}
 	}
 	w.WriteByteInt(cur)
-	w.WriteByte(4)
-	w.WriteByte(0)
+	_ = w.WriteByte(4)
+	_ = w.WriteByte(0)
 	return w
 }
 
 func removePlayerShopBoxPacket(ownerID int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_UPDATE_CHAR_BOX)
 	w.WriteInt(ownerID)
-	w.WriteByte(0)
+	_ = w.WriteByte(0)
 	return w
 }
 
 func (srv *Server) hiredMerchantPacket(p *Player, hm *hiredMerchant, isOwner, firstTime bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piRoom)
-	w.WriteByte(5)
-	w.WriteByte(4)
+	_ = w.WriteByte(piRoom)
+	_ = w.WriteByte(5)
+	_ = w.WriteByte(4)
 	slot := 0
 	if !isOwner {
 		for i, v := range hm.visitors {
@@ -5382,17 +5384,17 @@ func (srv *Server) hiredMerchantPacket(p *Player, hm *hiredMerchant, isOwner, fi
 	w.WriteMapleString("Hired Merchant")
 	for i, v := range hm.visitors {
 		if v != nil {
-			w.WriteByte(byte(i + 1))
+			_ = w.WriteByte(byte(i + 1))
 			w.WriteBytes(v.look)
 			w.WriteMapleString(v.name)
 		}
 	}
-	w.WriteByte(0xFF)
+	_ = w.WriteByte(0xFF)
 	if isOwner {
 		w.WriteShort(len(hm.messages))
 		for _, m := range hm.messages {
 			w.WriteMapleString(m.text)
-			w.WriteByte(m.slot)
+			_ = w.WriteByte(m.slot)
 		}
 	} else {
 		w.WriteShort(0)
@@ -5412,7 +5414,7 @@ func (srv *Server) hiredMerchantPacket(p *Player, hm *hiredMerchant, isOwner, fi
 		w.WriteInt(hm.merchantMesos)
 	}
 	w.WriteMapleString(hm.description)
-	w.WriteByte(0x10)
+	_ = w.WriteByte(0x10)
 	if isOwner {
 		w.WriteInt(hm.merchantMesos)
 	} else {
@@ -5420,7 +5422,7 @@ func (srv *Server) hiredMerchantPacket(p *Player, hm *hiredMerchant, isOwner, fi
 	}
 	w.WriteByteInt(len(hm.items))
 	if len(hm.items) == 0 {
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 	} else {
 		for _, si := range hm.items {
 			w.WriteShort(int(si.bundles))
@@ -5434,7 +5436,7 @@ func (srv *Server) hiredMerchantPacket(p *Player, hm *hiredMerchant, isOwner, fi
 
 func (srv *Server) updateHiredMerchantPacket(p *Player, hm *hiredMerchant, isOwner bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piUpdateMerchant)
+	_ = w.WriteByte(piUpdateMerchant)
 	if isOwner {
 		w.WriteInt(hm.merchantMesos)
 	} else {
@@ -5452,16 +5454,16 @@ func (srv *Server) updateHiredMerchantPacket(p *Player, hm *hiredMerchant, isOwn
 
 func hiredMerchantChatPacket(msg string, slot byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piChat)
-	w.WriteByte(piChatThing)
-	w.WriteByte(slot)
+	_ = w.WriteByte(piChat)
+	_ = w.WriteByte(piChatThing)
+	_ = w.WriteByte(slot)
 	w.WriteMapleString(msg)
 	return w
 }
 
 func hiredMerchantVisitorAddPacket(look []byte, name string, slot int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteByteInt(slot)
 	w.WriteBytes(look)
 	w.WriteMapleString(name)
@@ -5470,7 +5472,7 @@ func hiredMerchantVisitorAddPacket(look []byte, name string, slot int) *packet.W
 
 func hiredMerchantVisitorLeavePacket(slot int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
+	_ = w.WriteByte(piExit)
 	if slot != 0 {
 		w.WriteByteInt(slot)
 	}
@@ -5479,35 +5481,35 @@ func hiredMerchantVisitorLeavePacket(slot int) *packet.Writer {
 
 func leaveHiredMerchantPacket(slot, status byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
-	w.WriteByte(slot)
-	w.WriteByte(status)
+	_ = w.WriteByte(piExit)
+	_ = w.WriteByte(slot)
+	_ = w.WriteByte(status)
 	return w
 }
 
 func hiredMerchantOwnerLeavePacket() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piRealCloseMerchant)
-	w.WriteByte(0)
+	_ = w.WriteByte(piRealCloseMerchant)
+	_ = w.WriteByte(0)
 	return w
 }
 
 func hiredMerchantOwnerMaintenanceLeavePacket() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piRealCloseMerchant)
-	w.WriteByte(5)
+	_ = w.WriteByte(piRealCloseMerchant)
+	_ = w.WriteByte(5)
 	return w
 }
 
 func hiredMerchantMesoTakenPacket() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piMerchantMesoTaken)
+	_ = w.WriteByte(piMerchantMesoTaken)
 	return w
 }
 
 func viewMerchantVisitorHistoryPacket(list []pastVisitor) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piViewVisitors)
+	_ = w.WriteByte(piViewVisitors)
 	w.WriteShort(len(list))
 	for _, v := range list {
 		w.WriteMapleString(v.name)
@@ -5518,7 +5520,7 @@ func viewMerchantVisitorHistoryPacket(list []pastVisitor) *packet.Writer {
 
 func viewMerchantBlacklistPacket(names []string) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piViewBlacklist)
+	_ = w.WriteByte(piViewBlacklist)
 	w.WriteShort(len(names))
 	for _, n := range names {
 		w.WriteMapleString(n)
@@ -5534,10 +5536,10 @@ func spawnHiredMerchantBoxPacket(hm *hiredMerchant) *packet.Writer {
 	w.WriteShort(int(hm.pos.Y))
 	w.WriteShort(0)
 	w.WriteMapleString(hm.ownerName)
-	w.WriteByte(5)
+	_ = w.WriteByte(5)
 	w.WriteInt(hm.objID)
 	w.WriteMapleString(hm.description)
-	w.WriteByte(byte(hm.itemID % 100))
+	_ = w.WriteByte(byte(hm.itemID % 100))
 	w.WriteBytes([]byte{1, 4})
 	return w
 }
@@ -5545,10 +5547,10 @@ func spawnHiredMerchantBoxPacket(hm *hiredMerchant) *packet.Writer {
 func updateHiredMerchantBoxPacket(hm *hiredMerchant) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_UPDATE_HIRED_MERCHANT)
 	w.WriteInt(hm.ownerID)
-	w.WriteByte(5)
+	_ = w.WriteByte(5)
 	w.WriteInt(hm.objID)
 	w.WriteMapleString(hm.description)
-	w.WriteByte(byte(hm.itemID % 100))
+	_ = w.WriteByte(byte(hm.itemID % 100))
 	cur := 1
 	for _, v := range hm.visitors {
 		if v != nil {
@@ -5556,7 +5558,7 @@ func updateHiredMerchantBoxPacket(hm *hiredMerchant) *packet.Writer {
 		}
 	}
 	w.WriteByteInt(cur)
-	w.WriteByte(4)
+	_ = w.WriteByte(4)
 	return w
 }
 
@@ -5568,19 +5570,19 @@ func removeHiredMerchantBoxPacket(ownerID int32) *packet.Writer {
 
 func hiredMerchantBoxPacket() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_ENTRUSTED_SHOP_CHECK_RESULT)
-	w.WriteByte(0x07)
+	_ = w.WriteByte(0x07)
 	return w
 }
 
 func retrieveFirstMessagePacket() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_ENTRUSTED_SHOP_CHECK_RESULT)
-	w.WriteByte(0x09)
+	_ = w.WriteByte(0x09)
 	return w
 }
 
 func fredrickMessagePacket(op byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_FREDRICK_MESSAGE)
-	w.WriteByte(op)
+	_ = w.WriteByte(op)
 	return w
 }
 
@@ -5588,48 +5590,48 @@ func fredrickMessagePacket(op byte) *packet.Writer {
 
 func miniGameRoomPacket(g *miniGame, owner bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piRoom)
-	w.WriteByte(g.roomType())
+	_ = w.WriteByte(piRoom)
+	_ = w.WriteByte(g.roomType())
 	if g.isOmok {
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 	} else {
-		w.WriteByte(2)
+		_ = w.WriteByte(2)
 	}
 	w.WriteBool(!owner)
-	w.WriteByte(0)
+	_ = w.WriteByte(0)
 	w.WriteBytes(g.ownerLook)
 	w.WriteMapleString(g.ownerName)
 	if g.visitorMember != nil {
-		w.WriteByte(1)
+		_ = w.WriteByte(1)
 		w.WriteBytes(g.visitorLook)
 		w.WriteMapleString(g.visitorName)
 	}
-	w.WriteByte(0xFF)
-	w.WriteByte(0)
+	_ = w.WriteByte(0xFF)
+	_ = w.WriteByte(0)
 	w.WriteInt(int32(g.roomType()))
 	w.WriteInt(g.ownerRecord.Wins)
 	w.WriteInt(g.ownerRecord.Ties)
 	w.WriteInt(g.ownerRecord.Losses)
 	w.WriteInt(g.ownerScore)
 	if g.visitorMember != nil {
-		w.WriteByte(1)
+		_ = w.WriteByte(1)
 		w.WriteInt(int32(g.roomType()))
 		w.WriteInt(g.visitorRecord.Wins)
 		w.WriteInt(g.visitorRecord.Ties)
 		w.WriteInt(g.visitorRecord.Losses)
 		w.WriteInt(g.visitorScore)
 	}
-	w.WriteByte(0xFF)
+	_ = w.WriteByte(0xFF)
 	w.WriteMapleString(g.description)
-	w.WriteByte(g.pieceType)
-	w.WriteByte(0)
+	_ = w.WriteByte(g.pieceType)
+	_ = w.WriteByte(0)
 	return w
 }
 
 func miniGameNewVisitorPacket(g *miniGame) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
-	w.WriteByte(1)
+	_ = w.WriteByte(piVisit)
+	_ = w.WriteByte(1)
 	w.WriteBytes(g.visitorLook)
 	w.WriteMapleString(g.visitorName)
 	w.WriteInt(1)
@@ -5642,45 +5644,45 @@ func miniGameNewVisitorPacket(g *miniGame) *packet.Writer {
 
 func miniGameRemoveVisitorPacket() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
-	w.WriteByte(1)
+	_ = w.WriteByte(piExit)
+	_ = w.WriteByte(1)
 	return w
 }
 
 func miniGameClosePacket(visitor bool, typ byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
+	_ = w.WriteByte(piExit)
 	w.WriteBool(visitor)
-	w.WriteByte(typ)
+	_ = w.WriteByte(typ)
 	return w
 }
 
 func miniGameReadyPacket(ready bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
 	if ready {
-		w.WriteByte(piReady)
+		_ = w.WriteByte(piReady)
 	} else {
-		w.WriteByte(piUnReady)
+		_ = w.WriteByte(piUnReady)
 	}
 	return w
 }
 
 func miniGameSimplePacket(action byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(action)
+	_ = w.WriteByte(action)
 	return w
 }
 
 func miniGameStartOmokPacket(loser int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piStart)
+	_ = w.WriteByte(piStart)
 	w.WriteByteInt(loser)
 	return w
 }
 
 func miniGameStartMatchCardPacket(g *miniGame) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piStart)
+	_ = w.WriteByte(piStart)
 	w.WriteByteInt(g.loser)
 	w.WriteByteInt(len(g.cards))
 	for _, c := range g.cards {
@@ -5692,8 +5694,8 @@ func miniGameStartMatchCardPacket(g *miniGame) *packet.Writer {
 func miniGameSkipPacket(owner bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
 	if owner {
-		w.WriteByte(piSkip)
-		w.WriteByte(1)
+		_ = w.WriteByte(piSkip)
+		_ = w.WriteByte(1)
 	} else {
 		w.WriteShort(int(piSkip))
 	}
@@ -5702,16 +5704,16 @@ func miniGameSkipPacket(owner bool) *packet.Writer {
 
 func miniGameMoveOmokPacket(x, y int, piece byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piMoveOmok)
+	_ = w.WriteByte(piMoveOmok)
 	w.WriteInt(int32(x))
 	w.WriteInt(int32(y))
-	w.WriteByte(piece)
+	_ = w.WriteByte(piece)
 	return w
 }
 
 func matchCardSelectPacket(turn, slot, firstSlot, typ int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piSelectCard)
+	_ = w.WriteByte(piSelectCard)
 	w.WriteByteInt(turn)
 	if turn == 1 {
 		w.WriteByteInt(slot)
@@ -5725,7 +5727,7 @@ func matchCardSelectPacket(turn, slot, firstSlot, typ int) *packet.Writer {
 
 func miniGameRetreatResultPacket(accepted bool, count, side int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piAnswerRetreat)
+	_ = w.WriteByte(piAnswerRetreat)
 	w.WriteBool(accepted)
 	if accepted {
 		w.WriteByteInt(count)
@@ -5736,7 +5738,7 @@ func miniGameRetreatResultPacket(accepted bool, count, side int) *packet.Writer 
 
 func miniGameResultPacket(g *miniGame, tie, result, forfeit int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_INTERACTION)
-	w.WriteByte(piGetResult)
+	_ = w.WriteByte(piGetResult)
 	matchType := 0
 	if tie != 0 {
 		matchType = 1
@@ -5746,7 +5748,7 @@ func miniGameResultPacket(g *miniGame, tie, result, forfeit int) *packet.Writer 
 	w.WriteByteInt(matchType)
 	w.WriteBool(result == 2)
 	if matchType == 1 {
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 		w.WriteShort(0)
 		w.WriteInt(g.ownerRecord.Wins)
 		w.WriteInt(g.ownerRecord.Ties)
@@ -5757,7 +5759,7 @@ func miniGameResultPacket(g *miniGame, tie, result, forfeit int) *packet.Writer 
 		w.WriteInt(g.visitorRecord.Ties)
 		w.WriteInt(g.visitorRecord.Losses)
 		w.WriteInt(g.visitorScore)
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 	} else {
 		w.WriteInt(0)
 		w.WriteInt(g.ownerRecord.Wins)
@@ -5776,14 +5778,14 @@ func miniGameResultPacket(g *miniGame, tie, result, forfeit int) *packet.Writer 
 func miniGameBoxPacket(g *miniGame, amount int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_UPDATE_CHAR_BOX)
 	w.WriteInt(g.ownerID)
-	w.WriteByte(g.roomType())
+	_ = w.WriteByte(g.roomType())
 	w.WriteInt(g.objID)
 	w.WriteMapleString(g.description)
 	w.WriteBool(g.password != "")
-	w.WriteByte(g.pieceType)
+	_ = w.WriteByte(g.pieceType)
 	w.WriteByteInt(amount)
-	w.WriteByte(2)
-	w.WriteByte(0)
+	_ = w.WriteByte(2)
+	_ = w.WriteByte(0)
 	return w
 }
 
@@ -5818,7 +5820,7 @@ func (srv *Server) openCashShopPacket(p *Player, accountName string, specials []
 	w := packet.NewOpcodeWriter(op)
 	srv.addCharacterInfo(w, p, srv.now())
 	if !mts {
-		w.WriteByte(1)
+		_ = w.WriteByte(1)
 	}
 	w.WriteMapleString(accountName)
 	if mts {
@@ -5834,14 +5836,14 @@ func (srv *Server) openCashShopPacket(p *Player, accountName string, specials []
 		for _, sc := range specials {
 			w.WriteInt(sc.SN)
 			w.WriteInt(sc.Modifier)
-			w.WriteByte(sc.Info)
+			_ = w.WriteByte(sc.Info)
 		}
 		w.WriteZeroBytes(121)
 		// 8 tabs x 2 genders x 5 bestsellers (empty zeroes when none recorded yet)
 		w.WriteZeroBytes(8 * 2 * 5 * 12)
 		w.WriteInt(0)
 		w.WriteShort(0)
-		w.WriteByte(0)
+		_ = w.WriteByte(0)
 		w.WriteInt(75)
 	}
 	return w
@@ -5857,7 +5859,7 @@ func showCashPacket(nxCredit, maplePoint, nxPrepaid int32) *packet.Writer {
 
 func showCashInventoryPacket(items []*character.Item, accountID int32, storageSlots, charSlots int16) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x4B)
+	_ = w.WriteByte(0x4B)
 	w.WriteShort(len(items))
 	for _, it := range items {
 		addCashItemInformation(w, it, accountID, nil)
@@ -5869,7 +5871,7 @@ func showCashInventoryPacket(items []*character.Item, accountID int32, storageSl
 
 func showGiftsPacket(gifts []cashGift) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x4D)
+	_ = w.WriteByte(0x4D)
 	w.WriteShort(len(gifts))
 	for _, g := range gifts {
 		msg := g.Message
@@ -5881,9 +5883,9 @@ func showGiftsPacket(gifts []cashGift) *packet.Writer {
 func showWishListPacket(sns []int32, update bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
 	if update {
-		w.WriteByte(0x55)
+		_ = w.WriteByte(0x55)
 	} else {
-		w.WriteByte(0x4F)
+		_ = w.WriteByte(0x4F)
 	}
 	for i := 0; i < 10; i++ {
 		if i < len(sns) {
@@ -5897,14 +5899,14 @@ func showWishListPacket(sns []int32, update bool) *packet.Writer {
 
 func showBoughtCashItemPacket(it *character.Item, accountID int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x57)
+	_ = w.WriteByte(0x57)
 	addCashItemInformation(w, it, accountID, nil)
 	return w
 }
 
 func showBoughtCashPackagePacket(items []*character.Item, accountID int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x89)
+	_ = w.WriteByte(0x89)
 	w.WriteByteInt(len(items))
 	for _, it := range items {
 		addCashItemInformation(w, it, accountID, nil)
@@ -5915,25 +5917,25 @@ func showBoughtCashPackagePacket(items []*character.Item, accountID int32) *pack
 
 func showBoughtQuestItemPacket(itemID int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x8D)
+	_ = w.WriteByte(0x8D)
 	w.WriteInt(1)
 	w.WriteShort(1)
-	w.WriteByte(0x0B)
-	w.WriteByte(0)
+	_ = w.WriteByte(0x0B)
+	_ = w.WriteByte(0)
 	w.WriteInt(itemID)
 	return w
 }
 
 func showCashShopMessagePacket(code byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x5C)
-	w.WriteByte(code)
+	_ = w.WriteByte(0x5C)
+	_ = w.WriteByte(code)
 	return w
 }
 
 func showGiftSucceedPacket(to string, entry cashCatalogEntry) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x5E)
+	_ = w.WriteByte(0x5E)
 	w.WriteMapleString(to)
 	w.WriteInt(entry.ItemID)
 	w.WriteShort(int(entry.Count))
@@ -5943,14 +5945,14 @@ func showGiftSucceedPacket(to string, entry cashCatalogEntry) *packet.Writer {
 
 func showGiftFailedPacket(reason byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x5F)
-	w.WriteByte(reason)
+	_ = w.WriteByte(0x5F)
+	_ = w.WriteByte(reason)
 	return w
 }
 
 func showBoughtInventorySlotsPacket(invType character.InventoryType, slots int16) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x60)
+	_ = w.WriteByte(0x60)
 	w.WriteByteInt(int(invType))
 	w.WriteShort(int(slots))
 	return w
@@ -5958,7 +5960,7 @@ func showBoughtInventorySlotsPacket(invType character.InventoryType, slots int16
 
 func (srv *Server) takeFromCashInventoryPacket(p *Player, it *character.Item) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x68)
+	_ = w.WriteByte(0x68)
 	w.WriteShort(int(it.Position))
 	srv.addItemDetails(w, p, it)
 	return w
@@ -5966,14 +5968,14 @@ func (srv *Server) takeFromCashInventoryPacket(p *Player, it *character.Item) *p
 
 func putIntoCashInventoryPacket(it *character.Item, accountID int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x6A)
+	_ = w.WriteByte(0x6A)
 	addCashItemInformation(w, it, accountID, nil)
 	return w
 }
 
 func showCouponRedeemedItemsPacket(accountID, maplePoints, mesos int32, cashItems []*character.Item, regItems [][2]int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
-	w.WriteByte(0x59)
+	_ = w.WriteByte(0x59)
 	if len(cashItems) > 255 {
 		cashItems = cashItems[:255]
 	}
@@ -6016,24 +6018,24 @@ func (srv *Server) addMTSItemInfo(w *packet.Writer, p *Player, it *mtsItem) {
 
 func (srv *Server) sendMTSPacket(p *Player, items []*mtsItem, tab, itemType, page, pages int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(0x15)
+	_ = w.WriteByte(0x15)
 	w.WriteInt(int32(pages * mtsPageSize))
 	w.WriteInt(int32(len(items)))
 	w.WriteInt(int32(tab))
 	w.WriteInt(int32(itemType))
 	w.WriteInt(int32(page))
-	w.WriteByte(1)
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
+	_ = w.WriteByte(1)
 	for _, it := range items {
 		srv.addMTSItemInfo(w, p, it)
 	}
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	return w
 }
 
 func (srv *Server) mtsNotYetSoldPacket(p *Player, items []*mtsItem) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(0x23)
+	_ = w.WriteByte(0x23)
 	w.WriteInt(int32(len(items)))
 	for _, it := range items {
 		srv.addMTSItemInfo(w, p, it)
@@ -6043,19 +6045,19 @@ func (srv *Server) mtsNotYetSoldPacket(p *Player, items []*mtsItem) *packet.Writ
 
 func (srv *Server) mtsTransferInventoryPacket(p *Player, items []*mtsItem) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(0x21)
+	_ = w.WriteByte(0x21)
 	w.WriteInt(int32(len(items)))
 	for _, it := range items {
 		srv.addMTSItemInfo(w, p, it)
 	}
 	w.WriteInt(0)
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	return w
 }
 
 func (srv *Server) mtsBuyListPacket(p *Player, items []*mtsItem) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(0x2D)
+	_ = w.WriteByte(0x2D)
 	w.WriteInt(int32(len(items)))
 	for _, it := range items {
 		srv.addMTSItemInfo(w, p, it)
@@ -6065,7 +6067,7 @@ func (srv *Server) mtsBuyListPacket(p *Player, items []*mtsItem) *packet.Writer 
 
 func mtsConfirmTransferPacket(invType, pos int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(0x27)
+	_ = w.WriteByte(0x27)
 	w.WriteInt(int32(invType))
 	w.WriteInt(int32(pos))
 	return w
@@ -6073,14 +6075,14 @@ func mtsConfirmTransferPacket(invType, pos int) *packet.Writer {
 
 func mtsResultPacket(mode byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(mode)
+	_ = w.WriteByte(mode)
 	return w
 }
 
 func mtsResultCodePacket(mode, code byte) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(mode)
-	w.WriteByte(code)
+	_ = w.WriteByte(mode)
+	_ = w.WriteByte(code)
 	return w
 }
 
@@ -6090,7 +6092,7 @@ func mtsFailBuyPacket() *packet.Writer {
 
 func mtsWantedListingOverPacket(nx, items int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MTS_OPERATION)
-	w.WriteByte(0x3D)
+	_ = w.WriteByte(0x3D)
 	w.WriteInt(nx)
 	w.WriteInt(items)
 	return w

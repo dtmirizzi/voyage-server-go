@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/dop251/goja"
+
 	"github.com/dtmirizzi/voyage-go/character"
 )
 

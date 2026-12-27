@@ -127,16 +127,6 @@ func findPacket(pkts [][]byte, op opcodes.SendOpcode) []byte {
 	return nil
 }
 
-func findPackets(pkts [][]byte, op opcodes.SendOpcode) [][]byte {
-	var out [][]byte
-	for _, b := range pkts {
-		if len(b) >= 2 && opcodes.SendOpcode(uint16(b[0])|uint16(b[1])<<8) == op {
-			out = append(out, b)
-		}
-	}
-	return out
-}
-
 func findSubOp(pkts [][]byte, op opcodes.SendOpcode, sub byte) []byte {
 	for _, b := range pkts {
 		if len(b) >= 3 && opcodes.SendOpcode(uint16(b[0])|uint16(b[1])<<8) == op && b[2] == sub {
@@ -205,8 +195,8 @@ func TestTradeFullAndTax(t *testing.T) {
 
 	// Alice creates trade (type 3)
 	w := request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piCreate)
-	w.WriteByte(3)
+	_ = w.WriteByte(piCreate)
+	_ = w.WriteByte(3)
 	alice.send(w)
 	if pkts, _ := alice.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piRoom) == nil {
 		t.Fatalf("Alice did not receive trade room open")
@@ -214,7 +204,7 @@ func TestTradeFullAndTax(t *testing.T) {
 
 	// Alice invites Bob
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piInvite)
+	_ = w.WriteByte(piInvite)
 	w.WriteInt(102)
 	alice.send(w)
 	if pkts, _ := bob.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piInvite) == nil {
@@ -223,7 +213,7 @@ func TestTradeFullAndTax(t *testing.T) {
 
 	// Bob accepts via VISIT (0x50B7)
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(0x50B7)
 	bob.send(w)
 	if pkts, _ := bob.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piRoom) == nil {
@@ -235,7 +225,7 @@ func TestTradeFullAndTax(t *testing.T) {
 
 	// Trade chat
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piChat)
+	_ = w.WriteByte(piChat)
 	w.WriteMapleString("hello bob")
 	alice.send(w)
 	if pkts, _ := bob.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piChat) == nil {
@@ -245,29 +235,29 @@ func TestTradeFullAndTax(t *testing.T) {
 
 	// Alice puts 4x Red Potion (inv=2, slot=1) & 1,000,000 mesos
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piSetItems)
-	w.WriteByte(byte(character.InventoryUse))
+	_ = w.WriteByte(piSetItems)
+	_ = w.WriteByte(byte(character.InventoryUse))
 	w.WriteShort(1)
 	w.WriteShort(4)
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	alice.send(w)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piSetMeso)
+	_ = w.WriteByte(piSetMeso)
 	w.WriteInt(1_000_000)
 	alice.send(w)
 
 	// Bob puts 3x Blue Snail Shell (inv=4, slot=1) & 100,000 mesos
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piSetItems)
-	w.WriteByte(byte(character.InventoryEtc))
+	_ = w.WriteByte(piSetItems)
+	_ = w.WriteByte(byte(character.InventoryEtc))
 	w.WriteShort(1)
 	w.WriteShort(3)
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	bob.send(w)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piSetMeso)
+	_ = w.WriteByte(piSetMeso)
 	w.WriteInt(100_000)
 	bob.send(w)
 
@@ -280,13 +270,13 @@ func TestTradeFullAndTax(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		c := request(opcodes.Recv_PLAYER_INTERACTION)
-		c.WriteByte(piConfirm)
+		_ = c.WriteByte(piConfirm)
 		alice.send(c)
 	}()
 	go func() {
 		defer wg.Done()
 		c := request(opcodes.Recv_PLAYER_INTERACTION)
-		c.WriteByte(piConfirm)
+		_ = c.WriteByte(piConfirm)
 		bob.send(c)
 	}()
 	wg.Wait()
@@ -334,19 +324,19 @@ func TestTradeCancelReturnsEscrow(t *testing.T) {
 	bob, _ := loginEconPlayer(t, ts, fs, mem, mkBob)
 
 	w := request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piCreate)
-	w.WriteByte(3)
+	_ = w.WriteByte(piCreate)
+	_ = w.WriteByte(3)
 	alice.send(w)
 	alice.receiveAll(50 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piInvite)
+	_ = w.WriteByte(piInvite)
 	w.WriteInt(112)
 	alice.send(w)
 	bob.receiveAll(50 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(0x50B7)
 	bob.send(w)
 	alice.receiveAll(50 * time.Millisecond)
@@ -354,20 +344,20 @@ func TestTradeCancelReturnsEscrow(t *testing.T) {
 
 	// Escrow item & mesos from Alice, mesos from Bob
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piSetItems)
-	w.WriteByte(byte(character.InventoryUse))
+	_ = w.WriteByte(piSetItems)
+	_ = w.WriteByte(byte(character.InventoryUse))
 	w.WriteShort(1)
 	w.WriteShort(5)
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	alice.send(w)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piSetMeso)
+	_ = w.WriteByte(piSetMeso)
 	w.WriteInt(200_000)
 	alice.send(w)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piSetMeso)
+	_ = w.WriteByte(piSetMeso)
 	w.WriteInt(150_000)
 	bob.send(w)
 
@@ -376,7 +366,7 @@ func TestTradeCancelReturnsEscrow(t *testing.T) {
 
 	// Alice cancels
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
+	_ = w.WriteByte(piExit)
 	alice.send(w)
 	alice.receiveAll(80 * time.Millisecond)
 	bob.receiveAll(80 * time.Millisecond)
@@ -401,9 +391,9 @@ func TestCashTradeBirthdayStep(t *testing.T) {
 
 	// Wrong birthday
 	w := request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piOpenCash)
-	w.WriteByte(0)
-	w.WriteByte(6)
+	_ = w.WriteByte(piOpenCash)
+	_ = w.WriteByte(0)
+	_ = w.WriteByte(6)
 	w.WriteInt(20000101)
 	w.WriteInt(999)
 	alice.send(w)
@@ -415,9 +405,9 @@ func TestCashTradeBirthdayStep(t *testing.T) {
 
 	// Correct birthday
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piOpenCash)
-	w.WriteByte(0)
-	w.WriteByte(6)
+	_ = w.WriteByte(piOpenCash)
+	_ = w.WriteByte(0)
+	_ = w.WriteByte(6)
 	w.WriteInt(19950824)
 	w.WriteInt(999)
 	alice.send(w)
@@ -458,10 +448,10 @@ func TestPlayerShopLifecycle(t *testing.T) {
 
 	// Create personal shop in FM room 1
 	w := request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piCreate)
-	w.WriteByte(4)
+	_ = w.WriteByte(piCreate)
+	_ = w.WriteByte(4)
 	w.WriteMapleString("Best Potions")
-	w.WriteByte(0)
+	_ = w.WriteByte(0)
 	w.WriteShort(1)
 	w.WriteInt(5140000)
 	owner.send(w)
@@ -469,8 +459,8 @@ func TestPlayerShopLifecycle(t *testing.T) {
 
 	// Add 2 items: 2 bundles of 5x Red Potion at 100,000 each, and 1 bundle of 5x Shell at 50,000
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piAddItem)
-	w.WriteByte(byte(character.InventoryUse))
+	_ = w.WriteByte(piAddItem)
+	_ = w.WriteByte(byte(character.InventoryUse))
 	w.WriteShort(1)
 	w.WriteShort(2)
 	w.WriteShort(5)
@@ -478,8 +468,8 @@ func TestPlayerShopLifecycle(t *testing.T) {
 	owner.send(w)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piAddItem)
-	w.WriteByte(byte(character.InventoryEtc))
+	_ = w.WriteByte(piAddItem)
+	_ = w.WriteByte(byte(character.InventoryEtc))
 	w.WriteShort(1)
 	w.WriteShort(1)
 	w.WriteShort(5)
@@ -489,7 +479,7 @@ func TestPlayerShopLifecycle(t *testing.T) {
 
 	// Remove second item (index 1) -> returns 5x 4000000 to owner
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piRemoveItem)
+	_ = w.WriteByte(piRemoveItem)
 	w.WriteShort(1)
 	owner.send(w)
 	owner.receiveAll(80 * time.Millisecond)
@@ -499,7 +489,7 @@ func TestPlayerShopLifecycle(t *testing.T) {
 
 	// Open store -> broadcasts UPDATE_CHAR_BOX with shop objID
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piOpenStore)
+	_ = w.WriteByte(piOpenStore)
 	owner.send(w)
 	pkts, _ := buyer.receiveAll(80 * time.Millisecond)
 	boxPkt := findPacket(pkts, opcodes.Send_UPDATE_CHAR_BOX)
@@ -515,41 +505,41 @@ func TestPlayerShopLifecycle(t *testing.T) {
 
 	// Troll visits, owner bans troll (slot 1)
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(shopObjID)
 	troll.send(w)
 	troll.receiveAll(60 * time.Millisecond)
 	owner.receiveAll(60 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piBanPlayer)
-	w.WriteByte(1)
+	_ = w.WriteByte(piBanPlayer)
+	_ = w.WriteByte(1)
 	owner.send(w)
 	troll.receiveAll(60 * time.Millisecond)
 	owner.receiveAll(60 * time.Millisecond)
 
 	// Banned troll tries to revisit -> error 17
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(shopObjID)
 	troll.send(w)
 	tPkts, _ := troll.receiveAll(80 * time.Millisecond)
 	errPkt := findSubOp(tPkts, opcodes.Send_PLAYER_INTERACTION, piRoom)
-	if errPkt == nil || len(errPkt) < 5 || errPkt[4] != 17 {
+	if len(errPkt) < 5 || errPkt[4] != 17 {
 		t.Fatalf("expected ban error 17, got %x", errPkt)
 	}
 
 	// Buyer visits and buys all 2 bundles (total 200,000 mesos -> tax 1,600 -> owner gets 198,400)
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(shopObjID)
 	buyer.send(w)
 	buyer.receiveAll(60 * time.Millisecond)
 	owner.receiveAll(60 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piBuy)
-	w.WriteByte(0)
+	_ = w.WriteByte(piBuy)
+	_ = w.WriteByte(0)
 	w.WriteShort(2)
 	buyer.send(w)
 	buyer.receiveAll(100 * time.Millisecond)
@@ -585,12 +575,12 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 
 	// --- Omok with password ---
 	w := request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piCreate)
-	w.WriteByte(1) // Omok
+	_ = w.WriteByte(piCreate)
+	_ = w.WriteByte(1) // Omok
 	w.WriteMapleString("Omok Duel")
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	w.WriteMapleString("secret")
-	w.WriteByte(0)
+	_ = w.WriteByte(0)
 	p1.send(w)
 	pkts, _ := p1.receiveAll(80 * time.Millisecond)
 	box := findPacket(pkts, opcodes.Send_UPDATE_CHAR_BOX)
@@ -605,9 +595,9 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 
 	// Wrong password -> error 22
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(objID)
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	w.WriteMapleString("wrong")
 	p2.send(w)
 	if rpkts, _ := p2.receiveAll(80 * time.Millisecond); findSubOp(rpkts, opcodes.Send_PLAYER_INTERACTION, piRoom) == nil {
@@ -616,9 +606,9 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 
 	// Right password -> join
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(objID)
-	w.WriteByte(1)
+	_ = w.WriteByte(1)
 	w.WriteMapleString("secret")
 	p2.send(w)
 	p1.receiveAll(60 * time.Millisecond)
@@ -626,13 +616,13 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 
 	// Ready + Start
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piReady)
+	_ = w.WriteByte(piReady)
 	p2.send(w)
 	p1.receiveAll(50 * time.Millisecond)
 	p2.receiveAll(50 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piStart)
+	_ = w.WriteByte(piStart)
 	p1.send(w)
 	if spkts, _ := p2.receiveAll(60 * time.Millisecond); findSubOp(spkts, opcodes.Send_PLAYER_INTERACTION, piStart) == nil {
 		t.Fatalf("visitor did not receive Omok start")
@@ -642,10 +632,10 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 	// Play 5-in-a-row for owner (row 0, cols 0..4) while visitor plays row 1 cols 0..3
 	for i := 0; i < 5; i++ {
 		mv := request(opcodes.Recv_PLAYER_INTERACTION)
-		mv.WriteByte(piMoveOmok)
+		_ = mv.WriteByte(piMoveOmok)
 		mv.WriteInt(int32(i))
 		mv.WriteInt(0)
-		mv.WriteByte(1)
+		_ = mv.WriteByte(1)
 		p1.send(mv)
 		resPkts, _ := p1.receiveAll(60 * time.Millisecond)
 		p2.receiveAll(60 * time.Millisecond)
@@ -656,10 +646,10 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 			break
 		}
 		mv2 := request(opcodes.Recv_PLAYER_INTERACTION)
-		mv2.WriteByte(piMoveOmok)
+		_ = mv2.WriteByte(piMoveOmok)
 		mv2.WriteInt(int32(i))
 		mv2.WriteInt(1)
-		mv2.WriteByte(2)
+		_ = mv2.WriteByte(2)
 		p2.send(mv2)
 		p1.receiveAll(60 * time.Millisecond)
 		p2.receiveAll(60 * time.Millisecond)
@@ -667,18 +657,18 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 
 	// Owner closes Omok room
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piExit)
+	_ = w.WriteByte(piExit)
 	p1.send(w)
 	p1.receiveAll(60 * time.Millisecond)
 	p2.receiveAll(60 * time.Millisecond)
 
 	// --- MatchCard ---
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piCreate)
-	w.WriteByte(2) // MatchCard
+	_ = w.WriteByte(piCreate)
+	_ = w.WriteByte(2) // MatchCard
 	w.WriteMapleString("Cards")
-	w.WriteByte(0)
-	w.WriteByte(0) // 12 cards (6 pairs)
+	_ = w.WriteByte(0)
+	_ = w.WriteByte(0) // 12 cards (6 pairs)
 	p1.send(w)
 	pkts, _ = p1.receiveAll(60 * time.Millisecond)
 	box = findPacket(pkts, opcodes.Send_UPDATE_CHAR_BOX)
@@ -689,20 +679,20 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 	p2.receiveAll(50 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(mcID)
 	p2.send(w)
 	p1.receiveAll(50 * time.Millisecond)
 	p2.receiveAll(50 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piReady)
+	_ = w.WriteByte(piReady)
 	p2.send(w)
 	p1.receiveAll(50 * time.Millisecond)
 	p2.receiveAll(50 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piStart)
+	_ = w.WriteByte(piStart)
 	p1.send(w)
 	if spkts, _ := p1.receiveAll(60 * time.Millisecond); findSubOp(spkts, opcodes.Send_PLAYER_INTERACTION, piStart) == nil {
 		t.Fatalf("no MatchCard start packet")
@@ -711,14 +701,14 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 
 	// Select matching pair (slots 0 and 1 both have card 0)
 	s1 := request(opcodes.Recv_PLAYER_INTERACTION)
-	s1.WriteByte(piSelectCard)
-	s1.WriteByte(1)
-	s1.WriteByte(0)
+	_ = s1.WriteByte(piSelectCard)
+	_ = s1.WriteByte(1)
+	_ = s1.WriteByte(0)
 	p1.send(s1)
 	s2 := request(opcodes.Recv_PLAYER_INTERACTION)
-	s2.WriteByte(piSelectCard)
-	s2.WriteByte(0)
-	s2.WriteByte(1)
+	_ = s2.WriteByte(piSelectCard)
+	_ = s2.WriteByte(0)
+	_ = s2.WriteByte(1)
 	p1.send(s2)
 	if pkts, _ := p1.receiveAll(60 * time.Millisecond); findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piSelectCard) == nil {
 		t.Fatalf("no MatchCard select response")
@@ -727,7 +717,7 @@ func TestMiniGameOmokAndMatchCard(t *testing.T) {
 
 	// Give up -> result packet
 	gu := request(opcodes.Recv_PLAYER_INTERACTION)
-	gu.WriteByte(piGiveUp)
+	_ = gu.WriteByte(piGiveUp)
 	p2.send(gu)
 	if pkts, _ := p1.receiveAll(60 * time.Millisecond); findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piGetResult) == nil {
 		t.Fatalf("no MatchCard give-up result packet")
@@ -776,8 +766,8 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 
 	// 3. Buy single item (0x03) using NX Credit (1000)
 	w := request(opcodes.Recv_CASHSHOP_OPERATION)
-	w.WriteByte(csOpBuy)
-	w.WriteByte(0)
+	_ = w.WriteByte(csOpBuy)
+	_ = w.WriteByte(0)
 	w.WriteInt(cashNXCredit)
 	w.WriteInt(100001)
 	alice.send(w)
@@ -795,8 +785,8 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 
 	// 4. Buy package (0x1E) using Maple Points (1200) -> adds 2 items
 	w = request(opcodes.Recv_CASHSHOP_OPERATION)
-	w.WriteByte(csOpBuyPackage)
-	w.WriteByte(0)
+	_ = w.WriteByte(csOpBuyPackage)
+	_ = w.WriteByte(0)
 	w.WriteInt(cashMaplePoint)
 	w.WriteInt(200001)
 	alice.send(w)
@@ -815,7 +805,7 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 
 	// 5. Take from CS locker (0x0D) -> Put back into CS locker (0x0E)
 	w = request(opcodes.Recv_CASHSHOP_OPERATION)
-	w.WriteByte(csOpTakeFromCS)
+	_ = w.WriteByte(csOpTakeFromCS)
 	w.WriteLong(boughtUniqueID)
 	alice.send(w)
 	pkts, _ = alice.receiveAll(80 * time.Millisecond)
@@ -827,9 +817,9 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 	}
 
 	w = request(opcodes.Recv_CASHSHOP_OPERATION)
-	w.WriteByte(csOpPutIntoCS)
+	_ = w.WriteByte(csOpPutIntoCS)
 	w.WriteLong(boughtUniqueID)
-	w.WriteByte(byte(character.InventoryCash))
+	_ = w.WriteByte(byte(character.InventoryCash))
 	alice.send(w)
 	pkts, _ = alice.receiveAll(80 * time.Millisecond)
 	if findSubOp(pkts, opcodes.Send_CASHSHOP_OPERATION, 0x6A) == nil {
@@ -838,7 +828,7 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 
 	// 6. Update wishlist (0x05)
 	w = request(opcodes.Recv_CASHSHOP_OPERATION)
-	w.WriteByte(csOpWishlist)
+	_ = w.WriteByte(csOpWishlist)
 	w.WriteInt(100001)
 	w.WriteInt(100002)
 	for i := 2; i < 10; i++ {
@@ -856,11 +846,11 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 
 	// 7. Expand Equip slots (0x06): +4 slots for 4000 NX Credit
 	w = request(opcodes.Recv_CASHSHOP_OPERATION)
-	w.WriteByte(csOpExpandSlots)
-	w.WriteByte(0)
+	_ = w.WriteByte(csOpExpandSlots)
+	_ = w.WriteByte(0)
 	w.WriteInt(cashNXCredit)
-	w.WriteByte(0)
-	w.WriteByte(byte(character.InventoryEquip))
+	_ = w.WriteByte(0)
+	_ = w.WriteByte(byte(character.InventoryEquip))
 	alice.send(w)
 	pkts, _ = alice.receiveAll(80 * time.Millisecond)
 	if findSubOp(pkts, opcodes.Send_CASHSHOP_OPERATION, 0x60) == nil {
@@ -873,7 +863,7 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 	// 8. Gift errors (bad birthday -> 0xC4, self-gift -> 0xA8, missing -> 0xA9) & success (-> 0x5E)
 	sendGift := func(bday int32, to string) []byte {
 		gw := request(opcodes.Recv_CASHSHOP_OPERATION)
-		gw.WriteByte(csOpGift)
+		_ = gw.WriteByte(csOpGift)
 		gw.WriteInt(bday)
 		gw.WriteInt(100001)
 		gw.WriteMapleString(to)
@@ -902,7 +892,7 @@ func TestCashShopBuyPackageGiftWishlistSlotsLocker(t *testing.T) {
 	bob.send(request(opcodes.Recv_ENTER_CASHSHOP))
 	bPkts, _ := bob.receiveAll(100 * time.Millisecond)
 	gPkt := findSubOp(bPkts, opcodes.Send_CASHSHOP_OPERATION, 0x4D)
-	if gPkt == nil || len(gPkt) < 5 || (uint16(gPkt[3])|uint16(gPkt[4])<<8) != 1 {
+	if len(gPkt) < 5 || (uint16(gPkt[3])|uint16(gPkt[4])<<8) != 1 {
 		t.Fatalf("Bob did not receive 1 gift in 0x4D packet: %x", gPkt)
 	}
 	bobLocker, _ := mem.LoadCashLocker(context.Background(), character.StoreCashExplorer, 4002)
@@ -1026,7 +1016,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 
 	// 1. Seller lists fixed-price item (5x Red Potion for 1000 NX)
 	w := request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(2)
+	_ = w.WriteByte(2)
 	w.WriteInt(int32(character.InventoryUse))
 	w.WriteInt(2000000)
 	w.WriteShort(1)
@@ -1043,7 +1033,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 
 	// Buyer adds to cart (op=9) and buys from cart (op=17) -> cost = 1000 + 570 = 1570
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(9)
+	_ = w.WriteByte(9)
 	w.WriteInt(1)
 	buyer.send(w)
 	if pkts, _ := buyer.receiveAll(60 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x29) == nil {
@@ -1051,7 +1041,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 	}
 
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(17)
+	_ = w.WriteByte(17)
 	w.WriteInt(1)
 	buyer.send(w)
 	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x33) == nil {
@@ -1065,7 +1055,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 
 	// Buyer takes item home from transfer inventory (op=8)
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(8)
+	_ = w.WriteByte(8)
 	w.WriteInt(1)
 	buyer.send(w)
 	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x27) == nil {
@@ -1077,7 +1067,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 
 	// 2. Auction (op=18) -> Bid (op=19) -> Outbid refund -> BuyNow (op=20)
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(18)
+	_ = w.WriteByte(18)
 	w.WriteInt(int32(character.InventoryEtc))
 	w.WriteInt(4000000)
 	w.WriteShort(1)
@@ -1092,7 +1082,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 	// Buyer bids 1000 (holds 1570)
 	bPreBefore := bAcct.NXPrepaid
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(19)
+	_ = w.WriteByte(19)
 	w.WriteInt(2)
 	w.WriteInt(1000)
 	buyer.send(w)
@@ -1100,7 +1090,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 
 	// Bidder2 outbids with 1200 -> Buyer refunded 1570!
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(19)
+	_ = w.WriteByte(19)
 	w.WriteInt(2)
 	w.WriteInt(1200)
 	bidder2.send(w)
@@ -1112,7 +1102,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 
 	// Buyer uses BuyNow (3000 + fee 710 = 3710) -> Bidder2 refunded, Seller credited 3000
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(20)
+	_ = w.WriteByte(20)
 	w.WriteInt(2)
 	buyer.send(w)
 	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x33) == nil {
@@ -1125,7 +1115,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 
 	// 3. Wanted request (op=4) -> Offer (op=3) -> BuyList (op=11) -> Accept Offer (op=12)
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(4)
+	_ = w.WriteByte(4)
 	w.WriteInt(4000001)
 	w.WriteInt(500)
 	w.WriteShort(5)
@@ -1136,7 +1126,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 	} // wanted ID = 3
 
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(3)
+	_ = w.WriteByte(3)
 	w.WriteInt(3)
 	w.WriteInt(int32(character.InventoryEtc))
 	w.WriteShort(2) // slot 2 has 4000001
@@ -1147,7 +1137,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 	} // offer ID = 4
 
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(11)
+	_ = w.WriteByte(11)
 	w.WriteInt(3)
 	buyer.send(w)
 	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x2D) == nil {
@@ -1155,7 +1145,7 @@ func TestMTSFullLifecycle(t *testing.T) {
 	}
 
 	w = request(opcodes.Recv_MTS_OPERATION)
-	w.WriteByte(12)
+	_ = w.WriteByte(12)
 	w.WriteInt(4)
 	buyer.send(w)
 	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x35) == nil {
@@ -1205,18 +1195,18 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 
 	// 2. Create Hired Merchant -> Put item -> Open merchant
 	w := request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piCreate)
-	w.WriteByte(5)
+	_ = w.WriteByte(piCreate)
+	_ = w.WriteByte(5)
 	w.WriteMapleString("Auto Store")
-	w.WriteByte(0)
+	_ = w.WriteByte(0)
 	w.WriteShort(1)
 	w.WriteInt(5030000)
 	owner.send(w)
 	owner.receiveAll(80 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piPutItem)
-	w.WriteByte(byte(character.InventoryUse))
+	_ = w.WriteByte(piPutItem)
+	_ = w.WriteByte(byte(character.InventoryUse))
 	w.WriteShort(1)
 	w.WriteShort(2)
 	w.WriteShort(5)
@@ -1225,9 +1215,9 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 	owner.receiveAll(80 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piOpenCash)
-	w.WriteByte(0)
-	w.WriteByte(5)
+	_ = w.WriteByte(piOpenCash)
+	_ = w.WriteByte(0)
+	_ = w.WriteByte(5)
 	owner.send(w)
 	pkts, _ := buyer.receiveAll(80 * time.Millisecond)
 	spawnPkt := findPacket(pkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -1247,14 +1237,14 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 
 	// 3. Buyer visits & buys 1 bundle (100,000 mesos -> tax 800 -> merchantMesos 99,200)
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piVisit)
+	_ = w.WriteByte(piVisit)
 	w.WriteInt(hmObjID)
 	buyer.send(w)
 	buyer.receiveAll(60 * time.Millisecond)
 
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piMerchantBuy)
-	w.WriteByte(0)
+	_ = w.WriteByte(piMerchantBuy)
+	_ = w.WriteByte(0)
 	w.WriteShort(1)
 	buyer.send(w)
 	buyer.receiveAll(80 * time.Millisecond)
@@ -1265,7 +1255,7 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 
 	// Owner closes merchant -> gets remaining 5 potions & 99,200 mesos back
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	w.WriteByte(piCloseMerchant)
+	_ = w.WriteByte(piCloseMerchant)
 	owner.send(w)
 	owner.receiveAll(80 * time.Millisecond)
 	buyer.receiveAll(80 * time.Millisecond)
@@ -1288,7 +1278,7 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 
 	// Fredrick retrieve (0x1A) -> FREDRICK_MESSAGE(0x1E) + items & mesos delivered + storage cleared
 	w = request(opcodes.Recv_FREDRICK_ACTION)
-	w.WriteByte(0x1A)
+	_ = w.WriteByte(0x1A)
 	owner.send(w)
 	if pkts, _ := owner.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_FREDRICK_MESSAGE, 0x1E) == nil {
 		t.Fatalf("expected FREDRICK_MESSAGE(0x1E)")

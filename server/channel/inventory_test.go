@@ -310,7 +310,7 @@ func TestUseItem(t *testing.T) {
 	b.ask(potion(4, 2050004), gone(4), enabled)
 	b.ask(potion(1, 2000000), enabled) // it is gone
 	b.ask(potion(3, 2000000), enabled) // something else is there
-	// A potion with a morph does nothing yet. One with a plain stat buffs, until cancelled.
+	// A potion with a morph does nothing yet. One with a plain stat buffs, until canceled.
 	b.put(use, 5, 2210000, 1)
 	b.ask(potion(5, 2210000), pinkText("This item can't be used yet."), enabled)
 	b.ask(potion(3, 2002000), gone(3), enabled, hpMP(200, 60),
