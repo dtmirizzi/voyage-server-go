@@ -16,7 +16,8 @@ type ChannelHost interface {
 // AbstractPlayerInteraction.java.
 func (m *Manager) clientHandle(c *Client) handle {
 	h := notPorted(clientNotPorted).extend(methods{
-		"getPlayer": {func() handle { return m.character(c) }},
+		"getPlayer":  {func() handle { return m.character(c) }},
+		"sendPacket": {func(sent packetRef) { c.Sink.SendPacket(sent.payload) }},
 	})
 	host, ok := c.Player.(ChannelHost)
 	if ok {

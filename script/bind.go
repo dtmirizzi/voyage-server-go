@@ -66,6 +66,23 @@ func (l list) methods() methods {
 	}
 }
 
+// constant is a host that is one object in a Runtime, however often a script gets it, so
+// that == works as it does for an enum in Java.
+type constant interface{ constant() string }
+
+// constantsKey is where the global object keeps those objects.
+var constantsKey = goja.NewSymbol("constants")
+
+func constantsOf(vm *goja.Runtime) map[string]*goja.Object {
+	global := vm.GlobalObject()
+	if kept := global.GetSymbol(constantsKey); kept != nil {
+		return *kept.Export().(*map[string]*goja.Object)
+	}
+	all := map[string]*goja.Object{}
+	_ = global.DefineDataPropertySymbol(constantsKey, vm.ToValue(&all), goja.FLAG_FALSE, goja.FLAG_FALSE, goja.FLAG_FALSE)
+	return all
+}
+
 // extend adds the entries of other, replacing those with the same name.
 func (m methods) extend(other methods) methods {
 	for name, overloads := range other {
@@ -86,8 +103,19 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 		if v.methods == nil {
 			return goja.Null()
 		}
+		var all map[string]*goja.Object
+		one, isConstant := v.host.(constant)
+		if isConstant {
+			all = constantsOf(vm)
+			if object := all[one.constant()]; object != nil {
+				return object
+			}
+		}
 		object := bind(vm, v.methods)
 		_ = object.DefineDataPropertySymbol(hostKey, vm.ToValue(&v.host), goja.FLAG_FALSE, goja.FLAG_FALSE, goja.FLAG_FALSE)
+		if isConstant {
+			all[one.constant()] = object
+		}
 		return object
 	case list:
 		return bind(vm, v.methods())
@@ -108,6 +136,11 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 
 func bind(vm *goja.Runtime, m methods) *goja.Object {
 	object := vm.NewObject()
+	bindTo(vm, object, m)
+	return object
+}
+
+func bindTo(vm *goja.Runtime, object *goja.Object, m methods) {
 	for name, overloads := range m {
 		if get, ok := overloads[0].(property); ok {
 			getter := vm.ToValue(func(goja.FunctionCall) goja.Value { return toValue(vm, get()) })
@@ -125,7 +158,6 @@ func bind(vm *goja.Runtime, m methods) *goja.Object {
 			panic(vm.NewTypeError("%s: no overload takes the arguments %v", name, call.Arguments))
 		})
 	}
-	return object
 }
 
 // callHost turns a panic into a script exception, which is what GraalJS does with an

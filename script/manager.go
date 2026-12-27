@@ -47,6 +47,10 @@ func (l Loader) File(path string) string {
 // Load evaluates a script. The error is fs.ErrNotExist if there is no such file.
 // Port of scripting/AbstractScriptManager.java getInvocableScriptEngine(String).
 func (l Loader) Load(path string) (*Runtime, error) {
+	return l.load(path, nil)
+}
+
+func (l Loader) load(path string, m *Manager) (*Runtime, error) {
 	file := l.File(path)
 	if file == "" {
 		return nil, fmt.Errorf("script %s: %w", path, fs.ErrNotExist)
@@ -58,7 +62,7 @@ func (l Loader) Load(path string) (*Runtime, error) {
 	if !utf8.Valid(src) { // Files.newBufferedReader throws MalformedInputException
 		return nil, fmt.Errorf("script %s is not UTF-8", path)
 	}
-	return NewRuntime(path, string(src))
+	return newRuntime(path, string(src), m)
 }
 
 // QuestData is the static quest data that quest scripts depend on, from
@@ -122,6 +126,8 @@ type questSession struct {
 // NewManager returns a manager with no conversations.
 func NewManager(loader Loader, quests QuestData, log *slog.Logger) *Manager {
 	return &Manager{
+		Settings: defaultSettings(),
+
 		loader:  loader,
 		quests:  quests,
 		log:     log,
@@ -134,7 +140,7 @@ func NewManager(loader Loader, quests QuestData, log *slog.Logger) *Manager {
 
 // load returns nil if the script does not exist or fails, which it logs.
 func (m *Manager) load(path string) *Runtime {
-	rt, err := m.loader.Load(path)
+	rt, err := m.loader.load(path, m)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			m.log.Warn("script did not load", "path", path, "err", err)

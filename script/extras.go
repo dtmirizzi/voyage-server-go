@@ -230,6 +230,27 @@ type Settings struct {
 	AutoAssignStartersAP bool // USE_AUTOASSIGN_STARTERS_AP
 	OldPartyQuestNPCs    bool // USE_OLD_GMS_STYLED_PQ_NPCS
 	PlayerNPCAutoDeploy  bool // PLAYERNPC_AUTODEPLOY
+
+	UseCPQ               bool  // USE_CPQ
+	SoloExpeditions      bool  // USE_ENABLE_SOLO_EXPEDITIONS
+	FastDojoUpgrade      bool  // USE_FAST_DOJO_UPGRADE
+	FullAranSkillset     bool  // USE_FULL_ARAN_SKILLSET
+	WeddingBlessExp      int32 // WEDDING_BLESS_EXP
+	WeddingBlesserShowFX bool  // WEDDING_BLESSER_SHOWFX
+	// WeddingInterval is WEDDING_RESERVATION_INTERVAL, the minutes between two weddings.
+	WeddingInterval int32
+	// The cost of more room in a guild: EXPAND_GUILD_BASE_COST, TIER_COST and MAX_COST.
+	GuildExpandBase, GuildExpandTier, GuildExpandMax int32
+	// DeveloperRoom is net/server/Server.java availableDeveloperRoom.
+	DeveloperRoom bool
+}
+
+// defaultSettings is what config.yaml of the Java server has.
+func defaultSettings() Settings {
+	return Settings{
+		UseCPQ: true, WeddingBlessExp: 30000, WeddingBlesserShowFX: true, WeddingInterval: 60,
+		GuildExpandBase: 500000, GuildExpandTier: 1000000, GuildExpandMax: 5000000,
+	}
 }
 
 // defaultShop is what openShopNPC opens in place of a shop that does not exist.
@@ -602,6 +623,7 @@ func (cm *Conversation) extraMethods() methods {
 	}
 	if host, ok := p.(JobChanger); ok {
 		h["changeJobById"], h["resetStats"] = []any{host.ChangeJob}, []any{host.ResetStats}
+		h["changeJob"] = []any{func(job jobRef) { host.ChangeJob(int32(*job.Job)) }}
 	}
 	if host, ok := p.(Shopper); ok {
 		h["openShopNPC"] = []any{func(id int32) {

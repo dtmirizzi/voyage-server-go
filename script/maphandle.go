@@ -190,6 +190,17 @@ func (m *Manager) mapHandle(where Map) handle {
 			return handle{}
 		}},
 		"warpEveryone": {where.WarpEveryone},
+		"broadcastMessage": {
+			func(sent packetRef) { where.Broadcast(sent.payload) },
+			// (source, packet, repeatToSource)
+			func(source charRef, sent packetRef, repeat bool) {
+				for _, c := range where.Players() {
+					if repeat || source.Client == nil || c.Player.ID() != source.Player.ID() {
+						c.Sink.SendPacket(sent.payload)
+					}
+				}
+			},
+		},
 		// dropMessage calls broadcastStringMessage.
 		"dropMessage":            notice,
 		"broadcastStringMessage": notice,
@@ -412,6 +423,7 @@ type mobRef struct{ id int32 }
 var mapNotPorted = []string{
 	"broadcastMessage", "spawnMonsterOnGroundBelow",
 	"destroyNPC", "getArea", "getAreas", "getNumPlayersInArea", "getReturnMap",
+	"setAllowSpawnPointInBox", "spawnHorntailOnGroundBelow", "spawnItemDrop",
 	"killAllMonsters", "killAllMonstersNotFriendly", "makeDisappearItemFromMap", "resetMapObjects",
 	"resetPQ", "setReactorState", "shuffleReactors", "spawnAllMonstersFromMapSpawnList",
 	"toggleDrops",

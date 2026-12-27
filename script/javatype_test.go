@@ -35,7 +35,7 @@ func TestGameConstants(t *testing.T) {
 // What is not there fails the script, as it did without Java.
 func TestJavaTypeFails(t *testing.T) {
 	for src, want := range map[string]string{
-		`Java.type('client.Job')`:                                      "Java.type('client.Job') is not ported yet",
+		`Java.type('client.Family')`:                                   "Java.type('client.Family') is not ported yet",
 		`Java.type('constants.game.GameConstants').getMonsterHP(1)`:    "not ported yet",
 		`Java.type('constants.game.GameConstants').getJobBranch(null)`: "nil pointer",
 		`Java.type('constants.game.GameConstants').getJobBranch(100)`:  "no overload",

@@ -35,9 +35,15 @@ type Runtime struct {
 // NewRuntime evaluates src, which defines its functions and sets its globals.
 // Port of scripting/AbstractScriptManager.java getInvocableScriptEngine(String).
 func NewRuntime(name, src string) (*Runtime, error) {
+	return newRuntime(name, src, nil)
+}
+
+// newRuntime is NewRuntime for the scripts of a manager, whose settings and data the Java
+// classes of the script see.
+func newRuntime(name, src string, m *Manager) (*Runtime, error) {
 	vm := goja.New()
 	vm.SetMaxCallStackSize(maxCallStack)
-	if err := vm.Set("Java", toValue(vm, javaGlobal)); err != nil {
+	if err := installJava(vm, javaEnv{m: m}); err != nil {
 		return nil, fmt.Errorf("evaluate %s: %w", name, err)
 	}
 	if _, err := vm.RunScript(name, src); err != nil {

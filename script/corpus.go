@@ -65,7 +65,10 @@ func RunCorpusScript(relPath string, raw []byte, kind CorpusKind, player Player,
 	src := string(raw)
 	res.StaticRef = scanJavaRefs(src)
 
-	rt, err := NewRuntime(relPath, src)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	m := NewManager(Loader{}, quests, log)
+
+	rt, err := newRuntime(relPath, src, m)
 	if err != nil {
 		res.LoadErr = err
 		return res
@@ -80,8 +83,6 @@ func RunCorpusScript(relPath string, raw []byte, kind CorpusKind, player Player,
 		steps = 5
 	}
 
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	m := NewManager(Loader{}, quests, log)
 	now := time.UnixMilli(1_000_000)
 	m.now = func() time.Time { return now }
 	client := &Client{Player: player, Sink: sink}
@@ -200,7 +201,7 @@ func baseScriptName(relPath string) string {
 func scanJavaRefs(src string) []string {
 	stripped := comments.ReplaceAllString(src, " ")
 	var matches []string
-	for _, m := range javaClass.FindAllString(stripped, -1) {
+	for _, m := range javaUse.FindAllString(stripped, -1) {
 		call, _, _ := strings.Cut(m, "(")
 		matches = append(matches, call)
 	}

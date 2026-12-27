@@ -225,3 +225,18 @@ func (*corpusPlayer) MedalItem(int16) int32                           { return 1
 func (*corpusPlayer) Pets() [3]*script.Pet {
 	return [3]*script.Pet{{ItemID: 5000029, Level: 15, Name: "Pet"}}
 }
+
+// The interfaces of script/javaclasses.go: an empty inventory, and no buffs.
+
+func (*corpusPlayer) Slots(character.InventoryType) (used, limit int32)          { return 0, 24 }
+func (*corpusPlayer) BuffSource(int64) int32                                     { return -1 }
+func (*corpusPlayer) RemoveFromSlot(character.InventoryType, int16, int16, bool) {}
+func (*corpusPlayer) GiveMarriageRings(*script.Client, int32)                    {}
+func (*corpusPlayer) BreakMarriageRing(int32)                                    {}
+func (*corpusPlayer) SpawnPlayerNPC(int32) bool                                  { return false }
+func (*corpusPlayer) CanCreateName(string) bool                                  { return true }
+func (*corpusPlayer) QuestConsumable(int32) (exp, grade int32, ok bool)          { return 1, 1, true }
+func (*corpusPlayer) GachaponLoot() []string                                     { return make([]string, 14) }
+func (*corpusPlayer) GMCommands() []script.CommandLevel {
+	return make([]script.CommandLevel, 7)
+}

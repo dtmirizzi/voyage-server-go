@@ -54,6 +54,16 @@ func (i *interaction) playerMethods() methods {
 		},
 	})
 	h.extend(i.extraPlayerMethods())
+	h["sendPacket"] = []any{func(sent packetRef) { i.client.Sink.SendPacket(sent.payload) }}
+	if host, ok := p.(InventoryHost); ok {
+		h["getInventory"] = []any{func(t inventoryTypeRef) methods { return inventoryMethods(host, t.t) }}
+	}
+	if host, ok := p.(BuffHost); ok {
+		h["getBuffSource"] = []any{func(stat buffStatRef) int32 { return host.BuffSource(stat.bit) }}
+	}
+	if host, ok := p.(JobChanger); ok {
+		h["changeJob"] = []any{func(job jobRef) { host.ChangeJob(int32(*job.Job)) }}
+	}
 	if host, ok := p.(MapHost); ok {
 		h["changeMap"] = append(h["changeMap"], func(to mapRef) { p.ChangeMapToPortal(to.ID(), 0) })
 		h["getMap"] = []any{func() handle { return i.manager.mapHandle(host.Map()) }}
@@ -78,7 +88,7 @@ func (i *interaction) playerMethods() methods {
 // playerNotPorted is what scripts call on a Character that needs more than a Player has.
 var playerNotPorted = []string{
 	"getMap", "getPosition", "getWarpMap",
-	"addDojoPointsByMap", "canHold", "changeJob", "countItem", "disbandGuild",
+	"addDojoPointsByMap", "canHold", "getBuffSource", "changeJob", "countItem", "disbandGuild",
 	"enteredScript", "forceUpdateItem", "gainAriantPoints", "gainExp",
 	"genericGuildMessage", "getAbstractPlayerInteraction", "getAriantColiseum",
 	"getAriantPoints", "getBuddylist", "getCashShop", "getDojoPoints",

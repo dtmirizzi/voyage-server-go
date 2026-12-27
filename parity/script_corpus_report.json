@@ -1,11 +1,11 @@
 {
   "total_scripts": 1916,
-  "passed": 1828,
-  "failed": 88,
+  "passed": 1888,
+  "failed": 28,
   "static_java_type_scripts": 235,
   "by_category": {
-    "api_gap": 0,
-    "java_type": 69,
+    "api_gap": 9,
+    "java_type": 0,
     "script_bug": 19
   },
   "by_kind": {
@@ -29,20 +29,20 @@
     },
     "map": {
       "total": 90,
-      "passed": 85,
-      "load_failed": 5,
+      "passed": 90,
+      "load_failed": 0,
       "run_failed": 0,
       "api_gap": 0,
-      "java_type": 5,
+      "java_type": 0,
       "script_bug": 0
     },
     "npc": {
       "total": 709,
-      "passed": 663,
-      "load_failed": 13,
-      "run_failed": 33,
-      "api_gap": 0,
-      "java_type": 40,
+      "passed": 694,
+      "load_failed": 1,
+      "run_failed": 14,
+      "api_gap": 9,
+      "java_type": 0,
       "script_bug": 6
     },
     "other": {
@@ -56,20 +56,20 @@
     },
     "portal": {
       "total": 458,
-      "passed": 449,
+      "passed": 452,
       "load_failed": 0,
-      "run_failed": 9,
+      "run_failed": 6,
       "api_gap": 0,
-      "java_type": 3,
+      "java_type": 0,
       "script_bug": 6
     },
     "quest": {
       "total": 253,
-      "passed": 225,
+      "passed": 246,
       "load_failed": 0,
-      "run_failed": 28,
+      "run_failed": 7,
       "api_gap": 0,
-      "java_type": 21,
+      "java_type": 0,
       "script_bug": 7
     },
     "reactor": {
@@ -82,7 +82,33 @@
       "script_bug": 0
     }
   },
-  "missing_apis": [],
+  "missing_apis": [
+    {
+      "name": "getExpedition",
+      "count": 7,
+      "examples": [
+        "npc/1061014.js",
+        "npc/2030013.js",
+        "npc/2083004.js",
+        "npc/2141001.js",
+        "npc/9120201.js"
+      ]
+    },
+    {
+      "name": "lookupPartyDojo",
+      "count": 1,
+      "examples": [
+        "npc/2091005.js"
+      ]
+    },
+    {
+      "name": "spawnNpc",
+      "count": 1,
+      "examples": [
+        "npc/1104201.js"
+      ]
+    }
+  ],
   "java_type_classes": [
     {
       "name": "java.awt.Point",
@@ -348,7 +374,7 @@
       "stage": "run",
       "category": "script_bug",
       "detail": "warp (undefined)",
-      "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/2091005_old.js",
@@ -404,7 +430,7 @@
       "stage": "run",
       "category": "script_bug",
       "detail": "openNpc (overload) (fails in Java)",
-      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "portal/evanRoom1.js",
@@ -481,84 +507,12 @@
   ],
   "failures": [
     {
-      "script": "map/onUserEnter/108010600.js",
-      "kind": "map",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010600.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "map/onUserEnter/108010610.js",
-      "kind": "map",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010610.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "map/onUserEnter/108010620.js",
-      "kind": "map",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010620.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "map/onUserEnter/108010630.js",
-      "kind": "map",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010630.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "map/onUserEnter/108010640.js",
-      "kind": "map",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010640.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1061014.js",
       "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/1061014.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1063000.js",
-      "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1063000.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1063001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1063001.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1063002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1063002.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1063017.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1063017.js: action: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "api_gap",
+      "detail": "getExpedition",
+      "error": "npc/1061014.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/1096003.js",
@@ -577,84 +531,12 @@
       "error": "npc/1096005.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096005.js:17:29(37))"
     },
     {
-      "script": "npc/11000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/11000.js: start: GoError: type: panic: Java.type('server.ShopFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/1104201.js",
       "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "java",
-      "error": "npc/1104201.js: start: ReferenceError: java is not defined at action (npc/1104201.js:45:42(86))"
-    },
-    {
-      "script": "npc/2012027.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2012027.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2012028.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2012028.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2012029.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2012029.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2012030.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2012030.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2012031.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2012031.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2012032.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2012032.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2012033.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2012033.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2020008.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2020008.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "api_gap",
+      "detail": "spawnNpc",
+      "error": "npc/1104201.js: start: GoError: spawnNpc: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/2023000.js",
@@ -662,71 +544,31 @@
       "stage": "run",
       "category": "script_bug",
       "detail": "warp (undefined)",
-      "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/2030013.js",
       "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/2030013.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2042000.js",
-      "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2042000.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2042001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2042001.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2042002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2042002.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2081005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2081005.js: start: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2083000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2083000.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "api_gap",
+      "detail": "getExpedition",
+      "error": "npc/2030013.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/2083004.js",
       "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/2083004.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getExpedition",
+      "error": "npc/2083004.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/2091005.js",
       "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2091005.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "api_gap",
+      "detail": "lookupPartyDojo",
+      "error": "npc/2091005.js: action: GoError: lookupPartyDojo: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/2091005_old.js",
@@ -735,38 +577,6 @@
       "category": "script_bug",
       "detail": "isDojoPartyArea (fails in Java)",
       "error": "npc/2091005_old.js: start: TypeError: Object has no member 'isDojoPartyArea' at start (npc/2091005_old.js:50:43(39))"
-    },
-    {
-      "script": "npc/2101014.js",
-      "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/2101014.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2101017.js",
-      "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/2101017.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2112000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2112000.js: start: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2112010.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2112010.js: start: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2141000.js",
@@ -779,82 +589,34 @@
     {
       "script": "npc/2141001.js",
       "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/2141001.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9000019.js",
-      "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/9000019.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9020001.js",
-      "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/9020001.js: GoError: type: panic: Java.type('java.awt.Rectangle') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "api_gap",
+      "detail": "getExpedition",
+      "error": "npc/2141001.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/9120201.js",
       "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/9120201.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201002.js",
-      "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/9201002.js: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201011.js",
-      "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/9201011.js: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201047.js",
-      "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/9201047.js: start: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "api_gap",
+      "detail": "getExpedition",
+      "error": "npc/9120201.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/9201113.js",
       "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/9201113.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201115.js",
-      "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "java",
-      "error": "npc/9201115.js: action: ReferenceError: java is not defined at action (npc/9201115.js:39:68(130))"
+      "category": "api_gap",
+      "detail": "getExpedition",
+      "error": "npc/9201113.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/9270047.js",
       "kind": "npc",
-      "stage": "load",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "evaluate npc/9270047.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "stage": "run",
+      "category": "api_gap",
+      "detail": "getExpedition",
+      "error": "npc/9270047.js: start: GoError: getExpedition: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "npc/9900000.js",
@@ -865,44 +627,12 @@
       "error": "evaluate npc/9900000.js: SyntaxError: SyntaxError: Unexpected identifier at npc/9900000.js:75:21"
     },
     {
-      "script": "npc/9977777.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/9977777.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/commands.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/commands.js: start: GoError: type: panic: Java.type('client.command.CommandsExecutor') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/gachaponInfo.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/gachaponInfo.js: start: GoError: type: panic: Java.type('server.gachapon.Gachapon') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "portal/DragonEggNotice.js",
       "kind": "portal",
       "stage": "run",
       "category": "script_bug",
       "detail": "sendImage (fails in Java)",
       "error": "portal/DragonEggNotice.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/DragonEggNotice.js:9:17(22))"
-    },
-    {
-      "script": "portal/ariant_queens.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "portal/ariant_queens.js: enter: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/cannon_tuto_06.js",
@@ -926,7 +656,7 @@
       "stage": "run",
       "category": "script_bug",
       "detail": "openNpc (overload) (fails in Java)",
-      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
     },
     {
       "script": "portal/evanRoom1.js",
@@ -943,126 +673,6 @@
       "category": "script_bug",
       "detail": "showWZEffect (fails in Java)",
       "error": "portal/metro_Chat00.js: enter: TypeError: Object has no member 'showWZEffect' at enter (portal/metro_Chat00.js:2:20(4))"
-    },
-    {
-      "script": "portal/party3_jailin.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "portal/party3_jailin.js: enter: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/rankDeveloperRoom.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "portal/rankDeveloperRoom.js: enter: GoError: type: panic: Java.type('net.server.Server') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/2001.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/2001.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20101.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20101.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20102.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20102.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20103.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20103.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20104.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20104.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20105.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20105.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20201.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20201.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20202.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20202.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20203.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20203.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20204.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20204.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20205.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/20205.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/2034.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/2034.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/21302.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/21302.js: end: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/22002.js",
@@ -1119,70 +729,6 @@
       "category": "script_bug",
       "detail": "showItemGain (fails in Java)",
       "error": "quest/23011.js: end: TypeError: Object has no member 'showItemGain' at end (quest/23011.js:23:32(82))"
-    },
-    {
-      "script": "quest/3314.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3314.js: end: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/3414.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3414.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/3414_free10rate.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3414_free10rate.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/3437.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3437.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/3452.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3452.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/3454.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3454.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/3833.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3833.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/3941.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "quest/3941.js: start: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     }
   ]
 }

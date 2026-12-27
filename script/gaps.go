@@ -48,11 +48,12 @@ func (m *Manager) QuestGaps(c *Client, quest int16, cannot ...string) []string {
 	}
 	// Whatever object it is called on: a variable may hold the player, or a map.
 	objects := append(m.handles(c), player)
-	for _, use := range javaClass.FindAllStringSubmatch(text, -1) {
+	for _, use := range javaUse.FindAllStringSubmatch(text, -1) {
+		call, _, _ := strings.Cut(use[0], "(")
 		if class, ok := javaClasses[use[1]]; ok {
-			objects = append(objects, class)
-		} else {
-			call, _, _ := strings.Cut(use[0], "(")
+			found := class(javaEnv{m, c})
+			objects = append(objects, found.statics, found.instance)
+		} else if call != "Java.to" {
 			gaps = append(gaps, call)
 		}
 	}
