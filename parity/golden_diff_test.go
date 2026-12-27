@@ -860,8 +860,6 @@ func resolveAssetsAndScripts() (assetsDir, scriptsDir string, err error) {
 // Key format: "<scenario>/<phase>:<kind>" or "<scenario>/<phase>:<kind>:<dir>:<opcode>#<idx>".
 var knownDivergences = map[string]string{
 	"ereve_shinsoo/enter:opcode_sequence_S->C":     "F-7: Go spawns NPCs after SET_NPC_SCRIPTABLE and omits SPAWN_NPC_REQUEST_CONTROLLER",
-	"ereve_shinsoo/npc_talk:opcode_sequence_C->S":  "F-8: 1101001.js fails in Go (missing GameConstants/isCygnus), so client never sends NPC_TALK_MORE",
-	"ereve_shinsoo/npc_talk:opcode_sequence_S->C":  "F-8: 1101001.js fails in Go (sends STAT_CHANGED only, no NPC_TALK)",
 	"cygnus_kiridu_npc/enter:opcode_sequence_S->C": "F-7: Go spawns NPCs after SET_NPC_SCRIPTABLE and omits SPAWN_NPC_REQUEST_CONTROLLER",
 }
 
