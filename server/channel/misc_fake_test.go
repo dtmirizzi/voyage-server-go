@@ -100,6 +100,19 @@ func (s *fakeStore) Block(_ context.Context, account, _ int32, _ string, _ time.
 	return nil
 }
 
+func (s *fakeStore) NameChangeHistory(_ context.Context, _ int32) (bool, bool, error) {
+	return false, false, nil
+}
+func (s *fakeStore) WorldTransferHistory(_ context.Context, _ int32) (bool, bool, error) {
+	return false, false, nil
+}
+func (s *fakeStore) CharNameExists(_ context.Context, _ string) (bool, error) {
+	return false, nil
+}
+func (s *fakeStore) RecordNameChange(_ context.Context, _ int32, _, _ string) error {
+	return nil
+}
+
 // pkt is a packet in hexadecimal, from its parts in hexadecimal.
 func pkt(op opcodes.SendOpcode, parts ...string) string {
 	return le16(int(op)) + strings.Join(parts, "")

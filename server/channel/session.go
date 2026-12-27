@@ -546,6 +546,18 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleMisc2(ctx, op, p)
 			}
+		case opcodes.Recv_NAME_TRANSFER:
+			if s.player != nil {
+				return s.handleNameTransfer(ctx, p)
+			}
+		case opcodes.Recv_WORLD_TRANSFER:
+			if s.player != nil {
+				return s.handleWorldTransfer(ctx, p)
+			}
+		case opcodes.Recv_REMOTE_STORE:
+			if s.player != nil {
+				return s.handleRemoteStore(ctx, p)
+			}
 		default:
 			if s.player != nil {
 				return s.handleMisc(ctx, op, p)

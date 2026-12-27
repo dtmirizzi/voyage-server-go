@@ -70,6 +70,15 @@ func (outsideStore) Ban(context.Context, string, string) (bool, error) { return 
 
 func (outsideStore) Block(context.Context, int32, int32, string, time.Time) error { return nil }
 
+func (outsideStore) NameChangeHistory(context.Context, int32) (bool, bool, error) {
+	return false, false, nil
+}
+func (outsideStore) WorldTransferHistory(context.Context, int32) (bool, bool, error) {
+	return false, false, nil
+}
+func (outsideStore) CharNameExists(context.Context, string) (bool, error)          { return false, nil }
+func (outsideStore) RecordNameChange(context.Context, int32, string, string) error { return nil }
+
 // Regression test for F-6 in docs/FINDINGS.md: SaveCharacter took an unexported type, so
 // this file did not compile.
 func TestStoreFromAnotherPackage(t *testing.T) {

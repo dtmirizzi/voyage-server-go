@@ -31,6 +31,18 @@ type MiscStore interface {
 	Ban(ctx context.Context, name, reason string) (bool, error)
 	// Block bans an account until a time. kind is what the client shows as the reason.
 	Block(ctx context.Context, account int32, kind int32, reason string, until time.Time) error
+
+	// NameChangeHistory returns whether a character has a pending or recent name change
+	// request (within the cooldown).  Port of the namechanges table query in
+	// TransferNameHandler.java.
+	NameChangeHistory(ctx context.Context, charID int32) (pending, recent bool, err error)
+	// WorldTransferHistory returns whether a character has a pending or recent world
+	// transfer request.  Port of the worldtransfers table.
+	WorldTransferHistory(ctx context.Context, charID int32) (pending, recent bool, err error)
+	// CharNameExists returns true when a character with the given name already exists.
+	CharNameExists(ctx context.Context, name string) (bool, error)
+	// RecordNameChange inserts a pending name-change row.
+	RecordNameChange(ctx context.Context, charID int32, oldName, newName string) error
 }
 
 func (d *DB) exec(ctx context.Context, what, query string, args ...any) (id int64, err error) {
