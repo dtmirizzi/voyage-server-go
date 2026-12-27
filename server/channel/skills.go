@@ -251,8 +251,18 @@ func (s *session) useItemBuff(itemID int32) bool {
 	if len(stats) == 0 {
 		return false
 	}
-	// Java's Alchemist makes a potion's buff last longer.
-	length = time.Duration(s.alchemy(int32(length/time.Millisecond))) * time.Millisecond
+	// An Alchemist's potions last longer, by the y of the skill.
+	// Port of server/StatEffect.java alchemistModifyVal.
+	var percent int32
+	switch job := s.player.Char.Job; {
+	case job.IsA(character.Hermit):
+		percent = s.skillEffect(4110000).Y
+	case job.IsA(character.NightWalker3):
+		percent = s.skillEffect(14110003).Y
+	}
+	if percent != 0 {
+		length = length * time.Duration(percent) / 100
+	}
 	s.applyBuff(-itemID, length, stats)
 	return true
 }
@@ -485,8 +495,8 @@ func (s *session) handleCancelBuff(p *packet.Reader) {
 	switch id { // held down: the others are told that it stopped
 	case 2121001, 2221001, 2321001, 3121004, 3221001, 5221004, 13111002, 22121000, 22151001:
 		s.showOthers(ints(opcodes.Send_CANCEL_SKILL_EFFECT, s.player.Char.ID, id))
-	default:
-		s.cancelBuffs(func(b *buff) bool { return b.source == id })
+	default: // an item's buff is ended with CANCEL_ITEM_EFFECT, which may refuse
+		s.cancelBuffs(func(b *buff) bool { return id > 0 && b.source == id })
 	}
 }
 

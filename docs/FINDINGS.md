@@ -106,7 +106,7 @@ These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
 
 ## F-7: `enterWorld` spawns NPCs after `SET_NPC_SCRIPTABLE` and omits `SPAWN_NPC_REQUEST_CONTROLLER`
 
-- **Status:** open. Found by [`parity/golden_diff_test.go`](../parity/golden_diff_test.go) (`TestGoldenDiffLiveJava`) against the live Java server.
+- **Status:** fixed in `72a9f40`: `enterMap` shows the NPCs before `FORCED_STAT_RESET` in Java's two passes, with a controller for each, and both golden diff scenarios now match live Java. `Recv_NPC_ACTION` was already served (task 44). Found by [`parity/golden_diff_test.go`](../parity/golden_diff_test.go) (`TestGoldenDiffLiveJava`) against the live Java server.
 - **Where:** `enterWorld` in [`server/channel/enterworld.go`](../server/channel/enterworld.go) and `showNPCs` in [`server/channel/npchandler.go`](../server/channel/npchandler.go).
 - **Java:** `server/maps/MapleMap.java:sendObjectPlacement` (lines 2913–2960) and `server/life/NPC.java:sendSpawnData` (lines 63–73).
 - **Effect:** On map entry, Java sends `SPAWN_NPC` (`0x0101`) paired with `SPAWN_NPC_REQUEST_CONTROLLER` (`0x0103`) inside `enterMap` **before** `FORCED_STAT_RESET` (`0x0023`) (and re-sends `SPAWN_NPC` in its ranged pass). Go sends `SPAWN_NPC` only once at the very end of `enterWorld` (after `SET_NPC_SCRIPTABLE`, `0x0107`) and never sends `SPAWN_NPC_REQUEST_CONTROLLER`. Clients therefore never become NPC controllers (`Recv_NPC_ACTION` is unserviced) and see NPCs appear out of Java's enter-world order. Individual `SPAWN_NPC` payload bytes match Java byte-for-byte once `oid` is masked.
