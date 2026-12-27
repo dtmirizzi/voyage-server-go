@@ -1,0 +1,85 @@
+package script
+
+// charRef and clientRef are the parameters of methods that take a Character or a Client.
+// Both stand for a player, as a Client here is a player and their connection.
+type (
+	charRef   struct{ *Client }
+	clientRef struct{ *Client }
+)
+
+// Positioned is a Player that knows where on the map it is.
+type Positioned interface {
+	Position() Point
+}
+
+// character is a player as scripts see them, or null: what getPlayer() returns, and what
+// they find on maps, in parties and in events.
+func (m *Manager) character(c *Client) handle {
+	if c == nil {
+		return handle{}
+	}
+	return handle{charRef{c}, (&interaction{manager: m, client: c}).playerMethods()}
+}
+
+func (m *Manager) characters(clients []*Client) list {
+	var all list
+	for _, c := range clients {
+		all = append(all, m.character(c))
+	}
+	return all
+}
+
+// playerMethods lists the methods of client/Character.java that scripts call on getPlayer()
+// and that the Player can answer.
+func (i *interaction) playerMethods() methods {
+	p := i.player()
+	h := notPorted(playerNotPorted).extend(methods{
+		"getId":            {p.ID},
+		"getName":          {p.Name},
+		"getGender":        {p.Gender},
+		"getLevel":         {p.Level},
+		"getJob":           {func() methods { return methods{"getId": {p.JobID}} }},
+		"getMapId":         {p.MapID},
+		"getMeso":          {p.Meso},
+		"gainMeso":         {p.GainMeso},
+		"changeMap":        {p.ChangeMap, p.ChangeMapToPortal, p.ChangeMapToPortalName},
+		"saveLocation":     {p.SaveLocation},
+		"getSavedLocation": {p.SavedLocation},
+		"message":          {func(message string) { i.send(serverNotice(5, message)) }},
+		"dropMessage": {
+			func(message string) { i.send(serverNotice(0, message)) },
+			func(kind int32, message string) { i.send(serverNotice(kind, message)) },
+		},
+	})
+	if host, ok := p.(MapHost); ok {
+		h["getMap"] = []any{func() handle { return i.manager.mapHandle(host.Map()) }}
+		h["getWarpMap"] = []any{func(id int32) handle { return i.manager.mapHandle(host.WarpMap(id)) }}
+	}
+	if host, ok := p.(Positioned); ok {
+		h["getPosition"] = []any{func() handle { return pointHandle(host.Position()) }}
+	}
+	return h
+}
+
+// playerNotPorted is what scripts call on a Character that needs more than a Player has.
+var playerNotPorted = []string{
+	"getMap", "getPosition", "getWarpMap",
+	"addDojoPointsByMap", "canHold", "changeJob", "countItem", "disbandGuild",
+	"enteredScript", "forceUpdateItem", "gainAriantPoints", "gainExp",
+	"genericGuildMessage", "getAbstractPlayerInteraction", "getAriantColiseum",
+	"getAriantPoints", "getBuddylist", "getCashShop", "getClient", "getDojoPoints",
+	"getDojoStage", "getEventInstance", "getEvents", "getExp", "getExpRate", "getFace",
+	"getFamilyEntry", "getFestivalPoints", "getFinishedDojoTutorial", "getGuild",
+	"getGuildId", "getGuildRank", "getHair", "getHp", "getInventory", "getJobStyle",
+	"getMGC", "getMarriageInstance", "getMarriageRing", "getMesoRate", "getMount",
+	"getNoPets", "getNpcCooldown", "getPartnerId", "getParty", "getPet", "getQuestStatus",
+	"getRemainingSp", "getSkillLevel", "getStorage", "getTeam", "getVanquisherKills",
+	"getVanquisherStage", "getWorld", "gmLevel", "gotPartyQuestItem", "hasEntered",
+	"haveItem", "haveItemEquipped", "haveItemWithId", "increaseGuildCapacity", "isAlive",
+	"isCygnus", "isGM", "isMale", "isMarried", "isRecvPartySearchInviteEnabled", "levelUp",
+	"peekSavedLocation", "removePartyQuestItem", "resetStats", "sendPacket",
+	"setBuddyCapacity", "setCS", "setChalkboard", "setChallenged", "setDojoPoints",
+	"setDojoStage", "setFinishedDojoTutorial", "setMarriageItemId", "setName",
+	"setNpcCooldown", "setPartyQuest", "setPartyQuestItemObtained", "setVanquisherKills",
+	"setVanquisherStage", "showHint", "toggleRecvPartySearchInvite", "updateHp",
+}

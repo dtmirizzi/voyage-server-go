@@ -32,6 +32,7 @@ type game struct {
 	unscripted       bool
 	npcOnMap         bool
 	medal            bool
+	maps             map[int32]*fakeMap
 }
 
 func newGame(t *testing.T, loader Loader) *game {

@@ -116,7 +116,7 @@ func TestNPCScriptChoice(t *testing.T) {
 		"item/box.js":   `function start() { im.sendOk("item " + im.isItemScript()); }`,
 		"npc/broken.js": `function start( {`,
 		"npc/2.js":      `function start() { cm.sendOk("before"); nope(); }`,
-		"npc/3.js":      `function start() { cm.sendOk("hi"); } function action() { cm.getMap(); }`,
+		"npc/3.js":      `function start() { cm.sendOk("hi"); } function action() { cm.getPyramid(); }`,
 		"npc/4.js":      `var x = 1;`,
 	}))
 	g.m.StartNPC(g.c, 1, 55, "named")
@@ -152,7 +152,7 @@ func TestNPCScriptChoice(t *testing.T) {
 	g.m.StartNPC(g.c, 3, -1, "")
 	g.m.NPCAction(g.c, 1, 0, 0)
 	g.expect(seq(say(3, "hi"), npcEnd)...)
-	if !strings.Contains(g.log.String(), "getMap: panic: this method is not ported yet") {
+	if !strings.Contains(g.log.String(), "getPyramid: panic: this method is not ported yet") {
 		t.Errorf("log = %s", g.log.String())
 	}
 	if !g.m.StartNPC(g.c, 4, -1, "") || g.m.NPCConversation(g.c) == nil {

@@ -83,6 +83,7 @@ type corpusPlayer struct {
 	quests   map[int32]script.QuestStatus
 	progress map[int32]string
 	saved    map[string]int32
+	reactors []script.MapObject
 }
 
 func newCorpusPlayer() *corpusPlayer {
@@ -157,6 +158,8 @@ func (*corpusPlayer) HasScriptRequirement(int16, bool) bool { return true }
 func (*corpusPlayer) IsAutoComplete(int16) bool             { return false }
 func (*corpusPlayer) IsMedalQuest(int16) bool               { return false }
 
+// The optional interfaces of script/ that corpusPlayer has are in script_corpus_host_test.go.
+
 var (
 	reNotPortedMethod   = regexp.MustCompile(`GoError:\s*([A-Za-z0-9_]+):\s*panic:\s*this method is not ported yet`)
 	reOverloadMethod    = regexp.MustCompile(`TypeError:\s*([A-Za-z0-9_]+):\s*no overload takes the arguments`)
@@ -194,6 +197,10 @@ func classifyFailure(stage string, err error, src string) (failureCategory, stri
 
 	// 2. Overload mismatch on a ported bridge method (script/bind.go).
 	if m := reOverloadMethod.FindStringSubmatch(msg); m != nil {
+		// Java has no overload for undefined either, except where any object will do.
+		if strings.Contains(msg, "[undefined") || strings.Contains(msg, " undefined") {
+			return catScriptBug, m[1] + " (undefined)"
+		}
 		return catAPIGap, m[1] + " (overload)"
 	}
 
@@ -374,6 +381,7 @@ func runCorpus(t *testing.T, scriptsDir string) corpusReport {
 		}
 
 		player := newCorpusPlayer()
+		player.setUp(string(raw))
 		res := script.RunCorpusScript(rel, raw, kind, player, player, player, corpusSteps)
 
 		var (
@@ -532,6 +540,13 @@ func TestClassifyFailureAndBaselineReport(t *testing.T) {
 			errText:    "npc/101.js: action: TypeError: gainItem: no overload takes the arguments [100 1]",
 			wantCat:    catAPIGap,
 			wantDetail: "gainItem (overload)",
+		},
+		{
+			name:       "undefined argument",
+			stage:      "run",
+			errText:    "npc/101.js: action: TypeError: warp: no overload takes the arguments [undefined 0]",
+			wantCat:    catScriptBug,
+			wantDetail: "warp (undefined)",
 		},
 		{
 			name:       "host object missing member",

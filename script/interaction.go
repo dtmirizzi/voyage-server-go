@@ -161,9 +161,10 @@ func (i *interaction) broadcast(w *packet.Writer) {
 func (i *interaction) methods() methods {
 	p := i.player()
 	m := notPorted(interactionNotPorted)
-	return m.extend(methods{
-		"getPlayer":    {i.playerMethods},
-		"getChar":      {i.playerMethods},
+	self := []any{func() handle { return i.manager.character(i.client) }}
+	return m.extend(i.mapMethods()).extend(methods{
+		"getPlayer":    self,
+		"getChar":      self,
 		"getJobId":     {p.JobID},
 		"getLevel":     {p.Level},
 		"getMapId":     {p.MapID},
@@ -380,30 +381,6 @@ func (i *interaction) openNPC(npc int32, script *string) {
 		name = *script
 	}
 	i.manager.StartNPC(i.client, npc, -1, name)
-}
-
-// playerMethods lists the methods of client/Character.java that scripts call on getPlayer()
-// and that Player can answer.
-func (i *interaction) playerMethods() methods {
-	p := i.player()
-	return methods{
-		"getId":            {p.ID},
-		"getName":          {p.Name},
-		"getGender":        {p.Gender},
-		"getLevel":         {p.Level},
-		"getJob":           {func() methods { return methods{"getId": {p.JobID}} }},
-		"getMapId":         {p.MapID},
-		"getMeso":          {p.Meso},
-		"gainMeso":         {p.GainMeso},
-		"changeMap":        {p.ChangeMap, p.ChangeMapToPortal, p.ChangeMapToPortalName},
-		"saveLocation":     {p.SaveLocation},
-		"getSavedLocation": {p.SavedLocation},
-		"message":          {func(message string) { i.send(serverNotice(5, message)) }},
-		"dropMessage": {
-			func(message string) { i.send(serverNotice(0, message)) },
-			func(kind int32, message string) { i.send(serverNotice(kind, message)) },
-		},
-	}
 }
 
 // Conversation is a dialog between a player and an NPC, the "cm" of NPC scripts and the
@@ -669,9 +646,22 @@ func notPorted(names []string) methods {
 	return m
 }
 
+// missing is the first overload of a method that is not ported, which tells QuestGaps.
+type missing func()
+
+// isPorted tells whether a method exists and does something.
+func (m methods) isPorted(name string) bool {
+	overloads, ok := m[name]
+	if !ok {
+		return false
+	}
+	_, gap := overloads[0].(missing)
+	return !gap
+}
+
 // notPortedOverloads takes up to six arguments of any type, the most of any Java overload.
 var notPortedOverloads = func() []any {
-	fail := func() { panic("this method is not ported yet") }
+	fail := missing(func() { panic("this method is not ported yet") })
 	return []any{
 		fail,
 		func(any) { fail() },

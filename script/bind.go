@@ -16,8 +16,55 @@ import (
 // and in range. A call that fits no overload throws a TypeError in the script.
 //
 // Parameters: int8 (byte), int16 (short), int32 (int), int64 (long), float64 (Double),
-// bool, any, string, *string (a String that may be null), []int32 (int[] or List<Integer>).
+// bool, any, string, *string (a String that may be null), []int32 (int[] or List<Integer>),
+// and a struct for a Java object, see handle.
 type methods map[string][]any
+
+// handle is a Java object that scripts can also pass to a method, as in
+// eim.gridInsert(cm.getPlayer(), 1). host is what the method gets, in a parameter of the
+// same struct type; null gives it the zero value. A handle without methods is null.
+type handle struct {
+	host    any
+	methods methods
+}
+
+// hostKey is where the object of a handle keeps its host, out of reach of scripts.
+var hostKey = goja.NewSymbol("host")
+
+// property is a public field of a Java object. It stands in for the overloads of a name.
+type property func() any
+
+// list is a java.util.List.
+type list []any
+
+// array is a Java array, which scripts see as an array of their own.
+type array []any
+
+func (l list) methods() methods {
+	return methods{
+		"size":    {func() int32 { return int32(len(l)) }},
+		"isEmpty": {func() bool { return len(l) == 0 }},
+		"get": {func(n int32) any {
+			if n < 0 || int(n) >= len(l) {
+				panic(fmt.Sprintf("Index %d out of bounds for length %d", n, len(l)))
+			}
+			return l[n]
+		}},
+		"iterator": {func() methods {
+			next := 0
+			return methods{
+				"hasNext": {func() bool { return next < len(l) }},
+				"next": {func() any {
+					if next >= len(l) {
+						panic("NoSuchElementException")
+					}
+					next++
+					return l[next-1]
+				}},
+			}
+		}},
+	}
+}
 
 // extend adds the entries of other, replacing those with the same name.
 func (m methods) extend(other methods) methods {
@@ -35,6 +82,21 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 			return goja.Null()
 		}
 		return bind(vm, v)
+	case handle:
+		if v.methods == nil {
+			return goja.Null()
+		}
+		object := bind(vm, v.methods)
+		_ = object.DefineDataPropertySymbol(hostKey, vm.ToValue(&v.host), goja.FLAG_FALSE, goja.FLAG_FALSE, goja.FLAG_FALSE)
+		return object
+	case list:
+		return bind(vm, v.methods())
+	case array:
+		values := make([]any, len(v))
+		for i, item := range v {
+			values[i] = toValue(vm, item)
+		}
+		return vm.NewArray(values...)
 	case *string:
 		if v == nil {
 			return goja.Null()
@@ -47,6 +109,11 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 func bind(vm *goja.Runtime, m methods) *goja.Object {
 	object := vm.NewObject()
 	for name, overloads := range m {
+		if get, ok := overloads[0].(property); ok {
+			getter := vm.ToValue(func(goja.FunctionCall) goja.Value { return toValue(vm, get()) })
+			_ = object.DefineAccessorProperty(name, getter, nil, goja.FLAG_FALSE, goja.FLAG_TRUE)
+			continue
+		}
 		// Set fails only on a frozen object or a setter that throws.
 		_ = object.Set(name, func(call goja.FunctionCall) goja.Value {
 			for _, overload := range overloads {
@@ -155,6 +222,23 @@ func convertArg(vm *goja.Runtime, t reflect.Type, arg goja.Value) (reflect.Value
 			}
 			v.Index(i).Set(elem)
 		}
+	case reflect.Struct:
+		if goja.IsNull(arg) || goja.IsUndefined(arg) {
+			return v, true
+		}
+		object, ok := arg.(*goja.Object)
+		if !ok {
+			return v, false
+		}
+		hidden := object.GetSymbol(hostKey)
+		if hidden == nil {
+			return v, false
+		}
+		host := reflect.ValueOf(*hidden.Export().(*any))
+		if host.Type() != t {
+			return v, false
+		}
+		v.Set(host)
 	case reflect.Interface: // only notPortedOverloads, which ignores the value
 	default:
 		panic(fmt.Sprintf("script: unsupported parameter type %s", t))

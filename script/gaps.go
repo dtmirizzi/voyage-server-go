@@ -11,6 +11,7 @@ var (
 	comments     = regexp.MustCompile(`(?s)/\*.*?\*/|(?:^|\s)//[^\n]*`)
 	managerCalls = regexp.MustCompile(`\b[qc]m\.(\w+)`)
 	playerCalls  = regexp.MustCompile(`\bget(?:Player|Char)\(\)\.(\w+)`)
+	memberCalls  = regexp.MustCompile(`\.(\w+)\(`)
 	javaClasses  = regexp.MustCompile(`\bJava\.\w+`)
 )
 
@@ -32,20 +33,43 @@ func (m *Manager) QuestGaps(c *Client, quest int16, cannot ...string) []string {
 		return []string{err.Error()}
 	}
 	text := comments.ReplaceAllString(string(src), " ")
-	missing := slices.Concat(interactionNotPorted, conversationNotPorted, questNotPorted, cannot)
+	known := newQuestConversation(m, c, quest, 0, true).methods()
 	var gaps []string
 	for _, call := range managerCalls.FindAllStringSubmatch(text, -1) {
-		if slices.Contains(missing, call[1]) {
+		if _, exists := known[call[1]]; exists && !known.isPorted(call[1]) || slices.Contains(cannot, call[1]) {
 			gaps = append(gaps, call[1])
 		}
 	}
-	known := (&interaction{manager: m, client: c}).playerMethods()
+	player := (&interaction{manager: m, client: c}).playerMethods()
 	for _, call := range playerCalls.FindAllStringSubmatch(text, -1) {
-		if _, ok := known[call[1]]; !ok || slices.Contains(cannot, call[1]) {
+		if !player.isPorted(call[1]) || slices.Contains(cannot, call[1]) {
 			gaps = append(gaps, "getPlayer()."+call[1])
+		}
+	}
+	// Whatever object it is called on: a variable may hold the player, or a map.
+	objects := append(m.handles(c), player)
+	for _, call := range memberCalls.FindAllStringSubmatch(text, -1) {
+		name := call[1]
+		if known.isPorted(name) || player.isPorted(name) || slices.Contains(gaps, name) || slices.Contains(gaps, "getPlayer()."+name) {
+			continue
+		}
+		if slices.Contains(cannot, name) || slices.ContainsFunc(objects, func(o methods) bool {
+			_, exists := o[name]
+			return exists && !o.isPorted(name)
+		}) {
+			gaps = append(gaps, name)
 		}
 	}
 	gaps = append(gaps, javaClasses.FindAllString(text, -1)...)
 	slices.Sort(gaps)
 	return slices.Compact(gaps)
+}
+
+// handles returns the objects, besides the player, that scripts of this player can get.
+func (m *Manager) handles(c *Client) []methods {
+	var all []methods
+	if host, ok := c.Player.(MapHost); ok {
+		all = append(all, m.mapHandle(host.Map()).methods)
+	}
+	return all
 }
