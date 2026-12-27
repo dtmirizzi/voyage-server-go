@@ -157,7 +157,7 @@ MSG   ws://127.0.0.1:3000/ws?server=gameserver&port=7585 bytes=16 hex=0e00530001
 bridge host.docker.internal:8485:8484 getaddrinfo ENOTFOUND host.docker.internal:8485
 ```
 
-**Root causes (two out-of-scope gaps preventing side-by-side browser login on non-default ports):**
+**Root causes (two gaps, since FIXED in the Voyage-Client mono repo — see "Relay fix" below):**
 
 1. **Voyage-Client relay does not support `host:port` or login port `8485`**:
    - `apps/Voyage-Client/server/serverconfigs.mjs:33` splits each `Relay.Servers` entry only on `=` (`name=host`) and passes `"host.docker.internal:8485"` verbatim as the TCP hostname to `net.connect(port, host)`, failing DNS lookup with `ENOTFOUND`.
@@ -199,3 +199,16 @@ bridge host.docker.internal:8485:8484 getaddrinfo ENOTFOUND host.docker.internal
 
 - **Login**: character creation, character deletion, name availability check, view-all-characters screen.
 - **Gameplay**: NPC conversations/scripting wiring on live channel, shops, inventory & equipment manipulation, portals/map warping, combat/skills/mob AI/drops, quests, parties/guilds/trade/Cash Shop/MTS.
+
+
+---
+
+## Relay fix (2026-12-26, later session)
+
+The two gaps above are fixed in the mono repo's Voyage-Client
+(`apps/Voyage-Client`): `serverconfigs.mjs` parses `host:port` entries,
+`server.js` allows the configured login ports through `portAllowed` and serves
+`/loginports.json`, and the login screens use the per-server port. Verified:
+`ws://127.0.0.1:3000/ws?server=goserver&port=8485` relays to the Go login
+server and returns its 16-byte hello packet. The browser login screen shows
+both `gameserver` (Java, 8484) and `goserver` (Go, 8485).
