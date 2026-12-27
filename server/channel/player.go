@@ -259,21 +259,29 @@ func (p *Player) addRing(r Ring) {
 // Port of what is left of client/Character.java reapplyLocalStats without buffs, and of
 // changeHpMp, which passes both on as shorts and ignores the lowest one.
 func (p *Player) clampPools() {
-	const maxPool = 30000
-	maxHP, maxMP := p.Char.MaxHP, p.Char.MaxMP
-	for _, it := range p.Char.Inventory(character.InventoryEquipped).Items() {
-		if it.Equip != nil {
-			maxHP += int32(it.Equip.HP)
-			maxMP += int32(it.Equip.MP)
-		}
-	}
+	maxHP, maxMP := p.maxPools()
 	clamp := func(v *int32, limit int32) {
 		if n := int16(*v); n != -1<<15 {
 			*v = min(max(int32(n), 0), limit)
 		}
 	}
-	clamp(&p.Char.HP, min(maxPool, maxHP))
-	clamp(&p.Char.MP, min(maxPool, maxMP))
+	clamp(&p.Char.HP, maxHP)
+	clamp(&p.Char.MP, maxMP)
+}
+
+// maxPool is the most HP or MP anyone can have.
+const maxPool = 30000
+
+// maxPools returns the most HP and MP that the character and its equipment allow.
+func (p *Player) maxPools() (hp, mp int32) {
+	hp, mp = p.Char.MaxHP, p.Char.MaxMP
+	for _, it := range p.Char.Inventory(character.InventoryEquipped).Items() {
+		if it.Equip != nil {
+			hp += int32(it.Equip.HP)
+			mp += int32(it.Equip.MP)
+		}
+	}
+	return min(maxPool, hp), min(maxPool, mp)
 }
 
 // send sends to the player's client. It never blocks.

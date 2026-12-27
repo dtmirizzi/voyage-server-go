@@ -22,8 +22,10 @@ import (
 //
 // Everyone on a map sees all of its monsters, as with USE_MAXRANGE in config.yaml.
 //
-// Not ported, as there is no combat yet: damage, skills, statuses, aggro, the HP bars of
-// bosses, puppets, and monsters that go away by themselves (removeAfter). Neither are events,
+// What players do to them is in mobdamage.go and mobaggro.go.
+//
+// Not ported yet: their skills, statuses, puppets, and monsters that go away by themselves
+// (removeAfter). Neither are events,
 // the Monster Carnival, monsters of the plife table, and the preference for players over bots.
 
 const (
@@ -40,6 +42,17 @@ type MobInfo struct {
 	Level, HP, MP int32
 	DeathTime     time.Duration // how long it takes to die
 	AttackMP      []int32       // what each of its attacks costs
+	Exp           int32
+	Boss          bool
+	TagColor      byte // of its HP bar, 0 for none
+	TagBackground byte
+	Revives       []int32 // the monsters that take its place when it has died
+
+	// SelfDestructs is for one that dies of having no more than SelfDestructHP left, in a
+	// way of its own.
+	SelfDestructs     bool
+	SelfDestructHP    int32
+	SelfDestructPlays int
 }
 
 // Mob returns a kind of monster, and whether it exists.
@@ -53,6 +66,20 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		n := root.Child("info")
 		get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
+		m.Exp, m.Boss = get("exp"), get("boss") > 0
+		if gauges := a.bossGauges(); m.Boss && gauges != nil && gauges.Child(strconv.Itoa(int(id))) != nil {
+			m.TagColor, m.TagBackground = byte(get("hpTagColor")), byte(get("hpTagBgcolor"))
+		}
+		if revive := n.Child("revive"); revive != nil {
+			for _, c := range revive.Children() {
+				m.Revives = append(m.Revives, int32(data.GetIntConvert(c, 0)))
+			}
+		}
+		if sd := n.Child("selfDestruction"); sd != nil {
+			m.SelfDestructHP = int32(data.GetIntConvertPath("hp", sd, -1))
+			m.SelfDestructs = m.SelfDestructHP > -1
+			m.SelfDestructPlays = data.GetIntConvertPath("action", sd, 0)
+		}
 		// Of one that links to another only the attacks are the other's too, unless it has
 		// its own.
 		if link := get("link"); link != 0 {
@@ -122,10 +149,13 @@ type mob struct {
 	oid, id    int32
 	info       MobInfo
 	at         movement.Position
-	mp         int32
+	hp, mp     int32
 	team       int
 	controller *member     // nil while nobody is there
+	angry      bool        // it is after its controller
 	point      *spawnPoint // nil for one that does not come back
+	hurtBy     []hurt      // the players who hit it, in the order they first did
+	anger      []*anger    // at them, the worst first
 }
 
 // loadField makes the field of a map when there is none yet. It may read files, so not while
@@ -202,7 +232,7 @@ func (f *field) add(m *mob) bool {
 		return false
 	}
 	f.lastID++
-	m.oid, m.mp = f.lastID, m.info.MP
+	m.oid, m.hp, m.mp = f.lastID, m.info.HP, m.info.MP
 	f.mobs = append(f.mobs, m)
 	return true
 }
@@ -219,14 +249,17 @@ func (f *field) mob(oid int32) *mob {
 // respawnLoop brings back the monsters of a channel until ctx is done.
 // Port of net/server/task/RespawnTask.java and its schedule in net/server/Server.java.
 func (srv *Server) respawnLoop(ctx context.Context, ch *world.Channel) {
-	ticker := time.NewTicker(srv.timing.respawn)
+	ticker, calming := time.NewTicker(srv.timing.respawn), time.NewTicker(angerInterval)
 	defer ticker.Stop()
+	defer calming.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
 			srv.updateFields(ch)
+		case <-calming.C:
+			srv.calmMobs(ch)
 		}
 	}
 }
@@ -272,10 +305,17 @@ func (srv *Server) respawnMobs(f *field) {
 		if !f.add(m) {
 			continue // its place stays taken for good, as in Java
 		}
-		w := spawnMob(m, true)
-		srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
-		srv.giveMob(f, m)
+		srv.showNewMob(f, m)
 	}
+}
+
+// showNewMob shows a monster that has just been added.
+// Port of server/maps/MapleMap.java spawnMonster and updateBossSpawn.
+func (srv *Server) showNewMob(f *field, m *mob) {
+	w := spawnMob(m, true)
+	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
+	srv.giveMob(f, m)
+	srv.showBossHP(f, m)
 }
 
 // removeMob kills a monster without a killer. Its place is free again after its mobTime, or
@@ -283,6 +323,14 @@ func (srv *Server) respawnMobs(f *field) {
 // Port of server/maps/MapleMap.java killMonster for no character, and of monsterKilled in
 // server/life/SpawnPoint.java.
 func (srv *Server) removeMob(f *field, m *mob) {
+	f.take(m, srv.now())
+	w := killMob(m.oid, 1)
+	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
+	m.release()
+}
+
+// take takes a dead monster off the map, and lets its place have another in time.
+func (f *field) take(m *mob, now time.Time) {
 	for i, o := range f.mobs {
 		if o == m {
 			f.mobs = append(f.mobs[:i:i], f.mobs[i+1:]...)
@@ -294,11 +342,8 @@ func (srv *Server) removeMob(f *field, m *mob) {
 		if p.life.MobTime > 0 {
 			wait = time.Duration(p.life.MobTime) * time.Second
 		}
-		p.taken, p.next = false, srv.now().Add(wait)
+		p.taken, p.next = false, now.Add(wait)
 	}
-	w := killMob(m.oid, 1)
-	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
-	m.release()
 }
 
 // showMobs shows a player who entered a map its monsters, and lets it control those that
@@ -334,7 +379,7 @@ func (srv *Server) showMobsAgain(p *Player) {
 			m.release()
 		}
 		p.send(spawnMob(m, false))
-		m.control(p.member)
+		m.control(p.member, false)
 	}
 }
 
@@ -372,18 +417,18 @@ func (srv *Server) giveMob(f *field, m *mob) {
 		}
 	})
 	if next != nil {
-		m.control(next)
+		m.control(next, false)
 	}
 }
 
-// control makes a player the controller. Port of server/life/Monster.java
-// aggroSwitchController without aggro.
-func (m *mob) control(by *member) {
+// control makes a player the controller, whom an angry monster is after.
+// Port of server/life/Monster.java aggroSwitchController.
+func (m *mob) control(by *member, angry bool) {
 	if m.controller == by {
 		return
 	}
 	m.release()
-	m.controller = by
+	m.controller, m.angry = by, angry
 	by.mobs++
 	by.send(controlMob(m))
 }
@@ -396,7 +441,7 @@ func (m *mob) release() {
 	}
 	m.controller.send(stopControl(m.oid))
 	m.controller.mobs--
-	m.controller = nil
+	m.controller, m.angry = nil, false
 }
 
 // handleMoveMob moves a monster as its controller says, and shows it to the others.
@@ -477,11 +522,15 @@ func spawnMob(m *mob, isNew bool) *packet.Writer {
 	return w
 }
 
-// controlMob has a client move a monster. The 1 would be a 2 if it were after the player.
+// controlMob has a client move a monster. It is told if the monster is after the player.
 // Port of tools/PacketCreator.java controlMonster.
 func controlMob(m *mob) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SPAWN_MONSTER_CONTROL)
-	w.WriteByteInt(1)
+	if m.angry {
+		w.WriteByteInt(2)
+	} else {
+		w.WriteByteInt(1)
+	}
 	writeMob(w, m, false)
 	return w
 }
@@ -526,13 +575,13 @@ func killMob(oid int32, animation int) *packet.Writer {
 	return w
 }
 
-// mobMoveAnswer lets a controller go on moving a monster: which is not after the player, and
-// may use no skill. Port of tools/PacketCreator.java moveMonsterResponse.
+// mobMoveAnswer lets a controller go on moving a monster, says whether it is after the player,
+// and lets it use no skill. Port of tools/PacketCreator.java moveMonsterResponse.
 func mobMoveAnswer(m *mob, moveID int16) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MOVE_MONSTER_RESPONSE)
 	w.WriteInt(m.oid)
 	w.WriteShort(int(moveID))
-	w.WriteBool(false)
+	w.WriteBool(m.angry)
 	w.WriteShort(int(m.mp))
 	w.WriteZeroBytes(2)
 	return w

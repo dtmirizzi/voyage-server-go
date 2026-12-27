@@ -327,6 +327,22 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleTakeDamage(p)
 			}
+		case opcodes.Recv_CLOSE_RANGE_ATTACK:
+			if s.player != nil {
+				return s.handleAttack(p, attackClose)
+			}
+		case opcodes.Recv_RANGED_ATTACK:
+			if s.player != nil {
+				return s.handleAttack(p, attackRanged)
+			}
+		case opcodes.Recv_MAGIC_ATTACK:
+			if s.player != nil {
+				return s.handleAttack(p, attackMagic)
+			}
+		case opcodes.Recv_TOUCH_MONSTER_ATTACK:
+			// Java's TouchMonsterDamageHandler.java hits only with a full energy bar or Body
+			// Pressure, and nobody can have either yet.
+			s.log.Debug("ignored an attack by touch")
 		case opcodes.Recv_CHANGE_MAP:
 			if s.player != nil {
 				return s.handleChangeMap(p)

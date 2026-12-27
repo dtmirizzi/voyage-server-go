@@ -62,6 +62,9 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 			q.mobs = append(q.mobs, mob)
 			counts[mob] = int(intOf(c, "count", 0))
 		}
+		if part == atEnd {
+			q.mobCounts = counts
+		}
 		add(6, func(t *npcTalk, _ int32) bool {
 			for mob, count := range counts {
 				if killed, err := strconv.Atoi(t.progress(q.id, mob)); err != nil || killed < count {

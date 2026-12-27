@@ -5,6 +5,7 @@ import (
 	"errors"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/net/packet"
@@ -51,6 +52,10 @@ type member struct {
 	saving sync.Mutex
 
 	mobs int // how many monsters it controls; guarded by Server.mu
+
+	// The boss whose HP bar it was last sent, and when. Guarded by Server.mu.
+	boss   *mob
+	bossAt time.Time
 }
 
 // view is what others see of a player at one moment. Nothing in it is changed once it is

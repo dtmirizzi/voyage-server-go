@@ -3,6 +3,7 @@ package channel
 import (
 	"cmp"
 	"math"
+	"math/rand/v2"
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/character"
@@ -18,9 +19,12 @@ const (
 	effectQuestDone = 9
 )
 
-// gainExp is the port of client/Character.java gainExp(int, true, true) and
-// gainExpInternal. Nobody has a pendant's bonus or a curse yet.
-func (t *npcTalk) gainExp(gain int32) {
+// gainExp is the port of client/Character.java gainExp(int, true, true).
+func (t *npcTalk) gainExp(gain int32) { t.gainExpShown(gain, true, true) }
+
+// gainExpShown is the port of client/Character.java gainExp(int, int, true, boolean, boolean)
+// without a party, and of gainExpInternal. Nobody has a pendant's bonus or a curse yet.
+func (t *npcTalk) gainExpShown(gain int32, inChat, white bool) {
 	c := t.p.Char
 	if gain < 0 {
 		gain = math.MaxInt32
@@ -31,7 +35,7 @@ func (t *npcTalk) gainExp(gain int32) {
 		c.Exp += int32(add)
 		t.s.send(statChanged(t.p, false, statValue{character.StatExp, c.Exp}))
 		if show && gain != 0 {
-			t.s.send(showExpGain(gain))
+			t.s.send(showExpGain(gain, inChat, white))
 		}
 		for c.Exp >= character.ExpNeededForLevel(c.Level) {
 			t.levelUp()
@@ -51,7 +55,14 @@ func (t *npcTalk) gainExp(gain int32) {
 // levelUp is the port of client/Character.java levelUp(true) with the settings of
 // config.yaml. Parties, guilds, families and the news of a highest level are not ported.
 func (t *npcTalk) levelUp() {
-	c, game := t.p.Char, t.game()
+	c := t.p.Char
+	random, skillX := rand.Int32N, func(id, level int32) int32 {
+		effect, _ := t.s.srv.data.SkillEffect(id, level)
+		return effect.X
+	}
+	if game := t.game(); game != nil { // without scripts one can still fight
+		random, skillX = game.random, game.book.skillX
+	}
 	if str, dex, ok := c.StarterStats(); ok {
 		c.RemainingAP = max(0, c.RemainingAP+5)
 		if str+dex <= c.RemainingAP {
@@ -64,11 +75,11 @@ func (t *npcTalk) levelUp() {
 	}
 
 	hp, mp := c.Job.LevelUpHPMP()
-	roll := func(r character.Range) int32 { return r.Min + game.random(r.Max-r.Min+1) }
+	roll := func(r character.Range) int32 { return r.Min + random(r.Max-r.Min+1) }
 	addHP, addMP := roll(hp), roll(mp)
 	bonus := func(skill int32) int32 {
 		if s, ok := c.Skills.Get(skill); ok && s.Level > 0 {
-			return game.book.skillX(skill, int32(s.Level))
+			return skillX(skill, int32(s.Level))
 		}
 		return 0
 	}
@@ -281,7 +292,7 @@ func (t *npcTalk) addStack(b *questBook, it *character.Item, renew bool) bool {
 
 func (t *npcTalk) addNew(it *character.Item) bool {
 	if t.p.Char.Inventory(it.InventoryType()).AddItem(it) < 0 {
-		t.s.send(t.s.srv.inventoryChange(t.p, nil))
+		t.s.send(t.s.srv.inventoryChange(t.p, true, nil))
 		w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO) // getShowInventoryFull
 		w.WriteByteInt(0)
 		w.WriteByteInt(0xFF)
@@ -338,16 +349,17 @@ const (
 
 func (t *npcTalk) changed(mode int32, it *character.Item) {
 	t.p.unsaved = true
-	t.s.send(t.s.srv.inventoryChange(t.p, &character.ModifyInventory{Mode: mode, Item: it}))
+	t.s.send(t.s.srv.inventoryChange(t.p, true, &character.ModifyInventory{Mode: mode, Item: it}))
 }
 
 // The packets.
 
 // inventoryChange tells the client of a change, or of none, which it takes for a full
-// inventory. Port of tools/PacketCreator.java modifyInventory without moves.
-func (srv *Server) inventoryChange(p *Player, m *character.ModifyInventory) *packet.Writer {
+// inventory. enableActions is for a change that the client waits for.
+// Port of tools/PacketCreator.java modifyInventory without moves.
+func (srv *Server) inventoryChange(p *Player, enableActions bool, m *character.ModifyInventory) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_INVENTORY_OPERATION)
-	w.WriteBool(true)
+	w.WriteBool(enableActions)
 	if m == nil {
 		w.WriteByteInt(0)
 		return w
@@ -416,15 +428,18 @@ func addRemainingSP(w *packet.Writer, c *character.Character) {
 	}
 }
 
-// showExpGain is the port of tools/PacketCreator.java getShowExpGain, in white, in the chat
-// and without any bonus.
-func showExpGain(gain int32) *packet.Writer {
+// showExpGain is the port of tools/PacketCreator.java getShowExpGain without any bonus.
+func showExpGain(gain int32, inChat, white bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO)
 	w.WriteByteInt(3)
-	w.WriteBool(true)
+	w.WriteBool(white)
 	w.WriteInt(gain)
-	w.WriteBool(true)
-	w.WriteZeroBytes(4 + 1 + 1 + 4 + 1 + 1 + 4*4)
+	w.WriteBool(inChat)
+	w.WriteZeroBytes(4 + 1 + 1 + 4)
+	if inChat {
+		w.WriteByteInt(0)
+	}
+	w.WriteZeroBytes(1 + 4*4)
 	return w
 }
 

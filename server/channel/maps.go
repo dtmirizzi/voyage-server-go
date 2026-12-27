@@ -95,6 +95,8 @@ type GameData interface {
 	Equip(itemID int32) EquipInfo
 	Quest(id int16) QuestInfo
 	SkillExists(id int32) bool
+	// SkillEffect returns what a level of a skill does, and whether there is such a level.
+	SkillEffect(id, level int32) (SkillEffect, bool)
 	Mob(id int32) (MobInfo, bool)
 }
 
@@ -102,6 +104,20 @@ type GameData interface {
 type EquipInfo struct {
 	Cash                                              bool
 	ReqLevel, ReqStr, ReqDex, ReqInt, ReqLuk, ReqFame int32
+}
+
+// SkillEffect is what attacks need of a skill's level.
+// Port of those fields of server/StatEffect.java.
+type SkillEffect struct {
+	HPCon, MPCon               int32
+	ItemCon, ItemConNo         int32
+	MoneyCon                   int32
+	MobCount                   int32
+	BulletCount, BulletConsume int32
+	Damage                     int32 // percent
+	FixDamage                  int32 // -1 for none
+	Cooldown                   int32 // seconds
+	Mastery, X                 int32
 }
 
 // QuestInfo is what the client's quest list depends on.

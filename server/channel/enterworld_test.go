@@ -312,6 +312,11 @@ func (d *lockCheckedData) Mob(id int32) (MobInfo, bool) {
 	return d.fakeData.Mob(id)
 }
 
+func (d *lockCheckedData) SkillEffect(id, level int32) (SkillEffect, bool) {
+	d.check("skill effect", int(id))
+	return d.fakeData.SkillEffect(id, level)
+}
+
 func (d *lockCheckedData) SkillExists(id int32) bool {
 	d.check("skill", int(id))
 	return d.fakeData.SkillExists(id)

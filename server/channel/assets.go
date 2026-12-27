@@ -21,6 +21,7 @@ type Assets struct {
 	quest      *data.Provider
 	skill      *data.Provider
 	mob        *data.Provider
+	bossGauges func() *data.Node // the bosses that have an HP bar, nil if it can't be read
 
 	equips onceMap[int32, EquipInfo]
 	skills onceMap[int32, *data.Node] // by job
@@ -46,6 +47,17 @@ func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
 	}
 	a.quests = sync.OnceValues(func() (check, info *data.Node) {
 		return a.read(a.quest, "Check.img"), a.read(a.quest, "QuestInfo.img")
+	})
+	a.bossGauges = sync.OnceValue(func() *data.Node {
+		ui, err := data.NewProvider(filepath.Join(dir, "UI"))
+		if err != nil {
+			log.Error("bosses will have no HP bars", "err", err)
+			return nil
+		}
+		if n := a.read(ui, "UIWindow.img"); n != nil {
+			return n.ChildByPath("MobGage/Mob")
+		}
+		return nil
 	})
 	return a, nil
 }
@@ -115,12 +127,35 @@ func (a *Assets) Quest(id int16) QuestInfo {
 
 // SkillExists reports whether a skill is in the game data.
 // Port of client/SkillFactory.java loadAllSkills and getSkill.
-func (a *Assets) SkillExists(id int32) bool {
+func (a *Assets) SkillExists(id int32) bool { return a.skillNode(id) != nil }
+
+// SkillEffect returns what a skill's level does.
+// Port of server/StatEffect.java loadFromData.
+func (a *Assets) SkillEffect(id, level int32) (SkillEffect, bool) {
+	skill := a.skillNode(id)
+	if skill == nil || level <= 0 {
+		return SkillEffect{}, false
+	}
+	n := skill.ChildByPath(fmt.Sprintf("level/%d", level))
+	if n == nil {
+		return SkillEffect{}, false
+	}
+	get := func(name string, def int) int32 { return int32(data.GetIntConvertPath(name, n, def)) }
+	return SkillEffect{
+		HPCon: get("hpCon", 0), MPCon: get("mpCon", 0), ItemCon: get("itemCon", 0), ItemConNo: get("itemConNo", 0),
+		MoneyCon: get("moneyCon", 0), MobCount: get("mobCount", 1),
+		BulletCount: get("bulletCount", 1), BulletConsume: get("bulletConsume", 0),
+		Damage: get("damage", 100), FixDamage: get("fixdamage", -1), Cooldown: get("cooltime", 0),
+		Mastery: get("mastery", 0), X: get("x", 0),
+	}, true
+}
+
+func (a *Assets) skillNode(id int32) *data.Node {
 	n, _ := a.skills.get(id/10000, func() (*data.Node, error) {
 		return a.read(a.skill, fmt.Sprintf("%03d.img", id/10000)), nil
 	})
 	if n == nil {
-		return false
+		return nil
 	}
-	return n.ChildByPath(fmt.Sprintf("skill/%07d", id)) != nil
+	return n.ChildByPath(fmt.Sprintf("skill/%07d", id))
 }

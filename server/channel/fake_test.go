@@ -319,11 +319,24 @@ func (fakeData) Quest(id int16) QuestInfo {
 
 func (fakeData) SkillExists(id int32) bool { return id != 9999999 }
 
+// SkillEffect has the skills of the attack tests, as they are at that level in the real data.
+func (fakeData) SkillEffect(id, level int32) (SkillEffect, bool) {
+	effects := map[int32]SkillEffect{
+		1001004: {MPCon: 4, Damage: 165, MobCount: 1, FixDamage: -1, BulletCount: 1},
+		1001005: {HPCon: 8, MPCon: 6, Damage: 72, MobCount: 6, FixDamage: -1, BulletCount: 1, Cooldown: 5},
+		3001005: {MPCon: 10, Damage: 92, MobCount: 1, FixDamage: -1, BulletCount: 2},
+		2001004: {MPCon: 6, Damage: 100, MobCount: 1, FixDamage: -1, BulletCount: 1},
+		1100000: {Mastery: 15, FixDamage: -1},
+	}
+	e, ok := effects[id]
+	return e, ok && level > 0
+}
+
 func (fakeData) Mob(id int32) (MobInfo, bool) {
 	if id == unknownMob {
 		return MobInfo{}, false
 	}
-	return MobInfo{Level: 2, HP: 15, MP: 10, DeathTime: time.Second, AttackMP: []int32{4}}, true
+	return MobInfo{Level: 2, HP: 15, MP: 10, Exp: 9, DeathTime: time.Second, AttackMP: []int32{4}}, true
 }
 
 // fakeMaps has two maps with their real spawn points.

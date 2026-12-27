@@ -172,7 +172,8 @@ type questDef struct {
 	timeLimit                  int32 // seconds, 0 for none
 	timeLimit2                 int64 // milliseconds, 0 for none
 	medal                      bool
-	mobs                       []int32 // that count for it
+	mobs                       []int32       // that count for it
+	mobCounts                  map[int32]int // how many of them complete it
 	requirements               [2][]questRequirement
 	actions                    [2][]questAction
 	scripted                   [2]bool
