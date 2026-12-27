@@ -53,6 +53,11 @@ func main() {
 	defaultLoginPort := config.DefaultLoginPort
 	if *runAll {
 		defaultLoginPort = devLoginPort
+		// The login server tells clients where the channel server is: in dev mode that
+		// is the dev channel port, not the 7575 formula.
+		if os.Getenv("VOYAGE_CHANNEL_PORT") == "" {
+			os.Setenv("VOYAGE_CHANNEL_PORT", strconv.Itoa(devChannelPort))
+		}
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
