@@ -316,11 +316,8 @@ func TestLookupsDefaultsAndConversions(t *testing.T) {
 		t.Fatal("GetIntConvertPath int mismatch")
 	}
 
-	if got := GetFloatPathDefault("f", root, 0); math.Abs(float64(got)-1.6) > 1e-6 {
-		t.Fatalf("GetFloatPathDefault = %v, want 1.6", got)
-	}
-	if got := GetFloatTruncated(root.Child("f"), -1); got != 1.0 {
-		t.Fatalf("GetFloatTruncated(1.6) = %v, want 1.0", got)
+	if got := GetFloatPathDefault("f", root, 0); got != 1 {
+		t.Fatalf("GetFloatPathDefault(1.6) = %v, want 1", got)
 	}
 	if got := GetFloatPathDefault("missing", root, 3.5); got != 3.5 {
 		t.Fatalf("GetFloatPathDefault missing = %v, want 3.5", got)
@@ -351,6 +348,41 @@ func TestLookupsDefaultsAndConversions(t *testing.T) {
 	}
 	if TypeCanvas.String() != "CANVAS" || DataType(999).String() != "DataType(999)" {
 		t.Fatal("DataType.String mismatch")
+	}
+}
+
+// Regression test for F-2 in docs/FINDINGS.md: Java reads floats without their fraction.
+func TestGetFloatDropsFraction(t *testing.T) {
+	for _, tt := range []struct {
+		json        string
+		want, exact float32
+	}{
+		{"1.5", 1, 1.5},
+		{"1.5000001192092896", 1, 1.5000001},
+		{"0.7999999523162842", 0, 0.79999995},
+		{"1.9999979734420776", 1, 1.999998},
+		{"-1.5", -1, -1.5},
+		{"3", 3, 3},
+		{"null", 9.5, 9.5},
+		{`"2.5"`, 9.5, 9.5},
+	} {
+		root, err := Parse([]byte(`{"info": {"mobRate": `+tt.json+`}}`), "x.img")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := root.ChildByPath("info/mobRate")
+		if got := GetFloatDefault(n, 9.5); got != tt.want {
+			t.Errorf("GetFloatDefault(%s) = %v, want %v", tt.json, got, tt.want)
+		}
+		if got := GetFloatPathDefault("info/mobRate", root, 9.5); got != tt.want {
+			t.Errorf("GetFloatPathDefault(%s) = %v, want %v", tt.json, got, tt.want)
+		}
+		if got := GetFloatExact(n, 9.5); got != tt.exact {
+			t.Errorf("GetFloatExact(%s) = %v, want %v", tt.json, got, tt.exact)
+		}
+		if tt.want != 9.5 && GetFloat(n) != tt.want {
+			t.Errorf("GetFloat(%s) = %v, want %v", tt.json, GetFloat(n), tt.want)
+		}
 	}
 }
 

@@ -69,46 +69,22 @@ func GetDoublePathDefault(path string, n *Node, def float64) float64 {
 	return GetDoubleDefault(n.ChildByPath(path), def)
 }
 
-// GetFloat returns the float32 value of n, or 0 if n is nil or non-numeric.
+// GetFloat returns the float32 value of n without its fraction, or 0 if n is nil or
+// non-numeric: 1.5 reads as 1 and 0.8 as 0.
 //
-// Note on Java parity: provider/DataTool.java:getFloat truncates floats to
-// (float)(long)value when YamlConfig.server.USE_UNITPRICE_WITH_COMMA is true
-// (matching OdinMS's historical comma-decimal XML NumberFormat quirk). Use
-// GetFloatTruncated where that legacy map/foothold parity behavior is required.
+// Java drops the fraction when USE_UNITPRICE_WITH_COMMA is on, as it is in the shipped
+// config.yaml, and the game depends on it (a map's mobRate, for one). GetFloatExact
+// keeps the fraction.
 //
 // Ported from provider/DataTool.java:getFloat(Data).
 func GetFloat(n *Node) float32 {
 	return GetFloatDefault(n, 0)
 }
 
-// GetFloatDefault returns the float32 value of n, or def if n is nil or
-// non-numeric.
+// GetFloatDefault is GetFloat, but returns def if n is nil or non-numeric. def is
+// returned as it is, with its fraction.
 func GetFloatDefault(n *Node, def float32) float32 {
-	if n == nil || n.value == nil {
-		return def
-	}
-	switch v := n.value.(type) {
-	case float64:
-		return float32(v)
-	case int64:
-		return float32(v)
-	default:
-		return def
-	}
-}
-
-// GetFloatPathDefault returns the float32 at path under n, or def if missing.
-func GetFloatPathDefault(path string, n *Node, def float32) float32 {
 	if n == nil {
-		return def
-	}
-	return GetFloatDefault(n.ChildByPath(path), def)
-}
-
-// GetFloatTruncated returns float32(int64(val)) for numeric nodes, matching
-// provider/DataTool.java:getFloat when USE_UNITPRICE_WITH_COMMA is enabled.
-func GetFloatTruncated(n *Node, def float32) float32 {
-	if n == nil || n.value == nil {
 		return def
 	}
 	switch v := n.value.(type) {
@@ -119,6 +95,21 @@ func GetFloatTruncated(n *Node, def float32) float32 {
 	default:
 		return def
 	}
+}
+
+// GetFloatPathDefault is GetFloatDefault for the node at path under n.
+func GetFloatPathDefault(path string, n *Node, def float32) float32 {
+	if n == nil {
+		return def
+	}
+	return GetFloatDefault(n.ChildByPath(path), def)
+}
+
+// GetFloatExact returns the float32 value of n with its fraction, or def if n is nil or
+// non-numeric. Java's getFloat does this only with USE_UNITPRICE_WITH_COMMA off, so use
+// GetFloat for values that must match the Java server.
+func GetFloatExact(n *Node, def float32) float32 {
+	return float32(GetDoubleDefault(n, float64(def)))
 }
 
 // GetInt returns the integer value of n, or 0 if n is nil or non-numeric.
