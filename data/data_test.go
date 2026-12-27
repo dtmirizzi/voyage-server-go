@@ -463,6 +463,24 @@ func TestProviderLazyLoadingAndCustomOverlay(t *testing.T) {
 	if _, err := p.GetData("Corrupt.img"); err == nil {
 		t.Fatal("expected parse error for Corrupt.img")
 	}
+
+	// Verify Parent() links on Directory and FileEntry.
+	sub := p.Root().Subdirectory("Sub")
+	if p.Root().Parent() != nil || sub.Parent() != p.Root() {
+		t.Fatal("unexpected Directory.Parent() link")
+	}
+	if sub.File("Nested.img").Parent() != sub {
+		t.Fatal("unexpected FileEntry.Parent() link")
+	}
+
+	// Verify ReadFile helper directly.
+	direct, err := ReadFile(filepath.Join(rootDir, "Valid.img.json"), "Valid.img")
+	if err != nil || GetIntPath("v", direct) != 1 {
+		t.Fatalf("ReadFile(Valid.img.json) = (%v, %v)", direct, err)
+	}
+	if _, err := ReadFile(filepath.Join(rootDir, "Missing.img.json"), "Missing.img"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("ReadFile(Missing) err = %v, want os.ErrNotExist", err)
+	}
 }
 
 func countNodes(n *Node) int {
