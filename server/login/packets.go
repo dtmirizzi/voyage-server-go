@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/crypto"
 	"github.com/dtmirizzi/voyage-go/database"
 	"github.com/dtmirizzi/voyage-go/net/opcodes"
@@ -254,7 +255,7 @@ func addCharStats(w *packet.Writer, c *database.Character) {
 	w.WriteShort(c.MP)
 	w.WriteShort(min(maxShownHPMP, c.MaxMP))
 	w.WriteShort(c.AP)
-	if hasSPTable(c.Job) {
+	if character.Job(c.Job).HasSPTable() {
 		addSPTable(w, c.SP)
 	} else {
 		w.WriteShort(c.SP[0])
@@ -265,12 +266,6 @@ func addCharStats(w *packet.Writer, c *database.Character) {
 	w.WriteInt(c.Map)
 	w.WriteByteInt(c.SpawnPoint)
 	w.WriteInt(0)
-}
-
-// hasSPTable reports whether a job is Evan's, whose SP is kept per skill book.
-// Port of constants/game/GameConstants.java hasSPTable.
-func hasSPTable(job int) bool {
-	return job == 2200 || job >= 2210 && job <= 2218
 }
 
 // Port of tools/PacketCreator.java addRemainingSkillInfo.

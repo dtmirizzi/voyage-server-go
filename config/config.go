@@ -110,11 +110,11 @@ type ServerConfig struct {
 	BotAPIKey     string `yaml:"BOT_API_KEY"`
 
 	// Login / World / Channel Configuration
-	Worlds       int `yaml:"WORLDS"`
+	Worlds        int `yaml:"WORLDS"`
 	WorldListSize int `yaml:"WLDLIST_SIZE"`
-	ChannelSize  int `yaml:"CHANNEL_SIZE"`
-	ChannelLoad  int `yaml:"CHANNEL_LOAD"`
-	ChannelLocks int `yaml:"CHANNEL_LOCKS"`
+	ChannelSize   int `yaml:"CHANNEL_SIZE"`
+	ChannelLoad   int `yaml:"CHANNEL_LOAD"`
+	ChannelLocks  int `yaml:"CHANNEL_LOCKS"`
 
 	// Scheduled task intervals (milliseconds)
 	RespawnInterval int64 `yaml:"RESPAWN_INTERVAL"`

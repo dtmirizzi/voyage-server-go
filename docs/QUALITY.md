@@ -265,7 +265,7 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
 - **Race-safety:** `Character` and `Inventory` are for one goroutine; the caller must lock.
 - **Findings:**
   - *Minor (doc):* `GainExp` does not say that the `allowExpGain` check is left to the caller.
-  - *Minor (test gap):* `TestJobProperties` has no case for `Evan` (2001). See F-1.
+  - *Correction:* this entry first said that `TestJobProperties` has no case for `Evan` (2001). It has one.
 
 #### `data/` (`fc16316`, `9a8f4ad`, `21632ac`)
 

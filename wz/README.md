@@ -81,6 +81,8 @@ A directory begins with `count = cint()`, followed by `count` entries:
 
 Every `.img` entry's first byte at `offset` must be `0x73` (inline `"Property"`) for version auto-detection.
 
+> **Reader limits**: `wz.Read` rejects directories or properties nested deeper than 128 levels, and a directory that is listed twice (a loop). The extractor has neither check; the v83 files stay under 10 levels.
+
 ### 5. `.img` Property Encoding Table
 
 An `.img` begins with `strBlock` `"Property"` (inline `0x73`), 2 zero bytes, and a property list (`cint count`, then `count` entries of `strBlock name`, `uint8 tag`, payload):

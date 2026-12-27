@@ -513,6 +513,100 @@ func TestReaderErrors(t *testing.T) {
 // Real WZ parity tests & Node.js extractor integration tests
 // ---------------------------------------------------------------------------
 
+// nestedDirs returns an archive with a chain of depth directories below the root.
+func nestedDirs(depth int) *File {
+	root := &Dir{}
+	for d := root; depth > 0; depth-- {
+		sub := &Dir{Name: "d"}
+		d.Dirs = []*Dir{sub}
+		d = sub
+	}
+	return &File{Copyright: DefaultCopyright, Version: DefaultVersion, Root: root}
+}
+
+// nestedNodes returns an archive whose image has a chain of depth nodes of a kind.
+func nestedNodes(kind NodeKind, depth int) *File {
+	n := &Node{Name: "0", Kind: kind}
+	for ; depth > 1; depth-- {
+		n = &Node{Name: "0", Kind: kind, Children: []*Node{n}}
+	}
+	img := &Image{Name: "a.img", Children: []*Node{n}}
+	return &File{Copyright: DefaultCopyright, Version: DefaultVersion, Root: &Dir{Images: []*Image{img}}}
+}
+
+func TestReaderDepthLimit(t *testing.T) {
+	for name, build := range map[string]func(depth int) *File{
+		"directories": nestedDirs,
+		"properties":  func(depth int) *File { return nestedNodes(KindProperty, depth) },
+		"convexes":    func(depth int) *File { return nestedNodes(KindConvex, depth) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := build(maxDepth)
+			data, err := Write(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := Read(data)
+			if err != nil {
+				t.Fatalf("depth %d: %v", maxDepth, err)
+			}
+			if err := Equal(f, got); err != nil {
+				t.Fatal(err)
+			}
+
+			if data, err = Write(build(maxDepth + 1)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err = Read(data); err == nil || !strings.Contains(err.Error(), "nested deeper") {
+				t.Fatalf("depth %d: error %v", maxDepth+1, err)
+			}
+		})
+	}
+}
+
+// Regression test for a Pass 2 finding: a directory that led back to itself overflowed
+// the stack, which ends the process.
+func TestReaderRepeatedDirectory(t *testing.T) {
+	inner := &Dir{Name: "inner"}
+	outer := &Dir{Name: "outer", Dirs: []*Dir{inner}}
+	data, err := Write(&File{Version: DefaultVersion, Root: &Dir{Dirs: []*Dir{outer, {Name: "other"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := parseArchive(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := a.readDir(int(a.start) + 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := a.readDir(int(root[0].offset))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, target := range map[string]uint32{"loop": root[0].offset, "copy": root[1].offset} {
+		t.Run(name, func(t *testing.T) {
+			bad := bytes.Clone(data)
+			// inner's offset is the last field of outer's table, which has one entry.
+			patched := false
+			for p := root[0].offset; int(p)+4 <= len(bad) && !patched; p++ {
+				if decodeOffset(p, a.start, a.hash, binary.LittleEndian.Uint32(bad[p:])) == sub[0].offset {
+					binary.LittleEndian.PutUint32(bad[p:], encodeOffset(p, target, a.start, a.hash))
+					patched = true
+				}
+			}
+			if !patched {
+				t.Fatal("offset field not found")
+			}
+			if _, err := Read(bad); err == nil || !strings.Contains(err.Error(), "listed twice") {
+				t.Fatalf("error %v", err)
+			}
+		})
+	}
+}
+
 func stagingDir() string {
 	if d := os.Getenv("WZ_STAGING_DIR"); d != "" {
 		return d

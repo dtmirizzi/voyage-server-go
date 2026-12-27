@@ -287,6 +287,10 @@ type rawDirEntry struct {
 	offset   uint32
 }
 
+// maxDepth is how deep directories may nest, and separately the properties of an image,
+// so that a crafted file cannot overflow the stack. The v83 files stay under 10.
+const maxDepth = 128
+
 // rawArchive is the internal container reader corresponding to class WzFile
 // in wz-extract.mjs lines 206-256.
 type rawArchive struct {
@@ -316,7 +320,7 @@ func Read(data []byte) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	root, err := a.walkDir("", int(a.start)+2)
+	root, err := a.walkDir("", int(a.start)+2, 0, make(map[int]bool))
 	if err != nil {
 		return nil, err
 	}
@@ -494,7 +498,17 @@ func (a *rawArchive) readDir(off int) ([]rawDirEntry, error) {
 	return out, nil
 }
 
-func (a *rawArchive) walkDir(name string, off int) (*Dir, error) {
+// walkDir reads the directory at off and all below it. seen has the offsets of the
+// directories read so far: one that comes up again is a loop, or a copy that could make
+// a small file expand without end, so it is an error. wz-extract.mjs has no such checks.
+func (a *rawArchive) walkDir(name string, off, depth int, seen map[int]bool) (*Dir, error) {
+	if depth > maxDepth {
+		return nil, fmt.Errorf("wz: directories nested deeper than %d", maxDepth)
+	}
+	if seen[off] {
+		return nil, fmt.Errorf("wz: directory @%d is listed twice", off)
+	}
+	seen[off] = true
 	entries, err := a.readDir(off)
 	if err != nil {
 		return nil, err
@@ -503,7 +517,7 @@ func (a *rawArchive) walkDir(name string, off int) (*Dir, error) {
 	for _, e := range entries {
 		switch e.typ {
 		case 3:
-			sub, err := a.walkDir(e.name, int(e.offset))
+			sub, err := a.walkDir(e.name, int(e.offset), depth+1, seen)
 			if err != nil {
 				return nil, fmt.Errorf("dir %s: %w", e.name, err)
 			}
@@ -524,6 +538,7 @@ func (a *rawArchive) walkDir(name string, off int) (*Dir, error) {
 type imgParser struct {
 	r      binReader
 	imgOff int
+	depth  int // of nested ext calls
 }
 
 func (a *rawArchive) parseImage(name string, imgOff int) (*Image, error) {
@@ -645,6 +660,12 @@ func (p *imgParser) props(pathPrefix string) ([]*Node, error) {
 // ext parses an extended property payload (tag 9).
 // Ports ImgExtractor.ext in wz-extract.mjs lines 299-311.
 func (p *imgParser) ext(name, pathPrefix string) (*Node, error) {
+	if p.depth >= maxDepth {
+		return nil, fmt.Errorf("wz: properties nested deeper than %d", maxDepth)
+	}
+	p.depth++
+	defer func() { p.depth-- }()
+
 	typ, err := p.r.strBlock(p.imgOff)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", pathPrefix, err)
