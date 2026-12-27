@@ -263,6 +263,14 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player == nil {
 				return s.handleLoggedIn(ctx, p)
 			}
+		case opcodes.Recv_MOVE_PLAYER:
+			if s.player != nil {
+				return s.handleMovePlayer(p)
+			}
+		case opcodes.Recv_CHANGE_MAP:
+			if s.player != nil {
+				s.logChangeMap(p)
+			}
 		default:
 			s.log.Debug("no handler for packet", "opcode", op)
 		}
