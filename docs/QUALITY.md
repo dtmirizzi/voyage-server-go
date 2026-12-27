@@ -406,3 +406,216 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
 | `testclient/` | approved; redact PICs and PINs before longer captures |
 | `wz/` | approved for trusted files; fix the recursion before reading others |
 | `script/` | needs an independent review |
+
+### Pass 3 — Wave 3 (`movement/`, `gamemap/`, `chat/`, `data/wzsrc/`, `server/channel/`, `cmd/voyaged/`) & Concurrency Audit
+
+**Reviewed at `c9eef33`:**
+- Wave 3 commits: `ba7be91` (`movement`), `0883396` (`gamemap`), `deeaea5` (`chat`),
+  `4b0893d` (`data/wzsrc`), `8506df5` (`server/channel` + `cmd/voyaged`).
+- Wave 4 wiring included in the concurrency audit and race tests: `2ed1003` (`channel: wire movement`),
+  `a78699c` (`channel: wire chat` + `save.go`), `c9eef33` (`testclient: end-to-end Go session`).
+
+**Independence:** the reviewer wrote `wz/` in Wave 2 (already independently reviewed in Pass 2) and
+did not author any of the five Wave 3 packages reviewed below.
+
+**Toolchain:**
+
+| Check | Result |
+|---|---|
+| `go build ./...` | pass |
+| `go test -race -count=1 ./...` | pass — **0 data races** across all 19 packages (including `testclient.TestEndToEndGoSession` and `channel.TestStressTenConcurrentSessionsMoveAndChat` run `-count=3`) |
+| `go vet ./...` | pass (0 issues) |
+| `golangci-lint run ./...` | **fail (pre-existing from Pass 2)**: `config/config.go:113` (gci); **0 issues** across all Wave 3 packages and `server/channel/stress_test.go` |
+| `go mod tidy -diff` | clean (no unauthorized dependencies added in Wave 3) |
+
+**Statement coverage (Wave 3 packages):**
+`movement` **100.0%**, `chat` **89.6%**, `data/wzsrc` **89.1%**, `gamemap` **81.7%**,
+`server/channel` **71.6%**, `cmd/voyaged` **14.7%**.
+
+**Commit conventions & hygiene:**
+- All five Wave 3 commits follow `<area>: <imperative summary>` (`movement:`, `gamemap:`, `chat:`,
+  `data/wzsrc:`, `channel:`).
+- Zero `TODO`/`FIXME`/`XXX` comments in Wave 3 code.
+- Note: Wave 4 commit `a78699c` (`channel: wire chat`) also bundled `save.go`/`save_test.go` (Task 20
+  persistence) from the shared checkout — reinforces Pass 2's recommendation for separate worktrees.
+
+#### `movement/` (`ba7be91`)
+
+- **Java parity spot-checks (line-by-line):**
+  1. `Parse` / `parseCommand` ([`movement/parse.go`](../movement/parse.go)) vs
+     `net/server/channel/handlers/AbstractMovementPacketHandler.java:46-156` (`parseMovement`):
+     all 23 command IDs (`0..22`), signed-byte command count (`< 1` → `ErrEmpty`), all 7 wire layouts,
+     and partial-command return on malformed paths match Java byte-for-byte.
+  2. `Apply` / `ApplyOffset` / `ApplyPet` ([`movement/apply.go`](../movement/apply.go)) vs
+     `AbstractMovementPacketHandler.java:160-260` (`updatePosition`), `MoveLifeHandler.java:160`
+     (`MonsterYOffset = -2`), and `client/inventory/Pet.java:318`: `AbsoluteMove` sets position,
+     foothold, and stance; `RelativeMove`/`TeleportMove`/`JumpDownMove` update stance only; `ApplyPet`
+     updates position on `TeleportMove` too, ignores foothold, and rejects skip-only (`14`/`21`) paths.
+  3. `Encode` ([`movement/encode.go`](../movement/encode.go)) vs
+     `tools/PacketCreator.java:2270` (`serializeMovementList`) and `server/movement/*.java`:
+     exact inverse of `Parse`; validates non-empty, `<= 127` count, and `(type, id)` layout before
+     writing.
+- **Coverage & race-safety:** 100.0% statement coverage; pure value types and stateless functions.
+- **Findings:** none.
+
+#### `gamemap/` (`0883396`)
+
+- **Java parity spot-checks (line-by-line):**
+  1. `Foothold.CalculateFooting`, `FootholdTree.Insert`, `FindBelow`, `FindWall`
+     ([`gamemap/foothold.go`](../gamemap/foothold.go)) vs `server/maps/Foothold.java` and
+     `FootholdTree.java`: exact quadtree `center = (p2 - p1)/2` quirk, `atan`/`cos` slope calculation,
+     `compareFoothold` + stable sort, and `ErrMismatchedWallY` check.
+  2. `buildMap`, `computeDropBounds`, `bsearchDropPos`, `CalcDropPos`
+     ([`gamemap/map.go`](../gamemap/map.go)) vs `server/maps/MapFactory.java:128-338` and
+     `MapleMap.java:516-581, 3034-3040`: `VRTop == VRBottom` minimap fallback (`Bounds` matches
+     `setMapPointBoundings`'s swapped `(h, w)` → `(w, h)` parameters), drop-range binary search, and
+     portal/foothold/area/seat/life/reactor loading all match Java.
+  3. `MapPath`, `MapStringPath`, `Registry.Get`, `Registry.Reset`
+     ([`gamemap/registry.go`](../gamemap/registry.go)) vs `MapFactory.java:368-420` and
+     `MapManager.java`: every region range in `MapStringPath` matches Java exactly.
+- **Race-safety:** `Map` and `FootholdTree` are immutable after build; `Registry` uses double-checked
+  locking with strict lock order `loadMu` → `mu`.
+- **Findings:**
+  - *Carried over (F-2):* `gamemap/map.go:244,255` calls `data.GetFloatPathDefault` for `mobRate` and
+    `recovery`, which still awaits the F-2 truncation fix in `data/`.
+  - *Minor (parity):* `parseLifeNode` omits `MapFactory.java:62-68`'s CPQ2 team assignment (CPQ not yet
+    ported), and `ReactorSpawn.ReactorTime` stores raw seconds where Java converts to milliseconds via
+    `SECONDS.toMillis`.
+  - *Minor (robustness):* `Registry.mapStringNode` uses `sync.Once`, so a transient failure reading
+    `String/Map.img` permanently caches `nil`.
+
+#### `chat/` (`deeaea5`)
+
+- **Java parity spot-checks (line-by-line):**
+  1. `HandleGeneralChat` ([`chat/chat.go`](../chat/chat.go)) vs
+     `net/server/channel/handlers/GeneralChatHandler.java`: exact check ordering (200 ms spam cooldown
+     → `EnableActions`, `> 127` non-GM packet-edit disconnect, `@`/`!` command dispatch, `/` ignore,
+     `show` byte, map mute notice, hidden GM visibility split, `RecordChatSpam`).
+  2. `HandleWhisper` / `handleFind` / `handleWhisperSend` and `HandleMultiChat` / `HandleSpouseChat`
+     ([`chat/whisper.go`](../chat/whisper.go)) vs `WhisperHandler.java`, `MultiChatHandler.java`,
+     `SpouseChatHandler.java`: exact flag bitmasks, GM-level find hiding, spam-before-length ordering
+     in `handleWhisperSend`, and hidden-GM whisper masking.
+  3. `Dispatcher.Execute` / `ParseCommand` / packet encoders ([`chat/commands.go`](../chat/commands.go),
+     [`chat/packets.go`](../chat/packets.go)) vs `client/command/CommandsExecutor.java`,
+     `TimeCommand.java`, `StatStrCommand.java`, `AdminChatHandler.java`, and `PacketCreator.java`
+     (`getChatText`, `getFindResult`, `getWhisperResult`, `multiChat`, `OnCoupleMessage`,
+     `serverMessage`, `sendYellowTip`, `sendHint`, `useChalkboard`): wire layouts and command rules match.
+- **Race-safety:** pure handlers and stateless packet builders; `Dispatcher` is read-only safe after
+  initialization (`Register` is unsynchronized and should be documented as setup-only).
+- **Findings:**
+  - *Minor (doc):* document that `Dispatcher.Register` is not safe for concurrent use with `Execute`.
+  - *Minor (parity):* `HandleMultiChat` reads `numRecipients` as unsigned byte (`0..255`) rather than
+    Java's signed byte (safer in practice; max buddy list is 100).
+
+#### `data/wzsrc/` (`4b0893d`)
+
+- **Parity spot-checks (line-by-line against `data/` and `wz-extract.mjs`):**
+  1. `ConvertImage` / `encodePropertyChildren` / `encodeNode` ([`data/wzsrc/adapter.go`](../data/wzsrc/adapter.go)):
+     preserves native WZ child order directly in emitted JSON, matches JS duplicate-key semantics
+     (last value wins at first-seen position), formats floats per ECMAScript `JSON.stringify`, and
+     matches `_w`/`_h`/`_canvas`/`_uol`/`_sound`/`_ms` shapes.
+  2. `WzProvider.Open` / `New` / `indexDir` ([`data/wzsrc/provider.go`](../data/wzsrc/provider.go)):
+     builds sorted `Directory` / `FileEntry` trees mirroring `data.Provider` with defensive copies.
+  3. `WzProvider.GetData` / `normalizeImgPath` ([`data/wzsrc/provider.go`](../data/wzsrc/provider.go)):
+     strips leading `/`, cleans `..`, accepts optional `.json` suffix, increments `atomic.Int64`
+     `loads`, and wraps `os.ErrNotExist` identically to `data.Provider`.
+- **Race-safety:** immutable index after construction, atomic `loads`, fresh buffer per `ConvertImage`.
+- **Findings:**
+  - *Minor (scalability note):* `WzProvider.Open` parses the entire `.wz` archive eagerly via
+    `wz.Open`, which is fine for small archives (`Base`, `Etc`, `String`, `Quest`) but will load
+    hundreds of MB eagerly for `Map.wz` (635 MB) or `Mob.wz` (480 MB) until `wz` supports lazy
+    offset-indexed `.img` reads.
+  - *Minor (hygiene):* dead branch `else if i < 0` at `data/wzsrc/adapter.go:62`.
+
+#### `server/channel/` & `cmd/voyaged/` (`8506df5`, audited through `c9eef33`)
+
+- **Java parity spot-checks (line-by-line):**
+  1. `handleLoggedIn` / `loginState` ([`server/channel/migrate.go`](../server/channel/migrate.go)) vs
+     `PlayerLoggedinHandler.java:109-227` and `Client.java:getLoginState`: exact check order, HWID
+     handoff, `attempting` deduplication (reason 10), 30 s transition window cleared on read (reason 7),
+     and `sendExclusions` quirk (`Character.java:7050`).
+  2. `enterWorld` / `enterMap` / `charInfo` ([`server/channel/enterworld.go`](../server/channel/enterworld.go),
+     [`server/channel/packets.go`](../server/channel/packets.go)) vs `PlayerLoggedinHandler.java:228-460`
+     and `PacketCreator.java`: packet order and byte-for-byte golden replay (`testdata/enterworld.golden`)
+     match Java, **except** `spawnPlayer` for `entering == false` (see **F-3**).
+  3. `handleMovePlayer` / `saveCharacter` / `SavePoint` ([`server/channel/moveplayer.go`](../server/channel/moveplayer.go),
+     [`server/channel/save.go`](../server/channel/save.go)) vs `MovePlayerHandler.java`,
+     `Character.java:saveCharToDB`, and `MapleMap.java:findClosestPlayerSpawnpoint`: movement parsing,
+     raw-byte rebroadcast, forced-return/dead-return map selection, and closest spawnpoint tie-breaking
+     match Java.
+- **Findings:** **F-3** (major parity), **F-4** (major concurrency/latency), **F-5** (concurrency &
+  actor-model violations), **F-6** (API usability).
+  - *Minor (wiring gap):* `chatPlayerAdapter.AssignStat` (`chathandler.go:404`) updates `Str`/`Dex`/
+    `Int`/`Luk` and `RemainingAP` in memory without sending `Send_STAT_CHANGED` to the client.
+
+---
+
+### Concurrency Audit (`server/channel/` & `cmd/voyaged/`)
+
+#### 1. Goroutine Inventory
+
+| Goroutine | Count | Lifetime / Role |
+|---|---|---|
+| `Server.Serve` accept loop | 1 / channel | Accepts TCP connections; spawns `autosave` and `session.run` via `sync.WaitGroup` |
+| `Server.autosave` | 1 / channel | Periodically snapshots channel players under `Server.mu` and calls `saveCharacter` |
+| `session.run` / `loop` | 1 / connection | Handshake, sequential packet `dispatch`, idle/pong timers, `leaveWorld` teardown |
+| `session` reader | 1 / connection | Reads & decrypts frames (`s.in`, `s.ciphers.Recv`), sends payloads to `packets` chan |
+| `session` writer | 1 / connection | Reads `s.out`, encrypts (`s.ciphers.Send`), writes to `s.conn` |
+| `context.AfterFunc` callback | transient | Calls `ln.Close()` or `s.close()` (`s.conn.Close()`) on cancellation |
+| GC cleanups (`chathandler.go`) | transient | Evicts reclaimed `weak.Pointer[Player]` / `weak.Pointer[Server]` entries |
+
+#### 2. Shared-State Surface Map
+
+| Surface | Goroutines Touching It | Guard | Invariant & Audit Result |
+|---|---|---|---|
+| `Server.players` (`[]*Player`) | All `session.run` goroutines (login, move, chat, whisper, leave); `Server.autosave` | `Server.mu` | **Guarded; invariant violated by F-4** — `enterWorld` calls `Assets.Equip`/`Assets.Quest` disk I/O while holding `Server.mu`. |
+| `Player` & `Player.Char` (`Position`, `Stance`, `Foothold`, `Buddies`, `equipsChecked`, `Char.*`) | Owning `session.run`; other `session.run`s (spawn, buddies, whisper, `@online`); `Server.autosave` | `Server.mu` (intended) | **Violations (F-5):** cross-goroutine mutations in `tellBuddies` (`Buddy.Channel`) and `wornEquips` (`equipsChecked`, `Equip.Wearing`); unguarded `p.Char.GMLevel` read at `chathandler.go:128`; torn `MapID()`/`Position()` reads in `/find`. `save.go` shallow-copies `*p.Char` under `Server.mu` (safe today because `UpdateCharacterSQL` runs inside `Server.mu`, fragile if moved out). |
+| `Player.save` (`saveState`) | Owning `session.run` (`leaveWorld`); `Server.autosave` | `p.save.mu` | **Sound.** Strict lock order `p.save.mu` → `Server.mu`; `left` flag prevents a delayed autosave from overwriting post-logout state. |
+| Broadcast path (`session.send` / `s.out`) | Any `session.run` (under `Server.mu` or via `worldPlayerLookup`); owning `session` writer | Buffered chan `s.out` (cap 4096), never closed | **Sound & non-blocking.** `select` with `default: s.close()` drops slow consumers without blocking `Server.mu`; never panics on disconnect because `s.out` is never closed. Minor: `w.Bytes()` copies the packet buffer once per recipient inside broadcast loops. |
+| Session teardown (`leaveWorld`, `quit`, `s.conn`) | Owning `session.run`, `reader`, `writer`, `context.AfterFunc`, any slow-client `s.send` | `net.Conn.Close` thread-safety + `quit`/`readerDone`/`writerDone` channels | **Sound.** `leaveWorld` removes `p` from `srv.players` under `Server.mu`, runs final `saveCharacter` before setting `NotLoggedIn`, then closes `quit`/`conn` and joins `readerDone` & `writerDone`. |
+| `Handoff.hosts` (`migrate.go`) | Login `handoffStore` goroutines (`Put`); channel `session.run` (`Take`) | `Handoff.mu` | **Sound.** Keyed by remote IP (matches Java `HostHwidCache`, so concurrent NAT/loopback logins overwrite each other). |
+| `Server.attempting` (`server.go`) | Channel `session.run` (`handleLoggedIn`) | `sync.Map` | **Sound.** `LoadOrStore` + `defer Delete` serializes per-account transition checks (tested by `TestSimultaneousMigration`). |
+| `Assets` caches (`equips`, `skills`, `quests`) | Any `session.run` (`prepare`, `charInfo`, `enterWorld`) | `onceMap.mu`, `sync.OnceValues` | **Race-free, latency hazard (F-4):** `onceMap.get` holds `o.mu` across disk I/O, and is invoked under `Server.mu`. |
+| `playerChatStates` / `serverChatStates` (`chathandler.go`) | All `session.run` goroutines; GC cleanup goroutines | `playerChatMu`, `playerChatState.mu`, `serverChatMu`, `serverChatState.mu` | **Race-free today, architectural smell (F-5):** adds 4 mutexes and splits `hidden`/`chalkboard` away from `Player`. |
+| `world.Channel` (`AddPlayer`, `RemovePlayer`, `ServerMessage`) | All `session.run` goroutines | `world.Channel` internal `sync.RWMutex` | **Sound.** Never calls back into `channel.Server`. |
+
+#### 3. Lock-Order Verification
+
+Observed lock nesting across all call graphs:
+
+```text
+p.save.mu  ──▶  Server.mu  ──▶  playerChatMu
+                          ├──▶  world.Channel.mu
+                          └──▶  Assets.equips.mu / Assets.quests (OnceValues)   [blocking I/O — F-4]
+```
+
+No cycle exists today (deadlock-free), and `cmd/voyaged/handoff.go`'s concurrent `login.Server.Serve`
+calls are race-free because `login.Server` keeps per-call state local. However, the proliferation of
+6+ mutexes and cross-goroutine `Player` mutations (F-5) confirms why Phase 7's actor restructure
+(per-map actor + per-player mailbox) should replace `Server.mu` before combat, drops, and mobs land.
+
+#### 4. Race & Stress Testing
+
+- Added [`server/channel/stress_test.go`](../server/channel/stress_test.go):
+  - `TestStressTenConcurrentSessionsMoveAndChat`: 10 real TCP sessions on map `130020000`
+    concurrently sending `Recv_MOVE_PLAYER`, `Recv_GENERAL_CHAT`, `@online`, `@str 1`,
+    `Recv_WHISPER` (direct + `/find`), `Recv_MULTI_CHAT` (buddy), and `Recv_SPOUSE_CHAT` with 15 ms
+    `Autosave` and mid-storm disconnects of 2 sessions. Verified 3 consecutive runs under `-race`:
+    **0 races, 0 errors**, all surviving sessions received 119+ move and 134+ chat broadcasts,
+    36 character saves completed, and all 10 accounts ended `NotLoggedIn`.
+  - `TestStressConcurrentDisconnectAndShutdown`: 10 concurrent sessions + 10 ms autosave torn down
+    simultaneously via server `ctx` cancel: **0 races**, clean logout & zero leaked players.
+- Ran `go test -race -count=1 ./...` including Task 21's `testclient.TestEndToEndGoSession`: **all
+  19 packages pass with 0 data races**.
+
+**Pass 3 verdict:** changes requested on `server/channel/` (`F-3`–`F-6`); Wave 3 libraries approved.
+
+| Package | Verdict |
+|---|---|
+| `movement/` | approved (100% coverage, exact Java parity) |
+| `gamemap/` | approved (pending F-2 fix in `data/`) |
+| `chat/` | approved, with minor doc/parity notes |
+| `data/wzsrc/` | approved, with scalability note for large WZ files |
+| `server/channel/` | fix F-3, F-4, F-5, and F-6 (race-clean today, blocking I/O & actor-model violations documented) |
+| `cmd/voyaged/` | approved (`handoff.go` verified race-free) |
+
