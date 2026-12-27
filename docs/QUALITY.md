@@ -210,3 +210,199 @@ Review passes are recorded below chronologically. The quality owner files findin
 **Pass 1 verdict:** Approved — no blocking parity, safety, or lint defects found across
 `crypto/`, `net/opcodes/`, or `net/packet/`.
 
+### Pass 2 — Wave 2 (`character/`, `data/`, `database/`, `server/login/`, `config/`, `world/`, `testclient/`, `wz/`, `script/`)
+
+**Reviewed at `dd0998d`:** `21632ac`, `3745cbf`, `d4c94cf`, `ef83408`, `c45894e`, `4a1a1e8`,
+`6135642`, `f737bc9`, `14cc03d`, `c04d236`, `d222411`, the merge `b6e81aa`, and the code inside the
+docs commits `fc16316` and `9a8f4ad`.
+
+**Independence:** the reviewer wrote `script/`, so that section is a self-review. Someone else
+should still review it.
+
+**Method:** Java was compared by reading, since there is no Java runtime on this machine. Tables,
+config defaults and the WZ output were compared by program. Suspected bugs were reproduced with
+throwaway tests, which are not committed.
+
+**Toolchain:**
+
+| Check | Result |
+|---|---|
+| `make build`, `make test`, `make cover`, `go vet ./...` | pass |
+| `make test-race` | pass, no races |
+| `make lint` | **fail**: `config/config.go:113` is not formatted (gci) |
+| `make fmt` | **changes `config/config.go`**; `go mod tidy -diff` is clean |
+
+Coverage is 84.9% in total: `character` 99.4, `script` 92.5, `server/login` 90.0, `config` 86.8,
+`data` 85.3, `world` 79.1, `database` 78.8, `testclient` 75.7, `wz` 75.0, `cmd/voyaged` 0.0.
+
+**Not run:** `TestBinaryLogin` and `TestLiveJavaCapture` (they log in to the live admin account and
+need its password), `TestJavaParityOnRealDatabase` and `TestRecordJava` (they need throwaway servers).
+`TestNodeExtractorIntegration` is off by default; it was run for this review and passes.
+
+**Dependencies:** `go.mod` requires exactly the four approved modules (mysql driver, `x/crypto`,
+goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
+
+**Commit conventions:**
+- `fc16316` and `9a8f4ad` are titled `docs:` but carry most of `data/`, `database/` and
+  `server/login/`. The data provider has no `data:` commit apart from 18 lines of tests.
+- `c04d236` has no `<area>:` prefix.
+- `3745cbf` (`config:`) includes goja's `go.sum` lines, a side effect of the `script` author
+  working in the shared checkout. Agents should each use their own worktree.
+
+#### `character/` (`6135642`)
+
+- **Java parity spot-checks:**
+  1. `GainExp` and `LevelUp*` vs `client/Character.java:gainExpInternal` and `levelUp`: the same
+     overflow handling (the party share counts twice past the int range), level caps and AP.
+  2. `Inventory.Move`, `RemoveItem` and `FindByCashID` vs `client/inventory/Inventory.java`: the same
+     stacking, swap and ring carry-over quirk.
+  3. `UpdateCharacterSQL`, `InsertCharacterSQL` and `ScanItemRow` vs `saveCharToDB`, `insertNewChar` and
+     `ItemFactory.java:loadItemsCommon`: the same columns, party -1 and messenger 0/4 defaults,
+     and the byte cast of a slot.
+  - By program: the exp, equip, pet and mount tables, all 82 job ids and the `Stat` values are equal.
+    The schema copies in `testdata/` match the Java repo's.
+- **Tests:** strong. They cover overflow, exp loss, class caps, full inventories, NULLs and bad rows.
+- **Race-safety:** `Character` and `Inventory` are for one goroutine; the caller must lock.
+- **Findings:**
+  - *Minor (doc):* `GainExp` does not say that the `allowExpGain` check is left to the caller.
+  - *Minor (test gap):* `TestJobProperties` has no case for `Evan` (2001). See F-1.
+
+#### `data/` (`fc16316`, `9a8f4ad`, `21632ac`)
+
+- **Java parity spot-checks:**
+  1. `decodeObject`, `reorderChildren` and `assignNumber` vs `provider/json/JsonData.java:Reader`: the
+     same key handling, `_order` and int/float split.
+  2. `fillDirectory` and `GetData` vs `provider/json/JsonWZFile.java`: the same merge, and customs win.
+  3. `lookups.go` vs `provider/DataTool.java`: **differs**, see below.
+- **Tests:** all node shapes, UOL cycles, laziness, and a full load of the real `Etc` (110,107 nodes).
+- **Race-safety:** trees do not change after parsing and the index uses `sync.Once`. Sound.
+- **Findings:**
+  - **Major (parity): F-2**, `GetFloat*` keeps fractions that Java drops.
+  - *Minor (parity):* `GetIntConvertPath` turns `"75%"` into 75. Java's path version does not strip
+    the `%` and returns the default; only `getIntConvert(Data, int)` strips it. No asset has such
+    a value today, but the test asserts the wrong result.
+  - *Minor (parity):* `ChildByPath` accepts `a/../b` and `a//b`, for which Java returns null.
+    `GetIntDefault` returns the default for a bad string, where Java throws.
+
+#### `database/` and `server/login/` (`ef83408`, `c45894e`, `4a1a1e8`)
+
+- **Java parity spot-checks:**
+  1. `session.login` and `handleLoginPassword` vs `client/Client.java:login` and
+     `LoginPasswordHandler.java`: the same order of checks, result codes, registration only when the
+     account is truly missing, and bcrypt migration.
+  2. `loginState`, `updateLoginState` and `disconnect` vs `getLoginState`, `updateLoginState` and
+     `disconnectInternal`: the same. Java's extra logout in `disconnectInternal` never runs with
+     `USE_IP_VALIDATION` off, which is the shipped value.
+  3. `charList`, `addCharStats` and `addCharEquips` vs `tools/PacketCreator.java`: the same **except
+     for job 2001**, see below.
+  - The character select, PIC and PIN handlers, `ClientKeyHandler` and the ban queries match too.
+- **Tests:** strong. Recorded Java sessions are replayed (`testdata/*.golden`), and there are tests for
+  bans, a failing store, idle clients, kicks and shutdown. The live database tests use read-only sessions.
+- **Race-safety:** one goroutine owns a session. A kick waits at most 5 seconds, so two sessions
+  that kick each other cannot deadlock.
+- **Findings:**
+  - **Major (parity): F-1**, the character list is misaligned for job 2001.
+  - *Minor (parity, documented):* `addCharEquips` shows items the character can no longer wear.
+    The item data it was waiting for can now be read with `data/`.
+  - *Minor (operations, documented):* accounts are not logged out at startup. After a crash an account
+    stays "already logged in" until its row is reset. This needs an option before Go runs alone.
+  - *Minor (test gap):* the nine write queries in `database/accounts.go` are at 0%, as are
+    `ListenAndServe` and `cmd/voyaged`. Only the skipped throwaway-database test reaches the queries.
+
+#### `config/` (`3745cbf`)
+
+- **Java parity spot-checks:**
+  1. `Default` vs `config.yaml` and `ServerConfig.java`, by program: every setting that both have is
+     equal, apart from the database host and port, which are those of the Docker container.
+  2. `DefaultWorldConfig` and `UnmarshalYAML` vs `WorldConfig.java`: the same defaults.
+  3. `DSN` and `parseJDBCURL` vs `tools/DatabaseConnection.java:getDbUrl`: the same.
+  - The real `config.yaml` loads (21 worlds, 1 active, 3 channels).
+- **Findings:**
+  - **Blocking (lint):** `config/config.go` is not formatted, so `make lint` fails for the whole
+    repo. `make fmt` fixes it.
+  - *Minor (doc):* `DB_USER`, `DB_PASS`, `DB_NAME` and `DB_PORT` are not read from the environment in
+    Java, though `applyEnv` says it mirrors Java.
+  - *Minor (usage):* loading the real `config.yaml` outside the container gives `localhost:3306`, not
+    3307. Set `DB_PORT` or `VOYAGE_DB`.
+  - *Minor (integration):* nothing but `world/` uses the package, and `voyaged -login` ignores
+    `config.yaml`. `server/login` has its own config, world names, base port and capacity rule.
+
+#### `world/` (`d4c94cf`)
+
+- **Java parity spot-checks:**
+  1. `ChannelPort` and `Channel.Capacity` vs `net/server/channel/Channel.java`: the same.
+  2. `CapacityStatus` vs `World.java:getWorldCapacityStatus`: the same thresholds, but another count.
+  3. `New` and `AddChannel` vs `Server.java:initWorld` and `addChannel`: one difference.
+- **Race-safety:** every field that changes is behind a mutex, and the lock order is always world,
+  then channel. The concurrent test covers players only, not `AddChannel`, `RemoveChannel` or `SetRates`.
+- **Findings:**
+  - *Minor (parity):* `CapacityStatus` adds up the channels' players. Java counts the world's, which
+    include players in the Cash Shop or MTS. With 400 away players of 400, Go says normal, Java full.
+  - *Minor (parity):* `AddChannel` gives the new channel the server message. Java gives it
+    `why_am_i_recommended`.
+  - *Minor (doc):* `New` limits channels to `CHANNEL_SIZE` and raises rates below 1 to 1. Java does
+    neither, and the comments do not say so.
+
+#### `testclient/` (`c04d236`)
+
+- **Parity spot-checks:**
+  1. `handshake` and `EncodeClientKey` vs `ClientKeyHandler.java` and `ServerChannelInitializer.java`: the same.
+  2. `BuildLoginPasswordPayload` and `BuildCharListPayload` vs what the Java handlers read: the same.
+  3. `ParseLoginStatus` and `ParseCharList` vs `PacketCreator.java`: the same, including job 2001,
+     which is how F-1 was confirmed.
+- **Tests:** a fake server covers framing, cancellation and the scripted flow. The committed capture
+  is from the real Java server, and its password is redacted.
+- **Race-safety:** sending and receiving have their own locks. The observer is called outside them, so
+  events of concurrent sends can arrive out of order.
+- **Findings:**
+  - *Medium (secrets):* `Recorder` redacts only `LOGIN_PASSWORD`. PICs and PINs in
+    `CHAR_SELECT_WITH_PIC`, `REGISTER_PIC`, `AFTER_LOGIN` and `REGISTER_PIN` are stored as they are.
+    The committed capture has none of these; fix it before capturing past the character list.
+
+#### `wz/` (`d222411`)
+
+- **Parity spot-checks** (the reference is `Voyage-Wz-Extractor/wz-extract.mjs`):
+  1. `VersionHash`, `decodeOffset` and `readDir` vs `versionHash`, `_offset` and `readDir`: the same.
+  2. `binReader.str`, `props` and `ext` vs `Reader.str`, `props` and `ext`: the same.
+  3. `decodeDXT` and `DecodePixels` vs `decodeDXT` and `decodePixels`: the same.
+  - By program, beyond the committed tests: `Item`, `Morph`, `UI`, `Npc`, `Quest`, `String` and
+    `Skill` were compared with the extracted assets. All 1,938 images and 60,697 canvases match.
+    Those use formats 1, 2 and 513 only; 517, DXT3 and DXT5 have synthetic tests.
+  - `key_gms.bin` is identical to the extractor's, and the task asked for it to be copied.
+- **Race-safety:** no shared state apart from the key, which is only read.
+- **Findings:**
+  - *Medium (robustness):* a directory entry that points back to its parent makes `Read` recurse until
+    the process dies of a stack overflow, which `recover` cannot catch. Reproduced with a crafted
+    file. Limit the depth or track visited offsets before reading files from users.
+  - *Minor (acceptance):* the task wants `Write(Read(file))` to equal the original for a small file.
+    `TamingMob.wz` is byte-identical, but `Base.wz` (6,540 to 6,523 bytes) and `Etc.wz` are only
+    equal as trees. No test checks bytes.
+  - *Minor (test gap):* the check that the extractor reads Go's output is skipped unless
+    `WZ_NODE_INTEGRATION` is set. `ToJSONMap` leaves out `_order`, which `data/` needs.
+
+#### `script/` (`f737bc9`, `14cc03d`) — self-review
+
+- **Java parity spot-checks:**
+  1. `startNPC`, `NPCAction` and `disposeNPC` vs `scripting/npc/NPCScriptManager.java`: the same order
+     of dispose, click check, script lookup and fallback, and the same cooldown on dispose.
+  2. `npcTalk`, `npcTalkStyle`, `npcTalkNumber`, `npcTalkText` and `dimensionalMirror` vs
+     `PacketCreator.java:getNPCTalk` and its variants: the same fields in the same order.
+  3. `showItemGain`, `serverNotice` and `hint` were compared when they were written, not again here.
+- **Tests:** real scripts are run and packets checked by bytes. 1,409 of the 1,422 Java scripts load;
+  12 need `Java.type` and `npc/9900000.js` uses `for each`.
+- **Race-safety:** the session maps have a mutex. A `Runtime` is not safe for concurrent use.
+- **Findings:**
+  - *Minor (test gap):* `EndQuestAction` and `ReloadQuests` are at 0%.
+  - *Minor (scope):* scripts that use `Java.type` do not run yet.
+
+**Pass 2 verdict:** changes requested.
+
+| Package | Verdict |
+|---|---|
+| `character/`, `database/`, `world/` | approved, with minor findings |
+| `server/login/` | fix F-1 |
+| `data/` | fix F-2, which `gamemap/` (`0883396`) now depends on |
+| `config/` | format the file; `make lint` fails until then |
+| `testclient/` | approved; redact PICs and PINs before longer captures |
+| `wz/` | approved for trusted files; fix the recursion before reading others |
+| `script/` | needs an independent review |
