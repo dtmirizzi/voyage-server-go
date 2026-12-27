@@ -307,8 +307,8 @@ func TestMobRespawn(t *testing.T) {
 		t.Errorf("before they have died: %v", got)
 	}
 	if got, want := after(time.Millisecond), []string{
-		"ec00" + mobHex(firstMob+3, false, atStart, "fe", "ff"),
-		"ee00" + "01" + mobHex(firstMob+3, true, atStart, "ff", "ff"),
+		"ec00" + mobHex(firstMob+3, false, spawnHexBase, "fe", "ff"),
+		"ee00" + "01" + mobHex(firstMob+3, true, spawnHexBase, "ff", "ff"),
 	}; !slices.Equal(got, want) {
 		t.Errorf("a new one\n got %v\nwant %v", got, want)
 	}
