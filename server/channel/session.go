@@ -33,6 +33,8 @@ const (
 // without waiting for its client.
 // Port of client/Client.java (Type.CHANNEL) and net/netty/ServerChannelInitializer.java.
 type session struct {
+	npc *npcTalk // its NPC conversations, nil before the first
+
 	srv            *Server
 	ch             *world.Channel
 	world, channel int
@@ -269,7 +271,20 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			s.pongs++
 		case opcodes.Recv_PLAYER_LOGGEDIN:
 			if s.player == nil {
-				return s.handleLoggedIn(ctx, p)
+				if err := s.handleLoggedIn(ctx, p); err != nil {
+					return err
+				}
+				if s.player != nil {
+					s.showNPCs()
+				}
+			}
+		case opcodes.Recv_NPC_TALK:
+			if s.player != nil {
+				s.handleNPCTalk(p)
+			}
+		case opcodes.Recv_NPC_TALK_MORE:
+			if s.player != nil {
+				s.handleNPCTalkMore(p)
 			}
 		case opcodes.Recv_GENERAL_CHAT:
 			if s.player != nil {
@@ -323,6 +338,7 @@ func (s *session) leaveWorld(ctx context.Context) {
 	if p == nil {
 		return
 	}
+	s.endNPCTalk()
 	s.player = nil
 	close(s.leaving)
 	func() {

@@ -70,6 +70,7 @@ the browser connects cleanly to `8484` and migrates to `7575`.
 | `VOYAGE_DB` | `root@tcp(127.0.0.1:3307)/voyage` | MySQL DSN (`go-sql-driver/mysql` format) |
 | `VOYAGE_ASSETS` | *(falls back to `ASSETS_PATH`, then `~/voyage-monorepo/voyage-assets`)* | Path to extracted `voyage-assets` folder |
 | `ASSETS_PATH` | `../voyage-assets` | Java-compatible fallback for assets path |
+| `VOYAGE_SCRIPTS` | `../apps/Voyage-Server/scripts`, seen from the assets folder | The Java server's scripts; without them NPCs do not talk |
 | `VOYAGE_LOGIN_PORT` | `8485` with `-all` (`8484` with `-login`) | Login TCP listen port |
 | `VOYAGE_CHANNEL_PORT` | `7585` | Channel 1 TCP listen port |
 | `VOYAGE_CLIENT_KEY` | *(empty = off)* | Enables `VOYAGEKEY` relay authentication on both login and channel |

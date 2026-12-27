@@ -78,3 +78,14 @@ func TestResolveAssetsPathPrecedence(t *testing.T) {
 		t.Fatalf("VOYAGE_ASSETS = %q, want /from/voyage_assets", got)
 	}
 }
+
+func TestScriptsPath(t *testing.T) {
+	t.Setenv("VOYAGE_SCRIPTS", "")
+	if got, want := scriptsPath("/repo/voyage-assets"), "/repo/apps/Voyage-Server/scripts"; got != want {
+		t.Errorf("default %q, want %q", got, want)
+	}
+	t.Setenv("VOYAGE_SCRIPTS", "/scripts")
+	if got := scriptsPath("/repo/voyage-assets"); got != "/scripts" {
+		t.Errorf("got %q, want /scripts", got)
+	}
+}

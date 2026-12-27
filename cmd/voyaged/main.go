@@ -116,6 +116,15 @@ func channelPortFromEnv(defaultPort int) (int, error) {
 	return int(p), nil
 }
 
+// scriptsPath locates the Java server's scripts: VOYAGE_SCRIPTS, or where they are in the
+// monorepo that has the assets.
+func scriptsPath(assets string) string {
+	if dir := os.Getenv("VOYAGE_SCRIPTS"); dir != "" {
+		return dir
+	}
+	return filepath.Join(assets, "..", "apps", "Voyage-Server", "scripts")
+}
+
 // resolveAssetsPath locates the extracted voyage-assets directory.
 // Precedence: VOYAGE_ASSETS > ASSETS_PATH > existing ../voyage-assets >
 // existing ~/voyage-monorepo/voyage-assets > fallback default.
@@ -198,6 +207,13 @@ func serveChannel(ctx context.Context, handoff *channel.Handoff) error {
 	if port != ch.Port() {
 		slog.Warn("the login server sends clients to another port than the channel's", "sent to", ch.Port(), "channel", port)
 	}
-	srv := channel.New(cfg, db, channel.GameMaps{Registry: maps}, assets, handoff, slog.Default())
+	var gameData channel.GameData = assets
+	npcs, err := channel.WithNPCs(assets, game.Server.AssetsPath, scriptsPath(game.Server.AssetsPath), slog.Default())
+	if err != nil {
+		slog.Warn("NPCs will not talk (is VOYAGE_SCRIPTS right?)", "err", err)
+	} else {
+		gameData = npcs
+	}
+	srv := channel.New(cfg, db, channel.GameMaps{Registry: maps}, gameData, handoff, slog.Default())
 	return srv.ListenAndServe(ctx, ch, port)
 }
