@@ -162,13 +162,13 @@ func (i *interaction) methods() methods {
 	p := i.player()
 	m := notPorted(interactionNotPorted)
 	self := []any{func() handle { return i.manager.character(i.client) }}
-	return m.extend(i.mapMethods()).extend(i.partyMethods()).extend(i.eventMethods()).extend(methods{
+	return m.extend(i.mapMethods()).extend(i.partyMethods()).extend(i.eventMethods()).extend(i.extraMethods()).extend(methods{
 		"getPlayer":    self,
 		"getClient":    {func() handle { return i.manager.clientHandle(i.client) }},
 		"c":            {property(func() any { return i.manager.clientHandle(i.client) })},
 		"getChar":      self,
 		"getJobId":     {p.JobID},
-		"getJob":       {func() methods { return jobMethods(p.JobID()) }},
+		"getJob":       {func() handle { return jobHandle(p.JobID()) }},
 		"getLevel":     {p.Level},
 		"getMapId":     {p.MapID},
 		"getHourOfDay": {func() int32 { return int32(i.manager.now().Hour()) }},
@@ -441,7 +441,8 @@ func (cm *Conversation) say(msgType int, buttons []byte) []any {
 // methods adds the ported methods of NPCConversationManager.java.
 func (cm *Conversation) methods() methods {
 	p := cm.player()
-	return cm.interaction.methods().extend(notPorted(conversationNotPorted)).extend(methods{
+	return cm.interaction.methods().extend(notPorted(conversationNotPorted)).extend(cm.extraMethods()).extend(methods{
+		"getJobName":     {jobName},
 		"getNpc":         {cm.NPC},
 		"getNpcObjectId": {func() int32 { return cm.npcOID }},
 		"getScriptName": {func() *string {
@@ -535,6 +536,14 @@ func (qm *QuestConversation) methods() methods {
 	m["forceCompleteQuest"] = append(m["forceCompleteQuest"], complete)
 	m["startQuest"] = append(m["startQuest"], func() { start() })
 	m["completeQuest"] = append(m["completeQuest"], func() { complete() })
+	if names, ok := qm.manager.quests.(GameNames); ok {
+		m["getMedalName"] = []any{func() *string {
+			if name, ok := names.ItemName(names.MedalItem(qm.quest)); ok {
+				return &name
+			}
+			return nil
+		}}
+	}
 	return m.extend(methods{
 		"getQuest": {func() int32 { return quest }},
 		"isStart":  {qm.IsStart},
@@ -564,7 +573,12 @@ type Portal struct {
 // Port of scripting/portal/PortalPlayerInteraction.java.
 func portalMethods(m *Manager, c *Client, portal Portal) methods {
 	i := &interaction{manager: m, client: c, questNPC: npcMapleAdministrator}
-	return i.methods().extend(notPorted(portalNotPorted)).extend(methods{
+	h := i.methods().extend(notPorted(portalNotPorted))
+	if host, ok := c.Player.(Guest); ok {
+		h["hasLevel30Character"] = []any{host.HasLevel30Character}
+		h["runMapScript"] = []any{func() { host.RunMapScript("onUserEnter/" + portal.ScriptName) }}
+	}
+	return h.extend(methods{
 		"getPortal": {func() methods {
 			return methods{
 				"getId":         {func() int32 { return portal.ID }},

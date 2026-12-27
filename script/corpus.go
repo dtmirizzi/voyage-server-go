@@ -199,7 +199,11 @@ func baseScriptName(relPath string) string {
 
 func scanJavaRefs(src string) []string {
 	stripped := comments.ReplaceAllString(src, " ")
-	matches := javaClasses.FindAllString(stripped, -1)
+	var matches []string
+	for _, m := range javaClass.FindAllString(stripped, -1) {
+		call, _, _ := strings.Cut(m, "(")
+		matches = append(matches, call)
+	}
 	if len(matches) == 0 {
 		return nil
 	}

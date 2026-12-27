@@ -543,6 +543,9 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 	setInt := func(key string, value int32) { in.SetProperty(key, strconv.Itoa(int(value))) }
 	getMap := []any{func(id int32) handle { return m.mapHandle(in.Map(id)) }}
 	return handle{eventRef{in}, notPorted(eventNotPorted).extend(methods{
+		"getMonster": {func(id int32) handle {
+			return handle{mobRef{id}, methods{"getId": {func() int32 { return id }}}}
+		}},
 		"getName":        {in.Name},
 		"getEm":          {func() handle { return m.managerHandle(in.em) }},
 		"getProperty":    {in.Property},
@@ -743,7 +746,7 @@ func (i *interaction) eventMethods() methods {
 // What scripts call on an event instance and on an event that needs more: monsters by
 // themselves, the Invocable of the event's script, and the queue of the guild quest.
 var (
-	eventNotPorted   = []string{"getMonster", "invokeScriptFunction"}
+	eventNotPorted   = []string{"invokeScriptFunction"}
 	managerNotPorted = []string{
 		"addGuildToQueue", "getEligibleParty", "getIv", "getQueueSize", "isQueueFull", "startInstance",
 	}

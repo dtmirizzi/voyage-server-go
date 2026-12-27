@@ -76,7 +76,8 @@ func (g *game) checks(conditions ...string) {
 		m := g.m
 		g.m = NewManager(inline(g.t, map[string]string{
 			"npc/1.js": "function start() { if ((" + condition + ") !== true) throw new Error('is false'); cm.sendOk('ok'); }",
-		}), g, m.log)
+		}), m.quests, m.log)
+		g.m.Settings = m.Settings
 		g.m.now = m.now
 		g.events = nil
 		g.log.Reset()

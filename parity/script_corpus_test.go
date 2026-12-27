@@ -189,6 +189,24 @@ var (
 //   - catJavaType: Java.type / Packages / importPackage host-class access
 //   - catScriptBug: syntax error, bad encoding, or runtime bug in the original script
 func classifyFailure(stage string, err error, src string) (failureCategory, string) {
+	category, detail := classifyByMessage(stage, err, src)
+	if category == catAPIGap && notInJava[detail] {
+		return catScriptBug, detail + " (fails in Java)"
+	}
+	return category, detail
+}
+
+// notInJava is what scripts call and the Java server does not have either, so that they
+// fail there too. No class of it declares a method of these names. openNpc wants a string
+// for its second argument, and GraalJS does not make one of the number that
+// portal/cannon_tuto_09.js passes.
+var notInJava = map[string]bool{
+	"sendImage": true, "sendDirectionInfo": true, "setDirectionStatus": true,
+	"isDojoPartyArea": true, "removeNpc": true, "showItemGain": true, "showWZEffect": true,
+	"openNpc (overload)": true,
+}
+
+func classifyByMessage(stage string, err error, src string) (failureCategory, string) {
 	msg := err.Error()
 
 	// 1. Explicit not-ported panic from script/interaction.go.

@@ -37,6 +37,9 @@ type Runtime struct {
 func NewRuntime(name, src string) (*Runtime, error) {
 	vm := goja.New()
 	vm.SetMaxCallStackSize(maxCallStack)
+	if err := vm.Set("Java", toValue(vm, javaGlobal)); err != nil {
+		return nil, fmt.Errorf("evaluate %s: %w", name, err)
+	}
 	if _, err := vm.RunScript(name, src); err != nil {
 		return nil, fmt.Errorf("evaluate %s: %w", name, err)
 	}

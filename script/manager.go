@@ -94,6 +94,9 @@ func (c *Client) send(w *packet.Writer) {
 //
 // The lock guards the maps and is never held while a script runs.
 type Manager struct {
+	// Settings may be set before the first conversation.
+	Settings Settings
+
 	loader Loader
 	quests QuestData
 	log    *slog.Logger

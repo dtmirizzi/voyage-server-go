@@ -75,20 +75,12 @@ func (m *Manager) member(p PartyMember) handle {
 		"getName":    {func() string { return p.Name }},
 		"getLevel":   {func() int32 { return p.Level }},
 		"getJobId":   {func() int32 { return p.JobID }},
-		"getJob":     {func() methods { return jobMethods(p.JobID) }},
+		"getJob":     {func() handle { return jobHandle(p.JobID) }},
 		"getMapId":   {func() int32 { return p.MapID }},
 		"getChannel": {func() int32 { return p.Channel }},
 		"isOnline":   {func() bool { return p.Online }},
 		"getPlayer":  {func() handle { return m.character(p.Client) }},
 	}}
-}
-
-// jobMethods is what scripts call on client/Job.java.
-func jobMethods(id int32) methods {
-	return methods{
-		"getId":       {func() int32 { return id }},
-		"getJobNiche": {func() int32 { return id / 100 % 10 }},
-	}
 }
 
 // partyMethods are the methods of AbstractPlayerInteraction.java about the party.

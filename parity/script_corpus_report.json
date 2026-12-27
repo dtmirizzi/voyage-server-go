@@ -1,12 +1,12 @@
 {
   "total_scripts": 1916,
-  "passed": 1729,
-  "failed": 187,
+  "passed": 1828,
+  "failed": 88,
   "static_java_type_scripts": 235,
   "by_category": {
-    "api_gap": 116,
+    "api_gap": 0,
     "java_type": 69,
-    "script_bug": 2
+    "script_bug": 19
   },
   "by_kind": {
     "event": {
@@ -38,12 +38,12 @@
     },
     "npc": {
       "total": 709,
-      "passed": 592,
+      "passed": 663,
       "load_failed": 13,
-      "run_failed": 104,
-      "api_gap": 68,
-      "java_type": 47,
-      "script_bug": 2
+      "run_failed": 33,
+      "api_gap": 0,
+      "java_type": 40,
+      "script_bug": 6
     },
     "other": {
       "total": 4,
@@ -56,21 +56,21 @@
     },
     "portal": {
       "total": 458,
-      "passed": 434,
+      "passed": 449,
       "load_failed": 0,
-      "run_failed": 24,
-      "api_gap": 21,
+      "run_failed": 9,
+      "api_gap": 0,
       "java_type": 3,
-      "script_bug": 0
+      "script_bug": 6
     },
     "quest": {
       "total": 253,
-      "passed": 212,
+      "passed": 225,
       "load_failed": 0,
-      "run_failed": 41,
-      "api_gap": 27,
-      "java_type": 14,
-      "script_bug": 0
+      "run_failed": 28,
+      "api_gap": 0,
+      "java_type": 21,
+      "script_bug": 7
     },
     "reactor": {
       "total": 292,
@@ -82,445 +82,7 @@
       "script_bug": 0
     }
   },
-  "missing_apis": [
-    {
-      "name": "isUsingOldPqNpcStyle",
-      "count": 10,
-      "examples": [
-        "npc/2040034.js",
-        "npc/2094000.js",
-        "npc/2095000.js",
-        "npc/2133000.js",
-        "npc/9000037.js"
-      ]
-    },
-    {
-      "name": "sendImage",
-      "count": 8,
-      "examples": [
-        "portal/DragonEggNotice.js",
-        "portal/evanRoom1.js",
-        "quest/22002.js",
-        "quest/22003.js",
-        "quest/22004.js"
-      ]
-    },
-    {
-      "name": "getHair",
-      "count": 6,
-      "examples": [
-        "npc/1012104.js",
-        "npc/1052101.js",
-        "npc/2012007.js",
-        "npc/2041009.js",
-        "npc/2100005.js"
-      ]
-    },
-    {
-      "name": "canGetFirstJob",
-      "count": 5,
-      "examples": [
-        "quest/20101.js",
-        "quest/20102.js",
-        "quest/20103.js",
-        "quest/20104.js",
-        "quest/20105.js"
-      ]
-    },
-    {
-      "name": "getRemainingSp",
-      "count": 5,
-      "examples": [
-        "quest/20311.js",
-        "quest/20312.js",
-        "quest/20313.js",
-        "quest/20314.js",
-        "quest/20315.js"
-      ]
-    },
-    {
-      "name": "cancelCPQLobby",
-      "count": 4,
-      "examples": [
-        "npc/2042003.js",
-        "npc/2042004.js",
-        "npc/2042008.js",
-        "npc/2042009.js"
-      ]
-    },
-    {
-      "name": "haveItem",
-      "count": 4,
-      "examples": [
-        "npc/9270038.js",
-        "npc/9270041.js",
-        "portal/ariant_castle.js",
-        "portal/dragonNest.js"
-      ]
-    },
-    {
-      "name": "sendDefault",
-      "count": 4,
-      "examples": [
-        "npc/2082014.js",
-        "npc/9000017.js",
-        "npc/9000036.js",
-        "npc/9201101.js"
-      ]
-    },
-    {
-      "name": "getPet",
-      "count": 3,
-      "examples": [
-        "npc/1032102.js",
-        "quest/8185.js",
-        "quest/8189.js"
-      ]
-    },
-    {
-      "name": "gotPartyQuestItem",
-      "count": 3,
-      "examples": [
-        "npc/2020008.js",
-        "npc/2030006.js",
-        "npc/2030006_old.js"
-      ]
-    },
-    {
-      "name": "teachSkill",
-      "count": 3,
-      "examples": [
-        "portal/aranTutorOut2.js",
-        "portal/aranTutorOut3.js",
-        "quest/21748.js"
-      ]
-    },
-    {
-      "name": "weakenAreaBoss",
-      "count": 3,
-      "examples": [
-        "npc/1052107.js",
-        "npc/2111025.js",
-        "npc/2111026.js"
-      ]
-    },
-    {
-      "name": "cancelItem",
-      "count": 2,
-      "examples": [
-        "portal/templeenter.js",
-        "portal/undodraco.js"
-      ]
-    },
-    {
-      "name": "changeJobById",
-      "count": 2,
-      "examples": [
-        "quest/21302.js",
-        "quest/23011.js"
-      ]
-    },
-    {
-      "name": "displayGuildRanks",
-      "count": 2,
-      "examples": [
-        "npc/9040004.js",
-        "npc/9040008.js"
-      ]
-    },
-    {
-      "name": "getAriantColiseum",
-      "count": 2,
-      "examples": [
-        "npc/2101015.js",
-        "npc/2101016.js"
-      ]
-    },
-    {
-      "name": "getBuddylist",
-      "count": 2,
-      "examples": [
-        "npc/1002003.js",
-        "npc/2040046.js"
-      ]
-    },
-    {
-      "name": "getGuildId",
-      "count": 2,
-      "examples": [
-        "npc/2010007.js",
-        "npc/2010009.js"
-      ]
-    },
-    {
-      "name": "getHp",
-      "count": 2,
-      "examples": [
-        "quest/1021.js",
-        "quest/21010.js"
-      ]
-    },
-    {
-      "name": "getTeam",
-      "count": 2,
-      "examples": [
-        "portal/MCrevive3.js",
-        "portal/MCrevive4.js"
-      ]
-    },
-    {
-      "name": "gmLevel",
-      "count": 2,
-      "examples": [
-        "npc/2040043.js",
-        "npc/9900001.js"
-      ]
-    },
-    {
-      "name": "isGM",
-      "count": 2,
-      "examples": [
-        "npc/2101018.js",
-        "npc/9000049.js"
-      ]
-    },
-    {
-      "name": "openShopNPC",
-      "count": 2,
-      "examples": [
-        "npc/2100002.js",
-        "npc/2100003.js"
-      ]
-    },
-    {
-      "name": "sendDirectionInfo",
-      "count": 2,
-      "examples": [
-        "npc/1096003.js",
-        "npc/1096005.js"
-      ]
-    },
-    {
-      "name": "setChallenged",
-      "count": 2,
-      "examples": [
-        "npc/cpqchallenge.js",
-        "npc/cpqchallenge2.js"
-      ]
-    },
-    {
-      "name": "setDirectionStatus",
-      "count": 2,
-      "examples": [
-        "portal/cannon_tuto_06.js",
-        "portal/cannon_tuto_07.js"
-      ]
-    },
-    {
-      "name": "useItem",
-      "count": 2,
-      "examples": [
-        "npc/2082003.js",
-        "portal/outTemple.js"
-      ]
-    },
-    {
-      "name": "changeMap (overload)",
-      "count": 1,
-      "examples": [
-        "portal/mc_out.js"
-      ]
-    },
-    {
-      "name": "countItem",
-      "count": 1,
-      "examples": [
-        "portal/tamepig_out2.js"
-      ]
-    },
-    {
-      "name": "getCashShop",
-      "count": 1,
-      "examples": [
-        "npc/9300010.js"
-      ]
-    },
-    {
-      "name": "getCosmeticItem",
-      "count": 1,
-      "examples": [
-        "npc/9201039.js"
-      ]
-    },
-    {
-      "name": "getDriedPets",
-      "count": 1,
-      "examples": [
-        "npc/waterOfLife.js"
-      ]
-    },
-    {
-      "name": "getEvent",
-      "count": 1,
-      "examples": [
-        "npc/9000012.js"
-      ]
-    },
-    {
-      "name": "getFamilyEntry",
-      "count": 1,
-      "examples": [
-        "quest/2232.js"
-      ]
-    },
-    {
-      "name": "getGuild",
-      "count": 1,
-      "examples": [
-        "npc/9040003.js"
-      ]
-    },
-    {
-      "name": "getGuildRank",
-      "count": 1,
-      "examples": [
-        "npc/2010008.js"
-      ]
-    },
-    {
-      "name": "getJailTimeLeft",
-      "count": 1,
-      "examples": [
-        "portal/jail_out.js"
-      ]
-    },
-    {
-      "name": "getJobStyle",
-      "count": 1,
-      "examples": [
-        "quest/3414_free10rate.js"
-      ]
-    },
-    {
-      "name": "getMarriageInstance",
-      "count": 1,
-      "examples": [
-        "npc/9201014.js"
-      ]
-    },
-    {
-      "name": "getMedalName",
-      "count": 1,
-      "examples": [
-        "quest/medalQuest.js"
-      ]
-    },
-    {
-      "name": "getMonster",
-      "count": 1,
-      "examples": [
-        "npc/9201115.js"
-      ]
-    },
-    {
-      "name": "getMount",
-      "count": 1,
-      "examples": [
-        "quest/20527.js"
-      ]
-    },
-    {
-      "name": "getNpcCooldown",
-      "count": 1,
-      "examples": [
-        "portal/dojang_next.js"
-      ]
-    },
-    {
-      "name": "getPlayerNPCByScriptid",
-      "count": 1,
-      "examples": [
-        "npc/rank_user.js"
-      ]
-    },
-    {
-      "name": "hasLevel30Character",
-      "count": 1,
-      "examples": [
-        "portal/tutoChatNPC.js"
-      ]
-    },
-    {
-      "name": "hasMerchant",
-      "count": 1,
-      "examples": [
-        "npc/9030000.js"
-      ]
-    },
-    {
-      "name": "isCygnus",
-      "count": 1,
-      "examples": [
-        "npc/9209000.js"
-      ]
-    },
-    {
-      "name": "isGuildLeader",
-      "count": 1,
-      "examples": [
-        "npc/9040000.js"
-      ]
-    },
-    {
-      "name": "isMarried",
-      "count": 1,
-      "examples": [
-        "npc/9201004.js"
-      ]
-    },
-    {
-      "name": "openNpc (overload)",
-      "count": 1,
-      "examples": [
-        "portal/cannon_tuto_09.js"
-      ]
-    },
-    {
-      "name": "partyMembersInMap",
-      "count": 1,
-      "examples": [
-        "npc/2042005.js"
-      ]
-    },
-    {
-      "name": "peekSavedLocation",
-      "count": 1,
-      "examples": [
-        "npc/1081001.js"
-      ]
-    },
-    {
-      "name": "removeNpc",
-      "count": 1,
-      "examples": [
-        "npc/2141000.js"
-      ]
-    },
-    {
-      "name": "runMapScript",
-      "count": 1,
-      "examples": [
-        "portal/highposition.js"
-      ]
-    },
-    {
-      "name": "showWZEffect",
-      "count": 1,
-      "examples": [
-        "portal/metro_Chat00.js"
-      ]
-    }
-  ],
+  "missing_apis": [],
   "java_type_classes": [
     {
       "name": "java.awt.Point",
@@ -765,6 +327,22 @@
   ],
   "script_bugs": [
     {
+      "script": "npc/1096003.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendDirectionInfo (fails in Java)",
+      "error": "npc/1096003.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096003.js:17:29(37))"
+    },
+    {
+      "script": "npc/1096005.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendDirectionInfo (fails in Java)",
+      "error": "npc/1096005.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096005.js:17:29(37))"
+    },
+    {
       "script": "npc/2023000.js",
       "kind": "npc",
       "stage": "run",
@@ -773,12 +351,132 @@
       "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
+      "script": "npc/2091005_old.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "isDojoPartyArea (fails in Java)",
+      "error": "npc/2091005_old.js: start: TypeError: Object has no member 'isDojoPartyArea' at start (npc/2091005_old.js:50:43(39))"
+    },
+    {
+      "script": "npc/2141000.js",
+      "kind": "npc",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "removeNpc (fails in Java)",
+      "error": "npc/2141000.js: action: TypeError: Object has no member 'removeNpc' at action (npc/2141000.js:12:21(9))"
+    },
+    {
       "script": "npc/9900000.js",
       "kind": "npc",
       "stage": "load",
       "category": "script_bug",
       "detail": "syntax",
       "error": "evaluate npc/9900000.js: SyntaxError: SyntaxError: Unexpected identifier at npc/9900000.js:75:21"
+    },
+    {
+      "script": "portal/DragonEggNotice.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "portal/DragonEggNotice.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/DragonEggNotice.js:9:17(22))"
+    },
+    {
+      "script": "portal/cannon_tuto_06.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "setDirectionStatus (fails in Java)",
+      "error": "portal/cannon_tuto_06.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_06.js:2:26(4))"
+    },
+    {
+      "script": "portal/cannon_tuto_07.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "setDirectionStatus (fails in Java)",
+      "error": "portal/cannon_tuto_07.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_07.js:2:26(4))"
+    },
+    {
+      "script": "portal/cannon_tuto_09.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "openNpc (overload) (fails in Java)",
+      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+    },
+    {
+      "script": "portal/evanRoom1.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "portal/evanRoom1.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/evanRoom1.js:9:17(22))"
+    },
+    {
+      "script": "portal/metro_Chat00.js",
+      "kind": "portal",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "showWZEffect (fails in Java)",
+      "error": "portal/metro_Chat00.js: enter: TypeError: Object has no member 'showWZEffect' at enter (portal/metro_Chat00.js:2:20(4))"
+    },
+    {
+      "script": "quest/22002.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "quest/22002.js: start: TypeError: Object has no member 'sendImage' at start (quest/22002.js:26:21(90))"
+    },
+    {
+      "script": "quest/22003.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "quest/22003.js: start: TypeError: Object has no member 'sendImage' at start (quest/22003.js:30:21(106))"
+    },
+    {
+      "script": "quest/22004.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "quest/22004.js: start: TypeError: Object has no member 'sendImage' at start (quest/22004.js:25:21(84))"
+    },
+    {
+      "script": "quest/22007.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "quest/22007.js: end: TypeError: Object has no member 'sendImage' at end (quest/22007.js:23:25(82))"
+    },
+    {
+      "script": "quest/22008.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "quest/22008.js: start: TypeError: Object has no member 'sendImage' at start (quest/22008.js:23:21(74))"
+    },
+    {
+      "script": "quest/22502.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
+      "error": "quest/22502.js: start: TypeError: Object has no member 'sendImage' at start (quest/22502.js:19:25(60))"
+    },
+    {
+      "script": "quest/23011.js",
+      "kind": "quest",
+      "stage": "run",
+      "category": "script_bug",
+      "detail": "showItemGain (fails in Java)",
+      "error": "quest/23011.js: end: TypeError: Object has no member 'showItemGain' at end (quest/23011.js:23:32(82))"
     }
   ],
   "failures": [
@@ -788,7 +486,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010600.js: ReferenceError: Java is not defined at map/onUserEnter/108010600.js:22:15(5)"
+      "error": "evaluate map/onUserEnter/108010600.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "map/onUserEnter/108010610.js",
@@ -796,7 +494,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010610.js: ReferenceError: Java is not defined at map/onUserEnter/108010610.js:22:15(5)"
+      "error": "evaluate map/onUserEnter/108010610.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "map/onUserEnter/108010620.js",
@@ -804,7 +502,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010620.js: ReferenceError: Java is not defined at map/onUserEnter/108010620.js:22:15(5)"
+      "error": "evaluate map/onUserEnter/108010620.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "map/onUserEnter/108010630.js",
@@ -812,7 +510,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010630.js: ReferenceError: Java is not defined at map/onUserEnter/108010630.js:22:15(5)"
+      "error": "evaluate map/onUserEnter/108010630.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "map/onUserEnter/108010640.js",
@@ -820,79 +518,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate map/onUserEnter/108010640.js: ReferenceError: Java is not defined at map/onUserEnter/108010640.js:22:15(5)"
-    },
-    {
-      "script": "npc/1002003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getBuddylist",
-      "error": "npc/1002003.js: action: GoError: getBuddylist: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1012100.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1012100.js: start: ReferenceError: Java is not defined at start (npc/1012100.js:37:27(1))"
-    },
-    {
-      "script": "npc/1012104.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHair",
-      "error": "npc/1012104.js: action: GoError: getHair: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1022000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1022000.js: start: ReferenceError: Java is not defined at start (npc/1022000.js:38:27(1))"
-    },
-    {
-      "script": "npc/1032001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1032001.js: start: ReferenceError: Java is not defined at start (npc/1032001.js:38:27(1))"
-    },
-    {
-      "script": "npc/1032102.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getPet",
-      "error": "npc/1032102.js: action: GoError: getPet: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1052001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1052001.js: start: ReferenceError: Java is not defined at start (npc/1052001.js:37:27(1))"
-    },
-    {
-      "script": "npc/1052101.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHair",
-      "error": "npc/1052101.js: action: GoError: getHair: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1052107.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "weakenAreaBoss",
-      "error": "npc/1052107.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate map/onUserEnter/108010640.js: GoError: type: panic: Java.type('java.awt.Point') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1061014.js",
@@ -900,7 +526,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/1061014.js: ReferenceError: Java is not defined at npc/1061014.js:31:24(6)"
+      "error": "evaluate npc/1061014.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1063000.js",
@@ -908,7 +534,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/1063000.js: start: ReferenceError: Java is not defined at start (npc/1063000.js:37:31(39))"
+      "error": "npc/1063000.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1063001.js",
@@ -916,7 +542,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/1063001.js: start: ReferenceError: Java is not defined at start (npc/1063001.js:37:31(39))"
+      "error": "npc/1063001.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1063002.js",
@@ -924,7 +550,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/1063002.js: start: ReferenceError: Java is not defined at start (npc/1063002.js:37:31(39))"
+      "error": "npc/1063002.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1063017.js",
@@ -932,38 +558,22 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/1063017.js: action: ReferenceError: Java is not defined at action (npc/1063017.js:33:37(71))"
-    },
-    {
-      "script": "npc/1081001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "peekSavedLocation",
-      "error": "npc/1081001.js: start: GoError: peekSavedLocation: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/1090000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1090000.js: start: ReferenceError: Java is not defined at start (npc/1090000.js:39:27(1))"
+      "error": "npc/1063017.js: action: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1096003.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendDirectionInfo",
+      "category": "script_bug",
+      "detail": "sendDirectionInfo (fails in Java)",
       "error": "npc/1096003.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096003.js:17:29(37))"
     },
     {
       "script": "npc/1096005.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendDirectionInfo",
+      "category": "script_bug",
+      "detail": "sendDirectionInfo (fails in Java)",
       "error": "npc/1096005.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096005.js:17:29(37))"
     },
     {
@@ -972,23 +582,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/11000.js: start: ReferenceError: Java is not defined at start (npc/11000.js:22:25(1))"
-    },
-    {
-      "script": "npc/1101001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1101001.js: start: ReferenceError: Java is not defined at start (npc/1101001.js:8:27(1))"
-    },
-    {
-      "script": "npc/1102003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1102003.js: start: ReferenceError: Java is not defined at start (npc/1102003.js:36:27(9))"
+      "error": "npc/11000.js: start: GoError: type: panic: Java.type('server.ShopFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/1104201.js",
@@ -999,52 +593,12 @@
       "error": "npc/1104201.js: start: ReferenceError: java is not defined at action (npc/1104201.js:45:42(86))"
     },
     {
-      "script": "npc/1202010.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/1202010.js: start: ReferenceError: Java is not defined at start (npc/1202010.js:8:27(1))"
-    },
-    {
-      "script": "npc/2010007.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getGuildId",
-      "error": "npc/2010007.js: action: GoError: getGuildId: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2010008.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getGuildRank",
-      "error": "npc/2010008.js: action: GoError: getGuildRank: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2010009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getGuildId",
-      "error": "npc/2010009.js: start: GoError: getGuildId: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2012007.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHair",
-      "error": "npc/2012007.js: action: GoError: getHair: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2012027.js",
       "kind": "npc",
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2012027.js: start: ReferenceError: Java is not defined at action (npc/2012027.js:49:35(42))"
+      "error": "npc/2012027.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2012028.js",
@@ -1052,7 +606,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2012028.js: start: ReferenceError: Java is not defined at action (npc/2012028.js:49:35(42))"
+      "error": "npc/2012028.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2012029.js",
@@ -1060,7 +614,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2012029.js: start: ReferenceError: Java is not defined at action (npc/2012029.js:49:35(42))"
+      "error": "npc/2012029.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2012030.js",
@@ -1068,7 +622,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2012030.js: start: ReferenceError: Java is not defined at action (npc/2012030.js:49:35(42))"
+      "error": "npc/2012030.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2012031.js",
@@ -1076,7 +630,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2012031.js: start: ReferenceError: Java is not defined at action (npc/2012031.js:49:35(42))"
+      "error": "npc/2012031.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2012032.js",
@@ -1084,7 +638,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2012032.js: start: ReferenceError: Java is not defined at action (npc/2012032.js:49:35(42))"
+      "error": "npc/2012032.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2012033.js",
@@ -1092,15 +646,15 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2012033.js: start: ReferenceError: Java is not defined at action (npc/2012033.js:49:35(42))"
+      "error": "npc/2012033.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2020008.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "gotPartyQuestItem",
-      "error": "npc/2020008.js: start: GoError: gotPartyQuestItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "npc/2020008.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2023000.js",
@@ -1111,60 +665,12 @@
       "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
-      "script": "npc/2030006.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "gotPartyQuestItem",
-      "error": "npc/2030006.js: start: GoError: gotPartyQuestItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2030006_old.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "gotPartyQuestItem",
-      "error": "npc/2030006_old.js: start: GoError: gotPartyQuestItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/2030013.js",
       "kind": "npc",
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/2030013.js: ReferenceError: Java is not defined at npc/2030013.js:32:24(6)"
-    },
-    {
-      "script": "npc/2040034.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/2040034.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040043.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "gmLevel",
-      "error": "npc/2040043.js: start: GoError: gmLevel: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2040046.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getBuddylist",
-      "error": "npc/2040046.js: action: GoError: getBuddylist: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2041009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHair",
-      "error": "npc/2041009.js: action: GoError: getHair: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/2030013.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2042000.js",
@@ -1172,7 +678,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2042000.js: start: ReferenceError: Java is not defined at start (npc/2042000.js:27:24(4))"
+      "error": "npc/2042000.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2042001.js",
@@ -1180,7 +686,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2042001.js: start: ReferenceError: Java is not defined at start (npc/2042001.js:27:24(4))"
+      "error": "npc/2042001.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2042002.js",
@@ -1188,47 +694,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2042002.js: start: ReferenceError: Java is not defined at start (npc/2042002.js:27:24(4))"
-    },
-    {
-      "script": "npc/2042003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cancelCPQLobby",
-      "error": "npc/2042003.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2042004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cancelCPQLobby",
-      "error": "npc/2042004.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2042005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "partyMembersInMap",
-      "error": "npc/2042005.js: start: GoError: partyMembersInMap: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2042008.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cancelCPQLobby",
-      "error": "npc/2042008.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2042009.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cancelCPQLobby",
-      "error": "npc/2042009.js: start: GoError: cancelCPQLobby: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/2042002.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2081005.js",
@@ -1236,23 +702,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2081005.js: start: ReferenceError: Java is not defined at isTransformed (npc/2081005.js:29:22(1))"
-    },
-    {
-      "script": "npc/2082003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "useItem",
-      "error": "npc/2082003.js: action: GoError: useItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2082014.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "sendDefault",
-      "error": "npc/2082014.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/2081005.js: start: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2083000.js",
@@ -1260,7 +710,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2083000.js: start: ReferenceError: Java is not defined at action (npc/2083000.js:47:32(42))"
+      "error": "npc/2083000.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2083004.js",
@@ -1268,7 +718,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/2083004.js: ReferenceError: Java is not defined at npc/2083004.js:32:24(6)"
+      "error": "evaluate npc/2083004.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2091005.js",
@@ -1276,63 +726,15 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2091005.js: start: ReferenceError: Java is not defined at start (npc/2091005.js:45:24(14))"
+      "error": "npc/2091005.js: start: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2091005_old.js",
       "kind": "npc",
       "stage": "run",
-      "category": "java_type",
-      "detail": "Java",
-      "error": "npc/2091005_old.js: start: ReferenceError: Java is not defined at start (npc/2091005_old.js:49:31(27))"
-    },
-    {
-      "script": "npc/2094000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/2094000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2095000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/2095000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2100002.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "openShopNPC",
-      "error": "npc/2100002.js: start: GoError: openShopNPC: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2100003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "openShopNPC",
-      "error": "npc/2100003.js: start: GoError: openShopNPC: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2100005.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHair",
-      "error": "npc/2100005.js: action: GoError: getHair: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2100006.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHair",
-      "error": "npc/2100006.js: action: GoError: getHair: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "script_bug",
+      "detail": "isDojoPartyArea (fails in Java)",
+      "error": "npc/2091005_old.js: start: TypeError: Object has no member 'isDojoPartyArea' at start (npc/2091005_old.js:50:43(39))"
     },
     {
       "script": "npc/2101014.js",
@@ -1340,23 +742,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/2101014.js: ReferenceError: Java is not defined at npc/2101014.js:14:24(12)"
-    },
-    {
-      "script": "npc/2101015.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getAriantColiseum",
-      "error": "npc/2101015.js: start: GoError: getAriantColiseum: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2101016.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getAriantColiseum",
-      "error": "npc/2101016.js: start: GoError: getAriantColiseum: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/2101014.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2101017.js",
@@ -1364,31 +750,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/2101017.js: ReferenceError: Java is not defined at npc/2101017.js:13:24(9)"
-    },
-    {
-      "script": "npc/2101018.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isGM",
-      "error": "npc/2101018.js: start: GoError: isGM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2111025.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "weakenAreaBoss",
-      "error": "npc/2111025.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/2111026.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "weakenAreaBoss",
-      "error": "npc/2111026.js: action: GoError: weakenAreaBoss: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/2101017.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2112000.js",
@@ -1396,7 +758,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2112000.js: start: ReferenceError: Java is not defined at action (npc/2112000.js:96:41(138))"
+      "error": "npc/2112000.js: start: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2112010.js",
@@ -1404,22 +766,14 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/2112010.js: start: ReferenceError: Java is not defined at action (npc/2112010.js:96:41(138))"
-    },
-    {
-      "script": "npc/2133000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/2133000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/2112010.js: start: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/2141000.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "removeNpc",
+      "category": "script_bug",
+      "detail": "removeNpc (fails in Java)",
       "error": "npc/2141000.js: action: TypeError: Object has no member 'removeNpc' at action (npc/2141000.js:12:21(9))"
     },
     {
@@ -1428,23 +782,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/2141001.js: ReferenceError: Java is not defined at npc/2141001.js:34:24(6)"
-    },
-    {
-      "script": "npc/9000012.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getEvent",
-      "error": "npc/9000012.js: action: GoError: getEvent: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9000017.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "sendDefault",
-      "error": "npc/9000017.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/2141001.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9000019.js",
@@ -1452,39 +790,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/9000019.js: start: ReferenceError: Java is not defined at action (npc/9000019.js:23:35(42))"
-    },
-    {
-      "script": "npc/9000036.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "sendDefault",
-      "error": "npc/9000036.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9000037.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/9000037.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9000049.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isGM",
-      "error": "npc/9000049.js: start: GoError: isGM: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9020000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/9020000.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/9000019.js: start: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9020001.js",
@@ -1492,63 +798,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/9020001.js: ReferenceError: Java is not defined at npc/9020001.js:40:19(27)"
-    },
-    {
-      "script": "npc/9030000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "hasMerchant",
-      "error": "npc/9030000.js: start: GoError: hasMerchant: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9040000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isGuildLeader",
-      "error": "npc/9040000.js: action: GoError: isGuildLeader: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9040003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getGuild",
-      "error": "npc/9040003.js: start: GoError: getGuild: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9040004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "displayGuildRanks",
-      "error": "npc/9040004.js: start: GoError: displayGuildRanks: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9040008.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "displayGuildRanks",
-      "error": "npc/9040008.js: start: GoError: displayGuildRanks: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9103001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/9103001.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9105004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/9105004.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/9020001.js: GoError: type: panic: Java.type('java.awt.Rectangle') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9120201.js",
@@ -1556,7 +806,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/9120201.js: ReferenceError: Java is not defined at npc/9120201.js:31:24(6)"
+      "error": "evaluate npc/9120201.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201002.js",
@@ -1564,15 +814,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/9201002.js: ReferenceError: Java is not defined at npc/9201002.js:30:20(16)"
-    },
-    {
-      "script": "npc/9201004.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isMarried",
-      "error": "npc/9201004.js: start: GoError: isMarried: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/9201002.js: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201011.js",
@@ -1580,23 +822,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/9201011.js: ReferenceError: Java is not defined at npc/9201011.js:30:20(14)"
-    },
-    {
-      "script": "npc/9201014.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getMarriageInstance",
-      "error": "npc/9201014.js: start: GoError: getMarriageInstance: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201039.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getCosmeticItem",
-      "error": "npc/9201039.js: action: GoError: getCosmeticItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/9201011.js: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201047.js",
@@ -1604,23 +830,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/9201047.js: start: ReferenceError: Java is not defined at action (npc/9201047.js:70:45(124))"
-    },
-    {
-      "script": "npc/9201048.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/9201048.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9201101.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "sendDefault",
-      "error": "npc/9201101.js: start: GoError: sendDefault: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/9201047.js: start: GoError: type: panic: Java.type('server.life.LifeFactory') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201113.js",
@@ -1628,47 +838,15 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/9201113.js: ReferenceError: Java is not defined at npc/9201113.js:32:24(6)"
+      "error": "evaluate npc/9201113.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9201115.js",
       "kind": "npc",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "getMonster",
-      "error": "npc/9201115.js: action: GoError: getMonster: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9209000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isCygnus",
-      "error": "npc/9209000.js: start: GoError: isCygnus: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9220018.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "isUsingOldPqNpcStyle",
-      "error": "npc/9220018.js: start: GoError: isUsingOldPqNpcStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9270038.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "haveItem",
-      "error": "npc/9270038.js: action: GoError: haveItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/9270041.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "haveItem",
-      "error": "npc/9270041.js: action: GoError: haveItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "java",
+      "error": "npc/9201115.js: action: ReferenceError: java is not defined at action (npc/9201115.js:39:68(130))"
     },
     {
       "script": "npc/9270047.js",
@@ -1676,15 +854,7 @@
       "stage": "load",
       "category": "java_type",
       "detail": "Java",
-      "error": "evaluate npc/9270047.js: ReferenceError: Java is not defined at npc/9270047.js:32:24(6)"
-    },
-    {
-      "script": "npc/9300010.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getCashShop",
-      "error": "npc/9300010.js: start: GoError: getCashShop: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "evaluate npc/9270047.js: GoError: type: panic: Java.type('server.expeditions.ExpeditionType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/9900000.js",
@@ -1695,20 +865,12 @@
       "error": "evaluate npc/9900000.js: SyntaxError: SyntaxError: Unexpected identifier at npc/9900000.js:75:21"
     },
     {
-      "script": "npc/9900001.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "gmLevel",
-      "error": "npc/9900001.js: start: GoError: gmLevel: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
       "script": "npc/9977777.js",
       "kind": "npc",
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/9977777.js: start: ReferenceError: Java is not defined at action (npc/9977777.js:315:27(1))"
+      "error": "npc/9977777.js: start: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/commands.js",
@@ -1716,23 +878,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/commands.js: start: ReferenceError: Java is not defined at writeHeavenMSCommands (npc/commands.js:18:30(1))"
-    },
-    {
-      "script": "npc/cpqchallenge.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setChallenged",
-      "error": "npc/cpqchallenge.js: start: GoError: setChallenged: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/cpqchallenge2.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "setChallenged",
-      "error": "npc/cpqchallenge2.js: start: GoError: setChallenged: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/commands.js: start: GoError: type: panic: Java.type('client.command.CommandsExecutor') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "npc/gachaponInfo.js",
@@ -1740,71 +886,15 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "npc/gachaponInfo.js: start: ReferenceError: Java is not defined at start (npc/gachaponInfo.js:30:22(1))"
-    },
-    {
-      "script": "npc/rank_user.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getPlayerNPCByScriptid",
-      "error": "npc/rank_user.js: start: GoError: getPlayerNPCByScriptid: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "npc/waterOfLife.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getDriedPets",
-      "error": "npc/waterOfLife.js: start: GoError: getDriedPets: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "npc/gachaponInfo.js: start: GoError: type: panic: Java.type('server.gachapon.Gachapon') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/DragonEggNotice.js",
       "kind": "portal",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "portal/DragonEggNotice.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/DragonEggNotice.js:9:17(22))"
-    },
-    {
-      "script": "portal/MCrevive3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getTeam",
-      "error": "portal/MCrevive3.js: enter: GoError: getTeam: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/MCrevive4.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getTeam",
-      "error": "portal/MCrevive4.js: enter: GoError: getTeam: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/aranTutorOut2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "teachSkill",
-      "error": "portal/aranTutorOut2.js: enter: GoError: teachSkill: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/aranTutorOut3.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "teachSkill",
-      "error": "portal/aranTutorOut3.js: enter: GoError: teachSkill: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/ariant_castle.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "haveItem",
-      "error": "portal/ariant_castle.js: enter: GoError: haveItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/ariant_queens.js",
@@ -1812,95 +902,47 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "portal/ariant_queens.js: enter: ReferenceError: Java is not defined at isTigunMorphed (portal/ariant_queens.js:22:22(1))"
+      "error": "portal/ariant_queens.js: enter: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/cannon_tuto_06.js",
       "kind": "portal",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "setDirectionStatus",
+      "category": "script_bug",
+      "detail": "setDirectionStatus (fails in Java)",
       "error": "portal/cannon_tuto_06.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_06.js:2:26(4))"
     },
     {
       "script": "portal/cannon_tuto_07.js",
       "kind": "portal",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "setDirectionStatus",
+      "category": "script_bug",
+      "detail": "setDirectionStatus (fails in Java)",
       "error": "portal/cannon_tuto_07.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_07.js:2:26(4))"
     },
     {
       "script": "portal/cannon_tuto_09.js",
       "kind": "portal",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "openNpc (overload)",
+      "category": "script_bug",
+      "detail": "openNpc (overload) (fails in Java)",
       "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/dojang_next.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getNpcCooldown",
-      "error": "portal/dojang_next.js: enter: GoError: getNpcCooldown: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/dragonNest.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "haveItem",
-      "error": "portal/dragonNest.js: enter: GoError: haveItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/evanRoom1.js",
       "kind": "portal",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "portal/evanRoom1.js: enter: TypeError: Object has no member 'sendImage' at enter (portal/evanRoom1.js:9:17(22))"
-    },
-    {
-      "script": "portal/highposition.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "runMapScript",
-      "error": "portal/highposition.js: enter: GoError: runMapScript: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/jail_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getJailTimeLeft",
-      "error": "portal/jail_out.js: enter: GoError: getJailTimeLeft: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/mc_out.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "changeMap (overload)",
-      "error": "portal/mc_out.js: enter: TypeError: changeMap: no overload takes the arguments [[object Object]] at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/metro_Chat00.js",
       "kind": "portal",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "showWZEffect",
+      "category": "script_bug",
+      "detail": "showWZEffect (fails in Java)",
       "error": "portal/metro_Chat00.js: enter: TypeError: Object has no member 'showWZEffect' at enter (portal/metro_Chat00.js:2:20(4))"
-    },
-    {
-      "script": "portal/outTemple.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "useItem",
-      "error": "portal/outTemple.js: enter: GoError: useItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/party3_jailin.js",
@@ -1908,7 +950,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "portal/party3_jailin.js: enter: ReferenceError: Java is not defined at enterLeverSequence (portal/party3_jailin.js:33:31(114))"
+      "error": "portal/party3_jailin.js: enter: GoError: type: panic: Java.type('tools.PacketCreator') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "portal/rankDeveloperRoom.js",
@@ -1916,47 +958,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "portal/rankDeveloperRoom.js: enter: ReferenceError: Java is not defined at enter (portal/rankDeveloperRoom.js:3:24(10))"
-    },
-    {
-      "script": "portal/tamepig_out2.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "countItem",
-      "error": "portal/tamepig_out2.js: enter: GoError: countItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/templeenter.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cancelItem",
-      "error": "portal/templeenter.js: enter: GoError: cancelItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/tutoChatNPC.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "hasLevel30Character",
-      "error": "portal/tutoChatNPC.js: enter: GoError: hasLevel30Character: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "portal/undodraco.js",
-      "kind": "portal",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "cancelItem",
-      "error": "portal/undodraco.js: enter: GoError: cancelItem: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/1021.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHp",
-      "error": "quest/1021.js: start: GoError: getHp: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "portal/rankDeveloperRoom.js: enter: GoError: type: panic: Java.type('net.server.Server') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/2001.js",
@@ -1964,47 +966,47 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/2001.js: end: ReferenceError: Java is not defined at end (quest/2001.js:16:31(30))"
+      "error": "quest/2001.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20101.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "canGetFirstJob",
-      "error": "quest/20101.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20101.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20102.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "canGetFirstJob",
-      "error": "quest/20102.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20102.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20103.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "canGetFirstJob",
-      "error": "quest/20103.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20103.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20104.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "canGetFirstJob",
-      "error": "quest/20104.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20104.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20105.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "canGetFirstJob",
-      "error": "quest/20105.js: end: GoError: canGetFirstJob: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/20105.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20201.js",
@@ -2012,7 +1014,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/20201.js: end: ReferenceError: Java is not defined at end (quest/20201.js:58:33(133))"
+      "error": "quest/20201.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20202.js",
@@ -2020,7 +1022,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/20202.js: end: ReferenceError: Java is not defined at end (quest/20202.js:58:33(133))"
+      "error": "quest/20202.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20203.js",
@@ -2028,7 +1030,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/20203.js: end: ReferenceError: Java is not defined at end (quest/20203.js:58:33(133))"
+      "error": "quest/20203.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20204.js",
@@ -2036,7 +1038,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/20204.js: end: ReferenceError: Java is not defined at end (quest/20204.js:58:33(133))"
+      "error": "quest/20204.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/20205.js",
@@ -2044,47 +1046,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/20205.js: end: ReferenceError: Java is not defined at end (quest/20205.js:58:33(133))"
-    },
-    {
-      "script": "quest/20311.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getRemainingSp",
-      "error": "quest/20311.js: start: GoError: getRemainingSp: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20312.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getRemainingSp",
-      "error": "quest/20312.js: start: GoError: getRemainingSp: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20313.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getRemainingSp",
-      "error": "quest/20313.js: start: GoError: getRemainingSp: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20314.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getRemainingSp",
-      "error": "quest/20314.js: start: GoError: getRemainingSp: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/20315.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getRemainingSp",
-      "error": "quest/20315.js: start: GoError: getRemainingSp: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "quest/20205.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/2034.js",
@@ -2092,103 +1054,71 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/2034.js: end: ReferenceError: Java is not defined at end (quest/2034.js:15:31(30))"
-    },
-    {
-      "script": "quest/20527.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getMount",
-      "error": "quest/20527.js: start: GoError: getMount: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/21010.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getHp",
-      "error": "quest/21010.js: start: GoError: getHp: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "quest/2034.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/21302.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "changeJobById",
-      "error": "quest/21302.js: end: GoError: changeJobById: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/21748.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "teachSkill",
-      "error": "quest/21748.js: end: GoError: teachSkill: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/21302.js: end: GoError: type: panic: Java.type('config.YamlConfig') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/22002.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "quest/22002.js: start: TypeError: Object has no member 'sendImage' at start (quest/22002.js:26:21(90))"
     },
     {
       "script": "quest/22003.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "quest/22003.js: start: TypeError: Object has no member 'sendImage' at start (quest/22003.js:30:21(106))"
     },
     {
       "script": "quest/22004.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "quest/22004.js: start: TypeError: Object has no member 'sendImage' at start (quest/22004.js:25:21(84))"
     },
     {
       "script": "quest/22007.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "quest/22007.js: end: TypeError: Object has no member 'sendImage' at end (quest/22007.js:23:25(82))"
     },
     {
       "script": "quest/22008.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "quest/22008.js: start: TypeError: Object has no member 'sendImage' at start (quest/22008.js:23:21(74))"
-    },
-    {
-      "script": "quest/2232.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getFamilyEntry",
-      "error": "quest/2232.js: start: GoError: getFamilyEntry: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/22502.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "sendImage",
+      "category": "script_bug",
+      "detail": "sendImage (fails in Java)",
       "error": "quest/22502.js: start: TypeError: Object has no member 'sendImage' at start (quest/22502.js:19:25(60))"
     },
     {
       "script": "quest/23011.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "changeJobById",
-      "error": "quest/23011.js: end: GoError: changeJobById: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "script_bug",
+      "detail": "showItemGain (fails in Java)",
+      "error": "quest/23011.js: end: TypeError: Object has no member 'showItemGain' at end (quest/23011.js:23:32(82))"
     },
     {
       "script": "quest/3314.js",
@@ -2196,7 +1126,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/3314.js: end: ReferenceError: Java is not defined at isPillUsed (quest/3314.js:24:22(1))"
+      "error": "quest/3314.js: end: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/3414.js",
@@ -2204,15 +1134,15 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/3414.js: end: ReferenceError: Java is not defined at end (quest/3414.js:16:31(30))"
+      "error": "quest/3414.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/3414_free10rate.js",
       "kind": "quest",
       "stage": "run",
-      "category": "api_gap",
-      "detail": "getJobStyle",
-      "error": "quest/3414_free10rate.js: end: GoError: getJobStyle: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "category": "java_type",
+      "detail": "Java",
+      "error": "quest/3414_free10rate.js: end: GoError: type: panic: Java.type('client.Job') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/3437.js",
@@ -2220,7 +1150,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/3437.js: end: ReferenceError: Java is not defined at end (quest/3437.js:16:31(30))"
+      "error": "quest/3437.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/3452.js",
@@ -2228,7 +1158,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/3452.js: end: ReferenceError: Java is not defined at end (quest/3452.js:11:35(29))"
+      "error": "quest/3452.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/3454.js",
@@ -2236,7 +1166,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/3454.js: end: ReferenceError: Java is not defined at end (quest/3454.js:48:35(42))"
+      "error": "quest/3454.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/3833.js",
@@ -2244,7 +1174,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/3833.js: end: ReferenceError: Java is not defined at end (quest/3833.js:9:35(19))"
+      "error": "quest/3833.js: end: GoError: type: panic: Java.type('client.inventory.InventoryType') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     },
     {
       "script": "quest/3941.js",
@@ -2252,31 +1182,7 @@
       "stage": "run",
       "category": "java_type",
       "detail": "Java",
-      "error": "quest/3941.js: start: ReferenceError: Java is not defined at isTigunMorphed (quest/3941.js:25:22(1))"
-    },
-    {
-      "script": "quest/8185.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getPet",
-      "error": "quest/8185.js: end: GoError: getPet: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/8189.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getPet",
-      "error": "quest/8189.js: end: GoError: getPet: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
-    },
-    {
-      "script": "quest/medalQuest.js",
-      "kind": "quest",
-      "stage": "run",
-      "category": "api_gap",
-      "detail": "getMedalName",
-      "error": "quest/medalQuest.js: start: GoError: getMedalName: panic: this method is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
+      "error": "quest/3941.js: start: GoError: type: panic: Java.type('client.BuffStat') is not ported yet at github.com/dtmirizzi/voyage-go/script.bind.func2 (native)"
     }
   ]
 }

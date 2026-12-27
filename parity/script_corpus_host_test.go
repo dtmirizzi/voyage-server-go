@@ -3,6 +3,7 @@ package parity
 import (
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
@@ -42,7 +43,9 @@ func (p *corpusPlayer) setUp(src string) {
 		}
 	}
 	event.SetStageRewards([]int32{100}, []int32{100})
-	event.Register(p.client())
+	if !strings.Contains(src, "getMarriageInstance()") { // which is null, or a wedding
+		event.Register(p.client())
+	}
 	event.SetLeader(p.ID())
 	event.SetGrid(p.ID(), 0)
 	event.SetProperty("stg1_b1", "0") // of a book, by its object id
@@ -153,3 +156,72 @@ func (corpusMap) ForceReactor(int32, int8)                        {}
 func (corpusMap) HitReactor(int32, *script.Client, time.Duration) {}
 func (corpusMap) ShuffleReactors()                                {}
 func (corpusMap) TakeItem(int32)                                  {}
+
+func (corpusMap) ApplyMobSkill(int32, int32, int32) {}
+
+// The interfaces of script/extras.go: a warrior of no renown, who has one pet.
+
+func (*corpusPlayer) HP() int32                        { return 50 }
+func (*corpusPlayer) Str() int32                       { return 35 }
+func (*corpusPlayer) Dex() int32                       { return 25 }
+func (*corpusPlayer) Int() int32                       { return 20 }
+func (*corpusPlayer) Hair() int32                      { return 30000 }
+func (*corpusPlayer) Face() int32                      { return 20000 }
+func (*corpusPlayer) RemainingSP() int32               { return 0 }
+func (*corpusPlayer) GMLevel() int32                   { return 0 }
+func (*corpusPlayer) SetHair(int32)                    {}
+func (*corpusPlayer) SetFace(int32)                    {}
+func (*corpusPlayer) SetSkin(int32)                    {}
+func (*corpusPlayer) ChangeJob(int32)                  {}
+func (*corpusPlayer) ResetStats()                      {}
+func (*corpusPlayer) Skill(int32) (script.Skill, bool) { return script.Skill{}, false }
+func (*corpusPlayer) ChangeSkill(int32, script.Skill)  {}
+func (*corpusPlayer) UseItem(int32)                    {}
+func (*corpusPlayer) CancelItem(int32)                 {}
+func (*corpusPlayer) OpenShop(int32) bool              { return true }
+func (*corpusPlayer) Letters() string                  { return "" }
+func (*corpusPlayer) SetLetters(string)                {}
+func (*corpusPlayer) DriedPets() []script.Pet          { return nil }
+func (*corpusPlayer) Guild() *script.Guild {
+	return &script.Guild{ID: 1, Capacity: 10, GainGP: func(int32) {}}
+}
+func (*corpusPlayer) EvolvePet(script.Pet, int32, time.Duration) bool { return true }
+func (*corpusPlayer) UnclaimedGifts() []script.ItemStack              { return nil }
+func (*corpusPlayer) AnswerChallenge(bool)                            {}
+func (*corpusPlayer) SetChallenged(bool)                              {}
+func (*corpusPlayer) HasPlayerNPC(int32) bool                         { return false }
+func (*corpusPlayer) UpdateHP(int32)                                  {}
+func (*corpusPlayer) PartySearch() bool                               { return true }
+func (*corpusPlayer) SetPartySearch(bool)                             {}
+func (*corpusPlayer) DojoPoints() int32                               { return 0 }
+func (*corpusPlayer) SetDojoPoints(int32)                             {}
+func (*corpusPlayer) GuildRank() int32                                { return 5 }
+func (*corpusPlayer) GuildRanks() []script.GuildRanking               { return nil }
+func (*corpusPlayer) BuddyCapacity() int32                            { return 20 }
+func (*corpusPlayer) SetBuddyCapacity(int32)                          {}
+func (*corpusPlayer) Married() bool                                   { return false }
+func (*corpusPlayer) PartnerID() int32                                { return 0 }
+func (*corpusPlayer) FamilyJuniors() (int32, bool)                    { return 0, false }
+func (*corpusPlayer) MountLevel() (int32, bool)                       { return 1, true }
+func (*corpusPlayer) HasMerchant() bool                               { return false }
+func (*corpusPlayer) HasMerchantItems() bool                          { return false }
+func (*corpusPlayer) ShowFredrick()                                   {}
+func (*corpusPlayer) Cash(int32) int32                                { return 0 }
+func (*corpusPlayer) GainCash(int32, int32)                           {}
+func (*corpusPlayer) PeekSavedLocation(string) int32                  { return -1 }
+func (*corpusPlayer) JailTimeLeft() int64                             { return -1 }
+func (*corpusPlayer) NPCCooldown() int64                              { return 0 }
+func (*corpusPlayer) Team() int8                                      { return 0 }
+func (*corpusPlayer) LeaveLobby()                                     {}
+func (*corpusPlayer) InColiseum() bool                                { return false }
+func (*corpusPlayer) PlayerNPC(int32) *script.PlayerNPC               { return nil }
+func (*corpusPlayer) GMEvent() script.GMEvent                         { return nil }
+func (*corpusPlayer) HasLevel30Character() bool                       { return false }
+func (*corpusPlayer) RunMapScript(string)                             {}
+func (*corpusPlayer) ItemName(int32) (string, bool)                   { return "Item", true }
+func (*corpusPlayer) DefaultTalk(int32) string                        { return "(...)" }
+func (*corpusPlayer) MedalItem(int16) int32                           { return 1142000 }
+
+func (*corpusPlayer) Pets() [3]*script.Pet {
+	return [3]*script.Pet{{ItemID: 5000029, Level: 15, Name: "Pet"}}
+}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 var (
@@ -12,7 +13,6 @@ var (
 	managerCalls = regexp.MustCompile(`\b[qc]m\.(\w+)`)
 	playerCalls  = regexp.MustCompile(`\bget(?:Player|Char)\(\)\.(\w+)`)
 	memberCalls  = regexp.MustCompile(`\.(\w+)\(`)
-	javaClasses  = regexp.MustCompile(`\bJava\.\w+`)
 )
 
 // QuestGaps returns what the script of a quest mentions that is not ported, sorted: methods
@@ -48,6 +48,14 @@ func (m *Manager) QuestGaps(c *Client, quest int16, cannot ...string) []string {
 	}
 	// Whatever object it is called on: a variable may hold the player, or a map.
 	objects := append(m.handles(c), player)
+	for _, use := range javaClass.FindAllStringSubmatch(text, -1) {
+		if class, ok := javaClasses[use[1]]; ok {
+			objects = append(objects, class)
+		} else {
+			call, _, _ := strings.Cut(use[0], "(")
+			gaps = append(gaps, call)
+		}
+	}
 	for _, call := range memberCalls.FindAllStringSubmatch(text, -1) {
 		name := call[1]
 		if known.isPorted(name) || player.isPorted(name) || slices.Contains(gaps, name) || slices.Contains(gaps, "getPlayer()."+name) {
@@ -60,7 +68,6 @@ func (m *Manager) QuestGaps(c *Client, quest int16, cannot ...string) []string {
 			gaps = append(gaps, name)
 		}
 	}
-	gaps = append(gaps, javaClasses.FindAllString(text, -1)...)
 	slices.Sort(gaps)
 	return slices.Compact(gaps)
 }

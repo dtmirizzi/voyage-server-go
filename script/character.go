@@ -38,7 +38,7 @@ func (i *interaction) playerMethods() methods {
 		"getName":          {p.Name},
 		"getGender":        {p.Gender},
 		"getLevel":         {p.Level},
-		"getJob":           {func() methods { return jobMethods(p.JobID()) }},
+		"getJob":           {func() handle { return jobHandle(p.JobID()) }},
 		"getMapId":         {p.MapID},
 		"getMeso":          {p.Meso},
 		"gainMeso":         {p.GainMeso},
@@ -53,7 +53,9 @@ func (i *interaction) playerMethods() methods {
 			func(kind int32, message string) { i.send(serverNotice(kind, message)) },
 		},
 	})
+	h.extend(i.extraPlayerMethods())
 	if host, ok := p.(MapHost); ok {
+		h["changeMap"] = append(h["changeMap"], func(to mapRef) { p.ChangeMapToPortal(to.ID(), 0) })
 		h["getMap"] = []any{func() handle { return i.manager.mapHandle(host.Map()) }}
 		h["getWarpMap"] = []any{func(id int32) handle { return i.manager.mapHandle(i.warpMap(host)(id)) }}
 	}

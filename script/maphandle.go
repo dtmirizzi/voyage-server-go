@@ -287,12 +287,14 @@ func (*Manager) areaMethods(where Map, areas MapAreas) methods {
 func changerMethods(where Map, change MapChanger) methods {
 	return methods{
 		"killAllMonsters": {change.KillAllMonsters},
-		// The overload with a Monster needs LifeFactory, a Java class.
-		"spawnMonsterOnGroundBelow": {func(id, x, y int32) { change.SpawnMonster(id, Point{x, y}) }},
-		"destroyNPC":                {change.DestroyNPC},
-		"toggleDrops":               {change.ToggleDrops},
-		"shuffleReactors":           {change.ShuffleReactors},
-		"resetMapObjects":           {func() { change.Reset(1, false) }, change.Reset},
+		"spawnMonsterOnGroundBelow": {
+			func(id, x, y int32) { change.SpawnMonster(id, Point{x, y}) },
+			func(mob mobRef, at pointRef) { change.SpawnMonster(mob.id, at.Point) },
+		},
+		"destroyNPC":      {change.DestroyNPC},
+		"toggleDrops":     {change.ToggleDrops},
+		"shuffleReactors": {change.ShuffleReactors},
+		"resetMapObjects": {func() { change.Reset(1, false) }, change.Reset},
 		"resetPQ": {
 			func() { change.Reset(1, true) },
 			func(difficulty int32) { change.Reset(difficulty, true) },
@@ -404,6 +406,9 @@ func (i *interaction) mapMethods() methods {
 // mapNotPorted is what scripts call on a map that needs more than a MapHost has. The
 // first two take objects that scripts can only make with Java classes, but for an overload
 // of the second.
+// mobRef is the parameter of methods that take a Monster that is on no map yet.
+type mobRef struct{ id int32 }
+
 var mapNotPorted = []string{
 	"broadcastMessage", "spawnMonsterOnGroundBelow",
 	"destroyNPC", "getArea", "getAreas", "getNumPlayersInArea", "getReturnMap",
