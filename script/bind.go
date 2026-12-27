@@ -1,0 +1,163 @@
+package script
+
+import (
+	"fmt"
+	"math"
+	"reflect"
+
+	"github.com/dop251/goja"
+)
+
+// methods is a Java object as scripts see it: for each method name, its overloads as Go
+// functions. A call takes the first overload whose parameters fit the arguments.
+//
+// The rules are those of GraalJS host interop, which are stricter than goja's own: the
+// argument count must match, and a number goes to an integer parameter only if it is whole
+// and in range. A call that fits no overload throws a TypeError in the script.
+//
+// Parameters: int8 (byte), int16 (short), int32 (int), int64 (long), float64 (Double),
+// bool, any, string, *string (a String that may be null), []int32 (int[] or List<Integer>).
+type methods map[string][]any
+
+// extend adds the entries of other, replacing those with the same name.
+func (m methods) extend(other methods) methods {
+	for name, overloads := range other {
+		m[name] = overloads
+	}
+	return m
+}
+
+// toValue is vm.ToValue that also understands methods, where nil is null.
+func toValue(vm *goja.Runtime, value any) goja.Value {
+	switch v := value.(type) {
+	case methods:
+		if v == nil {
+			return goja.Null()
+		}
+		return bind(vm, v)
+	case *string:
+		if v == nil {
+			return goja.Null()
+		}
+		return vm.ToValue(*v)
+	}
+	return vm.ToValue(value)
+}
+
+func bind(vm *goja.Runtime, m methods) *goja.Object {
+	object := vm.NewObject()
+	for name, overloads := range m {
+		// Set fails only on a frozen object or a setter that throws.
+		_ = object.Set(name, func(call goja.FunctionCall) goja.Value {
+			for _, overload := range overloads {
+				fn := reflect.ValueOf(overload)
+				if args, ok := convertArgs(vm, fn.Type(), call.Arguments); ok {
+					return callHost(vm, name, fn, args)
+				}
+			}
+			panic(vm.NewTypeError("%s: no overload takes the arguments %v", name, call.Arguments))
+		})
+	}
+	return object
+}
+
+// callHost turns a panic into a script exception, which is what GraalJS does with an
+// exception thrown by a Java method.
+func callHost(vm *goja.Runtime, name string, fn reflect.Value, args []reflect.Value) goja.Value {
+	results, err := callRecovered(fn, args)
+	if err != nil {
+		panic(vm.NewGoError(fmt.Errorf("%s: %w", name, err)))
+	}
+	if len(results) == 0 {
+		return goja.Undefined()
+	}
+	return toValue(vm, results[0].Interface())
+}
+
+func callRecovered(fn reflect.Value, args []reflect.Value) (results []reflect.Value, err error) {
+	defer func() {
+		if x := recover(); x != nil {
+			err = fmt.Errorf("panic: %v", x)
+		}
+	}()
+	return fn.Call(args), nil
+}
+
+func convertArgs(vm *goja.Runtime, fn reflect.Type, args []goja.Value) ([]reflect.Value, bool) {
+	if fn.NumIn() != len(args) {
+		return nil, false
+	}
+	converted := make([]reflect.Value, len(args))
+	for i, arg := range args {
+		v, ok := convertArg(vm, fn.In(i), arg)
+		if !ok {
+			return nil, false
+		}
+		converted[i] = v
+	}
+	return converted, true
+}
+
+func convertArg(vm *goja.Runtime, t reflect.Type, arg goja.Value) (reflect.Value, bool) {
+	v := reflect.New(t).Elem()
+	switch t.Kind() {
+	case reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if !goja.IsNumber(arg) {
+			return v, false
+		}
+		f := arg.ToFloat()
+		// A long is at most 2^63-1, and float64(1<<63) is the first value past it.
+		if f != math.Trunc(f) || f < -(1<<63) || f >= 1<<63 || v.OverflowInt(int64(f)) {
+			return v, false
+		}
+		v.SetInt(int64(f))
+	case reflect.Float64:
+		if !goja.IsNumber(arg) {
+			return v, false
+		}
+		v.SetFloat(arg.ToFloat())
+	case reflect.Bool:
+		b, ok := arg.Export().(bool)
+		if !ok {
+			return v, false
+		}
+		v.SetBool(b)
+	case reflect.String:
+		if !goja.IsString(arg) {
+			return v, false
+		}
+		v.SetString(arg.String())
+	case reflect.Pointer:
+		if goja.IsNull(arg) || goja.IsUndefined(arg) {
+			return v, true
+		}
+		elem, ok := convertArg(vm, t.Elem(), arg)
+		if !ok {
+			return v, false
+		}
+		v.Set(reflect.New(t.Elem()))
+		v.Elem().Set(elem)
+	case reflect.Slice:
+		array, ok := arg.(*goja.Object)
+		if !ok || array.ClassName() != "Array" {
+			return v, false
+		}
+		n := int(array.Get("length").ToInteger())
+		v.Set(reflect.MakeSlice(t, n, n))
+		for i := range n {
+			item := array.Get(fmt.Sprint(i))
+			if item == nil {
+				return v, false
+			}
+			elem, ok := convertArg(vm, t.Elem(), item)
+			if !ok {
+				return v, false
+			}
+			v.Index(i).Set(elem)
+		}
+	case reflect.Interface: // only notPortedOverloads, which ignores the value
+	default:
+		panic(fmt.Sprintf("script: unsupported parameter type %s", t))
+	}
+	return v, true
+}
