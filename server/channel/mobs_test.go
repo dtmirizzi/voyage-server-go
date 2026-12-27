@@ -108,7 +108,7 @@ func moveMobRequest(t *testing.T, oid int32, act string, path string) *packet.Wr
 const (
 	noAct = "00ff0000" + "0000" // flags, act, skill, level, option
 	// where the snail at x 10 starts: 10, 99, stance 5, foothold 7
-	atStart = "0a006300" + "05" + "0700"
+	spawnHexBase = "0a006300" + "05" + "0700"
 	// a walk to 40, 101 on foothold 9, facing right
 	mobPath = "01" + "00" + "28006500" + "1e000000" + "0900" + "02" + "e803"
 )
@@ -127,15 +127,15 @@ func TestMobs(t *testing.T) {
 	// The first one there sees the monster and controls it.
 	evan, packets := ts.enter(t, 20, 200)
 	want := []string{
-		"ec00" + mobHex(firstMob, false, atStart, "ff", "ff"),
-		"ee00" + "01" + mobHex(firstMob, true, atStart, "ff", "ff"),
+		"ec00" + mobHex(firstMob, false, spawnHexBase, "ff", "ff"),
+		"ee00" + "01" + mobHex(firstMob, true, spawnHexBase, "ff", "ff"),
 	}
 	if got := mobPackets(packets); !slices.Equal(got, want) {
 		t.Fatalf("the first\n got %v\nwant %v", got, want)
 	}
 	// The next one only sees it.
 	spouse, packets := ts.enter(t, 21, 210)
-	if got, want := mobPackets(packets), []string{"ec00" + mobHex(firstMob, true, atStart, "ff", "ff")}; !slices.Equal(got, want) {
+	if got, want := mobPackets(packets), []string{"ec00" + mobHex(firstMob, true, spawnHexBase, "ff", "ff")}; !slices.Equal(got, want) {
 		t.Fatalf("the second\n got %v\nwant %v", got, want)
 	}
 	expect("the first, when the second comes", evan)
@@ -147,8 +147,8 @@ func TestMobs(t *testing.T) {
 	oid := hexInt(firstMob)
 	stop := "ee00" + "00" + oid
 	expect("loaded", evan, stop, "ed00"+oid+"00", "ed00"+oid+"01", stop,
-		"ec00"+mobHex(firstMob, false, atStart, "ff", "ff"),
-		"ee00"+"01"+mobHex(firstMob, true, atStart, "ff", "ff"))
+		"ec00"+mobHex(firstMob, false, spawnHexBase, "ff", "ff"),
+		"ee00"+"01"+mobHex(firstMob, true, spawnHexBase, "ff", "ff"))
 
 	// The controller moves it: it is answered, and the other sees it 2 higher.
 	evan.send(moveMobRequest(t, firstMob, noAct, mobPath))
