@@ -106,8 +106,16 @@ func loginConfigFromEnv(defaultPort int) (login.Config, error) {
 	if os.Getenv("VOYAGE_LOGIN_PORT") == "" {
 		cfg.Port = defaultPort
 	}
-	// Dev mode: the channel server on another port; tell clients to go there.
-	if os.Getenv("VOYAGE_CHANNEL_PORT") != "" {
+	// Tell clients where the channel is when it is not the 7575 formula: the
+	// dev port (VOYAGE_CHANNEL_PORT), or, behind a proxy, the advertised port
+	// (VOYAGE_CHANNEL_ADVERTISE_PORT) which can differ from the port we listen on.
+	if v := os.Getenv("VOYAGE_CHANNEL_ADVERTISE_PORT"); v != "" {
+		port, perr := strconv.ParseUint(v, 10, 16)
+		if perr != nil {
+			return cfg, fmt.Errorf("voyaged: bad VOYAGE_CHANNEL_ADVERTISE_PORT %q", v)
+		}
+		cfg.ChannelPortOverride = int(port)
+	} else if os.Getenv("VOYAGE_CHANNEL_PORT") != "" {
 		cfg.ChannelPortOverride, err = channelPortFromEnv(devChannelPort)
 		if err != nil {
 			return cfg, err

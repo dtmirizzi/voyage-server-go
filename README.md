@@ -68,6 +68,43 @@ make bench
 The **Voyage web client** (`localhost:3000`) can point at the Go server alongside the Java one;
 see [`docs/RUNNING.md`](docs/RUNNING.md).
 
+## Running it
+
+Three ways, from simplest to most involved:
+
+| Setup | Guide |
+|---|---|
+| **Side by side with the Java server** (one MySQL, one client, both servers on the login screen) | [`docs/SIDE-BY-SIDE.md`](docs/SIDE-BY-SIDE.md) |
+| **On Railway** (MySQL service, TCP proxies, trimmed 188 MB assets) | [`docs/RAILWAY.md`](docs/RAILWAY.md) |
+| **Plain Docker** | `docker build -t voyage-go .` then `docker run` with `VOYAGE_DB`, `ASSETS_PATH`, `-v <assets>:/assets:ro` |
+
+Side by side, in short:
+
+```sh
+# 1. the Java stack (it also hosts MySQL on 127.0.0.1:3307)
+cd ~/voyage-monorepo/apps/Voyage-Server && docker compose up -d
+# 2. the Go server beside it, on the same database and assets
+cd ~/voyage-server-go && cp .env.side-by-side.example .env.side-by-side  # set the two values
+docker compose -f docker-compose.side-by-side.yml --env-file .env.side-by-side up -d --build
+# 3. point the web client at both, then restart it
+#    Relay.Servers = "gameserver=host.docker.internal, goserver=host.docker.internal:8485"
+cd ~/voyage-monorepo/apps/Voyage-Client && docker compose restart
+```
+
+The Go server then answers on login **8485** / channel **7585**, the Java one on 8484 / 7575–7577.
+
+Environment the server reads:
+
+| Variable | Meaning |
+|---|---|
+| `VOYAGE_DB` | MySQL DSN, e.g. `root@tcp(127.0.0.1:3307)/voyage` |
+| `VOYAGE_ASSETS` / `ASSETS_PATH` | the extracted assets folder |
+| `VOYAGE_ADMIN_PASSWORD` | creates the `admin` account and the admin page |
+| `VOYAGE_LOGIN_PORT` / `VOYAGE_CHANNEL_PORT` | what to listen on |
+| `VOYAGE_CHANNEL_ADVERTISE_PORT` | the channel port the login tells clients (behind a proxy) |
+| `VOYAGE_HOST` / `VOYAGE_LANHOST` / `VOYAGE_LOCALHOST` | hosts the login hands out for the channels |
+| `VOYAGE_CLIENT_KEY` | require the Voyage client's key preamble |
+
 ## Architecture
 
 ```
@@ -174,21 +211,37 @@ Server-level throughput (in-process stack, `loadgen`):
 | 32 | 430 ops/s | 0.061 ms | 16.1 ms | 0% |
 | 100 | **826 ops/s** | **0.024 ms** | 17.0 ms | **0%** |
 
-See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for methodology, the side-by-side numbers against
-the Java server, and exact reproduction commands.
+See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for methodology and exact reproduction commands.
 
-**Java vs Go** (same load, same machine, same MySQL):
+### Java vs Go (same load, same machine, same MySQL)
 
-| | Java server | Go server |
-|---|---:|---:|
-| Idle memory | 787 MiB | **43 MiB** |
-| Memory under 200 clients | 789 MiB | **88 MiB** |
-| Startup to serving | 1615 ms | **136 ms** |
-| Throughput @ 200 clients | 550 ops/s | 521 ops/s |
-| Error rate | 0% | 0% |
+Measured with `loadgen` against the **live Java server** and the Go server, identical throwaway
+accounts seeded into the shared database. Workload per client: `login → migrate → 40 moves → logout`.
 
-Throughput is a tie — the workload is paced and DB-bound, not CPU-bound. Go wins on memory, boot
-time, and shipping one static binary instead of a JVM container.
+**Baseline cost:**
+
+| | Java server (JVM) | Go server | Ratio |
+|---|---:|---:|---:|
+| Idle memory | 787 MiB | **43 MiB** | **18× less** |
+| Memory @ 200 clients | 789 MiB | **88 MiB** | **9× less** |
+| Startup to serving | 1615 ms | **136 ms** | **12× faster** |
+| Shipped artifact | 1.38 GB image | **25 MB binary** | ~55× smaller |
+
+The MySQL both share (410 MiB) is excluded from the Java figure.
+
+**Scaling** — 0% errors on both:
+
+| Clients | Java ops/s | Go ops/s | Java move p99 | Go move p99 |
+|---:|---:|---:|---:|---:|
+| 50 | 156 | 157 | 0.16 ms | 0.18 ms |
+| 100 | 307 | 307 | 0.14 ms | 0.17 ms |
+| 200 | 550 | 521 | 0.11 ms | 0.18 ms |
+
+**Reading it honestly:** throughput is a **tie** — this workload is paced and DB-bound, not
+CPU-bound, so both scale linearly to at least 200 concurrent clients. Go's win is memory (9–18×),
+boot time (12×), and shipping one static binary instead of a JVM container. That is the case for
+self-hosting; it is not a raw-speed win.
+
 <!-- BENCH:END -->
 
 ## Layout
@@ -202,7 +255,7 @@ time, and shipping one static binary instead of a JVM container.
 | `gamemap/` `movement/` `chat/` `script/` | Maps & footholds; movement; chat & commands; goja scripting bridge |
 | `server/login/` `server/channel/` | The two TCP servers and all packet handling |
 | `testclient/` `loadgen/` `invariants/` `parity/` | Synthetic client, load generator, invariants, and the validation gates |
-| `docs/` | Plan, quality discipline, findings, benchmark, roadmap, task specs |
+| `docs/` | Plan, quality discipline, findings, benchmark, roadmap, **side-by-side** and **Railway** deployment guides |
 
 ## Conventions
 

@@ -89,3 +89,42 @@ func TestScriptsPath(t *testing.T) {
 		t.Errorf("got %q, want /scripts", got)
 	}
 }
+
+// Behind a proxy the public channel port differs from the one we listen on, so
+// the login must advertise the proxy's port, not VOYAGE_CHANNEL_PORT.
+func TestChannelAdvertisePortOverridesListenPort(t *testing.T) {
+	t.Setenv("VOYAGE_CHANNEL_PORT", "7585")
+	t.Setenv("VOYAGE_CHANNEL_ADVERTISE_PORT", "25140")
+
+	cfg, err := loginConfigFromEnv(devLoginPort)
+	if err != nil {
+		t.Fatalf("loginConfigFromEnv: %v", err)
+	}
+	if cfg.ChannelPortOverride != 25140 {
+		t.Fatalf("ChannelPortOverride = %d, want the advertised 25140", cfg.ChannelPortOverride)
+	}
+}
+
+func TestBadChannelAdvertisePortIsRejected(t *testing.T) {
+	t.Setenv("VOYAGE_CHANNEL_PORT", "")
+	t.Setenv("VOYAGE_CHANNEL_ADVERTISE_PORT", "not-a-port")
+	if _, err := loginConfigFromEnv(devLoginPort); err == nil {
+		t.Fatal("expected an error for a bad VOYAGE_CHANNEL_ADVERTISE_PORT")
+	}
+}
+
+// The hosts the login tells clients to use come from the environment, so a
+// remote deployment can point them at its public address.
+func TestLoginHostsFromEnv(t *testing.T) {
+	t.Setenv("VOYAGE_HOST", "shuttle-abc.proxy.rlwy.net")
+	t.Setenv("VOYAGE_LANHOST", "10.0.0.5")
+	t.Setenv("VOYAGE_LOCALHOST", "192.168.1.9")
+
+	cfg, err := loginConfigFromEnv(devLoginPort)
+	if err != nil {
+		t.Fatalf("loginConfigFromEnv: %v", err)
+	}
+	if cfg.Host != "shuttle-abc.proxy.rlwy.net" || cfg.LANHost != "10.0.0.5" || cfg.LocalHost != "192.168.1.9" {
+		t.Fatalf("hosts = %q/%q/%q, want the env values", cfg.Host, cfg.LANHost, cfg.LocalHost)
+	}
+}

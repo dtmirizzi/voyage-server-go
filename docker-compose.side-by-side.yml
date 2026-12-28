@@ -1,0 +1,40 @@
+# Side by side: the Go server and the Java server against the SAME MySQL, so you
+# can watch the same client log in to either one.
+#
+#   1. Start the Java stack first — it also hosts MySQL:
+#        cd ~/voyage-monorepo/apps/Voyage-Server && docker compose up -d
+#   2. Then, from this repo:
+#        cp .env.side-by-side.example .env.side-by-side   # fill in the password + assets path
+#        docker compose -f docker-compose.side-by-side.yml --env-file .env.side-by-side up -d --build
+#
+#   3. In the web client's apps/Voyage-Client/conf/client.conf:
+#        Relay.Servers = "gameserver=host.docker.internal, goserver=host.docker.internal:8485"
+#      restart it, and both servers appear on the login screen.
+#
+# Ports do not collide with the Java stack: the Go login is 8485 (Java 8484) and
+# its channel is 7585 (Java 7575-7577). The MySQL the Java container publishes on
+# 127.0.0.1:3307 is reached from this container as host.docker.internal:3307.
+
+services:
+  voyage-go:
+    build: .
+    image: voyage-go
+    container_name: voyage-go
+    restart: unless-stopped
+    command: ["-all"]
+    ports:
+      - "8485:8485" # login
+      - "7585:7585" # channel 1 of world 0
+    extra_hosts:
+      # Reach the Java container's published MySQL through the Docker host.
+      - "host.docker.internal:host-gateway"
+    environment:
+      # The Java container's MySQL, published on the host at 3307.
+      VOYAGE_DB: "root@tcp(host.docker.internal:3307)/voyage"
+      # Enables the admin account (created on first start) and, if you want, the page.
+      VOYAGE_ADMIN_PASSWORD: ${VOYAGE_ADMIN_PASSWORD:-}
+      # Where the extracted assets are, inside this container.
+      ASSETS_PATH: /assets
+    volumes:
+      # The same assets folder the Java server and the web client read.
+      - ${VOYAGE_ASSETS:?set VOYAGE_ASSETS to the extracted assets folder}:/assets:ro

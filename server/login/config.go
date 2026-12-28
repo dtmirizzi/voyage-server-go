@@ -105,6 +105,17 @@ func ConfigFromEnv() (Config, error) {
 		cfg.AuthenticatedClient = true
 		cfg.ClientKey = key
 	}
+	// The hosts the login tells clients the channels are at. A remote deployment
+	// (Railway, a VPS behind a proxy) sets these to the address clients reach.
+	if v := os.Getenv("VOYAGE_HOST"); v != "" {
+		cfg.Host = v
+	}
+	if v := os.Getenv("VOYAGE_LANHOST"); v != "" {
+		cfg.LANHost = v
+	}
+	if v := os.Getenv("VOYAGE_LOCALHOST"); v != "" {
+		cfg.LocalHost = v
+	}
 	return cfg, nil
 }
 
