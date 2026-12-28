@@ -190,23 +190,30 @@ func TestTransferHelpers(t *testing.T) {
 
 func TestMakerFee(t *testing.T) {
 	t.Parallel()
-	// Weapons.
-	f := makerFee(1302000, 50, 0)
-	if f <= 0 {
-		t.Errorf("weapon stimulant fee: %f", f)
+	// Test all item type branches in makerFee.
+	types := []struct {
+		id       int32
+		category string
+	}{
+		{1302000, "weapon"}, // default
+		{1002357, "hat"},    // 100
+		{1040002, "coat"},   // 104
+		{1050000, "longcoat"}, // 105
+		{1060002, "pants"},  // 106
+		{1072001, "shoes"},  // 107
+		{1082002, "gloves"}, // 108
+		{1092030, "shield"}, // 109
+		{1102041, "cape"},   // default (not in switch)
 	}
-	f = makerFee(1302000, 50, 1)
-	if f <= 0 {
-		t.Errorf("weapon reagent fee: %f", f)
-	}
-	// Hat.
-	f = makerFee(1002357, 50, 0)
-	if f <= 0 {
-		t.Errorf("hat stimulant fee: %f", f)
-	}
-	f = makerFee(1002357, 50, 1)
-	if f <= 0 {
-		t.Errorf("hat reagent fee: %f", f)
+	for _, tt := range types {
+		stim := makerFee(tt.id, 50, 0)
+		if stim <= 0 {
+			t.Errorf("%s stimulant fee: %f", tt.category, stim)
+		}
+		reag := makerFee(tt.id, 50, 1)
+		if reag <= 0 {
+			t.Errorf("%s reagent fee: %f", tt.category, reag)
+		}
 	}
 }
 
@@ -303,13 +310,25 @@ func TestDueyFee(t *testing.T) {
 
 func TestSaveGifts(t *testing.T) {
 	t.Parallel()
+	// Nil db: both paths.
 	hub := &misc2Hub{db: nil}
 	if err := hub.saveGifts(t.Context(), 1, nil); err != nil {
 		t.Errorf("nil db: %v", err)
 	}
-	// With items but nil db.
 	if err := hub.saveGifts(t.Context(), 1, []*character.Item{item(4000000, 0, 1)}); err != nil {
 		t.Errorf("nil db with items: %v", err)
+	}
+	// With a real DB.
+	db := openTestDB(t)
+	hub2 := &misc2Hub{db: db.sql}
+	items := []*character.Item{item(4000000, 0, 3)}
+	if err := hub2.saveGifts(t.Context(), 200, items); err != nil {
+		t.Errorf("real db: %v", err)
+	}
+	// Read back.
+	loaded, err := loadStoreItems(t.Context(), db.sql, character.StoreMarriageGifts, 200)
+	if err != nil || len(loaded) != 1 || loaded[0].ItemID != 4000000 || loaded[0].Quantity != 3 {
+		t.Errorf("read back: %d items, err=%v", len(loaded), err)
 	}
 }
 
@@ -366,4 +385,34 @@ func TestHandleAdminShop(t *testing.T) {
 	if got != "" {
 		t.Errorf("expected silence, got %s", got)
 	}
+}
+
+func TestMakeBoosted(t *testing.T) {
+	t.Parallel()
+	// makeBoosted is called by handleMaker when making an equip with reagents or stimulant.
+	p := misc2Duo(t, func(p *Player) {
+		if p.Char.ID == 200 {
+			// Add Maker skill and materials.
+			p.Char.Skills.Change(20001007, character.Skill{Level: 1})
+			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(item(4000000, 1, 10))
+			// Add reagent (4250000 series) to etc inventory.
+			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(item(4250000, 2, 5))
+			// Add stimulant item to use.
+			p.Char.Inventory(character.InventoryUse).AddItemFromDB(item(2022428, 1, 1))
+		}
+	})
+	hub := misc2Of(p.Server)
+	// Recipe for a sword: needs 1 etc item, produces 1 sword.
+	hub.recipes[1302000] = makerRecipe{
+		level: 1, makerLevel: 1, cost: 1000,
+		stimulant: 2022428,
+		need:      []itemCount{{4000000, 1}},
+		gain:      []itemCount{{1302000, 1}},
+	}
+	// Send maker request with stimulant and one reagent.
+	// Packet: kind(1)=int32(1), id=int32(1302000), wantStimulant=int8(1),
+	//         count=int32(1), gem=int32(4250000).
+	got := ask2(p, req(opcodes.Recv_MAKER_SKILL, int32(1), int32(1302000), int8(1), int32(1), int32(4250000)))
+	// Expect a maker result with the made item.
+	wantIn(t, "make boosted", got, pkt(opcodes.Send_MAKER_RESULT, le32(0), le32(1)))
 }
