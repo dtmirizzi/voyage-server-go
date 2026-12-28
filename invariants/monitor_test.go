@@ -102,7 +102,7 @@ func TestMonitorMultipleInvariants(t *testing.T) {
 	}
 }
 
-// TestMonitorContextCancellation checks that cancelling the context stops
+// TestMonitorContextCancellation checks that canceling the context stops
 // the monitor cleanly.
 func TestMonitorContextCancellation(t *testing.T) {
 	m := invariants.NewMonitor()

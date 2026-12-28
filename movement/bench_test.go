@@ -16,7 +16,7 @@ func benchmarkPath() []byte {
 	w.WriteByteInt(int(Normal))
 	w.WritePos(pt(100, 200))
 	w.WritePos(pt(0, 0))
-	w.WriteShort(7)  // foothold
+	w.WriteShort(7)   // foothold
 	w.WriteByteInt(0) // stance
 	w.WriteShort(0)   // duration
 
@@ -43,8 +43,8 @@ func benchmarkPath() []byte {
 	w.WritePos(pt(300, 400))
 	w.WritePos(pt(10, -5))
 	w.WriteShort(7)   // foothold
-	w.WriteByteInt(2)  // stance
-	w.WriteShort(150)  // duration
+	w.WriteByteInt(2) // stance
+	w.WriteShort(150) // duration
 
 	// 6. Relative (knockback)
 	w.WriteByteInt(int(Knockback))
@@ -57,8 +57,8 @@ func benchmarkPath() []byte {
 	w.WritePos(pt(0, 0))
 	w.WritePos(pt(0, 0))
 	w.WriteShort(0)   // foothold
-	w.WriteByteInt(0)  // stance
-	w.WriteShort(50)   // duration
+	w.WriteByteInt(0) // stance
+	w.WriteShort(50)  // duration
 
 	// 8. Chair (teleport layout)
 	w.WriteByteInt(int(Chair))

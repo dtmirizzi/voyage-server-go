@@ -41,9 +41,9 @@ func benchStack(b *testing.B) *InProcessStack {
 
 	const numClients = 100
 	stack, err := StartInProcessStack(ctx, StackConfig{
-		DSN:     dsn,
+		DSN:       dsn,
 		AssetsDir: assetsDir,
-		Clients: numClients,
+		Clients:   numClients,
 	})
 	if err != nil {
 		b.Fatalf("StartInProcessStack: %v", err)
@@ -171,7 +171,7 @@ func BenchmarkMovePacket(b *testing.B) {
 	b.ResetTimer()
 
 	for i := 0; i < b.N; i++ {
-		nextX := int16(112 + ((i + 1) % 20)*20)
+		nextX := int16(112 + ((i+1)%20)*20)
 		stance := int8(2)
 		if nextX < curX {
 			stance = 3
@@ -202,7 +202,7 @@ func BenchmarkMovePacket(b *testing.B) {
 //
 // Each sub-benchmark starts k clients that each perform the full lifecycle
 // (login→migrate→move×20→chat×5→logout) and reports aggregate ops/sec.
-// Think-times are minimised to maximise server throughput.
+// Think-times are minimized to maximize server throughput.
 // ---------------------------------------------------------------------------
 
 func BenchmarkConcurrentPlayers(b *testing.B) {

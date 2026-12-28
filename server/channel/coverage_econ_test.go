@@ -262,9 +262,9 @@ func TestMTSResultCodeAndFailBuyPackets(t *testing.T) {
 	w.WriteShort(1)
 	w.WriteInt(100_000_000) // way above max
 	seller.send(w)
-	pkts, _ = seller.receiveAll(80 * time.Millisecond)
+	_, _ = seller.receiveAll(80 * time.Millisecond)
 	rcPkt := findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x1E)
-	if rcPkt == nil || len(rcPkt) < 4 || rcPkt[3] != 0x4F {
+	if len(rcPkt) < 4 || rcPkt[3] != 0x4F {
 		t.Fatalf("expected MTS result code (0x1E, 0x4F), got %x", rcPkt)
 	}
 
@@ -278,7 +278,7 @@ func TestMTSResultCodeAndFailBuyPackets(t *testing.T) {
 	w.WriteShort(1)
 	w.WriteInt(1000)
 	seller.send(w)
-	pkts, _ = seller.receiveAll(80 * time.Millisecond)
+	_, _ = seller.receiveAll(80 * time.Millisecond)
 	// This should succeed if seller has enough mesos, but if not, should return 0x43
 	// The seller should have enough mesos from the seed (5M), so it should succeed.
 }
@@ -1035,7 +1035,7 @@ func TestCashTradeWithGift(t *testing.T) {
 	alice.send(w)
 	pkts, _ = alice.receiveAll(80 * time.Millisecond)
 	pkt := findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piOpenCash)
-	if pkt == nil || len(pkt) < 6 || pkt[5] != 0 {
+	if len(pkt) < 6 || pkt[5] != 0 {
 		t.Fatalf("expected birthday fail (0), got %x", pkt)
 	}
 
@@ -1049,7 +1049,7 @@ func TestCashTradeWithGift(t *testing.T) {
 	alice.send(w)
 	pkts, _ = alice.receiveAll(80 * time.Millisecond)
 	pkt = findSubOp(pkts, opcodes.Send_PLAYER_INTERACTION, piOpenCash)
-	if pkt == nil || len(pkt) < 6 || pkt[5] != 1 {
+	if len(pkt) < 6 || pkt[5] != 1 {
 		t.Fatalf("expected birthday success (1), got %x", pkt)
 	}
 
@@ -1254,7 +1254,7 @@ func TestHiredMerchantCloseWithRemainingItems(t *testing.T) {
 }
 
 // =============================================================================
-// 17. MTS Auction: Cancel sale before any bids (op=7) 
+// 17. MTS Auction: Cancel sale before any bids (op=7)
 // =============================================================================
 
 func TestMTSAuctionCancelSale(t *testing.T) {
@@ -1280,10 +1280,10 @@ func TestMTSAuctionCancelSale(t *testing.T) {
 	w.WriteInt(2000000)
 	w.WriteShort(1)
 	w.WriteShort(5)
-	w.WriteInt(1000)  // starting price
-	w.WriteInt(3000)  // buyNow
-	w.WriteInt(100)   // increment
-	w.WriteInt(24)    // hours
+	w.WriteInt(1000) // starting price
+	w.WriteInt(3000) // buyNow
+	w.WriteInt(100)  // increment
+	w.WriteInt(24)   // hours
 	seller.send(w)
 	sPkts, _ := seller.receiveAll(80 * time.Millisecond)
 	if findSubOp(sPkts, opcodes.Send_MTS_OPERATION, 0x1D) == nil {

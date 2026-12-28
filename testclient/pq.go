@@ -36,9 +36,9 @@ const (
 // PartyStatus is the parsed party status block (6-slot) from a Send_PARTY_OPERATION.
 type PartyStatus struct {
 	PartyID   int32
-	Members   [6]int32   // char IDs, 0 for empty slot
+	Members   [6]int32 // char IDs, 0 for empty slot
 	LeaderID  int32
-	MemberIDs []int32    // non-zero IDs only
+	MemberIDs []int32 // non-zero IDs only
 }
 
 // BuildPartyOperationPayload builds a Recv_PARTY_OPERATION (0x7C) payload.

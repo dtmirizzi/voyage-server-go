@@ -1,7 +1,7 @@
 // Package invariants provides property-based tests and a temporal invariant
 // monitor for the Voyage MapleStory v83 Go server.
 //
-// Temporal invariant monitor
+// # Temporal invariant monitor
 //
 // The monitor subscribes to an in-process server's packet stream (via the
 // testclient package) and asserts temporal properties over the event sequence:
@@ -20,7 +20,7 @@
 //	m.Run(ctx, client)
 //	if err := m.Wait(); err != nil { ... }
 //
-// Adding new invariants
+// # Adding new invariants
 //
 // To add a new invariant, call Always or Eventually on the monitor:
 //
@@ -59,26 +59,26 @@ type PacketEvent struct {
 // statMaskOrder is the order stat bits appear in the payload, matching
 // MaplePacketCreator.writeStatChange and character.Stat* constants.
 var statMaskOrder = []int32{
-	0x1,       // StatSkin
-	0x2,       // StatFace
-	0x4,       // StatHair
-	0x10,      // StatLevel
-	0x20,      // StatJob
-	0x40,      // StatStr
-	0x80,      // StatDex
-	0x100,     // StatInt
-	0x200,     // StatLuk
-	0x400,     // StatHP
-	0x800,     // StatMaxHP
-	0x1000,    // StatMP
-	0x2000,    // StatMaxMP
-	0x4000,    // StatAvailableAP
-	0x8000,    // StatAvailableSP
-	0x10000,   // StatExp
-	0x20000,   // StatFame
-	0x40000,   // StatMeso
-	0x180008,  // StatPet
-	0x200000,  // StatGachaExp
+	0x1,      // StatSkin
+	0x2,      // StatFace
+	0x4,      // StatHair
+	0x10,     // StatLevel
+	0x20,     // StatJob
+	0x40,     // StatStr
+	0x80,     // StatDex
+	0x100,    // StatInt
+	0x200,    // StatLuk
+	0x400,    // StatHP
+	0x800,    // StatMaxHP
+	0x1000,   // StatMP
+	0x2000,   // StatMaxMP
+	0x4000,   // StatAvailableAP
+	0x8000,   // StatAvailableSP
+	0x10000,  // StatExp
+	0x20000,  // StatFame
+	0x40000,  // StatMeso
+	0x180008, // StatPet
+	0x200000, // StatGachaExp
 }
 
 // Stat extracts an int32 stat value from a Send_STAT_CHANGED payload, returning
@@ -152,7 +152,7 @@ func (e PacketEvent) HP() int32 {
 
 // condition is a named boolean predicate over a packet event.
 type condition struct {
-	name string
+	name  string
 	check func(PacketEvent) bool
 }
 
@@ -173,12 +173,12 @@ type invariant struct {
 // An "eventually" invariant fails if the condition is not met within the
 // deadline after the monitor starts.
 type Monitor struct {
-	mu        sync.Mutex
+	mu         sync.Mutex
 	invariants []*invariant
-	startTime time.Time
-	startOnce sync.Once
-	done      chan struct{}
-	err       error
+	startTime  time.Time
+	startOnce  sync.Once
+	done       chan struct{}
+	err        error
 }
 
 // NewMonitor returns an empty monitor. Add invariants with Always and Eventually,
@@ -270,7 +270,7 @@ func (m *Monitor) run(ctx context.Context, c *testclient.Client) {
 		}
 		op, payload, err := c.RecvContext(ctx)
 		if err != nil {
-			// Connection closed or context cancelled.
+			// Connection closed or context canceled.
 			return
 		}
 
@@ -311,7 +311,7 @@ func (m *Monitor) run(ctx context.Context, c *testclient.Client) {
 }
 
 // Wait blocks until all invariants have been resolved (either satisfied or
-// failed), or until ctx is cancelled. It returns the first invariant error,
+// failed), or until ctx is canceled. It returns the first invariant error,
 // if any.
 func (m *Monitor) Wait(ctx context.Context) error {
 	select {

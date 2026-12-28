@@ -835,6 +835,7 @@ func TestReadDirType2BadRefType(t *testing.T) {
 	// ref = 0 (point to start+0, which has byte 0 after enc u16)
 	binary.LittleEndian.PutUint32(buf2[pos:], 0)
 	pos += 4
+	_ = pos
 	a := &rawArchive{buf: buf2, start: 16, hash: 0}
 	// start+0 = 16, which in our buffer is at index 16
 	// That byte is 0 (neither 3 nor 4)
@@ -852,10 +853,10 @@ func TestParseImageErrors(t *testing.T) {
 
 	// Wrong root type: use the writer to produce a valid image with a non-"Property" root
 	var w binWriter
-	w.u8(0x00) // inline tag
+	w.u8(0x00)               // inline tag
 	_ = w.str("NotProperty") // root type that is not "Property"
-	w.u16(0) // skip 2
-	w.cint(0) // empty property list
+	w.u16(0)                 // skip 2
+	w.cint(0)                // empty property list
 	a2 := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	if _, err := a2.parseImage("test.img", 0); err == nil || !strings.Contains(err.Error(), "want Property") {
 		t.Fatalf("expected 'want Property' error, got %v", err)
@@ -888,10 +889,10 @@ func TestPropsErrors(t *testing.T) {
 
 	// Unknown property type: build data with cint(1), strBlock("x"), type 0xff
 	var w3 binWriter
-	w3.cint(1)   // one child
-	w3.u8(0x00)  // inline tag for child name
+	w3.cint(1)  // one child
+	w3.u8(0x00) // inline tag for child name
 	_ = w3.str("x")
-	w3.u8(0xff)  // corrupted property type
+	w3.u8(0xff) // corrupted property type
 	p4 := &imgParser{r: binReader{b: w3.buf}}
 	if _, err := p4.props(""); err == nil || !strings.Contains(err.Error(), "unknown prop type") {
 		t.Fatalf("expected 'unknown prop type' error, got %v", err)
@@ -959,15 +960,15 @@ func TestCanvasErrors(t *testing.T) {
 	// Negative rawLen: build a minimal canvas payload (after ext type string is consumed).
 	// Canvas payload: skip(1)=0, hasChildren=0, w/h/fmt1/fmt2/skip4, i32(rawLen), u8(0), rawData
 	var w5 binWriter
-	w5.u8(0)    // skip 1 byte (ext type trailer)
-	w5.u8(0)    // hasChildren = 0
-	w5.cint(4)  // width
-	w5.cint(4)  // height
-	w5.cint(1)  // fmt1
-	w5.u8(0)    // fmt2
-	w5.u32(0)   // skip 4
-	w5.i32(-1)  // rawLen = -1, then rawLen-- => -2 => negative
-	w5.u8(0)    // skip 1 after rawLen
+	w5.u8(0)   // skip 1 byte (ext type trailer)
+	w5.u8(0)   // hasChildren = 0
+	w5.cint(4) // width
+	w5.cint(4) // height
+	w5.cint(1) // fmt1
+	w5.u8(0)   // fmt2
+	w5.u32(0)  // skip 4
+	w5.i32(-1) // rawLen = -1, then rawLen-- => -2 => negative
+	w5.u8(0)   // skip 1 after rawLen
 	p2 := &imgParser{r: binReader{b: w5.buf}}
 	if _, err := p2.canvas("x", "x"); err == nil || !strings.Contains(err.Error(), "negative canvas data length") {
 		t.Fatalf("expected 'negative canvas data length' error, got %v", err)
@@ -986,11 +987,11 @@ func TestSoundErrors(t *testing.T) {
 	// Negative dataLen: build a minimal sound payload (after ext type string is consumed).
 	// Sound payload: skip(1)=0, cint(dataLen), cint(durationMs), 51-byte header, u8(fmtLen), wfx, data
 	var w6 binWriter
-	w6.u8(0)       // skip 1
-	w6.cint(-5)    // negative dataLen
-	w6.cint(1000)  // durationMs
-	w6.zeros(51)   // header
-	w6.u8(0)       // fmtLen = 0
+	w6.u8(0)      // skip 1
+	w6.cint(-5)   // negative dataLen
+	w6.cint(1000) // durationMs
+	w6.zeros(51)  // header
+	w6.u8(0)      // fmtLen = 0
 	p2 := &imgParser{r: binReader{b: w6.buf}}
 	if _, err := p2.sound("x", "x"); err == nil || !strings.Contains(err.Error(), "negative sound data length") {
 		t.Fatalf("expected 'negative sound data length' error, got %v", err)
@@ -1435,7 +1436,7 @@ func TestDetectVersionBranches(t *testing.T) {
 func TestReadDirType1AndType2Refs(t *testing.T) {
 	// Build a file with a subdir to create type-2 refs
 	innerImg := &Image{
-		Name: "inner.img",
+		Name:     "inner.img",
 		Children: []*Node{Int32Node("v", 1)},
 	}
 	inner := &Dir{

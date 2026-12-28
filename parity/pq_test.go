@@ -155,12 +155,12 @@ func createPQAccounts(ctx context.Context, db *sql.DB, n int, tag byte, mapID in
 
 // pqSession holds one logged-in, channel-connected PQ client.
 type pqSession struct {
-	client      *testclient.Client
-	charID      int32
-	name        string
-	partyID     int32
-	npcOID      int32 // NPC object ID on the map, 0 until found
-	npcPos      packet.Point
+	client  *testclient.Client
+	charID  int32
+	name    string
+	partyID int32
+	npcOID  int32 // NPC object ID on the map, 0 until found
+	npcPos  packet.Point
 }
 
 // loginPQClient logs in and migrates to the channel server for one PQ account.
@@ -730,8 +730,8 @@ func TestPQOrchestratorBuildFunctions(t *testing.T) {
 
 	// ParsePartyCreated: sub-opcode 8 followed by little-endian partyID 99
 	pw := packet.NewWriter()
-	pw.WriteByteInt(8)     // PartyResCreated
-	pw.WriteInt(99)         // partyID
+	pw.WriteByteInt(8) // PartyResCreated
+	pw.WriteInt(99)    // partyID
 	partyID, err := testclient.ParsePartyCreated(pw.Bytes())
 	if err != nil {
 		t.Fatalf("ParsePartyCreated: %v", err)
