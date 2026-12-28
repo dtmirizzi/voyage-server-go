@@ -34,8 +34,12 @@ jobs:
       - name: Build, race, and coverage
         run: make build test-race cover
 
+      # CI has no game assets or MySQL, so the asset-gated tests skip and
+      # coverage lands lower than a full local run (which is ~87%). The floor
+      # here is set to the CI-achievable level; `make cover-floor` locally uses
+      # the higher default (FLOOR=86).
       - name: Product-coverage floor
-        run: make cover-floor
+        run: make cover-floor FLOOR=80
 
       - name: Verify formatting and module tidiness
         run: |
