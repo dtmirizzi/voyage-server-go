@@ -33,6 +33,9 @@ jobs:
       - name: Build, test, race, and coverage
         run: make build test test-race cover
 
+      - name: Product-coverage floor
+        run: make cover-floor
+
       - name: Verify formatting and module tidiness
         run: |
           test -z "$(gofmt -l .)"

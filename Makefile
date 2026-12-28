@@ -1,5 +1,6 @@
 BINARY := bin/voyaged
 COVER_PROFILE := coverage.out
+FLOOR ?= 81
 GO := go
 GOLANGCI_LINT := golangci-lint
 
@@ -33,3 +34,6 @@ fmt:
 
 clean:
 	rm -rf bin $(COVER_PROFILE) coverage.html
+
+cover-floor: ## fail if product coverage drops below the floor (scripts/coverfloor.sh)
+	sh scripts/coverfloor.sh $(FLOOR)
