@@ -916,9 +916,9 @@ func TestMTSAfterFeeEdgeCases(t *testing.T) {
 	}{
 		{0, 0},
 		{1, 0},
-		{100, 0},   // <= 500, returns 0
-		{500, 0},   // <= 500, returns 0
-		{1000, 465}, // 1000 - 500*7/100 - 500 = 465
+		{100, 0},      // <= 500, returns 0
+		{500, 0},      // <= 500, returns 0
+		{1000, 465},   // 1000 - 500*7/100 - 500 = 465
 		{10000, 8835}, // 10000 - 9500*7/100 - 500 = 8835
 	}
 	for _, tc := range cases {
@@ -1033,9 +1033,9 @@ func TestMTSSearchOperation(t *testing.T) {
 	// Search (op=6) by seller name
 	w = request(opcodes.Recv_MTS_OPERATION)
 	_ = w.WriteByte(6)
-	w.WriteInt(1)    // tab (for-sale)
-	w.WriteInt(0)    // itemType (all)
-	w.WriteInt(0)    // sort/mode
+	w.WriteInt(1) // tab (for-sale)
+	w.WriteInt(0) // itemType (all)
+	w.WriteInt(0) // sort/mode
 	w.WriteMapleString("MTSSearch")
 	seller.send(w)
 	pkts, _ := seller.receiveAll(80 * time.Millisecond)
