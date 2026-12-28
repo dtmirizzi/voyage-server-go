@@ -111,6 +111,12 @@ var runningCashID atomic.Int32
 
 func init() { runningCashID.Store(777000000) }
 
+// ResetRunningCashID sets the shared cash id counter back to its first value.
+// A test that replays a recording of a freshly started server calls it so the
+// cash ids it generates are the ones the recording holds. Port of
+// client/inventory/Item.java runningCashId.
+func ResetRunningCashID() { runningCashID.Store(777000000) }
+
 // Item is a stack of items or, when Equip is set, one piece of equipment.
 // Port of client/inventory/Item.java; Java's Equip subclass is the Equip field.
 //

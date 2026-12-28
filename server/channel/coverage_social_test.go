@@ -88,9 +88,8 @@ func (s *socialServer) recvOpMatch(t *testing.T, c *testClient, want opcodes.Sen
 }
 
 func (s *socialServer) drain(c *testClient) {
-	_, closed := c.receiveAll(50 * time.Millisecond)
-	if closed {
-	}
+	// Read and discard whatever the client received.
+	_, _ = c.receiveAll(50 * time.Millisecond)
 }
 
 // =============================================================================

@@ -3,8 +3,8 @@ package channel
 import (
 	"testing"
 
-	"github.com/dtmirizzi/voyage-go/chat"
 	"github.com/dtmirizzi/voyage-go/character"
+	"github.com/dtmirizzi/voyage-go/chat"
 	"github.com/dtmirizzi/voyage-go/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/net/packet"
 )
@@ -733,8 +733,8 @@ func TestScriptedItem(t *testing.T) {
 	evan.receiveAll(quietPeriod)
 
 	w := request(opcodes.Recv_SCRIPTED_ITEM)
-	w.WriteInt(0)    // tick
-	w.WriteShort(1)  // slot
+	w.WriteInt(0)   // tick
+	w.WriteShort(1) // slot
 	w.WriteInt(5000000)
 	evan.send(w)
 	evan.receiveAll(quietPeriod)
@@ -913,11 +913,11 @@ func TestConsumeDrop(t *testing.T) {
 	evan.receiveAll(quietPeriod)
 
 	w := request(opcodes.Recv_ITEM_PICKUP)
-	w.WriteInt(0)       // tick
-	w.WriteByteInt(0)   // type
-	w.WriteInt(1)       // oid
-	w.WriteShort(0)     // x
-	w.WriteShort(0)     // y
+	w.WriteInt(0)     // tick
+	w.WriteByteInt(0) // type
+	w.WriteInt(1)     // oid
+	w.WriteShort(0)   // x
+	w.WriteShort(0)   // y
 	evan.send(w)
 	evan.receiveAll(quietPeriod)
 }
@@ -939,8 +939,6 @@ func TestCastDoor(t *testing.T) {
 	evan.send(w)
 	evan.receiveAll(quietPeriod)
 }
-
-
 
 // ---- unknown cash item ----
 

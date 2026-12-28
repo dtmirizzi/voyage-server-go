@@ -195,15 +195,15 @@ func TestMakerFee(t *testing.T) {
 		id       int32
 		category string
 	}{
-		{1302000, "weapon"}, // default
-		{1002357, "hat"},    // 100
-		{1040002, "coat"},   // 104
+		{1302000, "weapon"},   // default
+		{1002357, "hat"},      // 100
+		{1040002, "coat"},     // 104
 		{1050000, "longcoat"}, // 105
-		{1060002, "pants"},  // 106
-		{1072001, "shoes"},  // 107
-		{1082002, "gloves"}, // 108
-		{1092030, "shield"}, // 109
-		{1102041, "cape"},   // default (not in switch)
+		{1060002, "pants"},    // 106
+		{1072001, "shoes"},    // 107
+		{1082002, "gloves"},   // 108
+		{1092030, "shield"},   // 109
+		{1102041, "cape"},     // default (not in switch)
 	}
 	for _, tt := range types {
 		stim := makerFee(tt.id, 50, 0)

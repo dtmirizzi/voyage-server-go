@@ -65,16 +65,14 @@ func TestDetectVersionInvalidEntryOffset(t *testing.T) {
 	}
 }
 
-
-
 // TestReadDirType2RefNameError covers the str() error in the type-2 ref path.
 func TestReadDirType2RefNameError(t *testing.T) {
 	// Build data: count=1, type=2, ref=i32 pointing to valid position,
 	// but the string at that position is truncated
 	var w binWriter
-	w.cint(1)    // count
-	w.u8(2)      // type 2 (ref)
-	w.i32(0)     // ref = 0, pointing to start+0 (just after enc u16)
+	w.cint(1) // count
+	w.u8(2)   // type 2 (ref)
+	w.i32(0)  // ref = 0, pointing to start+0 (just after enc u16)
 	// At target position (start+0 = index 16 in buffer), put truncated str data
 	buf := make([]byte, 40)
 	copy(buf, w.buf)
@@ -87,8 +85,6 @@ func TestReadDirType2RefNameError(t *testing.T) {
 		t.Fatal("expected error for truncated type-2 ref name")
 	}
 }
-
-
 
 // TestReadDirType2RefU8Error covers the u8 error after jumping to ref target.
 func TestReadDirType2RefU8Error(t *testing.T) {
@@ -109,10 +105,10 @@ func TestReadDirType2RefU8Error(t *testing.T) {
 // TestReadDirSizeCintError covers the size cint error after reading entry name.
 func TestReadDirSizeCintError(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // count
-	w.u8(4)     // type 4 (img)
-	w.u8(0)     // str: s=0 (empty name)
-	w.u8(0x80)  // cint for size: -128, but no following i32
+	w.cint(1)  // count
+	w.u8(4)    // type 4 (img)
+	w.u8(0)    // str: s=0 (empty name)
+	w.u8(0x80) // cint for size: -128, but no following i32
 	a := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	if _, err := a.readDir(0); err == nil {
 		t.Fatal("expected error for truncated size cint")
@@ -122,11 +118,11 @@ func TestReadDirSizeCintError(t *testing.T) {
 // TestReadDirChecksumCintError covers the checksum cint error.
 func TestReadDirChecksumCintError(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // count
-	w.u8(4)     // type 4 (img)
-	w.u8(0)     // str: s=0 (empty name)
-	w.cint(10)  // size
-	w.u8(0x80)  // checksum cint: -128, truncated
+	w.cint(1)  // count
+	w.u8(4)    // type 4 (img)
+	w.u8(0)    // str: s=0 (empty name)
+	w.cint(10) // size
+	w.u8(0x80) // checksum cint: -128, truncated
 	a := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	if _, err := a.readDir(0); err == nil {
 		t.Fatal("expected error for truncated checksum cint")
@@ -136,12 +132,12 @@ func TestReadDirChecksumCintError(t *testing.T) {
 // TestReadDirOffsetU32Error covers the offset u32 error.
 func TestReadDirOffsetU32Error(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // count
-	w.u8(4)     // type 4 (img)
-	w.u8(0)     // str: s=0 (empty name)
-	w.cint(10)  // size
-	w.cint(0)   // checksum
-	w.u8(0)     // only 1 byte of u32 offset
+	w.cint(1)  // count
+	w.u8(4)    // type 4 (img)
+	w.u8(0)    // str: s=0 (empty name)
+	w.cint(10) // size
+	w.cint(0)  // checksum
+	w.u8(0)    // only 1 byte of u32 offset
 	a := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	if _, err := a.readDir(0); err == nil {
 		t.Fatal("expected error for truncated offset u32")
@@ -188,8 +184,8 @@ func TestPropsTypeErrors(t *testing.T) {
 		}},
 		{"Float32 tag truncated", func() []byte {
 			var w binWriter
-			w.u8(4)  // type 4 (Float32)
-			w.u8(0)  // tag 0 is valid (no f32 following)
+			w.u8(4) // type 4 (Float32)
+			w.u8(0) // tag 0 is valid (no f32 following)
 			// This actually works, test non-zero tag without data
 			return nil
 		}},
@@ -238,54 +234,54 @@ func TestCanvasErrorBranches(t *testing.T) {
 		{"hasChildren u8 error", []byte{0, 0}, func(err error) bool { return err != nil }}, // skip(1)=0, hasChildren truncated
 		{"width cint error", func() []byte {
 			var w binWriter
-			w.u8(0) // skip 1
-			w.u8(0) // hasChildren = 0
+			w.u8(0)    // skip 1
+			w.u8(0)    // hasChildren = 0
 			w.u8(0x80) // cint for width: -128 truncated
 			return w.buf
 		}(), func(err error) bool { return err != nil }},
 		{"fmt2 u8 error", func() []byte {
 			var w binWriter
-			w.u8(0)    // skip 1
-			w.u8(0)    // hasChildren = 0
-			w.cint(4)  // width
-			w.cint(4)  // height
-			w.cint(1)  // fmt1
+			w.u8(0)   // skip 1
+			w.u8(0)   // hasChildren = 0
+			w.cint(4) // width
+			w.cint(4) // height
+			w.cint(1) // fmt1
 			// fmt2 u8 missing
 			return w.buf
 		}(), func(err error) bool { return err != nil }},
 		{"skip4 truncated", func() []byte {
 			var w binWriter
-			w.u8(0)    // skip 1
-			w.u8(0)    // hasChildren = 0
-			w.cint(4)  // width
-			w.cint(4)  // height
-			w.cint(1)  // fmt1
-			w.u8(0)    // fmt2
-			w.u8(0)    // only 1 byte of u32
+			w.u8(0)   // skip 1
+			w.u8(0)   // hasChildren = 0
+			w.cint(4) // width
+			w.cint(4) // height
+			w.cint(1) // fmt1
+			w.u8(0)   // fmt2
+			w.u8(0)   // only 1 byte of u32
 			return w.buf
 		}(), func(err error) bool { return err != nil }},
 		{"i32 rawLen error", func() []byte {
 			var w binWriter
-			w.u8(0)    // skip 1
-			w.u8(0)    // hasChildren = 0
-			w.cint(4)  // width
-			w.cint(4)  // height
-			w.cint(1)  // fmt1
-			w.u8(0)    // fmt2
-			w.u32(0)   // skip 4
-			w.u8(0)    // only 1 byte of i32
+			w.u8(0)   // skip 1
+			w.u8(0)   // hasChildren = 0
+			w.cint(4) // width
+			w.cint(4) // height
+			w.cint(1) // fmt1
+			w.u8(0)   // fmt2
+			w.u32(0)  // skip 4
+			w.u8(0)   // only 1 byte of i32
 			return w.buf
 		}(), func(err error) bool { return err != nil }},
 		{"skip1 after rawLen error", func() []byte {
 			var w binWriter
-			w.u8(0)    // skip 1
-			w.u8(0)    // hasChildren = 0
-			w.cint(4)  // width
-			w.cint(4)  // height
-			w.cint(1)  // fmt1
-			w.u8(0)    // fmt2
-			w.u32(0)   // skip 4
-			w.i32(0)   // rawLen = 0, rawLen-- = -1 => negative
+			w.u8(0)   // skip 1
+			w.u8(0)   // hasChildren = 0
+			w.cint(4) // width
+			w.cint(4) // height
+			w.cint(1) // fmt1
+			w.u8(0)   // fmt2
+			w.u32(0)  // skip 4
+			w.i32(0)  // rawLen = 0, rawLen-- = -1 => negative
 			return w.buf
 		}(), func(err error) bool { return err != nil }},
 	}
@@ -493,8 +489,6 @@ func TestParseArchiveCopyrightWithNull(t *testing.T) {
 	}
 }
 
-
-
 // TestStringAtError covers strAt returning an error from str().
 func TestStringAtError(t *testing.T) {
 	r := &binReader{b: []byte{0x80, 0xff, 0xff, 0xff, 0xff}} // at offset 0, str = -128 + i32(-1) => negative ASCII
@@ -534,11 +528,11 @@ func TestF32Error(t *testing.T) {
 // TestPropsFloat32WithTag0x80NoData covers Float32 type 4 with tag 0x80 but no following f32.
 func TestPropsFloat32WithTag0x80NoData(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(4)     // type 4 (Float32)
-	w.u8(0x80)  // tag 0x80, but no f32 data follows
+	w.u8(4)    // type 4 (Float32)
+	w.u8(0x80) // tag 0x80, but no f32 data follows
 	p := &imgParser{r: binReader{b: w.buf}}
 	_, err := p.props("")
 	if err == nil {
@@ -550,21 +544,19 @@ func TestPropsFloat32WithTag0x80NoData(t *testing.T) {
 func TestPropsExtendedEndCheck(t *testing.T) {
 	// Create ext with u32 length that wraps around (end < pos due to overflow)
 	var w binWriter
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("sub")
-	w.u8(9)     // ext type
+	w.u8(9) // ext type
 	// This test needs specific data, skip if it doesn't work
 	t.Skip("skipping - extLen wrap test needs careful data construction")
 }
 
-
-
 // TestReadDirStrErrorType3 covers str() error for type 3 entry.
 func TestReadDirStrErrorType3(t *testing.T) {
 	var w binWriter
-	w.cint(1) // count
-	w.u8(3)   // type 3 (dir)
+	w.cint(1)  // count
+	w.u8(3)    // type 3 (dir)
 	w.u8(0x80) // str: s=-128, truncated
 	a := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	if _, err := a.readDir(0); err == nil {
@@ -575,8 +567,8 @@ func TestReadDirStrErrorType3(t *testing.T) {
 // TestReadDirStrErrorType4 covers str() error for type 4 entry.
 func TestReadDirStrErrorType4(t *testing.T) {
 	var w binWriter
-	w.cint(1) // count
-	w.u8(4)   // type 4 (img)
+	w.cint(1)  // count
+	w.u8(4)    // type 4 (img)
 	w.u8(0x80) // str: s=-128, truncated
 	a := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	if _, err := a.readDir(0); err == nil {
@@ -647,11 +639,11 @@ func TestPropsInt16Type11(t *testing.T) {
 	var w binWriter
 	w.u8(0x00) // inline tag for root
 	_ = w.str("Property")
-	w.u16(0)    // skip 2
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.u16(0)   // skip 2
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(11)    // type 11 (Int16 alternate)
+	w.u8(11) // type 11 (Int16 alternate)
 	w.i16(-12345)
 	a := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	// Need to parse it as an image
@@ -666,11 +658,11 @@ func TestPropsInt32Type19(t *testing.T) {
 	var w binWriter
 	w.u8(0x00) // inline tag for root
 	_ = w.str("Property")
-	w.u16(0)    // skip 2
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.u16(0)   // skip 2
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(19)    // type 19 (Int32 alternate)
+	w.u8(19) // type 19 (Int32 alternate)
 	w.cint(99999)
 	a := &rawArchive{buf: w.buf, start: 16, hash: 0}
 	_, err := a.parseImage("test.img", 0)
@@ -720,11 +712,11 @@ func TestParseArchiveNulTerminatedCopyright(t *testing.T) {
 // TestPropsInt16Type2Error covers the i16 read error in type 2.
 func TestPropsInt16Type2Error(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(2)     // type 2 (Int16)
-	w.u8(0)     // only 1 byte of i16
+	w.u8(2) // type 2 (Int16)
+	w.u8(0) // only 1 byte of i16
 	p := &imgParser{r: binReader{b: w.buf}}
 	_, err := p.props("")
 	if err == nil {
@@ -735,11 +727,11 @@ func TestPropsInt16Type2Error(t *testing.T) {
 // TestPropsStringStrBlockError covers the strBlock error for type 8 (String).
 func TestPropsStringStrBlockError(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(8)     // type 8 (String)
-	w.u8(0xff)  // strBlock tag = 0xff (unknown)
+	w.u8(8)    // type 8 (String)
+	w.u8(0xff) // strBlock tag = 0xff (unknown)
 	p := &imgParser{r: binReader{b: w.buf}}
 	_, err := p.props("")
 	if err == nil {
@@ -838,11 +830,11 @@ func TestU8Error(t *testing.T) {
 // TestPropsCintErrorInLoop covers cint error for Int32 type 3.
 func TestPropsCintErrorInLoop(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(3)     // type 3 (Int32)
-	w.u8(0x80)  // cint: -128, truncated
+	w.u8(3)    // type 3 (Int32)
+	w.u8(0x80) // cint: -128, truncated
 	p := &imgParser{r: binReader{b: w.buf}}
 	_, err := p.props("")
 	if err == nil {
@@ -853,11 +845,11 @@ func TestPropsCintErrorInLoop(t *testing.T) {
 // TestPropsClongErrorInLoop covers clong error for Int64 type 20.
 func TestPropsClongErrorInLoop(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(20)    // type 20 (Int64)
-	w.u8(0x80)  // clong: -128, truncated
+	w.u8(20)   // type 20 (Int64)
+	w.u8(0x80) // clong: -128, truncated
 	p := &imgParser{r: binReader{b: w.buf}}
 	_, err := p.props("")
 	if err == nil {
@@ -868,11 +860,11 @@ func TestPropsClongErrorInLoop(t *testing.T) {
 // TestPropsFloat64ErrorInLoop covers f64 error for type 5.
 func TestPropsFloat64ErrorInLoop(t *testing.T) {
 	var w binWriter
-	w.cint(1)   // one child
-	w.u8(0x00)  // inline tag for name
+	w.cint(1)  // one child
+	w.u8(0x00) // inline tag for name
 	_ = w.str("x")
-	w.u8(5)     // type 5 (Float64)
-	w.u8(0)     // only 1 byte of f64
+	w.u8(5) // type 5 (Float64)
+	w.u8(0) // only 1 byte of f64
 	p := &imgParser{r: binReader{b: w.buf}}
 	_, err := p.props("")
 	if err == nil {
@@ -884,9 +876,9 @@ func TestPropsFloat64ErrorInLoop(t *testing.T) {
 func TestCanvasWithChildrenError(t *testing.T) {
 	var w binWriter
 	_ = w.str("Canvas")
-	w.u8(0)    // skip 1
-	w.u8(1)    // hasChildren = 1
-	w.u8(0)    // skip 2 - only 1 byte
+	w.u8(0) // skip 1
+	w.u8(1) // hasChildren = 1
+	w.u8(0) // skip 2 - only 1 byte
 	p := &imgParser{r: binReader{b: w.buf}}
 	_, err := p.canvas("x", "x")
 	if err == nil {
@@ -898,9 +890,9 @@ func TestCanvasWithChildrenError(t *testing.T) {
 func TestCanvasChildrenPropsError(t *testing.T) {
 	var w binWriter
 	_ = w.str("Canvas")
-	w.u8(0)    // skip 1
-	w.u8(1)    // hasChildren = 1
-	w.u16(0)   // skip 2
+	w.u8(0)  // skip 1
+	w.u8(1)  // hasChildren = 1
+	w.u16(0) // skip 2
 	// Now props() data: truncated cint for count
 	w.u8(0x80) // cint: -128 truncated
 	p := &imgParser{r: binReader{b: w.buf}}
@@ -909,4 +901,3 @@ func TestCanvasChildrenPropsError(t *testing.T) {
 		t.Fatal("expected error for truncated canvas children props")
 	}
 }
-

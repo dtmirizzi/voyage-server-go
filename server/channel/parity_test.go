@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/database"
 	"github.com/dtmirizzi/voyage-go/gamemap"
 )
@@ -168,6 +169,9 @@ func compareWithJava(t *testing.T, got []string) {
 }
 
 func playAll(t *testing.T, ts *testServer) []string {
+	// The recording is of a freshly started server, so cash ids begin at their
+	// first value whatever earlier tests did with the shared counter.
+	character.ResetRunningCashID()
 	accounts := map[string]int32{"admin": 1, "evan": 20, "spouse": 21}
 	choose := func(account, _ string, _ int32) { ts.arrive(t, accounts[account]) }
 	got := playAdmin(t, ts.addr, quietPeriod, choose)

@@ -79,7 +79,9 @@ func TestOwlWarpBranches(t *testing.T) {
 func TestStorageMode6And8(t *testing.T) {
 	t.Parallel()
 	p := misc2Duo(t, func(p *Player) {
-		if p.Char.ID == 200 { p.Char.Level = 15 }
+		if p.Char.ID == 200 {
+			p.Char.Level = 15
+		}
 	})
 	p.change(t, 200, func(p *Player) { p.session.storage() })
 	wantIn(t, "arrange", ask2(p, req(opcodes.Recv_STORAGE, int8(6))),
@@ -174,7 +176,9 @@ func TestHandleDueyNilDB(t *testing.T) {
 func TestStorageLevelTooLow(t *testing.T) {
 	t.Parallel()
 	p := misc2Duo(t, func(p *Player) {
-		if p.Char.ID == 200 { p.Char.Level = 14 }
+		if p.Char.ID == 200 {
+			p.Char.Level = 14
+		}
 	})
 	wantIn(t, "level too low", ask2(p, req(opcodes.Recv_STORAGE, int8(5), int16(1), 4000000, int16(1))),
 		popup("You may only use the storage once you have reached level 15."))
@@ -233,7 +237,7 @@ func TestSendParcelBranches(t *testing.T) {
 			all, _ := hub.parcels(ctx, receiver, 0)
 			return all
 		}() {
-			hub.removeParcel(ctx, receiver, d.id)
+			_, _ = hub.removeParcel(ctx, receiver, d.id)
 		}
 	})
 	send := func(parts ...any) string { return ask2(p, req(opcodes.Recv_DUEY_ACTION, parts...)) }
@@ -283,7 +287,7 @@ func TestDueyRemoveAndClaim(t *testing.T) {
 			all, _ := hub.parcels(ctx, receiver, 0)
 			return all
 		}() {
-			hub.removeParcel(ctx, receiver, d.id)
+			_, _ = hub.removeParcel(ctx, receiver, d.id)
 		}
 	})
 	// Send a parcel as sender.

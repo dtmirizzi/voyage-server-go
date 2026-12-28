@@ -530,7 +530,7 @@ func TestMTSListSearchAndFilter(t *testing.T) {
 	}
 
 	// Test MTSList with search by seller name
-	items, total, err = mem.MTSList(context.Background(), mtsTabForSale, 0, 0, "listtest", 0, 0)
+	_, total, err = mem.MTSList(context.Background(), mtsTabForSale, 0, 0, "listtest", 0, 0)
 	if err != nil {
 		t.Fatalf("MTSList(search): %v", err)
 	}
@@ -539,7 +539,7 @@ func TestMTSListSearchAndFilter(t *testing.T) {
 	}
 
 	// Test MTSList with search by item ID
-	items, total, err = mem.MTSList(context.Background(), mtsTabForSale, 0, 0, "1040002", 0, 0)
+	_, total, err = mem.MTSList(context.Background(), mtsTabForSale, 0, 0, "1040002", 0, 0)
 	if err != nil {
 		t.Fatalf("MTSList(search=id): %v", err)
 	}
@@ -548,7 +548,7 @@ func TestMTSListSearchAndFilter(t *testing.T) {
 	}
 
 	// Test MyPage submode 1 (active bids/wanted)
-	items, total, err = mem.MTSList(context.Background(), mtsTabMyPage, 0, 0, "", 1041, 1)
+	_, total, err = mem.MTSList(context.Background(), mtsTabMyPage, 0, 0, "", 1041, 1)
 	if err != nil {
 		t.Fatalf("MTSList(mypage,submode=1): %v", err)
 	}
@@ -1023,10 +1023,10 @@ func TestMTSUpdateAuctionBid(t *testing.T) {
 	w.WriteInt(2000000)
 	w.WriteShort(1)
 	w.WriteShort(1)
-	w.WriteInt(1000)  // starting price
-	w.WriteInt(3000)  // buyNow
-	w.WriteInt(100)   // increment
-	w.WriteInt(24)    // hours
+	w.WriteInt(1000) // starting price
+	w.WriteInt(3000) // buyNow
+	w.WriteInt(100)  // increment
+	w.WriteInt(24)   // hours
 	seller.send(w)
 	seller.receiveAll(80 * time.Millisecond)
 

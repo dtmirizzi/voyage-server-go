@@ -194,18 +194,14 @@ func TestSocialGuildChangeRankTitlesNonLeader(t *testing.T) {
 
 // TestSocialBuddyAddFull: add a buddy when the buddy list is full → NoticePopup.
 
-
 // TestSocialBuddyMutualAdd: Alice adds Bob, Bob accepts, then Bob adds Alice
 // (mutual) → should get buddyChannel, not buddyRequest.
-
 
 // TestSocialBuddyAcceptFull: Bob tries to accept a buddy request when his list
 // is full → should silently do nothing (no buddy list update).
 
-
 // TestSocialBuddyAddExisting: add a buddy that is already in the list →
 // changes group and saves.
-
 
 // =============================================================================
 // 4. MESSENGER — remaining uncovered branches
@@ -241,9 +237,9 @@ func TestSocialMessengerInviteAlreadyInMessenger(t *testing.T) {
 	r := waitPacketMatch(t, bob, opcodes.Send_MESSENGER, func(p *packet.Reader) bool {
 		return p.Available() >= 1 && p.ReadUnsignedByte() == 0x03
 	})
-	_ = r.ReadUnsignedByte() // 0x03 (match consumed but reader is fresh)
+	_ = r.ReadUnsignedByte()         // 0x03 (match consumed but reader is fresh)
 	_ = r.ReadLengthPrefixedString() // "Alice"
-	_ = r.ReadUnsignedByte() // 0
+	_ = r.ReadUnsignedByte()         // 0
 	mid := r.ReadInt()
 	_ = r.ReadUnsignedByte() // 0
 	h.drain(bob)
@@ -714,7 +710,6 @@ func TestSocialGuildChangeNoticeNil(t *testing.T) {
 
 // TestSocialBuddyRefreshWithBuddies: refresh buddy list when there are
 // buddies → verify count > 0.
-
 
 // =============================================================================
 // 8. FAMILY — accept family when inviter offline

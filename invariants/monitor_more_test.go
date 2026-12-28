@@ -125,7 +125,7 @@ func TestStatExtractsHPAndMaxHP(t *testing.T) {
 	var gotHPok, gotMaxHPok bool
 
 	m.Always("hp in range", func(e invariants.PacketEvent) bool {
-		gotHP, gotHPok = e.Stat(0x400)   // StatHP
+		gotHP, gotHPok = e.Stat(0x400)       // StatHP
 		gotMaxHP, gotMaxHPok = e.Stat(0x800) // StatMaxHP
 		return true
 	})
@@ -241,7 +241,7 @@ func TestStatReturnsFalseForEmptyMask(t *testing.T) {
 func TestStatShortPayloadAfterMask(t *testing.T) {
 	// Mask says HP is present but there aren't enough bytes for the value.
 	w := packet.NewWriter()
-	w.WriteInt(1)   // charID
+	w.WriteInt(1)     // charID
 	w.WriteInt(0x400) // mask = HP
 	// Only 2 bytes instead of 4 for the value.
 	w.WriteZeroBytes(2)
