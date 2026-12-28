@@ -149,7 +149,7 @@ func BenchmarkMovePacket(b *testing.B) {
 		charID = res.CharList.Characters[0].Stats.ID
 	}
 
-	serverIP, err := login.SelectChar(ctx, charID, testclient.DefaultMACs, testclient.DefaultHost)
+	_, err = login.SelectChar(ctx, charID, testclient.DefaultMACs, testclient.DefaultHost)
 	if err != nil {
 		b.Fatalf("select char: %v", err)
 	}
