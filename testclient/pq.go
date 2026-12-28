@@ -94,14 +94,14 @@ func BuildPartyChangeLeaderPayload(newLeaderID int32) []byte {
 	return BuildPartyOperationPayload(PartyOpChangeLeader, newLeaderID)
 }
 
-// ParsePartyCreated parses a party-created response (sub-opcode 8).
-// Returns the party ID.
+// ParsePartyCreated parses a party-created response (sub-opcode 8 or 10).
+// Java uses sub-opcode 10, Go uses sub-opcode 8. Returns the party ID.
 func ParsePartyCreated(payload []byte) (partyID int32, err error) {
 	defer packet.Recover(&err)
 	r := packet.NewReader(payload)
 	sub := r.ReadUnsignedByte()
-	if sub != PartyResCreated {
-		return 0, fmt.Errorf("expected party created sub-opcode %d, got %d", PartyResCreated, sub)
+	if sub != PartyResCreated && sub != 10 {
+		return 0, fmt.Errorf("expected party created sub-opcode %d or 10, got %d", PartyResCreated, sub)
 	}
 	partyID = r.ReadInt()
 	return partyID, nil
@@ -197,15 +197,26 @@ func parsePartyStatusBlock(r *packet.Reader) *PartyStatus {
 // --- Client party methods ---
 
 // PartyCreate sends a party creation request and returns the party ID.
+// It reads PARTY_OPERATION packets until it finds a party-created response
+// (sub-opcode 8 or 10), skipping intermediate packets such as silent updates (7).
 func (c *Client) PartyCreate(ctx context.Context) (int32, error) {
 	if err := c.SendContext(ctx, opcodes.Recv_PARTY_OPERATION, BuildPartyCreatePayload()); err != nil {
 		return 0, err
 	}
-	body, err := c.RecvUntil(ctx, opcodes.Send_PARTY_OPERATION)
-	if err != nil {
-		return 0, err
+	for {
+		body, err := c.RecvUntil(ctx, opcodes.Send_PARTY_OPERATION)
+		if err != nil {
+			return 0, err
+		}
+		if len(body) == 0 {
+			continue
+		}
+		// Accept sub-opcode 8 (Go) or 10 (some Java variants).
+		if body[0] == 8 || body[0] == 10 {
+			return ParsePartyCreated(body)
+		}
+		// Skip other sub-opcodes (e.g., 7 = silent update).
 	}
-	return ParsePartyCreated(body)
 }
 
 // PartyInvite sends a party invite to the named player.
@@ -233,13 +244,18 @@ func (c *Client) PartyChangeLeader(ctx context.Context, newLeaderID int32) error
 	return c.SendContext(ctx, opcodes.Recv_PARTY_OPERATION, BuildPartyChangeLeaderPayload(newLeaderID))
 }
 
-// WaitPartyCreated waits for a party-created response and returns the party ID.
+// WaitPartyCreated waits for a party-created response (sub-opcode 8 or 10)
+// and returns the party ID, skipping intermediate packets.
 func (c *Client) WaitPartyCreated(ctx context.Context) (int32, error) {
-	body, err := c.RecvUntil(ctx, opcodes.Send_PARTY_OPERATION)
-	if err != nil {
-		return 0, err
+	for {
+		body, err := c.RecvUntil(ctx, opcodes.Send_PARTY_OPERATION)
+		if err != nil {
+			return 0, err
+		}
+		if len(body) > 0 && (body[0] == 8 || body[0] == 10) {
+			return ParsePartyCreated(body)
+		}
 	}
-	return ParsePartyCreated(body)
 }
 
 // WaitPartyInvite waits for an invite packet and returns (partyID, fromName).
