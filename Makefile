@@ -1,6 +1,6 @@
 BINARY := bin/voyaged
 COVER_PROFILE := coverage.out
-FLOOR ?= 84
+FLOOR ?= 86
 GO := go
 GOLANGCI_LINT := golangci-lint
 
