@@ -3,3 +3,6 @@ bin/
 *.out
 coverage.*
 .DS_Store
+
+# the coverage badge is committed (see docs/assets/coverage.json)
+!docs/assets/coverage.json

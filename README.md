@@ -26,7 +26,7 @@ machine-checked coverage gate rather than by claim:
 | Gate | Result |
 |---|---|
 | **Handler parity** (Java `PacketProcessor` vs Go dispatch) | **167 / 167** |
-| Product-code test coverage | **~84%** (floor enforced in CI) |
+| Product-code test coverage | **~85%** (floor enforced in CI) |
 | Test suite | 500+ tests across 22 packages, **race-clean** |
 | Script corpus (all 1,916 JS scripts through the goja bridge) | 1,897 run — 0 API gaps |
 | Golden-packet differential vs the **live Java server** | passing |
