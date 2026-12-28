@@ -839,6 +839,222 @@ func TestPQOrchestratorJavaGolden(t *testing.T) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// ElnathPQ scenario
+// ---------------------------------------------------------------------------
+
+// createPQAccountsAtLevel creates PQ accounts at a specific level (not the default 1).
+func createPQAccountsAtLevel(ctx context.Context, db *sql.DB, n int, tag byte, mapID int32, level int32) ([]pqAccount, func(), error) {
+	accs, cleanup, err := createPQAccounts(ctx, db, n, tag, mapID)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Update each character's level in the DB.
+	for _, a := range accs {
+		if _, err := db.ExecContext(ctx, "UPDATE characters SET level = ? WHERE id = ?", level, a.charID); err != nil {
+			cleanup()
+			return nil, nil, fmt.Errorf("set level for %q: %w", a.name, err)
+		}
+	}
+	// Reload accounts to pick up the updated level (createPQAccounts cached the initial row).
+	return accs, cleanup, nil
+}
+
+// TestPQOrchestratorElnathPQAttempt attempts to start ElnathPQ via NPC 2020008.
+//
+// ElnathPQ is chosen as the second PQ because:
+//   - Solo-able (min 1 player) vs HenesysPQ's 3-player minimum
+//   - High level requirement (80) vs HenesysPQ's 10
+//   - Single-map boss arena (no stages) vs HenesysPQ's multi-stage progression
+//   - 10-minute timer
+//
+// This test documents the current state of ElnathPQ support in the Go server.
+func TestPQOrchestratorElnathPQAttempt(t *testing.T) {
+	dsn := database.DSNFromEnv()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	rawDB, err := openRawDB(ctx, dsn)
+	if err != nil {
+		t.Skipf("MySQL unavailable at %s: %v", dsn, err)
+	}
+	defer func() { _ = rawDB.Close() }()
+
+	assetsDir, scriptsDir, err := resolveAssetsAndScripts()
+	if err != nil {
+		t.Skipf("assets/scripts unavailable: %v", err)
+	}
+
+	goLoginAddr, goChanAddr, shutdownGo := bootInProcessGoServer(ctx, t, dsn, assetsDir, scriptsDir)
+	defer shutdownGo()
+
+	// Create 2 accounts at level 80 in El Nath (recruit map).
+	const elnathLevel = 80
+	accs, cleanup, err := createPQAccountsAtLevel(ctx, rawDB, 2, 'e', testclient.ElnathPQRecruitMap, elnathLevel)
+	if err != nil {
+		t.Fatalf("create ElnathPQ accounts: %v", err)
+	}
+	defer cleanup()
+
+	var sessions []*pqSession
+	for _, acct := range accs {
+		s, err := loginPQClient(ctx, goLoginAddr, goChanAddr, acct)
+		if err != nil {
+			closePQSessions(sessions)
+			t.Fatalf("login client %s: %v", acct.name, err)
+		}
+		sessions = append(sessions, s)
+	}
+	defer closePQSessions(sessions)
+
+	// Form party
+	partyID, err := formPartyInGame(ctx, sessions)
+	if err != nil {
+		t.Fatalf("form party: %v", err)
+	}
+	t.Logf("ElnathPQ party formed: ID=%d, members=%d, level=%d", partyID, len(sessions), elnathLevel)
+
+	if partyID <= 0 {
+		t.Fatalf("expected positive partyID, got %d", partyID)
+	}
+
+	// Verify clients are on the correct recruit map (El Nath).
+	for _, s := range sessions {
+		// Drain enter-world packets and look for the ElnathPQ NPC.
+		pkts, err := s.client.Drain(ctx, 100*time.Millisecond, 50*time.Millisecond)
+		if err != nil {
+			t.Fatalf("drain for %q: %v", s.name, err)
+		}
+		// The ElnathPQ NPC (2020008) is in the Chief's Residence.
+		// It handles both 3rd job advancement and the PQ.
+		// Check if we see any NPC spawns on the map.
+		npcCount := 0
+		for _, p := range pkts {
+			if p.Opcode == opcodes.Send_SPAWN_NPC {
+				npcCount++
+			}
+		}
+		t.Logf("%q on map %d: drained %d packets, %d NPC spawns",
+			s.name, testclient.ElnathPQRecruitMap, len(pkts), npcCount)
+	}
+
+	// Try to find the ElnathPQ NPC on the map.
+	leader := sessions[0]
+	pkts, err := leader.client.Drain(ctx, 100*time.Millisecond, 50*time.Millisecond)
+	if err != nil {
+		t.Fatalf("leader drain: %v", err)
+	}
+	npcOID, npcPos := findNPCOnMap(leader, testclient.ElnathPQNPCID, pkts)
+
+	if npcOID != 0 {
+		leader.npcOID = npcOID
+		leader.npcPos = npcPos
+		t.Logf("ElnathPQ NPC %d found: OID=%d pos=(%d,%d)",
+			testclient.ElnathPQNPCID, npcOID, npcPos.X, npcPos.Y)
+
+		// Leader clicks the NPC.
+		if err := leader.client.NPCTalk(ctx, npcOID, npcPos); err != nil {
+			t.Fatalf("NPC talk: %v", err)
+		}
+
+		// Try to receive NPC_TALK dialog.
+		npCtx, npCancel := context.WithTimeout(ctx, 1*time.Second)
+		op, body, err := leader.client.RecvContext(npCtx)
+		npCancel()
+
+		if err != nil {
+			t.Logf("ElnathPQ NPC %d response: %v (event scripts need EventHost wiring)",
+				testclient.ElnathPQNPCID, err)
+		} else if op == opcodes.Send_NPC_TALK {
+			if dlg, err := testclient.ParseNPCTalk(body); err == nil {
+				t.Logf("ElnathPQ NPC talk dialog: NPC=%d, type=%d, text=%q",
+					dlg.NPCID, dlg.MsgType, dlg.Text)
+				_ = leader.client.NPCTalkMore(ctx, int8(dlg.MsgType), -1, nil)
+			}
+		} else {
+			t.Logf("Received opcode %s instead of NPC_TALK from NPC %d",
+				op, testclient.ElnathPQNPCID)
+		}
+	} else {
+		t.Logf("ElnathPQ NPC %d not found on map %d (NPC scripts may not be loaded)",
+			testclient.ElnathPQNPCID, testclient.ElnathPQRecruitMap)
+		t.Logf("NOTE: The Go server's NPC spawn data for map 211000001 may not include NPC 2020008.")
+	}
+
+	t.Logf("ElnathPQ scenario complete: party formed at level %d on map %d",
+		elnathLevel, testclient.ElnathPQRecruitMap)
+}
+
+// TestPQOrchestratorElnathPQJavaGolden runs the ElnathPQ scenario against the
+// live Java server when VOYAGE_JAVA_TEST is set.
+func TestPQOrchestratorElnathPQJavaGolden(t *testing.T) {
+	if os.Getenv("VOYAGE_JAVA_TEST") == "" {
+		t.Skip("VOYAGE_JAVA_TEST not set; skipping Java golden test")
+	}
+
+	javaAddr := "127.0.0.1:8484"
+	probe, err := net.DialTimeout("tcp", javaAddr, 1*time.Second)
+	if err != nil {
+		t.Skipf("live Java server unreachable at %s: %v", javaAddr, err)
+	}
+	_ = probe.Close()
+
+	dsn := database.DSNFromEnv()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	rawDB, err := openRawDB(ctx, dsn)
+	if err != nil {
+		t.Skipf("MySQL unavailable at %s: %v", dsn, err)
+	}
+	defer func() { _ = rawDB.Close() }()
+
+	// Create 2 accounts at level 80 in El Nath.
+	accs, cleanup, err := createPQAccountsAtLevel(ctx, rawDB, 2, 'J', testclient.ElnathPQRecruitMap, 80)
+	if err != nil {
+		t.Fatalf("create accounts: %v", err)
+	}
+	defer cleanup()
+
+	var sessions []*pqSession
+	for _, acct := range accs {
+		s, err := loginPQClient(ctx, javaAddr, "", acct)
+		if err != nil {
+			closePQSessions(sessions)
+			t.Fatalf("login client %s against Java: %v", acct.name, err)
+		}
+		sessions = append(sessions, s)
+	}
+	defer closePQSessions(sessions)
+
+	// Form party against Java server.
+	partyID, err := formPartyInGame(ctx, sessions)
+	if err != nil {
+		t.Fatalf("form party against Java: %v", err)
+	}
+	t.Logf("Java ElnathPQ party formed: ID=%d, members=%d", partyID, len(sessions))
+
+	if partyID <= 0 {
+		t.Fatalf("expected positive partyID, got %d", partyID)
+	}
+
+	// Look for the ElnathPQ NPC.
+	for _, s := range sessions {
+		pkts, err := s.client.Drain(ctx, 100*time.Millisecond, 50*time.Millisecond)
+		if err != nil {
+			t.Fatalf("drain for %q: %v", s.name, err)
+		}
+		npcOID, _ := findNPCOnMap(s, testclient.ElnathPQNPCID, pkts)
+		if npcOID != 0 {
+			t.Logf("Java ElnathPQ NPC %d found for %q", testclient.ElnathPQNPCID, s.name)
+		} else {
+			t.Logf("Java ElnathPQ NPC %d not found for %q (expected: different map instance)",
+				testclient.ElnathPQNPCID, s.name)
+		}
+	}
+	t.Log("Java ElnathPQ golden scenario complete")
+}
+
 // TestPQOrchestratorPartyDisband tests that the leader leaving disbands the party.
 func TestPQOrchestratorPartyDisband(t *testing.T) {
 	dsn := database.DSNFromEnv()

@@ -445,6 +445,34 @@ func (c *PQClient) WaitForNPCSpawn(ctx context.Context, npcID int32, timeout tim
 	}
 }
 
+// ElnathPQ constants from scripts/event/ElnathPQ.js:
+//
+//   NPC:     2020008 (Chief's Residence) in El Nath (211000001)
+//   entry:   921100300
+//   exit:    211040100
+//   recruit: 211000001
+//   min:     1 player, level 80-255
+//   max:     4 players
+//   time:    10 minutes
+//
+// ElnathPQ is chosen as the second PQ parity test because:
+//   - Solo-able (min 1 player) — very different from HenesysPQ's 3-player minimum
+//   - High level requirement (80) — exercises a different level bracket
+//   - Single-map boss arena (no stages) — simpler lifecycle than HenesysPQ's
+//     multi-stage progression
+//   - 10-minute timer — shorter than most PQs
+//   - Well-documented script with clear entry/exit mechanics
+const (
+	ElnathPQNPCID    int32 = 2020008
+	ElnathPQRecruitMap int32 = 211000001
+	ElnathPQEntryMap int32 = 921100300
+	ElnathPQExitMap  int32 = 211040100
+	ElnathPQMinLevel int32 = 80
+	ElnathPQMaxLevel int32 = 255
+	ElnathPQMinPlayers int = 1
+	ElnathPQMaxPlayers int = 4
+)
+
 // DenyPartyRequest sends a deny-party-request (sub-opcode 0x16 default) to the inviter.
 func (c *Client) DenyPartyRequest(ctx context.Context, inviterName string) error {
 	w := packet.NewWriter()
