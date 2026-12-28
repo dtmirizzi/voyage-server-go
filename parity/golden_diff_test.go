@@ -444,8 +444,8 @@ func diffPhase(phase string, javaPkts, goPkts []recordedPacket) []divergence {
 			gNonSpawn := filterNonSpawn(gSeq)
 			if !sameOpcodeSeq(jNonSpawn, gNonSpawn) {
 				divs = append(divs, divergence{
-					Phase:  phase,
-					Kind:   "opcode_sequence_" + string(dir),
+					Phase: phase,
+					Kind:  "opcode_sequence_" + string(dir),
 					Detail: fmt.Sprintf("Java=%v vs Go=%v (non-spawn)",
 						opcodeNames(jNonSpawn), opcodeNames(gNonSpawn)),
 				})

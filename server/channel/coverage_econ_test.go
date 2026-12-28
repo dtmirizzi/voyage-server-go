@@ -262,7 +262,7 @@ func TestMTSResultCodeAndFailBuyPackets(t *testing.T) {
 	w.WriteShort(1)
 	w.WriteInt(100_000_000) // way above max
 	seller.send(w)
-	_, _ = seller.receiveAll(80 * time.Millisecond)
+	pkts, _ = seller.receiveAll(80 * time.Millisecond)
 	rcPkt := findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x1E)
 	if len(rcPkt) < 4 || rcPkt[3] != 0x4F {
 		t.Fatalf("expected MTS result code (0x1E, 0x4F), got %x", rcPkt)

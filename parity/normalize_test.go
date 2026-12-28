@@ -117,10 +117,6 @@ func filterNonSpawn(pkts []recordedPacket) []recordedPacket {
 }
 
 // spawnCountDiff returns the difference in SPAWN_MONSTER pairs (Java - Go).
-func spawnCountDiff(javaPkts, goPkts []recordedPacket) int {
-	return mobSpawnCount(javaPkts) - mobSpawnCount(goPkts)
-}
-
 // compareSpawnPayloadsByMobID compares SPAWN_MONSTER and SPAWN_MONSTER_CONTROL
 // payloads by matching mob IDs instead of position. This tolerates a live count
 // difference where one mob is on its respawn timer.
@@ -167,13 +163,6 @@ func compareSpawnPayloadsByMobID(phase string, k maskKey, jList, gList []recorde
 	}
 
 	// Log unmatched Java packets (these are mobs Java has that Go doesn't).
-	for mid, jpList := range jByMob {
-		if len(jpList) > 0 && !gMatched[mid] {
-			// Java has extra spawns — note it but don't fail (could be a
-			// freshly-respawning mob on Java).
-		}
-	}
-
 	return divs
 }
 
