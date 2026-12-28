@@ -8,7 +8,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   quality:
@@ -40,3 +40,17 @@ jobs:
         run: |
           test -z "$(gofmt -l .)"
           go mod tidy -diff
+
+      # Keep the coverage badge current on main. The badge is a shields.io
+      # endpoint reading docs/assets/coverage.json from the repo.
+      - name: Update coverage badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          make badge
+          if ! git diff --quiet -- docs/assets/coverage.json; then
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/assets/coverage.json
+            git commit -m "docs: refresh coverage badge [skip ci]"
+            git push
+          fi
