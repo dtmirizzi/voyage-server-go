@@ -135,8 +135,29 @@ Go-level microbenchmarks live beside the code (`*_bench_test.go`) and run with `
 Server-level throughput benchmarks live in [`loadgen`](loadgen).
 
 <!-- BENCH:START -->
-_See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for the side-by-side numbers against the Java
-server and the exact reproduction commands._
+Hot paths on an Apple M4 Pro (Go 1.26, `-benchtime=200ms -benchmem`):
+
+| Benchmark | Result |
+|---|---:|
+| Packet write (typical) | **81 ns/op** · 248 B · 5 allocs |
+| Packet read (typical) | **52 ns/op** · 88 B · 3 allocs |
+| Cipher — encode 64 B / 1 KB | 384 ns / 4.9 µs |
+| Cipher — encode+decode 64 B / 1 KB | 769 ns / 9.9 µs |
+| Movement parse (8-step path) | **174 ns/op** |
+| Movement encode | 163 ns/op |
+| WZ read `Base.wz` | 35 µs |
+| Login flow, one client (synthetic, end to end) | **~10.5 ms** |
+
+Server-level throughput (in-process stack, `loadgen`):
+
+| Clients | Throughput | Move p95 | Login p95 | Errors |
+|---:|---:|---:|---:|---:|
+| 8 | 129 ops/s | 0.13 ms | 17.1 ms | 0% |
+| 32 | 430 ops/s | 0.061 ms | 16.1 ms | 0% |
+| 100 | **826 ops/s** | **0.024 ms** | 17.0 ms | **0%** |
+
+See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for methodology, the side-by-side numbers against
+the Java server, and exact reproduction commands.
 <!-- BENCH:END -->
 
 ## Layout

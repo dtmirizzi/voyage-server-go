@@ -76,13 +76,18 @@ func BenchmarkDecodePacket(b *testing.B) {
 	for _, size := range sizes {
 		payload := make([]byte, size)
 		_, _ = rand.Read(payload)
-		c := NewMapleAESOFB(GenerateRecvIV(), DefaultVersion)
+		recvIV := GenerateRecvIV()
+		c := NewMapleAESOFB(recvIV, DefaultVersion)
 		frame := c.EncodePacket(payload)
 
 		b.Run(fmt.Sprintf("payload=%dB", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				_, _ = c.DecodePacket(frame)
+				// DecodePacket advances the IV, so each iteration needs a
+				// fresh decryptor at the frame's original IV; otherwise every
+				// iteration after the first measures the error path.
+				d := NewMapleAESOFB(recvIV, DefaultVersion)
+				_, _ = d.DecodePacket(frame)
 			}
 		})
 	}

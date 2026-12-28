@@ -187,3 +187,65 @@ go test -bench='BenchmarkLoginFlow|BenchmarkMovePacket|BenchmarkConcurrentPlayer
 - **Aggregate throughput scales near-linearly** from 130 ops/s (8 clients) to
   817 ops/s (100 clients), a 6.3× improvement for 12.5× more clients, limited by
   the serialized handoff mutex on loopback (`127.0.0.1` shares a single HWID slot).
+
+## Go microbenchmarks (this repo, 2026-12-27)
+
+Run with `make bench` (`go test -run=^$ -bench=. -benchmem ./...`). Apple M4 Pro:
+
+```
+BenchmarkWriter-12                      	 3245737	        81.17 ns/op	     248 B/op	       5 allocs/op
+BenchmarkReader-12                      	 4343580	        51.71 ns/op	      88 B/op	       3 allocs/op
+BenchmarkWriteMapleString/len=0-12      	94119196	         2.225 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteMapleString/len=8-12      	34009184	         7.341 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteMapleString/len=32-12     	12745533	        19.02 ns/op	       0 B/op	       0 allocs/op
+BenchmarkWriteMapleString/len=128-12    	 2619188	        94.24 ns/op	     128 B/op	       1 allocs/op
+BenchmarkWriteMapleString/len=256-12    	 1382526	       173.8 ns/op	     256 B/op	       1 allocs/op
+BenchmarkReadLengthPrefixedString/len=0-12         	91958426	         2.655 ns/op	       0 B/op	       0 allocs/op
+BenchmarkReadLengthPrefixedString/len=8-12         	12472284	        20.25 ns/op	       8 B/op	       1 allocs/op
+BenchmarkReadLengthPrefixedString/len=32-12        	 2824566	        86.36 ns/op	      56 B/op	       3 allocs/op
+BenchmarkReadLengthPrefixedString/len=128-12       	  904977	       258.5 ns/op	     248 B/op	       5 allocs/op
+BenchmarkReadLengthPrefixedString/len=256-12       	  451035	       494.5 ns/op	     504 B/op	       6 allocs/op
+BenchmarkEncodeDecode/payload=64B-12         	  289054	       768.7 ns/op	     160 B/op	       4 allocs/op
+BenchmarkEncodeDecode/payload=256B-12        	   91828	      2637 ns/op	     544 B/op	       4 allocs/op
+BenchmarkEncodeDecode/payload=1024B-12       	   24356	      9929 ns/op	    2080 B/op	       4 allocs/op
+BenchmarkCrypt/payload=64B-12                	 2464348	        95.66 ns/op	      80 B/op	       2 allocs/op
+BenchmarkCrypt/payload=256B-12               	  948475	       257.9 ns/op	     272 B/op	       2 allocs/op
+BenchmarkCrypt/payload=1024B-12              	  266229	       917.7 ns/op	    1040 B/op	       2 allocs/op
+BenchmarkEncodePacket/payload=64B-12         	  649994	       384.3 ns/op	      96 B/op	       2 allocs/op
+BenchmarkEncodePacket/payload=256B-12        	  184038	      1341 ns/op	     304 B/op	       2 allocs/op
+BenchmarkEncodePacket/payload=1024B-12       	   48984	      4863 ns/op	    1168 B/op	       2 allocs/op
+BenchmarkDecodePacket/payload=64B-12         	  506858	       523.6 ns/op	     624 B/op	       4 allocs/op
+BenchmarkDecodePacket/payload=256B-12        	  163138	      1474 ns/op	     816 B/op	       4 allocs/op
+BenchmarkDecodePacket/payload=1024B-12       	   46504	      5100 ns/op	    1584 B/op	       4 allocs/op
+BenchmarkShandaEncrypt/payload=64B-12        	  828002	       286.2 ns/op	      64 B/op	       1 allocs/op
+BenchmarkShandaEncrypt/payload=256B-12       	  245142	       998.5 ns/op	     256 B/op	       1 allocs/op
+BenchmarkShandaEncrypt/payload=1024B-12      	   64843	      3725 ns/op	    1024 B/op	       1 allocs/op
+BenchmarkShandaDecrypt/payload=64B-12        	  791012	       305.9 ns/op	      64 B/op	       1 allocs/op
+BenchmarkShandaDecrypt/payload=256B-12       	  235150	      1014 ns/op	     256 B/op	       1 allocs/op
+BenchmarkShandaDecrypt/payload=1024B-12      	   61359	      4188 ns/op	    1024 B/op	       1 allocs/op
+BenchmarkNextIV-12                           	11437353	        21.33 ns/op	       0 B/op	       0 allocs/op
+BenchmarkParse-12              	 1191859	       173.9 ns/op	     432 B/op	      12 allocs/op
+BenchmarkEncode-12             	 1561266	       163.0 ns/op	     272 B/op	       6 allocs/op
+BenchmarkParseAllLayouts-12    	 1435560	       163.8 ns/op	     384 B/op	      12 allocs/op
+BenchmarkReadBase-12                	    5888	     35251 ns/op	   61920 B/op	    1132 allocs/op
+BenchmarkReadTamingMob-12           	   52400	      4611 ns/op	    7432 B/op	     178 allocs/op
+BenchmarkWrite-12                   	    1245	    201956 ns/op	 3264427 B/op	     122 allocs/op
+BenchmarkWriteReadRoundTrip-12      	   55087	      4234 ns/op	    5547 B/op	     129 allocs/op
+BenchmarkInflateCanvas-12           	    7783	     32204 ns/op	   51156 B/op	      20 allocs/op
+BenchmarkDecodePixelsBGRA8888-12    	  234026	      1034 ns/op	    4160 B/op	       2 allocs/op
+BenchmarkDecodePixelsRGB565-12      	  180841	      1381 ns/op	    4160 B/op	       2 allocs/op
+BenchmarkEncodePixelsBGRA8888-12    	  149442	      1652 ns/op	    4096 B/op	       1 allocs/op
+BenchmarkEncodePixelsRGB565-12      	  205122	      1147 ns/op	    2048 B/op	       1 allocs/op
+BenchmarkEqual-12                   	   17943	     14172 ns/op	  166833 B/op	      71 allocs/op
+BenchmarkGetInt-12             	240534588	         1.004 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetString-12          	1000000000	         0.2304 ns/op	       0 B/op	       0 allocs/op
+BenchmarkGetIntPath-12         	 6344596	        36.86 ns/op	      32 B/op	       1 allocs/op
+BenchmarkGetStringPath-12      	 9799934	        24.57 ns/op	      32 B/op	       1 allocs/op
+BenchmarkChildByPath-12        	10385338	        21.50 ns/op	      16 B/op	       1 allocs/op
+BenchmarkProviderGetData-12    	       7	  31420060 ns/op	30069045 B/op	 1206202 allocs/op
+BenchmarkLoginFlow-12            	      21	  10469486 ns/op	   44223 B/op	     689 allocs/op
+BenchmarkMovePacket-12           	   51922	      4241 ns/op	     812 B/op	      27 allocs/op
+BenchmarkConcurrentPlayers/clients=8-12         	       1	1735356083 ns/op	        23.05 chat/ops	         0.3724 chat/p50_ms	         0.6396 chat/p95_ms	       293.0 chats_recv	      1735 duration_ms	         0 err_pct	         4.611 login/ops	        10.64 login/p50_ms	        17.08 login/p95_ms	         4.611 logout/ops	         0.04735 logout/p50_ms	         0.07533 logout/p95_ms	         4.611 migrate/ops	        17.37 migrate/p50_ms	        45.31 migrate/p95_ms	        92.21 move/ops	         0.04369 move/p50_ms	         0.1267 move/p95_ms	      1049 moves_recv	       129.1 ops/s	14441144 B/op	  446680 allocs/op
+BenchmarkConcurrentPlayers/clients=32-12        	       1	2083659084 ns/op	        76.79 chat/ops	         0.5294 chat/p50_ms	         1.329 chat/p95_ms	      4420 chats_recv	      2084 duration_ms	         0 err_pct	        15.36 login/ops	        10.35 login/p50_ms	        16.09 login/p95_ms	        15.36 logout/ops	         0.03781 logout/p50_ms	         0.1164 logout/p95_ms	        15.36 migrate/ops	        16.12 migrate/p50_ms	        25.53 migrate/p95_ms	       307.2 move/ops	         0.01481 move/p50_ms	         0.06143 move/p95_ms	     16535 moves_recv	       430.0 ops/s	25589960 B/op	  499766 allocs/op
+BenchmarkConcurrentPlayers/clients=100-12       	       1	3391685208 ns/op	       147.4 chat/ops	         0.3208 chat/p50_ms	         0.9293 chat/p95_ms	     30083 chats_recv	      3391 duration_ms	         0 err_pct	        29.49 login/ops	        12.96 login/p50_ms	        16.98 login/p95_ms	        29.49 logout/ops	         0.03388 logout/p50_ms	         0.09692 logout/p95_ms	        29.49 migrate/ops	        17.10 migrate/p50_ms	        32.73 migrate/p95_ms	       589.8 move/ops	         0.006917 move/p50_ms	         0.02426 move/p95_ms	    114896 moves_recv	       825.7 ops/s	137867576 B/op	 2984686 allocs/op
+```
