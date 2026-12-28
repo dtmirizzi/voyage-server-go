@@ -132,6 +132,40 @@ func TestNoStorageHost(t *testing.T) {
 
 // TestStorageDatabase needs a throwaway MySQL with the tables of 003-inventory.sql and
 // 010-storage.sql, whose DSN is in VOYAGE_STORAGE_DB.
+func TestStorageItemsReturnsClone(t *testing.T) {
+	potion := character.NewItem(2000000, 1, 5)
+	hat := character.NewEquip(1002000, 1, 7)
+	s := NewStorage(1, 4, 500, []*character.Item{potion, hat}, storageData)
+
+	items := s.Items()
+	if len(items) != 2 {
+		t.Fatalf("Items() returned %d items, want 2", len(items))
+	}
+	// Items() must return a clone, not the original slice.
+	items[0] = character.NewItem(9999999, 1, 1)
+	if s.Items()[0].ItemID == 9999999 {
+		t.Error("Items() did not return a clone")
+	}
+}
+
+func TestNilStorageHandle(t *testing.T) {
+	// When StorageHost is implemented but Storage() returns nil, the handle()
+	// method must not panic and must return an empty handle.
+	g := newGame(t, Loader{})
+	// g.storage is already nil by default; g implements StorageHost via
+	// func (g *game) Storage() *Storage { return g.storage }.
+	// A script that accesses getStorage() on a nil storage should not crash.
+	g.m.loader = inline(t, map[string]string{"npc/1.js": "function start() { " +
+		"var s = cm.getPlayer().getStorage(); " +
+		"if (s == null || s == undefined) cm.getPlayer().dropMessage(1, 'nil'); " +
+		"}"})
+	g.c.lastNPCClick = 0
+	if !g.m.StartNPC(g.c, 1, -1, "") {
+		t.Fatal(g.log.String())
+	}
+	// The script ran without panicking; the nil storage was handled.
+}
+
 func TestStorageDatabase(t *testing.T) {
 	dsn := os.Getenv("VOYAGE_STORAGE_DB")
 	if dsn == "" {
