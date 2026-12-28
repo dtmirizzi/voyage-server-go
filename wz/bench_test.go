@@ -6,14 +6,6 @@ import (
 	"testing"
 )
 
-func stagingDir() string {
-	if d := os.Getenv("WZ_STAGING_DIR"); d != "" {
-		return d
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Downloads", "wz83-staging")
-}
-
 func BenchmarkReadBase(b *testing.B) {
 	b.ReportAllocs()
 	stg := stagingDir()

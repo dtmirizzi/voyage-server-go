@@ -2,6 +2,7 @@ package crypto
 
 import (
 	"crypto/rand"
+	"fmt"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func BenchmarkEncodeDecode(b *testing.B) {
 		recvIV := GenerateRecvIV()
 		ciphers := NewClientCiphers(sendIV, recvIV, DefaultVersion)
 
-		b.Runf("payload=%dB", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("payload=%dB", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				// Encode: ShandaEncrypt + AES
@@ -24,9 +25,10 @@ func BenchmarkEncodeDecode(b *testing.B) {
 				copy(enc, payload)
 				ciphers.Send.Encrypt(enc)
 
-				// Decode: AES + ShandaDecrypt (use Recv cipher which has matching state)
-				// For a proper round-trip we need the matching IV, so clone state
-				// by encrypting and decrypting with the same cipher pair.
+				// Decode: AES + ShandaDecrypt
+				dec := make([]byte, size)
+				copy(dec, enc)
+				ciphers.Recv.Decrypt(dec)
 			}
 		})
 	}
@@ -38,13 +40,11 @@ func BenchmarkCrypt(b *testing.B) {
 	for _, size := range sizes {
 		payload := make([]byte, size)
 		_, _ = rand.Read(payload)
-		iv := GenerateSendIV()
-		c := NewMapleAESOFB(iv, DefaultVersion)
+		c := NewMapleAESOFB(GenerateSendIV(), DefaultVersion)
 
-		b.Runf("payload=%dB", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("payload=%dB", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				// Copy to avoid mutating shared payload across iterations
 				buf := make([]byte, size)
 				copy(buf, payload)
 				c.Crypt(buf)
@@ -61,7 +61,7 @@ func BenchmarkEncodePacket(b *testing.B) {
 		_, _ = rand.Read(payload)
 		c := NewMapleAESOFB(GenerateSendIV(), DefaultVersion)
 
-		b.Runf("payload=%dB", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("payload=%dB", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				_ = c.EncodePacket(payload)
@@ -79,7 +79,7 @@ func BenchmarkDecodePacket(b *testing.B) {
 		c := NewMapleAESOFB(GenerateRecvIV(), DefaultVersion)
 		frame := c.EncodePacket(payload)
 
-		b.Runf("payload=%dB", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("payload=%dB", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				_, _ = c.DecodePacket(frame)
@@ -95,7 +95,7 @@ func BenchmarkShandaEncrypt(b *testing.B) {
 		data := make([]byte, size)
 		_, _ = rand.Read(data)
 
-		b.Runf("payload=%dB", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("payload=%dB", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				buf := make([]byte, size)
@@ -116,7 +116,7 @@ func BenchmarkShandaDecrypt(b *testing.B) {
 		copy(enc, data)
 		ShandaEncrypt(enc)
 
-		b.Runf("payload=%dB", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("payload=%dB", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				buf := make([]byte, size)

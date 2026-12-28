@@ -1,6 +1,7 @@
 package packet
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -16,14 +17,14 @@ func BenchmarkWriter(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		w := NewWriter()
-		w.WriteShort(0x1234)    // opcode
-		w.WriteByteInt(0x55)    // header flag
-		w.WriteInt(1_000_000)   // some integer
-		w.WriteShort(32000)     // short value
-		w.WriteBool(true)       // bool flag
-		w.WritePos(pt)          // position
+		w.WriteShort(0x1234)                 // opcode
+		w.WriteByteInt(0x55)                 // header flag
+		w.WriteInt(1_000_000)                // some integer
+		w.WriteShort(32000)                  // short value
+		w.WriteBool(true)                    // bool flag
+		w.WritePos(pt)                       // position
 		w.WriteMapleString("HelloMapleStory") // string
-		w.WriteBytes(payload)   // blob
+		w.WriteBytes(payload)                // blob
 		_ = w.Bytes()
 	}
 }
@@ -50,14 +51,14 @@ func BenchmarkReader(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		r := NewReader(data)
-		_ = r.ReadShort()            // opcode
-		_ = r.ReadUnsignedByte()     // header flag
-		_ = r.ReadInt()              // integer
-		_ = r.ReadShort()            // short
-		_ = r.ReadSignedByte() != 0  // bool
-		_ = r.ReadPos()              // position
-		_ = r.ReadLengthPrefixedString() // string
-		_ = r.ReadBytes(64)          // blob
+		_ = r.ReadShort()                     // opcode
+		_ = r.ReadUnsignedByte()              // header flag
+		_ = r.ReadInt()                       // integer
+		_ = r.ReadShort()                     // short
+		_ = r.ReadSignedByte() != 0           // bool
+		_ = r.ReadPos()                       // position
+		_ = r.ReadLengthPrefixedString()      // string
+		_ = r.ReadBytes(64)                   // blob
 	}
 }
 
@@ -66,10 +67,7 @@ func BenchmarkWriteMapleString(b *testing.B) {
 	sizes := []int{0, 8, 32, 128, 256}
 	for _, size := range sizes {
 		s := string(make([]byte, size))
-		for i := range s {
-			s = s[:size]
-		}
-		b.Runf("len=%d", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("len=%d", size), func(b *testing.B) {
 			w := NewWriter()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -85,15 +83,12 @@ func BenchmarkReadLengthPrefixedString(b *testing.B) {
 	sizes := []int{0, 8, 32, 128, 256}
 	for _, size := range sizes {
 		s := string(make([]byte, size))
-		for i := range s {
-			s = s[:size]
-		}
 		// Pre-encode the string
 		w := NewWriter()
 		w.WriteMapleString(s)
 		data := w.Bytes()
 
-		b.Runf("len=%d", size, func(b *testing.B) {
+		b.Run(fmt.Sprintf("len=%d", size), func(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				r := NewReader(data)
