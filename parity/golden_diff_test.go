@@ -414,28 +414,52 @@ func (d divergence) String() string {
 }
 
 // diffPhase compares the recorded packet stream for a single phase between Java
-// (reference) and Go (implementation).
+// (reference) and Go (implementation). When GOLDEN_STRICT is not set, SPAWN_MONSTER
+// and SPAWN_MONSTER_CONTROL packets are sorted by mob ID so that a live respawn
+// timer difference does not produce false divergences.
 func diffPhase(phase string, javaPkts, goPkts []recordedPacket) []divergence {
 	var divs []divergence
 
+	// Normalize spawn packets (unless GOLDEN_STRICT) so a count difference from
+	// a mob on respawn timer doesn't misalign the rest of the sequence.
+	jNorm := normalizeMobSpawns(javaPkts)
+	gNorm := normalizeMobSpawns(goPkts)
+
 	// 1. Compare opcode sequence per direction.
 	for _, dir := range []testclient.Direction{testclient.DirClientToServer, testclient.DirServerToClient} {
-		jSeq := filterDir(javaPkts, dir)
-		gSeq := filterDir(goPkts, dir)
-		if !sameOpcodeSeq(jSeq, gSeq) {
-			divs = append(divs, divergence{
-				Phase:  phase,
-				Kind:   "opcode_sequence_" + string(dir),
-				Detail: fmt.Sprintf("Java=%v vs Go=%v", opcodeNames(jSeq), opcodeNames(gSeq)),
-			})
+		jSeq := filterDir(jNorm, dir)
+		gSeq := filterDir(gNorm, dir)
+		if strictMode() {
+			if !sameOpcodeSeq(jSeq, gSeq) {
+				divs = append(divs, divergence{
+					Phase:  phase,
+					Kind:   "opcode_sequence_" + string(dir),
+					Detail: fmt.Sprintf("Java=%v vs Go=%v", opcodeNames(jSeq), opcodeNames(gSeq)),
+				})
+			}
+		} else {
+			// Filter out spawn packets for the opcode sequence comparison, then
+			// compare them separately as a multiset by mob ID.
+			jNonSpawn := filterNonSpawn(jSeq)
+			gNonSpawn := filterNonSpawn(gSeq)
+			if !sameOpcodeSeq(jNonSpawn, gNonSpawn) {
+				divs = append(divs, divergence{
+					Phase:  phase,
+					Kind:   "opcode_sequence_" + string(dir),
+					Detail: fmt.Sprintf("Java=%v vs Go=%v (non-spawn)",
+						opcodeNames(jNonSpawn), opcodeNames(gNonSpawn)),
+				})
+			}
 		}
 	}
 
 	// 2. Compare masked payload bytes for packets matched by (direction, opcode, occurrence).
-	jGrouped := groupByDirOp(javaPkts)
-	gGrouped := groupByDirOp(goPkts)
+	// For SPAWN_MONSTER family, match by mob ID instead of position so a count
+	// difference from a live respawn timer does not produce false divergences.
+	jGrouped := groupByDirOp(jNorm)
+	gGrouped := groupByDirOp(gNorm)
 	seen := make(map[maskKey]bool)
-	for _, p := range javaPkts {
+	for _, p := range jNorm {
 		k := maskKey{Dir: p.Direction, Opcode: p.Opcode}
 		if seen[k] {
 			continue
@@ -443,21 +467,28 @@ func diffPhase(phase string, javaPkts, goPkts []recordedPacket) []divergence {
 		seen[k] = true
 		jList := jGrouped[k]
 		gList := gGrouped[k]
-		n := min(len(jList), len(gList))
-		for i := range n {
-			jMasked, _ := applyMask(k.Dir, k.Opcode, jList[i].Payload)
-			gMasked, _ := applyMask(k.Dir, k.Opcode, gList[i].Payload)
-			if !bytes.Equal(jMasked, gMasked) {
-				off := firstDiffOffset(jMasked, gMasked)
-				divs = append(divs, divergence{
-					Phase:  phase,
-					Kind:   "payload_bytes",
-					Opcode: fmt.Sprintf("%s:%s#%d", k.Dir, jList[i].OpcodeName, i),
-					Detail: fmt.Sprintf("len(Java)=%d len(Go)=%d first diff at byte %d",
-						len(jMasked), len(gMasked), off),
-					JavaHex: hexWindow(jMasked, off),
-					GoHex:   hexWindow(gMasked, off),
-				})
+
+		if isMobSpawnOpcode(k.Opcode) && !strictMode() {
+			// Compare spawn packets by matching mob IDs.
+			divs = append(divs, compareSpawnPayloadsByMobID(phase, k, jList, gList)...)
+		} else {
+			// Standard positional comparison for non-spawn or strict mode.
+			n := min(len(jList), len(gList))
+			for i := range n {
+				jMasked, _ := applyMask(k.Dir, k.Opcode, jList[i].Payload)
+				gMasked, _ := applyMask(k.Dir, k.Opcode, gList[i].Payload)
+				if !bytes.Equal(jMasked, gMasked) {
+					off := firstDiffOffset(jMasked, gMasked)
+					divs = append(divs, divergence{
+						Phase:  phase,
+						Kind:   "payload_bytes",
+						Opcode: fmt.Sprintf("%s:%s#%d", k.Dir, jList[i].OpcodeName, i),
+						Detail: fmt.Sprintf("len(Java)=%d len(Go)=%d first diff at byte %d",
+							len(jMasked), len(gMasked), off),
+						JavaHex: hexWindow(jMasked, off),
+						GoHex:   hexWindow(gMasked, off),
+					})
+				}
 			}
 		}
 	}
@@ -1075,6 +1106,12 @@ func runAndDiffScenario(
 			len(gPkts), opcodeNames(filterDir(gPkts, testclient.DirServerToClient)),
 		)
 		allDivs = append(allDivs, diffPhase(phase, jPkts, gPkts)...)
+
+		// For the enter phase, assert that Go's SPAWN_MONSTER count matches the
+		// map's asset data. This is a positive check independent of Java's live state.
+		if phase == "enter" {
+			assertGoSpawnCountMatchesAssets(t, spec.mapID, gPkts)
+		}
 	}
 
 	for _, d := range allDivs {
