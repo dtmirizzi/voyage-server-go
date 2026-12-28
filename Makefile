@@ -4,9 +4,9 @@ FLOOR ?= 81
 GO := go
 GOLANGCI_LINT := golangci-lint
 
-.PHONY: all build test test-race cover lint fmt vet clean
+.PHONY: all build test test-race cover lint fmt vet clean invariants
 
-all: build test test-race lint cover
+all: build test test-race lint cover invariants
 
 build:
 	@mkdir -p $(dir $(BINARY))
@@ -37,3 +37,6 @@ clean:
 
 cover-floor: ## fail if product coverage drops below the floor (scripts/coverfloor.sh)
 	sh scripts/coverfloor.sh $(FLOOR)
+
+invariants: ## run invariant property-based tests
+	$(GO) test -v -count=1 -run 'TestMovement|TestPacket|TestExp|TestInventory|TestWZ|TestMonitor|TestStringCodec' ./invariants/

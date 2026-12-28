@@ -7,6 +7,7 @@ require (
 	github.com/go-sql-driver/mysql v1.11.0
 	golang.org/x/crypto v0.62.0
 	gopkg.in/yaml.v3 v3.0.1
+	pgregory.net/rapid v1.2.0
 )
 
 require (
@@ -15,5 +16,4 @@ require (
 	github.com/go-sourcemap/sourcemap v2.1.3+incompatible // indirect
 	github.com/google/pprof v0.0.0-20230207041349-798e818bf904 // indirect
 	golang.org/x/text v0.45.0 // indirect
-	pgregory.net/rapid v1.2.0 // indirect
 )
