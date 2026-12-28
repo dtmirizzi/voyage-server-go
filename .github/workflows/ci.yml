@@ -30,8 +30,9 @@ jobs:
         with:
           version: v2.16
 
-      - name: Build, test, race, and coverage
-        run: make build test test-race cover
+      # `cover` runs the full test suite with coverage; `test-race` adds the race gate.
+      - name: Build, race, and coverage
+        run: make build test-race cover
 
       - name: Product-coverage floor
         run: make cover-floor
