@@ -176,6 +176,19 @@ Server-level throughput (in-process stack, `loadgen`):
 
 See [`docs/BENCHMARK.md`](docs/BENCHMARK.md) for methodology, the side-by-side numbers against
 the Java server, and exact reproduction commands.
+
+**Java vs Go** (same load, same machine, same MySQL):
+
+| | Java server | Go server |
+|---|---:|---:|
+| Idle memory | 787 MiB | **43 MiB** |
+| Memory under 200 clients | 789 MiB | **88 MiB** |
+| Startup to serving | 1615 ms | **136 ms** |
+| Throughput @ 200 clients | 550 ops/s | 521 ops/s |
+| Error rate | 0% | 0% |
+
+Throughput is a tie — the workload is paced and DB-bound, not CPU-bound. Go wins on memory, boot
+time, and shipping one static binary instead of a JVM container.
 <!-- BENCH:END -->
 
 ## Layout
