@@ -121,3 +121,13 @@ These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
 - **Effect:** `scripts/npc/1101001.js` calls `Java.type('constants.game.GameConstants')`, `cm.getPlayer().isCygnus()`, and `GameConstants.getJobBranch(cm.getJob())`. When a player clicks Shinsoo (`1101001`) on Ereve (`130000000`), live Java opens the `Send_NPC_TALK` (`0x0130`) dialog (`"Don't stop training. Every ounce of your energy is required to protect the world of Maple...."`), whereas Go's script bridge errors out and `handleNPCTalk` falls back to sending only `Send_STAT_CHANGED` (`EnableActions`) with no dialog. By contrast, `scripts/npc/1102002.js` (Kiridu, pure `cm.sendOk`) matches live Java 100% byte-for-byte.
 - **Reproduce:** run `go test -v -run TestGoldenDiffLiveJava/ereve_shinsoo ./parity/...` against the live Java server: `phase npc_talk` shows Java `S->C: [NPC_TALK STAT_CHANGED]` vs Go `S->C: [STAT_CHANGED]`.
 - **Suggested fix:** register `constants.game.GameConstants` (including `getJobBranch`) in `Java.type` shims and expose `isCygnus()` on the `cm.getPlayer()` script player binding.
+
+## N-1: MapleString is ASCII — non-ASCII runes are lossy (by design, documented)
+
+- **Status:** noted, not a bug. Found by `invariants/TestStringCodec` (rapid).
+- **Where:** `net/packet` WriteMapleString / ReadLengthPrefixedString.
+- **Behaviour:** a non-ASCII rune (e.g. "À", "ǅ") round-trips to "?" — the codec
+  is ASCII/latin1, matching the Java `writeString`. v83 GMS data is ASCII, so this
+  is in-domain. The property generators were narrowed to ASCII (the valid domain)
+  rather than treating this as a defect.
+- **Action:** none. Recorded so a future non-English locale has a known starting point.
