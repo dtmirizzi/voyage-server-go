@@ -31,6 +31,8 @@ func main() {
 	assetsDir := flag.String("assets", "", "Voyage assets directory for in-process stack (default: ASSETS_PATH)")
 	userPrefix := flag.String("user-prefix", "loadgen", "username prefix when dialing an external -target")
 	password := flag.String("password", "loadgenpass1", "account password when dialing an external -target")
+	seedExternal := flag.Bool("seed-external", false, "seed throwaway accounts/characters in -dsn for an external -target (removed on exit)")
+	mapID := flag.Int("map-id", int(loadgen.DefaultMapID), "starting map for seeded external characters")
 	flag.Parse()
 
 	if *clients <= 0 {
@@ -76,6 +78,22 @@ func main() {
 		cfg.LoginAddr = stack.LoginAddr()
 		cfg.ChannelAddr = stack.ChannelAddr()
 		cfg.Credentials = stack.Credentials()
+	} else if *seedExternal {
+		seed, err := loadgen.SeedExternal(ctx, *dsn, *clients, int32(*mapID))
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "loadgen: seed external accounts: %v\n", err)
+			os.Exit(1)
+		}
+		defer func() {
+			if err := seed.Close(); err != nil {
+				fmt.Fprintf(os.Stderr, "loadgen: clean seeded accounts: %v\n", err)
+			}
+		}()
+		cfg.Credentials = seed.Credentials()
+		cfg.LoginAddr = *target
+		if *channelAddr != "" {
+			cfg.ChannelAddr = *channelAddr
+		}
 	} else {
 		creds := make([]loadgen.Credentials, *clients)
 		for i := range *clients {

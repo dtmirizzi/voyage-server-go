@@ -249,3 +249,53 @@ BenchmarkConcurrentPlayers/clients=8-12         	       1	1735356083 ns/op	     
 BenchmarkConcurrentPlayers/clients=32-12        	       1	2083659084 ns/op	        76.79 chat/ops	         0.5294 chat/p50_ms	         1.329 chat/p95_ms	      4420 chats_recv	      2084 duration_ms	         0 err_pct	        15.36 login/ops	        10.35 login/p50_ms	        16.09 login/p95_ms	        15.36 logout/ops	         0.03781 logout/p50_ms	         0.1164 logout/p95_ms	        15.36 migrate/ops	        16.12 migrate/p50_ms	        25.53 migrate/p95_ms	       307.2 move/ops	         0.01481 move/p50_ms	         0.06143 move/p95_ms	     16535 moves_recv	       430.0 ops/s	25589960 B/op	  499766 allocs/op
 BenchmarkConcurrentPlayers/clients=100-12       	       1	3391685208 ns/op	       147.4 chat/ops	         0.3208 chat/p50_ms	         0.9293 chat/p95_ms	     30083 chats_recv	      3391 duration_ms	         0 err_pct	        29.49 login/ops	        12.96 login/p50_ms	        16.98 login/p95_ms	        29.49 logout/ops	         0.03388 logout/p50_ms	         0.09692 logout/p95_ms	        29.49 migrate/ops	        17.10 migrate/p50_ms	        32.73 migrate/p95_ms	       589.8 move/ops	         0.006917 move/p50_ms	         0.02426 move/p95_ms	    114896 moves_recv	       825.7 ops/s	137867576 B/op	 2984686 allocs/op
 ```
+
+---
+
+## Java vs Go — side by side (2026-12-28)
+
+The same synthetic load (`loadgen`), the same machine (Apple M4 Pro), the same MySQL, throwaway
+accounts seeded identically for both. Workload per client: `login → migrate → 40 moves → logout`
+(chat omitted — the Java server's chat filter drops echoes under load, which is a protocol
+difference, not throughput). Ramp 2 s, `-chats -1`.
+
+```sh
+# Java (Docker: login 8484, channel 7575)
+./bin/loadgen -target 127.0.0.1:8484 -channel-addr 127.0.0.1:7575 \
+  -clients N -ramp 2 -seed-external -dsn "$DSN" -moves 40 -chats -1
+
+# Go (voyaged -all: login 8485, channel 7585)
+./bin/loadgen -target 127.0.0.1:8485 -channel-addr 127.0.0.1:7585 \
+  -clients N -ramp 2 -seed-external -dsn "$DSN" -moves 40 -chats -1   # DSN=root@tcp(127.0.0.1:3307)/voyage
+```
+
+### Cost
+
+| | Java server (JVM) | Go server | Ratio |
+|---|---:|---:|---:|
+| **Idle RSS** | 787 MiB | 43 MiB | **18×** |
+| **RSS under 200 clients** | 789 MiB | 88 MiB | **9×** |
+| **Startup to serving** | 1615 ms | 136 ms | **12×** |
+| **Shipped artifact** | 1.38 GB image (JVM+MySQL) | 25 MB static binary | ~55× |
+
+### Throughput & latency (0% errors on both)
+
+| Clients | Java ops/s | Go ops/s | Java move p99 | Go move p99 |
+|---:|---:|---:|---:|---:|
+| 50 | 156 | 157 | 0.16 ms | 0.18 ms |
+| 100 | 307 | 307 | 0.14 ms | 0.17 ms |
+| 200 | 550 | 521 | 0.11 ms | 0.18 ms |
+
+### What this says
+
+- **Throughput is a tie.** The workload is paced (think-time) and DB/script-bound, not CPU-bound,
+  so both servers scale linearly to at least 200 concurrent clients at the same rate. This is the
+  honest result: the rewrite does *not* win on raw ops/s for this workload.
+- **Memory and startup are where Go wins decisively** — 9–18× less RAM and 12× faster boot, plus a
+  single static binary instead of a 1.38 GB JVM container. For self-hosting, that is the point.
+- **Sub-millisecond movement on both**; Go is ~0.05 ms higher p99 in this measurement, within noise
+  and dominated by the client's own scheduling.
+- The JVM figure excludes MySQL (410 MiB), which both servers share; it is the Java process alone.
+
+Caveats: one machine, one workload shape, in-process clients on the same host. A multi-host run
+with real latency and more channels would test the event-loop vs goroutine difference more sharply.
