@@ -1,42 +1,93 @@
-// Package parity holds the full-port validation gates. This test is THE
-// completion metric: every RecvOpcode the Java server registers a handler
-// for (net/PacketProcessor.java) must have a Go dispatch case. It fails
-// until the port is complete; when it passes, the port is done.
+// Package parity holds the full-port validation gates. TestHandlerCoverage is
+// THE completion metric: every RecvOpcode the Java server registers a handler
+// for must have a Go dispatch case. It fails until the port is complete.
+//
+// The list of Java handlers is committed as java_handlers.txt so the gate runs
+// everywhere (CI included) without the Java source. When the Java checkout is
+// present (VOYAGE_JAVA_SRC, or the default local path), the test also checks the
+// committed list still matches it, so an upstream handler change is caught.
 package parity
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 )
 
-const javaRepo = "/Users/dtmirizzi/voyage-monorepo/apps/Voyage-Server"
+// javaHandlerList is the committed list of opcodes the Java PacketProcessor
+// registers. Regenerate with `go generate ./parity` (see gen.sh).
+const javaHandlerList = "java_handlers.txt"
+
+// defaultJavaRepo is where the Java reference usually sits in the author's tree.
+// CI and other machines set VOYAGE_JAVA_SRC, or the drift check is skipped.
+const defaultJavaRepo = "../../voyage-monorepo/apps/Voyage-Server"
 
 // TestHandlerCoverage: no Java-registered opcode may lack a Go dispatch case.
 func TestHandlerCoverage(t *testing.T) {
-	pp, err := os.ReadFile(javaRepo + "/src/main/java/net/PacketProcessor.java")
-	if err != nil {
-		t.Skipf("Java reference not present: %v", err)
-	}
+	want := loadJavaHandlers(t)
 	goCovers := loadGoCovers(t)
-	re := regexp.MustCompile(`registerHandler\(RecvOpcode\.(\w+),\s*new\s+\w+\(\)`)
+
 	var missing []string
-	seen := map[string]bool{}
-	for _, m := range re.FindAllStringSubmatch(string(pp), -1) {
-		op := m[1]
-		if seen[op] {
-			continue
-		}
-		seen[op] = true
+	for _, op := range want {
 		if !goCovers[op] {
 			missing = append(missing, op)
 		}
 	}
 	if len(missing) > 0 {
 		t.Errorf("FULL PORT INCOMPLETE: %d of %d Java handlers unported. Missing: %v",
-			len(missing), len(seen), strings.Join(missing, ", "))
+			len(missing), len(want), strings.Join(missing, ", "))
 	}
+}
+
+// TestJavaHandlerListMatchesSource checks the committed list against the Java
+// source when it is available, so a new upstream handler does not silently go
+// unnoticed. It skips when the source is not present (e.g. on CI).
+func TestJavaHandlerListMatchesSource(t *testing.T) {
+	repo := os.Getenv("VOYAGE_JAVA_SRC")
+	if repo == "" {
+		repo = defaultJavaRepo
+	}
+	pp, err := os.ReadFile(filepath.Join(repo, "src/main/java/net/PacketProcessor.java"))
+	if err != nil {
+		t.Skipf("Java source not present (set VOYAGE_JAVA_SRC to enable): %v", err)
+	}
+	fromSource := parseJavaHandlers(string(pp))
+	committed := loadJavaHandlers(t)
+	if strings.Join(fromSource, "\n") != strings.Join(committed, "\n") {
+		t.Errorf("java_handlers.txt is stale: run `go generate ./parity`\n"+
+			"  source has %d, committed has %d\n  source: %v",
+			len(fromSource), len(committed), diff(fromSource, committed))
+	}
+}
+
+// parseJavaHandlers extracts the opcode names the Java PacketProcessor registers,
+// sorted and unique.
+func parseJavaHandlers(src string) []string {
+	re := regexp.MustCompile(`registerHandler\(RecvOpcode\.(\w+),\s*new\s+\w+\(\)`)
+	seen := map[string]bool{}
+	for _, m := range re.FindAllStringSubmatch(src, -1) {
+		seen[m[1]] = true
+	}
+	return sorted(seen)
+}
+
+// loadJavaHandlers reads the committed opcode list.
+func loadJavaHandlers(t *testing.T) []string {
+	t.Helper()
+	body, err := os.ReadFile(javaHandlerList)
+	if err != nil {
+		t.Fatalf("cannot read %s (run `go generate ./parity`): %v", javaHandlerList, err)
+	}
+	var ops []string
+	for _, line := range strings.Split(string(body), "\n") {
+		if op := strings.TrimSpace(line); op != "" {
+			ops = append(ops, op)
+		}
+	}
+	return ops
 }
 
 // loadGoCovers reads the generated opcode list (gen.sh) or falls back to
@@ -61,4 +112,37 @@ func loadGoCovers(t *testing.T) map[string]bool {
 		}
 	}
 	return covers
+}
+
+func sorted(set map[string]bool) []string {
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func diff(have, want []string) []string {
+	in := map[string]bool{}
+	for _, w := range want {
+		in[w] = true
+	}
+	var out []string
+	for _, h := range have {
+		if !in[h] {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// javaSourceDir returns the Java reference checkout: VOYAGE_JAVA_SRC when set,
+// else the default local path. Tests that need the Java source skip when the
+// directory is absent.
+func javaSourceDir() string {
+	if d := os.Getenv("VOYAGE_JAVA_SRC"); d != "" {
+		return d
+	}
+	return defaultJavaRepo
 }

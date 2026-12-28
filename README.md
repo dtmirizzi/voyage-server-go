@@ -97,21 +97,39 @@ read through the owner via a message inbox/envelope, not by shared mutation. See
 
 ## The validation loop
 
-Correctness here is a set of gates, not a feeling. Each runs in CI and fails the build when it
-regresses:
+Correctness here is a set of gates, not a feeling. Some run on every CI push; the ones that
+need the Java reference or the extracted assets run locally and skip cleanly elsewhere.
 
-1. **Handler coverage gate** — [`parity/coverage_test.go`](parity/coverage_test.go) parses the
-   Java `PacketProcessor` registry and asserts every opcode has a Go dispatch case. It failed by
-   design until the port was complete (134 → 0 missing).
-2. **Golden-packet differential** — [`parity/golden_diff_test.go`](parity/golden_diff_test.go)
-   runs scripted sessions against the **live Java server** and Go, then byte-diffs the streams
-   with volatile fields (IVs, ids, timestamps) masked. Divergences become findings.
-3. **Script corpus** — [`parity/script_corpus_test.go`](parity/script_corpus_test.go) executes
-   all 1,916 Java-era JS scripts through the goja bridge and classifies every failure.
-4. **Invariants** — [`invariants/`](invariants) holds property-based tests (round-trips,
-   conservation, monotonicity) and a Bombadil-style temporal monitor (`always` / `eventually`).
-5. **Coverage floor** — `make cover-floor` fails when *product* coverage drops; the floor only
-   ratchets up.
+| Gate | What it proves | Runs in CI? |
+|---|---|---|
+| **Handler coverage** — [`parity/coverage_test.go`](parity/coverage_test.go) | every Java-registered opcode has a Go dispatch case (167/167) | **yes** — compares against the committed [`parity/java_handlers.txt`](parity/java_handlers.txt) |
+| **Coverage floor** — `make cover-floor` | product coverage never drops below the floor | **yes** |
+| **Invariants** — [`invariants/`](invariants) | property round-trips, conservation, temporal `always`/`eventually` | **yes** |
+| **Golden-packet differential** — [`parity/golden_diff_test.go`](parity/golden_diff_test.go) | byte-identical output vs the **live Java server** | no — needs the Java server on `127.0.0.1:8484`; skips without it |
+| **Script corpus** — [`parity/script_corpus_test.go`](parity/script_corpus_test.go) | all 1,916 Java-era JS scripts run through the goja bridge | no — needs the Java `scripts/` folder; skips without it |
+| **Java-drift check** — `TestJavaHandlerListMatchesSource` | the committed handler list still matches the Java source | local-only — needs `VOYAGE_JAVA_SRC` |
+
+Details:
+
+1. **Handler coverage** parses the committed list of opcodes the Java `PacketProcessor`
+   registers and asserts each has a Go dispatch case. It failed by design until the port was
+   complete (134 → 0 missing). When the Java checkout is present (`VOYAGE_JAVA_SRC`), a second
+   test checks the committed list has not gone stale.
+2. **Golden differential** runs scripted sessions against the live Java server and Go, then
+   byte-diffs the streams with volatile fields (IVs, ids, timestamps) masked. Divergences become
+   findings. Needs the Java server, assets and MySQL; skips otherwise.
+3. **Script corpus** executes all 1,916 Java-era scripts through the goja bridge and classifies
+   every failure. Needs the Java `scripts/` folder; skips otherwise.
+4. **Invariants** holds property-based tests (round-trips, conservation, monotonicity) and a
+   temporal monitor (`always` / `eventually`).
+5. **Coverage floor** fails when *product* coverage drops; the floor only ratchets up.
+
+Run the local-only gates with the Java reference present:
+
+```sh
+VOYAGE_JAVA_SRC=~/voyage-monorepo/apps/Voyage-Server \
+  go test ./parity/ ./invariants/
+```
 
 ## Coverage
 

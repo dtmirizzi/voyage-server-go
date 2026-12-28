@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -121,12 +122,21 @@ func TestStatExtractsHPAndMaxHP(t *testing.T) {
 	defer func() { _ = cl.Close(); closeServer(pair.server) }()
 
 	m := invariants.NewMonitor()
-	var gotHP, gotMaxHP int32
-	var gotHPok, gotMaxHPok bool
+	type stats struct {
+		hp, maxhp     int32
+		hpOK, maxhpOK bool
+	}
+	seen := make(chan stats, 1)
 
+	// The extractor runs on the monitor's goroutine, so it hands the values over
+	// a channel instead of writing variables the test goroutine reads.
 	m.Always("hp in range", func(e invariants.PacketEvent) bool {
-		gotHP, gotHPok = e.Stat(0x400)       // StatHP
-		gotMaxHP, gotMaxHPok = e.Stat(0x800) // StatMaxHP
+		hp, hpOK := e.Stat(0x400)       // StatHP
+		maxhp, maxhpOK := e.Stat(0x800) // StatMaxHP
+		select {
+		case seen <- stats{hp, maxhp, hpOK, maxhpOK}:
+		default:
+		}
 		return true
 	})
 
@@ -136,13 +146,16 @@ func TestStatExtractsHPAndMaxHP(t *testing.T) {
 
 	sendStatPacket(t, pair.server, srvCipher, 42, 0xC00, 500, 1000)
 
-	time.Sleep(100 * time.Millisecond)
-
-	if !gotHPok || gotHP != 500 {
-		t.Errorf("HP: got (%d, %v), want (500, true)", gotHP, gotHPok)
-	}
-	if !gotMaxHPok || gotMaxHP != 1000 {
-		t.Errorf("MaxHP: got (%d, %v), want (1000, true)", gotMaxHP, gotMaxHPok)
+	select {
+	case got := <-seen:
+		if !got.hpOK || got.hp != 500 {
+			t.Errorf("HP: got (%d, %v), want (500, true)", got.hp, got.hpOK)
+		}
+		if !got.maxhpOK || got.maxhp != 1000 {
+			t.Errorf("MaxHP: got (%d, %v), want (1000, true)", got.maxhp, got.maxhpOK)
+		}
+	case <-ctx.Done():
+		t.Fatal("no stat packet was seen by the monitor")
 	}
 }
 
@@ -151,11 +164,18 @@ func TestStatExtractsMeso(t *testing.T) {
 	defer func() { _ = cl.Close(); closeServer(pair.server) }()
 
 	m := invariants.NewMonitor()
-	var gotMeso int32
-	var gotMesoOk bool
+	type meso struct {
+		value int32
+		ok    bool
+	}
+	seen := make(chan meso, 1)
 
 	m.Always("meso check", func(e invariants.PacketEvent) bool {
-		gotMeso, gotMesoOk = e.Stat(0x40000) // StatMeso
+		v, ok := e.Stat(0x40000) // StatMeso
+		select {
+		case seen <- meso{v, ok}:
+		default:
+		}
 		return true
 	})
 
@@ -165,10 +185,13 @@ func TestStatExtractsMeso(t *testing.T) {
 
 	sendStatPacket(t, pair.server, srvCipher, 1, 0x40000, 999999)
 
-	time.Sleep(100 * time.Millisecond)
-
-	if !gotMesoOk || gotMeso != 999999 {
-		t.Errorf("Meso: got (%d, %v), want (999999, true)", gotMeso, gotMesoOk)
+	select {
+	case got := <-seen:
+		if !got.ok || got.value != 999999 {
+			t.Errorf("Meso: got (%d, %v), want (999999, true)", got.value, got.ok)
+		}
+	case <-ctx.Done():
+		t.Fatal("no meso packet was seen by the monitor")
 	}
 }
 
@@ -319,9 +342,9 @@ func TestAlwaysInvariantPasses(t *testing.T) {
 	defer func() { _ = cl.Close(); closeServer(pair.server) }()
 
 	m := invariants.NewMonitor()
-	checked := 0
+	var checked atomic.Int64
 	m.Always("always true", func(e invariants.PacketEvent) bool {
-		checked++
+		checked.Add(1)
 		return true
 	})
 
@@ -335,8 +358,8 @@ func TestAlwaysInvariantPasses(t *testing.T) {
 
 	time.Sleep(100 * time.Millisecond)
 
-	if checked != 3 {
-		t.Errorf("always check called %d times, want 3", checked)
+	if n := checked.Load(); n != 3 {
+		t.Errorf("always check called %d times, want 3", n)
 	}
 	if err := m.CheckAlways(); err != nil {
 		t.Errorf("CheckAlways: %v", err)

@@ -990,7 +990,7 @@ func resolveAssetsAndScripts() (assetsDir, scriptsDir string, err error) {
 	if info, serr := os.Stat(assetsDir); serr != nil || !info.IsDir() {
 		return "", "", fmt.Errorf("assets not found at %s", assetsDir)
 	}
-	scriptsDir = filepath.Join(javaRepo, "scripts")
+	scriptsDir = filepath.Join(javaSourceDir(), "scripts")
 	if info, serr := os.Stat(filepath.Join(scriptsDir, "npc")); serr != nil || !info.IsDir() {
 		return "", "", fmt.Errorf("scripts/npc not found at %s", scriptsDir)
 	}
@@ -1647,20 +1647,6 @@ func loginAndEnter(t *testing.T, ctx context.Context, loginAddr, channelAddr str
 }
 
 // ---- Quest completion scenario ----
-
-func runQuestCompleteSession(
-	ctx context.Context,
-	loginAddr string,
-	channelAddrOverride string,
-	acct throwawayAccount,
-	spec scenarioSpec,
-) (*sessionRun, error) {
-	run, err := runScenarioSession(ctx, loginAddr, channelAddrOverride, acct, spec)
-	if err != nil {
-		return run, err
-	}
-	return run, nil
-}
 
 // ---- Shop scenario ----
 

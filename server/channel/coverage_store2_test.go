@@ -2,6 +2,7 @@ package channel
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func TestPetDB(t *testing.T) {
 	}
 	petID, _ := res.LastInsertId()
 	t.Cleanup(func() {
-		db.sql.ExecContext(context.Background(), "DELETE FROM pets WHERE petid = ?", petID)
+		_, _ = db.sql.ExecContext(context.Background(), "DELETE FROM pets WHERE petid = ?", petID)
 	})
 	it := character.NewItem(5000000, 1, 1)
 	it.PetID = int32(petID)
@@ -53,7 +54,7 @@ func TestNotesDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		db.sql.ExecContext(context.Background(), "DELETE FROM notes WHERE `to` = ?", name)
+		_, _ = db.sql.ExecContext(context.Background(), "DELETE FROM notes WHERE `to` = ?", name)
 	})
 	notes, err := db.Notes(ctx, name)
 	if err != nil || len(notes) != 1 || notes[0].From != "Sender" || notes[0].Message != "Hello" || notes[0].Fame != 1 {
@@ -76,7 +77,7 @@ func TestTakeParcelNoticeDB(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		db.sql.ExecContext(context.Background(), "DELETE FROM dueypackages WHERE ReceiverId = ?", charID)
+		_, _ = db.sql.ExecContext(context.Background(), "DELETE FROM dueypackages WHERE ReceiverId = ?", charID)
 	})
 	arrived, quick, err := db.TakeParcelNotice(ctx, charID)
 	if err != nil || !arrived || !quick {
@@ -281,16 +282,21 @@ func TestCashItemMegaphoneType7Bad(t *testing.T) {
 // TestChalkboardInFM tests writeChalkboard in a free market room (error path).
 func TestChalkboardInFM(t *testing.T) {
 	t.Parallel()
-	p := misc2Duo(t, func(p *Player) {
+	// The chalkboard is refused in a Free Market room, so the character must be
+	// on one: register 910000001 and start it there (storeOn sets the MapID).
+	store := storeOn(910000001, func(p *Player) {
 		if p.Char.ID == 200 {
-			p.Map = newMobMap(910000001)
 			p.Char.Inventory(character.InventoryCash).AddItemFromDB(character.NewItem(5370000, 1, 1))
 		}
 	})
+	ts := startServer(t, store, mobMaps{910000001: newMobMap(910000001)}, miscGame(t, "testdata", misc2Items), nil)
+	evan, _ := ts.enter(t, 20, 200)
+
 	w := req(opcodes.Recv_USE_CASH_ITEM, int16(1), int32(5370000))
 	w.WriteMapleString("shop")
-	got := ask2(p, w)
-	wantIn(t, "FM chalkboard", got, pinkText("You cannot use the chalkboard here."))
+	evan.send(w)
+	got, _ := evan.receiveAll(quietPeriod)
+	wantIn(t, "FM chalkboard", strings.Join(hexes(got), " "), pinkText("You cannot use the chalkboard here."))
 }
 
 // TestCashItemCooldown tests the cooldown path of handleCashItem.
@@ -323,7 +329,7 @@ func TestNameChangeHistoryWithRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		db.sql.ExecContext(context.Background(), "DELETE FROM namechanges WHERE characterid = ?", charID)
+		_, _ = db.sql.ExecContext(context.Background(), "DELETE FROM namechanges WHERE characterid = ?", charID)
 	})
 	pending, _, err = db.NameChangeHistory(ctx, charID)
 	if err != nil {

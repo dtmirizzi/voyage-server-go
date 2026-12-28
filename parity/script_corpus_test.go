@@ -490,7 +490,7 @@ func readCorpusReport(path string) (corpusReport, error) {
 //
 // Set VOYAGE_UPDATE_CORPUS_BASELINE=1 to regenerate script_corpus_report.json.
 func TestScriptCorpus(t *testing.T) {
-	scriptsDir := filepath.Join(javaRepo, "scripts")
+	scriptsDir := filepath.Join(javaSourceDir(), "scripts")
 	if info, err := os.Stat(scriptsDir); err != nil || !info.IsDir() {
 		t.Skipf("Java scripts corpus not present at %s: %v", scriptsDir, err)
 	}
