@@ -131,3 +131,18 @@ These are described in the Pass 2 entry of [QUALITY.md](QUALITY.md).
   is in-domain. The property generators were narrowed to ASCII (the valid domain)
   rather than treating this as a defect.
 - **Action:** none. Recorded so a future non-English locale has a known starting point.
+
+## F-9: golden diff is sensitive to live mob-respawn state (test-harness, not a product bug)
+
+- **Status:** open (harness robustness). Found running `TestGoldenDiffLiveJava/cygnus_training_mob_attack`.
+- **Symptom:** the `enter` phase diverges: Java sends 23 `SPAWN_MONSTER`/`SPAWN_MONSTER_CONTROL`
+  pairs, Go sends 24; and the 24th spawn's payload differs by one byte.
+- **Cause:** map `130010100` has **24** mob spawns in the assets. Go spawns all 24. The live Java
+  server spawns 23 because one mob was killed in earlier play and is on its `mobtime` respawn
+  timer. The harness compares spawn packets positionally, so a live-count difference misaligns
+  every later spawn and produces false divergences.
+- **Verdict:** **Go is correct** (24 == asset count); the Java server reflects live state.
+- **Fix:** make the harness robust to respawn timing — compare the `SPAWN_MONSTER` family as an
+  order-independent multiset keyed by mob id (masking oid), and separately assert the Go count
+  equals the map's asset spawn count. Also allow a freshly-restarted Java server for a strict
+  ordered run.
