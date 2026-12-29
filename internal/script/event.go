@@ -876,9 +876,12 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		"clearPQ":         {func() { in.hooks.Invoke("clearPQ", in, nil) }},
 		"setEventCleared": {in.SetCleared},
 		"isEventCleared":  {in.Cleared},
+		// Java's takes any number of arguments; scripts give up to three.
 		"invokeScriptFunction": {
 			func(name string) { in.hooks.Invoke(name, in, nil) },
-			func(name string, args ...any) { in.hooks.Invoke(name, in, nil, args...) },
+			func(name string, a any) { in.hooks.Invoke(name, in, nil, a) },
+			func(name string, a, b any) { in.hooks.Invoke(name, in, nil, a, b) },
+			func(name string, a, b, c any) { in.hooks.Invoke(name, in, nil, a, b, c) },
 		},
 		"dispose": {in.Dispose},
 

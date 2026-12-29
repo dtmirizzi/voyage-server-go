@@ -277,7 +277,10 @@ func convertArg(vm *goja.Runtime, t reflect.Type, arg goja.Value) (reflect.Value
 			return v, false
 		}
 		v.Set(host)
-	case reflect.Interface: // only notPortedOverloads, which ignores the value
+	case reflect.Interface: // any: the value as Go has it, nil for null and undefined
+		if x := arg.Export(); x != nil && t.NumMethod() == 0 {
+			v.Set(reflect.ValueOf(x))
+		}
 	default:
 		panic(fmt.Sprintf("script: unsupported parameter type %s", t))
 	}

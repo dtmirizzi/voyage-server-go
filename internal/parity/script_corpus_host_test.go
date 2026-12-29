@@ -199,6 +199,8 @@ func (*corpusPlayer) PartySearch() bool                               { return t
 func (*corpusPlayer) SetPartySearch(bool)                             {}
 func (*corpusPlayer) DojoPoints() int32                               { return 0 }
 func (*corpusPlayer) SetDojoPoints(int32)                             {}
+func (*corpusPlayer) DojoEnergy() int32                               { return 0 }
+func (*corpusPlayer) SetDojoEnergy(int32)                             {}
 func (*corpusPlayer) GuildRank() int32                                { return 5 }
 func (*corpusPlayer) GuildRanks() []script.GuildRanking               { return nil }
 func (*corpusPlayer) BuddyCapacity() int32                            { return 20 }
@@ -216,6 +218,7 @@ func (*corpusPlayer) PeekSavedLocation(string) int32                  { return -
 func (*corpusPlayer) JailTimeLeft() int64                             { return -1 }
 func (*corpusPlayer) NPCCooldown() int64                              { return 0 }
 func (*corpusPlayer) Team() int8                                      { return 0 }
+func (*corpusPlayer) SetTeam(int8)                                    {}
 func (*corpusPlayer) LeaveLobby()                                     {}
 func (*corpusPlayer) InColiseum() bool                                { return false }
 func (*corpusPlayer) PlayerNPC(int32) *script.PlayerNPC               { return nil }
