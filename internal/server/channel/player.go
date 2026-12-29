@@ -142,6 +142,21 @@ func (q *Quest) SetProgress(id int32, text string) {
 	q.progress = append(q.progress, questProgress{id, text})
 }
 
+// ResetAllProgress clears all progress entries. Port of client/QuestStatus.java resetAllProgress.
+func (q *Quest) ResetAllProgress() {
+	q.progress = nil
+}
+
+// ResetProgress clears a specific progress entry. Port of client/QuestStatus.java resetProgress.
+func (q *Quest) ResetProgress(infoNumber int32) {
+	for i := range q.progress {
+		if q.progress[i].id == infoNumber {
+			q.progress = append(q.progress[:i], q.progress[i+1:]...)
+			return
+		}
+	}
+}
+
 // ProgressData returns all parts in a row. Port of client/QuestStatus.java getProgressData.
 func (q *Quest) ProgressData() string {
 	s := ""

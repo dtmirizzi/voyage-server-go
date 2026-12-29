@@ -160,6 +160,38 @@ func (t *npcTalk) ForceCompleteQuest(quest, npc int32) bool {
 	return true
 }
 
+// QuestNoRecord is the port of AbstractPlayerInteraction.java getQuestNoRecord.
+// Returns the quest status without creating the quest if it doesn't exist.
+func (t *npcTalk) QuestNoRecord(quest int32) script.QuestStatus {
+	q := t.p.quest(int16(quest))
+	if q == nil {
+		return script.QuestNotStarted
+	}
+	return script.QuestStatus(q.Status)
+}
+
+// ResetAllQuestProgress is the port of AbstractPlayerInteraction.java resetAllQuestProgress.
+func (t *npcTalk) ResetAllQuestProgress(quest int32) {
+	t.changing()
+	q := t.p.quest(int16(quest))
+	if q != nil {
+		q.ResetAllProgress()
+		t.p.unsaved = true
+		t.announceQuest(q)
+	}
+}
+
+// ResetQuestProgress is the port of AbstractPlayerInteraction.java resetQuestProgress.
+func (t *npcTalk) ResetQuestProgress(quest, infoNumber int32) {
+	t.changing()
+	q := t.p.quest(int16(quest))
+	if q != nil {
+		q.ResetProgress(infoNumber)
+		t.p.unsaved = true
+		t.announceQuest(q)
+	}
+}
+
 // UpdateAreaInfo is the port of client/Character.java updateAreaInfo and of
 // tools/PacketCreator.java updateAreaInfo.
 func (t *npcTalk) UpdateAreaInfo(area int16, info string) {

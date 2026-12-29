@@ -124,6 +124,49 @@ func TestFullInventory(t *testing.T) {
 	g.expect(notice("01", "Your inventory is full. Please remove an item from your ETC inventory."))
 }
 
+func TestQuestNoRecord(t *testing.T) {
+	g := newGame(t, inline(t, map[string]string{"npc/1.js": `function start() {
+			cm.getQuestNoRecord(5);
+			cm.dispose();
+		}`}))
+	g.m.StartNPC(g.c, 1, -1, "")
+}
+
+func TestResetQuestProgress(t *testing.T) {
+	g := newGame(t, inline(t, map[string]string{"npc/1.js": `function start() {
+			cm.resetAllQuestProgress(5);
+			cm.resetQuestProgress(5, 0);
+			cm.dispose();
+		}`}))
+	g.m.StartNPC(g.c, 1, -1, "")
+	// Clear the dispose events, check only the progress notes.
+	events := g.events
+	foundResetAll, foundResetProgress := false, false
+	for _, e := range events {
+		if e == "resetAll 5" {
+			foundResetAll = true
+		}
+		if e == "resetProgress 5/0" {
+			foundResetProgress = true
+		}
+	}
+	if !foundResetAll || !foundResetProgress {
+		t.Errorf("missing expected events in %v", events)
+	}
+}
+
+func TestCpqCalcAvgLvl(t *testing.T) {
+	g := newGame(t, inline(t, map[string]string{"npc/1.js": `function start() {
+			var avg = cm.cpqCalcAvgLvl(104000000);
+			cm.sendOk("avg " + avg);
+		}`}))
+	here := g.where(g.mapID)
+	here.players = []*Client{g.c}
+	g.m.StartNPC(g.c, 1, -1, "")
+	// Player is alone on map 104000000 at level 30.
+	g.expect(say(1, "avg 30"))
+}
+
 // A ported method that a list of missing ones names too would be lost.
 func TestNotPortedListsAreDisjoint(t *testing.T) {
 	g := newGame(t, Loader{})

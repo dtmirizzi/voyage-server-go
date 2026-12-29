@@ -139,6 +139,9 @@ func (g *game) AddItem(item ItemStack, randomStats bool, expires int64) bool {
 func (g *game) QuestStatus(id int32) QuestStatus          { return g.quests[id] }
 func (g *game) QuestProgress(_, _ int32) string           { return g.progress }
 func (g *game) SetQuestProgress(id, info int32, p string) { g.note("progress %d/%d %q", id, info, p) }
+func (g *game) QuestNoRecord(id int32) QuestStatus        { return g.quests[id] }
+func (g *game) ResetAllQuestProgress(id int32)            { g.note("resetAll %d", id) }
+func (g *game) ResetQuestProgress(id, info int32)         { g.note("resetProgress %d/%d", id, info) }
 func (g *game) ContainsAreaInfo(int16, string) bool       { return false }
 func (g *game) GetAreaInfo(int16) string                  { return "" }
 func (g *game) UpdateAreaInfo(area int16, info string)    { g.note("area %d %q", area, info) }

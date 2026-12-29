@@ -866,11 +866,14 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		"getTimeLeft":       {in.TimeLeft},
 		"schedule":          {in.Schedule},
 
-		"clearPQ":              {func() { in.hooks.Invoke("clearPQ", in, nil) }},
-		"setEventCleared":      {in.SetCleared},
-		"isEventCleared":       {in.Cleared},
-		"invokeScriptFunction": {func(name string) { in.hooks.Invoke(name, in, nil) }},
-		"dispose":              {in.Dispose},
+		"clearPQ":         {func() { in.hooks.Invoke("clearPQ", in, nil) }},
+		"setEventCleared": {in.SetCleared},
+		"isEventCleared":  {in.Cleared},
+		"invokeScriptFunction": {
+			func(name string) { in.hooks.Invoke(name, in, nil) },
+			func(name string, _ ...any) { in.hooks.Invoke(name, in, nil) },
+		},
+		"dispose": {in.Dispose},
 
 		"getMapInstance": getMap,
 		"getInstanceMap": getMap,

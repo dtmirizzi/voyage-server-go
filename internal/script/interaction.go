@@ -108,6 +108,13 @@ type QuestHolder interface {
 	ContainsAreaInfo(area int16, info string) bool
 	GetAreaInfo(area int16) string
 	UpdateAreaInfo(area int16, info string)
+	// QuestNoRecord is AbstractPlayerInteraction.java getQuestNoRecord: the status of a
+	// quest, without creating it if it does not exist.
+	QuestNoRecord(quest int32) QuestStatus
+	// ResetAllQuestProgress is AbstractPlayerInteraction.java resetAllQuestProgress.
+	ResetAllQuestProgress(quest int32)
+	// ResetQuestProgress is AbstractPlayerInteraction.java resetQuestProgress.
+	ResetQuestProgress(quest, infoNumber int32)
 	// RaiseQuestMobCount is client/Character.java raiseQuestMobCount.
 	RaiseQuestMobCount(mobID int32)
 }
@@ -185,6 +192,17 @@ func (i *interaction) methods() methods {
 
 		"warp":    {p.ChangeMap, p.ChangeMapToPortal, p.ChangeMapToPortalName},
 		"warpMap": {p.WarpEveryone},
+		"resetMap": {func(mapid int32) {
+			if host, ok := p.(MapHost); ok {
+				if where := i.warpMap(host)(mapid); where != nil {
+					if change, ok := where.(MapChanger); ok {
+						change.ResetReactors()
+						change.KillAllMonsters()
+						change.ClearDrops()
+					}
+				}
+			}
+		}},
 
 		"hasItem":         {i.haveOne, i.haveItem},
 		"haveItem":        {i.haveOne, i.haveItem},
@@ -251,6 +269,9 @@ func (i *interaction) methods() methods {
 			p.UpdateAreaInfo(area, info)
 			i.send(enableActions())
 		}},
+		"getQuestNoRecord":      {func(id int32) int32 { return int32(p.QuestNoRecord(id)) }},
+		"resetAllQuestProgress": {func(id int32) { p.ResetAllQuestProgress(id) }},
+		"resetQuestProgress":    {func(id, info int32) { p.ResetQuestProgress(id, info) }},
 
 		"openNpc": {
 			func(npc int32) { i.openNPC(npc, nil) },
@@ -467,9 +488,18 @@ func (cm *Conversation) Dispose() {
 
 // say returns the overloads of a dialog method: with and without a speaker.
 func (cm *Conversation) say(msgType int, buttons []byte) []any {
+	// A script may pass undefined, which reaches a Java String parameter as null.
+	text := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
 	return []any{
-		func(text string) { cm.send(npcTalk(cm.npc, msgType, text, buttons, 0)) },
-		func(text string, speaker int8) { cm.send(npcTalk(cm.npc, msgType, text, buttons, speaker)) },
+		func(s string) { cm.send(npcTalk(cm.npc, msgType, s, buttons, 0)) },
+		func(s *string) { cm.send(npcTalk(cm.npc, msgType, text(s), buttons, 0)) },
+		func(s string, speaker int8) { cm.send(npcTalk(cm.npc, msgType, s, buttons, speaker)) },
+		func(s *string, speaker int8) { cm.send(npcTalk(cm.npc, msgType, text(s), buttons, speaker)) },
 	}
 }
 
@@ -517,6 +547,22 @@ func (cm *Conversation) methods() methods {
 		"getGender":    {p.Gender},
 		"showEffect":   {func(effect string) { cm.broadcast(environmentChange(effect, 3)) }},
 		"mapClock":     {func(seconds int32) { cm.broadcast(clock(seconds)) }},
+		"cpqCalcAvgLvl": {func(mapid int32) int32 {
+			if host, ok := p.(MapHost); ok {
+				if where := cm.warpMap(host)(mapid); where != nil {
+					players := where.Players()
+					if len(players) == 0 {
+						return 0
+					}
+					sum := int32(0)
+					for _, c := range players {
+						sum += c.Player.Level()
+					}
+					return sum / int32(len(players))
+				}
+			}
+			return 0
+		}},
 		"forceStartReactor": {func(mapID, reactorID int32) {
 			// Find the map and force-hit the reactor by type ID.
 			var where Map
@@ -761,17 +807,16 @@ var (
 		"getDriedPets", "getEventInstance", "getEventManager", "getExpedition",
 		"getExpeditionMemberNames", "getGuild", "getInventory", "getJailTimeLeft",
 		"getMap", "getMarketPortalId", "getParty",
-		"getQuestNoRecord", "getQuestRecord", "getUnclaimedMarriageGifts", "getWarpMap",
+		"getQuestRecord", "getUnclaimedMarriageGifts", "getWarpMap",
 		"giveCharacterExp", "givePartyExp", "givePartyItems",
 		"isAllReactorState", "isEventLeader", "isGuildLeader", "isLeaderExpedition",
 		"removeEquipFromSlot", "removeFromParty", "removeHPQItems", "removePartyItems",
-		"resetAllQuestProgress", "resetMap", "resetMapObjects",
-		"resetQuestProgress",
+		"resetMapObjects",
 		"teachSkill", "useItem", "warpParty", "weakenAreaBoss",
 	}
 	conversationNotPorted = []string{
 		"answerCPQChallenge", "canSpawnPlayerNpc", "cancelCPQLobby",
-		"challengeParty", "challengeParty2", "changeJob", "changeJobById", "cpqCalcAvgLvl",
+		"challengeParty", "challengeParty2", "changeJob", "changeJobById",
 		"cpqLobby", "cpqLobby2", "createPyramid",
 		"displayGuildRanks", "fieldLobbied",
 		"fieldLobbied2", "fieldTaken", "fieldTaken2", "gainTameness",

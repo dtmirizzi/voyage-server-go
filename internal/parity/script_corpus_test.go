@@ -137,14 +137,17 @@ func (p *corpusPlayer) ForceCompleteQuest(id, _ int32) bool {
 	p.quests[id] = script.QuestCompleted
 	return true
 }
-func (*corpusPlayer) ContainsAreaInfo(int16, string) bool { return false }
-func (*corpusPlayer) UpdateAreaInfo(int16, string)        {}
-func (p *corpusPlayer) MapID() int32                      { return p.mapID }
-func (*corpusPlayer) MapContainsNPC(int32) bool           { return true }
-func (*corpusPlayer) PlayerCount(int32) int32             { return 1 }
-func (*corpusPlayer) BlockPortal(string)                  {}
-func (*corpusPlayer) UnblockPortal(string)                {}
-func (p *corpusPlayer) SaveLocation(k string)             { p.saved[k] = p.mapID }
+func (*corpusPlayer) QuestNoRecord(int32) script.QuestStatus { return script.QuestNotStarted }
+func (*corpusPlayer) ResetAllQuestProgress(int32)            {}
+func (*corpusPlayer) ResetQuestProgress(int32, int32)        {}
+func (*corpusPlayer) ContainsAreaInfo(int16, string) bool    { return false }
+func (*corpusPlayer) UpdateAreaInfo(int16, string)           {}
+func (p *corpusPlayer) MapID() int32                         { return p.mapID }
+func (*corpusPlayer) MapContainsNPC(int32) bool              { return true }
+func (*corpusPlayer) PlayerCount(int32) int32                { return 1 }
+func (*corpusPlayer) BlockPortal(string)                     {}
+func (*corpusPlayer) UnblockPortal(string)                   {}
+func (p *corpusPlayer) SaveLocation(k string)                { p.saved[k] = p.mapID }
 func (p *corpusPlayer) SavedLocation(k string) int32 {
 	if v, ok := p.saved[k]; ok {
 		delete(p.saved, k)
