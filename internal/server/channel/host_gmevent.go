@@ -1,7 +1,6 @@
 package channel
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 
@@ -186,44 +185,6 @@ func (t *npcTalk) GMEvent() script.GMEvent {
 		return e
 	}
 	return nil
-}
-
-// AccountLevels knows the levels of an account's characters.
-type AccountLevels interface {
-	// HasCharacterOfLevel reports whether the account has a character of that level or more.
-	HasCharacterOfLevel(ctx context.Context, account, level int32) (bool, error)
-}
-
-var _ AccountLevels = (*DB)(nil)
-
-// HasCharacterOfLevel is the query of PortalPlayerInteraction.java hasLevel30Character.
-func (d *DB) HasCharacterOfLevel(ctx context.Context, account, level int32) (bool, error) {
-	var found int32
-	return d.one(ctx, []any{&found}, "SELECT `level` FROM characters WHERE accountid = ? AND `level` >= ? LIMIT 1", account, level)
-}
-
-// HasLevel30Character is the port of scripting/portal/PortalPlayerInteraction.java
-// hasLevel30Character.
-func (t *npcTalk) HasLevel30Character() bool {
-	store, ok := t.s.srv.store.(AccountLevels)
-	if !ok {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
-	defer cancel()
-	has, err := store.HasCharacterOfLevel(ctx, t.p.Char.AccountID, 30)
-	if err != nil {
-		t.s.log.Error("could not look up the account's characters", "err", err)
-	}
-	return has
-}
-
-// RunMapScript runs a script of the map folder.
-// Port of scripting/portal/PortalPlayerInteraction.java runMapScript.
-func (t *npcTalk) RunMapScript(path string) {
-	if game := t.game(); game != nil {
-		game.scripts.RunMapScript(t.client, path)
-	}
 }
 
 func (r remoteTalk) PlayerNPC(scriptID int32) (n *script.PlayerNPC) {
