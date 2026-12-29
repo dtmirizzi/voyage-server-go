@@ -214,54 +214,68 @@ func (cm *Conversation) pqMethods() methods {
 }
 
 func (cm *Conversation) carnivalMethods(host CarnivalHost) methods {
-	h := methods{}
-	for _, game := range []struct {
-		suffix            string
-		cpq2              bool
-		rooms, smallRooms int32
-		lobby, step       int32
-	}{
-		{"", false, 6, 4, 980000100, 100},
-		{"2", true, 3, 2, 980031000, 1000},
-	} {
-		h["fieldTaken"+game.suffix] = []any{func(field int32) bool { return host.FieldTaken(game.cpq2, field) }}
-		h["fieldLobbied"+game.suffix] = []any{func(field int32) bool { return host.FieldLobbied(game.cpq2, field) }}
-		h["cpqLobby"+game.suffix] = []any{func(field int32) { host.CPQLobby(game.cpq2, field) }}
-		h["startCPQ"+game.suffix] = []any{func(challenger charRef, field int32) {
-			host.StartCPQ(game.cpq2, challenger.Client, field)
-		}}
-		h["challengeParty"+game.suffix] = []any{func(field int32) {
-			if say := host.ChallengeParty(game.cpq2, field); say != "" {
-				cm.send(npcTalk(cm.npc, talkSay, say, buttonsOk, 0))
-			}
-		}}
-		// Port of sendCPQMapLists and sendCPQMapLists2. A field that is taken and has
-		// nobody in its lobby is left out.
-		h["sendCPQMapLists"+game.suffix] = []any{func() bool {
-			msg := cpqPickRoom
-			for i := range game.rooms {
-				room := "#b#L" + strconv.Itoa(int(i)) + "#Carnival Field " + strconv.Itoa(int(i+1))
-				switch {
-				case !host.FieldTaken(game.cpq2, i):
-					size := " (2x2) #l\r\n"
-					if i >= game.smallRooms {
-						size = " (3x3) #l\r\n"
-					}
-					msg += room + size
-				case host.FieldLobbied(game.cpq2, i):
-					level, players := cm.lobby(game.lobby + i*game.step)
-					n := strconv.Itoa(players)
-					msg += room + " (Level: " + strconv.Itoa(int(level)) + " / " + n + "x" + n + ")  #l\r\n"
-				}
-			}
-			if strings.TrimPrefix(msg, cpqPickRoom) == "" {
-				return false
-			}
-			cm.send(npcTalk(cm.npc, talkSimple, msg, nil, 0))
-			return true
-		}}
+	one := carnivalGame{cm, host, false, 6, 4, 980000100, 100}
+	two := carnivalGame{cm, host, true, 3, 2, 980031000, 1000}
+	return methods{
+		"fieldTaken":       {one.taken},
+		"fieldTaken2":      {two.taken},
+		"fieldLobbied":     {one.lobbied},
+		"fieldLobbied2":    {two.lobbied},
+		"cpqLobby":         {one.enter},
+		"cpqLobby2":        {two.enter},
+		"startCPQ":         {one.start},
+		"startCPQ2":        {two.start},
+		"challengeParty":   {one.challenge},
+		"challengeParty2":  {two.challenge},
+		"sendCPQMapLists":  {one.list},
+		"sendCPQMapLists2": {two.list},
 	}
-	return h
+}
+
+// carnivalGame is one of the two Monster Carnivals, as a script's conversation has it.
+type carnivalGame struct {
+	cm                *Conversation
+	host              CarnivalHost
+	cpq2              bool
+	rooms, smallRooms int32
+	lobbyMap, step    int32
+}
+
+func (g carnivalGame) taken(field int32) bool          { return g.host.FieldTaken(g.cpq2, field) }
+func (g carnivalGame) lobbied(field int32) bool        { return g.host.FieldLobbied(g.cpq2, field) }
+func (g carnivalGame) enter(field int32)               { g.host.CPQLobby(g.cpq2, field) }
+func (g carnivalGame) start(them charRef, field int32) { g.host.StartCPQ(g.cpq2, them.Client, field) }
+
+func (g carnivalGame) challenge(field int32) {
+	if say := g.host.ChallengeParty(g.cpq2, field); say != "" {
+		g.cm.send(npcTalk(g.cm.npc, talkSay, say, buttonsOk, 0))
+	}
+}
+
+// list is sendCPQMapLists and sendCPQMapLists2. A field that is taken and has nobody in its
+// lobby is left out.
+func (g carnivalGame) list() bool {
+	msg := cpqPickRoom
+	for i := range g.rooms {
+		room := "#b#L" + strconv.Itoa(int(i)) + "#Carnival Field " + strconv.Itoa(int(i+1))
+		switch {
+		case !g.host.FieldTaken(g.cpq2, i):
+			size := " (2x2) #l\r\n"
+			if i >= g.smallRooms {
+				size = " (3x3) #l\r\n"
+			}
+			msg += room + size
+		case g.host.FieldLobbied(g.cpq2, i):
+			level, players := g.cm.lobby(g.lobbyMap + i*g.step)
+			n := strconv.Itoa(players)
+			msg += room + " (Level: " + strconv.Itoa(int(level)) + " / " + n + "x" + n + ")  #l\r\n"
+		}
+	}
+	if strings.TrimPrefix(msg, cpqPickRoom) == "" {
+		return false
+	}
+	g.cm.send(npcTalk(g.cm.npc, talkSimple, msg, nil, 0))
+	return true
 }
 
 // lobby is the average level of the players on a map, and how many they are.

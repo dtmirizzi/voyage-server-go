@@ -276,3 +276,36 @@ func (*corpusPlayer) SetDojoStage(int32)                                {}
 func (m corpusMap) StartMapEffect(string, int32, int64) {}
 
 func (p *corpusPlayer) RaiseQuestMobCount(int32) {}
+
+// The party quests: no dojo has been entered, no carnival field is taken, and the player is
+// in no arena and in no pyramid.
+
+func (*corpusPlayer) ResetDojo(int32)                          {}
+func (*corpusPlayer) DismissDojoSchedule(int32, *script.Party) {}
+func (*corpusPlayer) SetDojoProgress(int32) bool               { return true }
+func (*corpusPlayer) DojoStage() int32                         { return 0 }
+func (*corpusPlayer) VanquisherStage() int32                   { return 0 }
+func (*corpusPlayer) SetVanquisherStage(int32)                 {}
+func (*corpusPlayer) VanquisherKills() int32                   { return 0 }
+func (*corpusPlayer) SetVanquisherKills(int32)                 {}
+func (*corpusPlayer) FinishedDojoTutorial() bool               { return false }
+func (*corpusPlayer) SetFinishedDojoTutorial()                 {}
+func (*corpusPlayer) ShowDojoClock()                           {}
+func (*corpusPlayer) EnteredScript(string, int32)              {}
+func (*corpusPlayer) HasEntered(string) bool                   { return false }
+func (*corpusPlayer) HasEnteredMap(string, int32) bool         { return false }
+func (*corpusPlayer) ResetEnteredScript()                      {}
+func (*corpusPlayer) FieldTaken(bool, int32) bool              { return false }
+func (*corpusPlayer) FieldLobbied(bool, int32) bool            { return false }
+func (*corpusPlayer) CPQLobby(bool, int32)                     {}
+func (*corpusPlayer) StartCPQ(bool, *script.Client, int32)     {}
+func (*corpusPlayer) ChallengeParty(bool, int32) string        { return "" }
+func (*corpusPlayer) FestivalPoints() int32                    { return 0 }
+func (*corpusPlayer) CreatePyramid(string, bool) bool          { return true }
+func (*corpusPlayer) Pyramid() script.Pyramid                  { return nil }
+func (*corpusPlayer) StartAriantBattle(string, *script.Expedition, int32) string {
+	return ""
+}
+func (*corpusPlayer) AriantPoints() int32    { return 0 }
+func (*corpusPlayer) GainAriantPoints(int32) {}
+func (*corpusPlayer) Arena() script.Arena    { return nil }

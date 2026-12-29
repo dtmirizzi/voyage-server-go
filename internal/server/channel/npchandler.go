@@ -189,6 +189,7 @@ type npcTalk struct {
 	entered    map[int32]string // the script seen on each map, see ScriptMemory
 	festival   int32            // points of the Monster Carnival
 	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
+	pyramid    *pyramid         // the party quest of Nett's pyramid that was last entered
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
