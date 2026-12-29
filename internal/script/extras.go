@@ -1,6 +1,7 @@
 package script
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -240,6 +241,14 @@ type LeafLogger interface {
 type CashHolder interface {
 	Cash(kind int32) int32
 	GainCash(kind, amount int32)
+}
+
+// GachaponPlayer is a player who can use the gachapon machines.
+type GachaponPlayer interface {
+	// RollGachapon picks what the machine of an NPC gives, and its tier: 0 is common.
+	RollGachapon(npc int32) (itemID, tier int32, ok bool)
+	// AnnounceGachapon tells the world of a win.
+	AnnounceGachapon(npc, itemID, quantity int32)
 }
 
 // Traveler has more of the places and times that the player remembers.
@@ -833,6 +842,23 @@ func (cm *Conversation) extraMethods() methods {
 				"getMapId": {event.MapID}, "getLimit": {event.Limit},
 				"addLimit":   {func() { event.AddLimit(1) }},
 				"minusLimit": {func() { event.AddLimit(-1) }},
+			}
+		}}
+	}
+	if host, ok := p.(GachaponPlayer); ok {
+		h["doGachapon"] = []any{func() {
+			itemID, tier, ok := host.RollGachapon(cm.npc)
+			if !ok {
+				panic("no gachapon at this NPC")
+			}
+			quantity := int16(1)
+			if itemID/10000 == 200 { // ordinary potions come by the hundred
+				quantity = 100
+			}
+			cm.gainItem(itemID, quantity, true, true, -1)
+			cm.send(npcTalk(cm.npc, talkSay, fmt.Sprintf("You have obtained a #b#t%d##k.", itemID), buttonsNext, 0))
+			if tier > 0 {
+				host.AnnounceGachapon(cm.npc, itemID, int32(quantity))
 			}
 		}}
 	}

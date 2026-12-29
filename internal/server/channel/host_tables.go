@@ -2,8 +2,12 @@ package channel
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
@@ -11,6 +15,7 @@ import (
 var (
 	_ script.GachaponLister = (*questBook)(nil)
 	_ script.CommandLister  = (*questBook)(nil)
+	_ script.GachaponPlayer = (*npcTalk)(nil)
 )
 
 // ---- GachaponLister ----
@@ -63,20 +68,18 @@ func (b *questBook) GachaponLoot() []string {
 	return result
 }
 
-// gachaponSortedKeys returns the gachapon table keys in sorted order (excluding GLOBAL).
+// gachaponSortedKeys returns the gachapon table keys in the order of the Java enum.
 func gachaponSortedKeys() []string {
 	var keys []string
 	for k := range gachaponTables {
-		if k != "GLOBAL" {
-			keys = append(keys, k)
-		}
+		keys = append(keys, k)
 	}
 	// Sort in the order they appear in the Java enum
 	order := map[string]int{
 		"HENESYS": 0, "ELLINIA": 1, "PERION": 2, "KERNING_CITY": 3,
 		"SLEEPYWOOD": 4, "MUSHROOM_SHRINE": 5, "SHOWA_SPA_MALE": 6,
 		"SHOWA_SPA_FEMALE": 7, "LUDIBRIUM": 8, "NEW_LEAF_CITY": 9,
-		"EL_NATH": 10, "NAUTILUS_HARBOR": 11,
+		"EL_NATH": 10, "NAUTILUS_HARBOR": 11, "GLOBAL": -1,
 	}
 	sortByOrder(keys, order)
 	return keys
@@ -100,4 +103,81 @@ func sortByOrder(keys []string, order map[string]int) {
 // Port of client/command/CommandsExecutor.java getGmCommands.
 func (b *questBook) GMCommands() []script.CommandLevel {
 	return gmCommands
+}
+
+// ---- GachaponPlayer ----
+
+// RollGachapon picks what the machine of an NPC gives: a tier by its odds, then one of the
+// tier's items, the machine's own or a global one. Port of Gachapon.java process.
+func (t *npcTalk) RollGachapon(npc int32) (itemID, tier int32, ok bool) {
+	table, ok := gachaponTables[gachaponNPCs[npc]]
+	if !ok {
+		return 0, 0, false
+	}
+	switch chance := t.s.srv.random(table.commonOdds+table.uncommonOdds+table.rareOdds) + 1; {
+	case chance > table.commonOdds+table.uncommonOdds:
+		tier = 2
+	case chance > table.commonOdds:
+		tier = 1
+	}
+	global := gachaponTables["GLOBAL"]
+	own := [3][]int32{table.commonItems, table.uncommonItems, table.rareItems}[tier]
+	items := slices.Concat(own, [3][]int32{global.commonItems, global.uncommonItems, global.rareItems}[tier])
+	if len(items) == 0 {
+		return 0, 0, false
+	}
+	return items[t.s.srv.random(int32(len(items)))], tier, true
+}
+
+// gachaponTowns are the maps named in the news of a win, by how far the NPC is from the
+// first one. Port of the table in NPCConversationManager.java doGachapon.
+var gachaponTowns = []int32{100000000, 101000000, 102000000, 103000000, 105040300, 800000000,
+	809000101, 809000201, 600000000, 120000000}
+
+// AnnounceGachapon tells the world of a win. Port of the end of doGachapon and of
+// PacketCreator.java gachaponMessage.
+func (t *npcTalk) AnnounceGachapon(npc, itemID, quantity int32) {
+	at := int(npc - 9100100)
+	switch npc {
+	case 9100109: // New Leaf City
+		at = 8
+	case 9100117: // Nautilus Harbor
+		at = 9
+	}
+	if at < 0 || at >= len(gachaponTowns) {
+		return // Java throws here, so nothing is said
+	}
+	town, err := t.s.srv.maps.Map(gachaponTowns[at])
+	if err != nil || town == nil {
+		return
+	}
+	var item *character.Item
+	if kind := character.ItemInventoryType(itemID); kind == character.InventoryEquip {
+		have := t.p.Char.Inventory(kind).ListByID(itemID)
+		if len(have) == 0 {
+			return // no room for it
+		}
+		item = have[len(have)-1]
+	} else {
+		item = character.NewItem(itemID, 0, int16(quantity))
+	}
+	w := packet.NewOpcodeWriter(opcodes.Send_SERVERMESSAGE)
+	w.WriteByteInt(0x0B)
+	w.WriteMapleString(t.p.Char.Name + " : got a(n)")
+	w.WriteInt(0)
+	name := ""
+	if d := mapData(town); d != nil {
+		name = d.Name
+	}
+	w.WriteMapleString(name)
+	t.s.srv.addItemDetails(w, t.p, item)
+
+	srv := t.s.srv
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	for _, m := range srv.players {
+		if m.world == t.p.world {
+			m.send(w)
+		}
+	}
 }

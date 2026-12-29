@@ -120,18 +120,24 @@ func TestGMCommands(t *testing.T) {
 	}
 }
 
-// TestDoGachaponLive tests the doGachapon selection logic on the live server.
+// TestDoGachaponLive has the Henesys machine give its first common item.
 func TestDoGachaponLive(t *testing.T) {
-	// The gachapon test requires NPC data with a valid gachapon NPC on the map.
-	// We test using the quester pattern with a gachapon NPC.
 	q := newQuester(t, nil)
+	q.game().random = func(int32) int32 { return 0 }
 	g := changingGate{q}
 	g.allow()
 
-	// Try to call doGachapon with a gachapon NPC ID (9100100 = Henesys)
-	g.DoGachapon(9100100)
-	// The method sends packets; we verify it doesn't panic
-	g.drain()
+	itemID, tier, ok := g.RollGachapon(9100100)
+	if !ok || tier != 0 || itemID != gachaponTables["HENESYS"].commonItems[0] {
+		t.Fatalf("rolled %d of tier %d, %v", itemID, tier, ok)
+	}
+	if _, _, ok := g.RollGachapon(1); ok {
+		t.Error("an NPC without a machine gave something")
+	}
+	q.game().random = func(n int32) int32 { return n - 1 }
+	if last, tier, _ := g.RollGachapon(9100100); tier != 2 || last != gachaponTables["GLOBAL"].rareItems[len(gachaponTables["GLOBAL"].rareItems)-1] {
+		t.Errorf("rolled %d of tier %d", last, tier)
+	}
 }
 
 // repoRoot returns the repository root directory.
