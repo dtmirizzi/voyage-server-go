@@ -79,6 +79,7 @@ type Server struct {
 	pq         partyQuests
 	npcKeepers npcKeepers
 	playerNPCs playerNPCs
+	gmEvents   map[channelKey]*gmEvent
 	events     eventState
 	dungeons   map[fieldKey]*miniDungeon
 
@@ -110,6 +111,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
+	srv.registerGMCommands()
 	if book := srv.book(); book != nil {
 		book.canName = srv.scriptCanName
 	}
