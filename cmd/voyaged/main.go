@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,7 +15,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
+	"github.com/dtmirizzi/voyage-go/admin"
 	"github.com/dtmirizzi/voyage-go/config"
 	"github.com/dtmirizzi/voyage-go/database"
 	"github.com/dtmirizzi/voyage-go/gamemap"
@@ -76,9 +79,12 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 	if runChannel {
 		handoff = new(channel.Handoff)
 	}
+	adminTokens := admin.NewTokens()
 	var servers []func(context.Context) error
 	if runLogin {
-		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, defaultLoginPort, handoff) })
+		allMode := runLogin && runChannel
+		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, defaultLoginPort, handoff, adminTokens) })
+		servers = append(servers, func(ctx context.Context) error { return serveAdmin(ctx, adminTokens, allMode) })
 	}
 	if runChannel {
 		if !runLogin {
@@ -172,11 +178,12 @@ func isDir(p string) bool {
 	return err == nil && info.IsDir()
 }
 
-func serveLogin(ctx context.Context, defaultPort int, handoff *channel.Handoff) error {
+func serveLogin(ctx context.Context, defaultPort int, handoff *channel.Handoff, tokens *admin.Tokens) error {
 	cfg, err := loginConfigFromEnv(defaultPort)
 	if err != nil {
 		return err
 	}
+	cfg.BotTokens = tokens
 	db, err := database.Open(ctx, database.DSNFromEnv())
 	if err != nil {
 		return err
@@ -190,6 +197,49 @@ func serveLogin(ctx context.Context, defaultPort int, handoff *channel.Handoff) 
 		return err
 	}
 	return srv.ListenAndServe(ctx)
+}
+
+// adminConfigFromEnv builds an admin.Config from the environment, with dev-mode defaults
+// for -all mode (port 8586, Java admin uses 8585).
+func adminConfigFromEnv(allMode bool) admin.Config {
+	cfg := admin.DefaultConfig() // Port = 8585
+	if allMode {
+		cfg.Port = 8586
+	}
+	cfg = admin.ConfigFromEnv(cfg) // applies ADMIN_HOST, ADMIN_PORT, ADMIN_PASSWORD, BOT_API_KEY
+	// VOYAGE_ADMIN_PORT overrides ADMIN_PORT (our existing scripts use this).
+	if v := os.Getenv("VOYAGE_ADMIN_PORT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			cfg.Port = n
+		}
+	}
+	// ADMIN_PASSWORD fallback to VOYAGE_ADMIN_PASSWORD.
+	if cfg.Password == "" {
+		cfg.Password = os.Getenv("VOYAGE_ADMIN_PASSWORD")
+	}
+	return cfg
+}
+
+func serveAdmin(ctx context.Context, tokens *admin.Tokens, allMode bool) error {
+	acfg := adminConfigFromEnv(allMode)
+	if acfg.Password == "" {
+		slog.Warn("the admin server is off: no ADMIN_PASSWORD or VOYAGE_ADMIN_PASSWORD set")
+		return nil
+	}
+	db, err := sql.Open("mysql", database.DSNFromEnv())
+	if err != nil {
+		return fmt.Errorf("admin: open db: %w", err)
+	}
+	defer func() { _ = db.Close() }()
+	pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if err := db.PingContext(pingCtx); err != nil {
+		slog.Warn("admin: database unreachable, DB-backed routes will not answer", "err", err)
+	} else {
+		slog.Info("admin: database connected")
+	}
+	srv := admin.New(acfg, db, tokens, nil, slog.Default())
+	return srv.Start(ctx)
 }
 
 func serveChannel(ctx context.Context, handoff *channel.Handoff) error {

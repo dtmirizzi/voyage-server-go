@@ -133,8 +133,8 @@ func (s *session) banReason(ctx context.Context) int8 {
 // login checks a name and password and returns a login result. An error is where Java
 // throws: the client then gets no answer.
 //
-// A bot account always gets the wrong password: the live token that lets one in is only
-// known to the Java server's bot service (net/server/admin/BotApi.java useToken).
+// A bot account logs in with a one-use token from the BotTokens store, or gets
+// loginWrongPassword. Port of BotApi.useToken in Java.
 //
 // Port of client/Client.java login; and of SessionCoordinator.java attemptLoginSession,
 // which with DETERRED_MULTICLIENT off only takes the hardware id.
@@ -176,10 +176,18 @@ func (s *session) login(ctx context.Context, name, password, hwid string) (int, 
 	}
 
 	match := passwordWrong
-	if !account.Bot {
-		if match, err = checkPassword(account.Password, password); err != nil {
-			return 0, err
+	if account.Bot {
+		if s.srv.cfg.BotTokens != nil && s.srv.cfg.BotTokens.Use(account.ID, password) {
+			s.hwid = hwid
+			s.loginAttempts = 0
+			return loginOK, nil
 		}
+		s.loggedIn = false
+		s.hwid = hwid
+		return loginWrongPassword, nil
+	}
+	if match, err = checkPassword(account.Password, password); err != nil {
+		return 0, err
 	}
 	switch {
 	case match == passwordWrong:
