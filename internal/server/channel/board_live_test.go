@@ -103,7 +103,7 @@ func TestGuildBoardRows(t *testing.T) {
 	}
 }
 
-// dropFrom sets the things of an entry down in a row that is centred on the place given.
+// dropFrom sets the things of an entry down in a row that is centered on the place given.
 func TestReactorDropFrom(t *testing.T) {
 	t.Parallel()
 	g := newReactorGame(t, `{"0": {"event": {"0": {"type": 0, "state": 0}}}}`, 0, "")
