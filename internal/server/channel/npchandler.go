@@ -185,8 +185,8 @@ type npcTalk struct {
 	// Port of client/Character.java blockedPortals.
 	blockedPortals map[string]time.Time
 
-	dojoEnergy int32 // dojo energy (Mu Lung Dojo)
-	team       int32 // team (CPQ: 0 or 1)
+	dojoEnergy int32            // of the Mu Lung Dojo
+	entered    map[int32]string // the script seen on each map, see ScriptMemory
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit

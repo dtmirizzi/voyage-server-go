@@ -75,6 +75,7 @@ type Server struct {
 	doors     []*door
 	open      map[channelKey]bool // the channels being served
 
+	pq         partyQuests
 	npcKeepers npcKeepers
 	events     eventState
 	dungeons   map[fieldKey]*miniDungeon

@@ -626,6 +626,9 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		s.srv.leaveDungeon(p, p.field())
 		s.srv.tellBuddies(p, -1)
 	}()
+	if state == database.NotLoggedIn && isDojo(p.Map.ID()) {
+		s.srv.freeDojoIfEmpty(channelKey{p.world, p.channel}, p.Map.ID())
+	}
 	s.ch.RemovePlayer()
 	// before the account is logged out: the next login must find what is saved here
 	if err := s.srv.saveLast(ctx, p); err != nil {

@@ -231,13 +231,15 @@ func lifeFactoryClass(javaEnv) javaClass {
 }
 
 func monsterHandle(id int32) handle {
+	ref := mobRef{id: id, boss: new(bool)}
+	*ref.boss = true
 	h := notPorted([]string{
 		"changeDifficulty", "disableDrops", "enableDrops", "getLevel", "getMap", "getPosition",
 	}).extend(methods{
 		"getId":   {func() int32 { return id }},
-		"setBoss": {func(boss bool) { /* stored for spawn */ }},
+		"setBoss": {func(boss bool) { *ref.boss = boss }},
 	})
-	return handle{mobRef{id}, h}
+	return handle{ref, h}
 }
 
 // itemRef is the parameter of methods that take an Item that is in no inventory.

@@ -61,6 +61,7 @@ func (i *interaction) playerMethods() methods {
 		},
 	})
 	h.extend(i.extraPlayerMethods())
+	h.extend(i.pqPlayerMethods())
 	h["sendPacket"] = []any{func(sent packetRef) { i.client.Sink.SendPacket(sent.payload) }}
 	if host, ok := p.(DojoHost); ok {
 		h["setDojoStage"] = []any{host.SetDojoStage}
@@ -133,7 +134,7 @@ var playerNotPorted = []string{
 	"getFamilyEntry", "getFestivalPoints", "getFinishedDojoTutorial", "getGuild",
 	"getGuildId", "getGuildRank", "getHair", "getHp", "getInventory", "getJobStyle",
 	"getMGC", "getMarriageInstance", "getMarriageRing", "getMesoRate", "getMount",
-	"getNoPets", "getNpcCooldown", "getPartnerId", "getParty", "getPet", "getQuestStatus",
+	"getNoPets", "getNpcCooldown", "resetEnteredScript", "getPartnerId", "getParty", "getPet", "getQuestStatus",
 	"getRemainingSp", "getSkillLevel", "getStorage", "getTeam", "getVanquisherKills",
 	"getVanquisherStage", "getWorld", "gmLevel", "gotPartyQuestItem", "hasEntered",
 	"haveItem", "haveItemEquipped", "haveItemWithId", "increaseGuildCapacity", "isAlive",

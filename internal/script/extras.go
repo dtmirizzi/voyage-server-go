@@ -804,6 +804,7 @@ func (cm *Conversation) extraMethods() methods {
 			}
 		}}
 	}
+	h.extend(cm.pqMethods())
 	if names, ok := m.quests.(GameNames); ok {
 		h["itemExists"] = []any{func(id int32) bool { return itemExists(names, id) }}
 		h["getCosmeticItem"] = []any{func(id int32) int32 { return cosmeticItem(names, id) }}

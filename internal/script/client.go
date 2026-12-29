@@ -75,6 +75,7 @@ func (m *Manager) channelMethods(c *Client) methods {
 		h["resetDojoMap"] = []any{host.ResetDojoMap}
 		h["freeDojoSectionIfEmpty"] = []any{host.FreeDojoSectionIfEmpty}
 	}
+	h.extend(m.dojoKeeperMethods(c))
 	if host, ok := c.Player.(MapHost); ok {
 		// Unlike getWarpMap, this is the channel's map even during an event.
 		h["getMapFactory"] = []any{func() methods {

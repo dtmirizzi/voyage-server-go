@@ -46,7 +46,8 @@ type MobInfo struct {
 	AttackMP      []int32       // what each of its attacks costs
 	Exp           int32
 	Boss          bool
-	TagColor      byte // of its HP bar, 0 for none
+	CP            int32 // what it gives in the Monster Carnival
+	TagColor      byte  // of its HP bar, 0 for none
 	TagBackground byte
 	Revives       []int32       // the monsters that take its place when it has died
 	Friendly      bool          // players protect it, and others attack it
@@ -85,6 +86,7 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
 		m.Exp, m.Boss = get("exp"), get("boss") > 0
+		m.CP = get("getCP")
 		m.Friendly = get("damagedByMob") == 1
 		m.DropPeriod = time.Duration(get("dropItemPeriod")) * 10 * time.Second
 		m.Explodes, m.FreeForAll = get("explosiveReward") > 0, get("publicReward") > 0

@@ -118,6 +118,9 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 	if a.skill != 0 {
 		skill, _ := s.player.Char.Skills.Get(a.skill)
 		a.level = int32(skill.Level)
+		if a.level == 0 && isPqSkillMap(s.player.Map.ID()) && isPqSkill(a.skill) {
+			a.level = 1
+		}
 		effect, ok := s.srv.data.SkillEffect(a.skill, a.level)
 		if !ok {
 			return nil, fmt.Errorf("channel: attack with skill %d at level %d", a.skill, a.level)
@@ -349,7 +352,7 @@ func (s *session) skillEffect(id int32) SkillEffect {
 //
 // Not ported, as there is none of it yet: the buffs of attacks, so neither combo orbs, which
 // finishers need, nor energy, Shadow Partner and the like; what skills do to monsters other than damage; drops
-// and with them Steal and Pickpocket; the dojo and its Bamboo; summons and mists.
+// and with them Steal and Pickpocket; summons and mists.
 //
 // Port of handlePacket in net/server/channel/handlers/CloseRangeDamageHandler.java and
 // MagicDamageHandler.java.
@@ -358,8 +361,12 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 	if err != nil {
 		return err
 	}
-	if a.skill%10000000 == skillBamboo {
-		return nil // needs dojo energy
+	bamboo := a.skill%10000000 == skillBamboo
+	if bamboo && kind == attackClose && s.npcTalk().dojoEnergy < dojoEnergyFull {
+		return nil
+	}
+	if a.reached > 0 {
+		s.gainDojoEnergy(dojoEnergyAttack)
 	}
 	if kind == attackRanged {
 		s.shoot(a)
@@ -370,7 +377,12 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 		hp := int64(a.targets[0].blows[0]) * int64(a.effect.X) / 100
 		s.changePools(-int32(min(hp, int64(s.player.Char.HP)-1)), 0)
 	}
-	if isFinisher(a.skill) || !s.startCooldown(a) {
+	if isFinisher(a.skill) {
+		return nil
+	}
+	if bamboo && kind == attackClose {
+		s.useDojoEnergy()
+	} else if !s.startCooldown(a) {
 		return nil
 	}
 	s.applyAttack(a)

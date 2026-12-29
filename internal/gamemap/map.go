@@ -58,9 +58,21 @@ type MiniMapInfo struct {
 // Carnival is what a field of the Monster Carnival has to buy, and how much of it.
 // Ported from the monsterCarnival part of server/maps/MapFactory.java:loadMapFromWz.
 type Carnival struct {
-	Mobs    []CarnivalMob
-	MaxMobs int  // per team
-	Shared  bool // the teams are not on sides of their own (isBlueCPQMap)
+	DeathCP     int // what a team member loses in dying
+	TimeDefault int // how long a match lasts, in seconds
+	TimeExpand  int // and how much longer after a draw
+	MaxReactors int // the guardians a team may have
+	Guardians   []GuardianSpot
+	Mobs        []CarnivalMob
+	MaxMobs     int  // per team
+	Shared      bool // the teams are not on sides of their own (isBlueCPQMap)
+}
+
+// GuardianSpot is where a guardian can stand. Team is -1 for either.
+// Port of server/partyquest/GuardianSpawnPoint.java.
+type GuardianSpot struct {
+	Pos  data.Point
+	Team int
 }
 
 // CarnivalMob is a monster that a team can summon.
@@ -318,6 +330,19 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 		m.Carnival = &Carnival{
 			MaxMobs: data.GetIntConvertPath("mobGenMax", mc, 20),
 			Shared:  isBlueCarnival(mapID),
+
+			DeathCP:     data.GetIntConvertPath("deathCP", mc, 0),
+			TimeDefault: data.GetIntConvertPath("timeDefault", mc, 0),
+			TimeExpand:  data.GetIntConvertPath("timeExpand", mc, 0),
+			MaxReactors: data.GetIntConvertPath("guardianGenMax", mc, 16),
+		}
+		if spots := mc.Child("guardianGenPos"); spots != nil {
+			for _, n := range spots.Children() {
+				m.Carnival.Guardians = append(m.Carnival.Guardians, GuardianSpot{
+					Pos:  data.Point{X: data.GetIntConvertPath("x", n, 0), Y: data.GetIntConvertPath("y", n, 0)},
+					Team: data.GetIntConvertPath("team", n, -1),
+				})
+			}
 		}
 		if mobs := mc.Child("mob"); mobs != nil {
 			for _, n := range mobs.Children() {

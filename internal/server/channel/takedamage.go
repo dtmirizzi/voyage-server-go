@@ -125,6 +125,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		})
 	}
 	s.srv.mu.Unlock()
+	s.gainDojoEnergy(dojoEnergyHurt)
 	return nil
 }
 
