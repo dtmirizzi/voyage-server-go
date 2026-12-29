@@ -265,10 +265,6 @@ func (in *EventInstance) Register(c *Client) {
 		return
 	}
 	in.players[id] = c
-	// Track if this player has cleared this party quest before
-	if in.partyQuest > 0 {
-		// In Java, PartyQuestRecord.getClears tells us. For now we check clearedBefore.
-	}
 	in.mu.Unlock()
 	setEvent(c, in)
 	in.hooks.Invoke("playerEntry", in, c)
@@ -1022,7 +1018,7 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 	h["scheduleAtTimestamp"] = []any{em.ScheduleAtTimestamp}
 	h["getLobbyDelay"] = []any{em.GetLobbyDelay}
 	h["getTransportationTime"] = []any{func(travelTime int32) int32 {
-		if rater, ok := em.Rater.(WorldRater); ok {
+		if rater := em.Rater; rater != nil {
 			return rater.TransportationTime(travelTime)
 		}
 		return travelTime
