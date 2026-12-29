@@ -24,8 +24,8 @@ import (
 // registerCommonHandlers(), and registerChannelHandlers() +
 // registerCommonHandlers(), respectively. Regenerate with `go generate ./parity`.
 const (
-	javaLoginHandlerList    = "java_login_handlers.txt"
-	javaChannelHandlerList  = "java_channel_handlers.txt"
+	javaLoginHandlerList   = "java_login_handlers.txt"
+	javaChannelHandlerList = "java_channel_handlers.txt"
 )
 
 // defaultJavaRepo is where the Java reference usually sits in the author's tree.
@@ -79,8 +79,8 @@ func TestJavaHandlerListMatchesSource(t *testing.T) {
 	src := string(pp)
 
 	for _, tc := range []struct {
-		name   string
-		methods []string
+		name     string
+		methods  []string
 		listFile string
 	}{
 		{"login", []string{"registerLoginHandlers", "registerCommonHandlers"}, javaLoginHandlerList},

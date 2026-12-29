@@ -95,6 +95,28 @@ func (f *fakeStore) Player(_ context.Context, id int32) (*Player, error) {
 
 func (f *fakeStore) Notes(_ context.Context, name string) ([]Note, error) { return f.notes[name], nil }
 
+func (f *fakeStore) DeleteNote(_ context.Context, id int32) (int32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for name, notes := range f.notes {
+		for i, n := range notes {
+			if n.ID == id {
+				fame := n.Fame
+				f.notes[name] = append(notes[:i], notes[i+1:]...)
+				return fame, nil
+			}
+		}
+	}
+	return 0, nil
+}
+
+func (f *fakeStore) SendNote(_ context.Context, message, from, to string, sentAt int64, fame int32) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.notes[to] = append(f.notes[to], Note{From: from, Message: message, SentAt: sentAt, Fame: fame})
+	return nil
+}
+
 func (f *fakeStore) TakeParcelNotice(_ context.Context, id int32) (arrived, quick bool, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

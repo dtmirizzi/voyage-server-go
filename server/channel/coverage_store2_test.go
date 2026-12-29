@@ -359,6 +359,7 @@ func TestRecordNameChangeInDB(t *testing.T) {
 	db := openTestDB(t)
 	ctx := t.Context()
 	_, charID := addThrowaway(t, db)
+	t.Cleanup(func() { _, _ = db.sql.Exec("DELETE FROM namechanges WHERE characterid = ?", charID) })
 	if err := db.RecordNameChange(ctx, charID, "OldName", "NewName"); err != nil {
 		t.Fatal(err)
 	}

@@ -156,7 +156,11 @@ func TestTransferStore(t *testing.T) {
 		t.Errorf("Admin: exists=%v err=%v", exists, err)
 	}
 	// RecordNameChange.
-	if err := db.RecordNameChange(ctx, 1, "OldName", "NewName"); err != nil {
+	// Never write namechanges rows for character id 1: the Java server on the
+	// same MySQL applies pending name changes and would rename Admin.
+	_, cid := addThrowaway(t, db)
+	t.Cleanup(func() { _, _ = db.sql.Exec("DELETE FROM namechanges WHERE characterid = ?", cid) })
+	if err := db.RecordNameChange(ctx, cid, "OldName", "NewName"); err != nil {
 		t.Errorf("record name change: %v", err)
 	}
 }

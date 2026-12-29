@@ -23,6 +23,11 @@ type Store interface {
 	// Player loads a character. It returns database.ErrNotFound if there is none.
 	Player(ctx context.Context, id int32) (*Player, error)
 	Notes(ctx context.Context, name string) ([]Note, error)
+	// DeleteNote marks a note as deleted and returns its fame, or 0 if already gone.
+	// Port of database/note/NoteDao.java delete.
+	DeleteNote(ctx context.Context, id int32) (int32, error)
+	// SendNote stores a new note. Port of database/note/NoteDao.java save.
+	SendNote(ctx context.Context, message, from, to string, sentAt int64, fame int32) error
 	// TakeParcelNotice returns whether a parcel arrived that the character was not told
 	// of yet, and whether one of those is by quick delivery. It is then told.
 	TakeParcelNotice(ctx context.Context, characterID int32) (arrived, quick bool, err error)
@@ -503,6 +508,32 @@ func (d *DB) Notes(ctx context.Context, name string) ([]Note, error) {
 		return err
 	}, "SELECT id, `from`, message, timestamp, fame FROM notes WHERE deleted = 0 AND `to` = ?", name)
 	return notes, err
+}
+
+// DeleteNote marks a note as deleted and returns its fame, or 0 if already gone.
+// Port of database/note/NoteDao.java delete.
+func (d *DB) DeleteNote(ctx context.Context, id int32) (int32, error) {
+	var fame int32
+	ok, err := d.one(ctx, []any{&fame}, "SELECT fame FROM notes WHERE deleted = 0 AND id = ?", id)
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, nil
+	}
+	_, err = d.sql.ExecContext(ctx, "UPDATE notes SET deleted = 1 WHERE id = ?", id)
+	if err != nil {
+		return 0, err
+	}
+	return fame, nil
+}
+
+// SendNote stores a new note. Port of database/note/NoteDao.java save.
+func (d *DB) SendNote(ctx context.Context, message, from, to string, sentAt int64, fame int32) error {
+	_, err := d.sql.ExecContext(ctx,
+		"INSERT INTO notes (`message`, `from`, `to`, `timestamp`, `fame`, `deleted`) VALUES (?, ?, ?, ?, ?, 0)",
+		message, from, to, sentAt, fame)
+	return err
 }
 
 // TakeParcelNotice looks for new parcels and marks them as told about.

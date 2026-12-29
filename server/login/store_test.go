@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/database"
 )
 
@@ -264,4 +265,36 @@ func (f *fakeStore) DeleteCharacter(_ context.Context, id int32) error {
 		f.chars[account] = slices.DeleteFunc(chars, func(c database.Character) bool { return c.ID == id })
 	}
 	return nil
+}
+
+func (f *fakeStore) CharNameInUse(_ context.Context, name string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, cs := range f.chars {
+		for _, c := range cs {
+			if strings.EqualFold(c.Name, name) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func (f *fakeStore) CreateCharacter(_ context.Context, c *character.Character, items []database.StartingItem) (int32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := f.nextID
+	f.nextID++
+	fake := database.Character{
+		ID: id, Name: c.Name, World: int8(c.World), Gender: int(c.Gender), SkinColor: int(c.Skin),
+		Face: int32(c.Face), Hair: int32(c.Hair), Level: int(c.Level), Job: int(c.Job), Str: int(c.Str), Dex: int(c.Dex), Int: int(c.Int), Luk: int(c.Luk),
+		HP: int(c.HP), MaxHP: int(c.MaxHP), MP: int(c.MP), MaxMP: int(c.MaxMP), SP: []int{0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, Map: c.MapID,
+	}
+	for _, it := range items {
+		if it.InventoryType == -1 || it.InventoryType == 1 {
+			fake.Equips = append(fake.Equips, database.Equip{ItemID: it.ItemID, Position: it.Position})
+		}
+	}
+	f.chars[c.AccountID] = append(f.chars[c.AccountID], fake)
+	return id, nil
 }

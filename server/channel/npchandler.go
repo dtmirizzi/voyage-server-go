@@ -174,11 +174,17 @@ func (s *session) showNPCs() {
 // talk. Those of quests can also change it, see scriptchanges.go; for others the methods
 // that would do so end the conversation with refuse.
 type npcTalk struct {
-	s        *session
-	p        *Player
-	client   *script.Client
-	cooldown time.Time // when the last conversation ended
-	reacting bool      // the script of a reactor is running
+	s         *session
+	p         *Player
+	client    *script.Client
+	cooldown  time.Time // when the last conversation ended
+	reacting  bool      // the script of a reactor is running
+	portaling bool      // going through a portal script (set by enterPortal)
+
+	// blockedPortals remembers portal script names that are blocked for this player.
+	// A blocked portal cannot be re-entered for 4 hours.
+	// Port of client/Character.java blockedPortals.
+	blockedPortals map[string]time.Time
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
@@ -192,7 +198,7 @@ func (t *npcTalk) game() *NPCs {
 
 func (s *session) npcTalk() *npcTalk {
 	if s.npc == nil {
-		s.npc = &npcTalk{s: s, p: s.player}
+		s.npc = &npcTalk{s: s, p: s.player, blockedPortals: make(map[string]time.Time)}
 		s.npc.client = &script.Client{Player: s.npc, Sink: s.npc}
 	}
 	return s.npc

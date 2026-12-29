@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/gamemap"
@@ -18,7 +19,7 @@ import (
 
 // changing refuses if it is not a quest's or a reactor's script that wants something changed.
 func (t *npcTalk) changing() {
-	if !t.reacting && t.game().scripts.QuestConversation(t.client) == nil {
+	if !t.reacting && !t.portaling && t.game().scripts.QuestConversation(t.client) == nil {
 		t.refuse()
 	}
 }
@@ -175,11 +176,37 @@ func (t *npcTalk) UpdateAreaInfo(area int16, info string) {
 	t.s.send(w)
 }
 
-// BlockPortal is not ported yet.
-func (t *npcTalk) BlockPortal(string) { t.refuse() }
+// BlockPortal marks a portal as blocked for this player for 4 hours.
+// Port of client/Character.java blockPortal.
+func (t *npcTalk) BlockPortal(scriptName string) {
+	if t.blockedPortals == nil {
+		t.blockedPortals = make(map[string]time.Time)
+	}
+	t.blockedPortals[scriptName] = t.s.srv.now().Add(4 * time.Hour)
+}
 
-// UnblockPortal is not ported yet.
-func (t *npcTalk) UnblockPortal(string) { t.refuse() }
+// UnblockPortal removes a portal block.
+// Port of client/Character.java unblockPortal.
+func (t *npcTalk) UnblockPortal(scriptName string) {
+	delete(t.blockedPortals, scriptName)
+}
+
+// isPortalBlocked reports whether a portal script is blocked for this player.
+// Port of client/Character.java containsPortalBlockedByScript.
+func (t *npcTalk) isPortalBlocked(scriptName string) bool {
+	if t.blockedPortals == nil {
+		return false
+	}
+	expiry, ok := t.blockedPortals[scriptName]
+	if !ok {
+		return false
+	}
+	if t.s.srv.now().After(expiry) {
+		delete(t.blockedPortals, scriptName)
+		return false
+	}
+	return true
+}
 
 // SaveLocation is not ported yet.
 func (t *npcTalk) SaveLocation(string) { t.refuse() }

@@ -86,3 +86,6 @@ func TestStoreFromAnotherPackage(t *testing.T) {
 		t.Fatal("no server")
 	}
 }
+
+func (outsideStore) DeleteNote(context.Context, int32) (int32, error)                     { return 0, nil }
+func (outsideStore) SendNote(context.Context, string, string, string, int64, int32) error { return nil }

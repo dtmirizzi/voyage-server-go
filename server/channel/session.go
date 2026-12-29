@@ -49,9 +49,10 @@ type session struct {
 	inbox   chan func(*Player) // what others want done with the player, see post
 	leaving chan struct{}      // closed when nothing more is done from the inbox
 
-	player *Player // nil until it entered the world
-	moved  bool    // the player went to another channel
-	pongs  int     // pong packets received
+	enteredMaps map[int32]bool // maps whose onFirstUserEnter ran this session
+	player      *Player        // nil until it entered the world
+	moved       bool           // the player went to another channel
+	pongs       int            // pong packets received
 }
 
 // Port of net/netty/ChannelServerInitializer.java initChannel.
@@ -554,6 +555,16 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			if s.player != nil {
 				return s.handleWorldTransfer(ctx, p)
 			}
+		case opcodes.Recv_NOTE_ACTION:
+			if s.player != nil {
+				return s.handleNoteAction(ctx, p)
+			}
+		case opcodes.Recv_RING_ACTION:
+			if s.player != nil {
+				return s.handleRingAction(ctx, p)
+			}
+		case opcodes.Recv_STRANGE_DATA:
+			// LoginRequiringNoOpHandler: nothing to do.
 		case opcodes.Recv_REMOTE_STORE:
 			if s.player != nil {
 				return s.handleRemoteStore(ctx, p)

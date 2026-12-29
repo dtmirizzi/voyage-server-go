@@ -173,19 +173,30 @@ func distanceSq(portal *gamemap.Portal, at packet.Point) int64 {
 	return dx*dx + dy*dy
 }
 
-// enterPortal takes the player to where a portal of its map leads. Portals with a script
-// do nothing yet: only the script knows whether and where they lead.
+// enterPortal takes the player to where a portal of its map leads. Scripted portals run
+// the portal script which decides whether and where the player goes. Plain portals warp
+// to the target map.
 // Port of server/maps/GenericPortal.java enterPortal.
 func (s *session) enterPortal(portal *gamemap.Portal) error {
 	me := s.player
 	target := int32(portal.TargetMap)
 	switch {
 	case portal.Script != "":
-		s.log.Info("portal scripts are not supported yet", "character", me.Char.ID, "map", me.Map.ID(),
-			"portal", portal.Name, "script", portal.Script)
+		if s.npcTalk().isPortalBlocked(portal.Script) {
+			s.send(chat.EnableActions())
+			return nil
+		}
+		if s.enterScriptedPortal(portal) {
+			return nil // script already warped the player
+		}
+		// Script returned false or panicked: send EnableActions so the client unlocks.
+		// The script already sent any message (pi.message).
+		s.send(chat.EnableActions())
 	case target == gamemap.MapIDNone:
+		s.send(chat.EnableActions())
 	case me.chat.chalkboard != "" && isFreeMarketRoom(target):
 		s.send(chat.ServerNotice(chat.NoticePinkText, "You cannot enter this map with the chalkboard opened."))
+		s.send(chat.EnableActions())
 	default:
 		err := s.changeMap(target, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByName(portal.TargetName) })
 		if err != nil {
@@ -193,7 +204,6 @@ func (s *session) enterPortal(portal *gamemap.Portal) error {
 		}
 		return err
 	}
-	s.send(chat.EnableActions())
 	return nil
 }
 
@@ -280,8 +290,9 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 func (s *session) handleMapLoaded() {
 	s.player.mapLoaded = true
 	s.srv.mu.Lock()
-	defer s.srv.mu.Unlock()
 	s.srv.showMobsAgain(s.player)
+	s.srv.mu.Unlock()
+	s.runEnterMapScripts()
 }
 
 // warpToMap is the short SET_FIELD, for a client that already knows its character. A

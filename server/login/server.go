@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/character"
 	"github.com/dtmirizzi/voyage-go/database"
 )
 
@@ -38,6 +39,8 @@ type Store interface {
 	Characters(ctx context.Context, accountID int32, world int) ([]database.Character, error)
 	CharacterDeletionChecks(ctx context.Context, characterID int32) (database.DeletionChecks, error)
 	DeleteCharacter(ctx context.Context, characterID int32) error
+	CharNameInUse(ctx context.Context, name string) (bool, error)
+	CreateCharacter(ctx context.Context, c *character.Character, items []database.StartingItem) (int32, error)
 }
 
 // timing holds the connection's timeouts, which tests shorten.

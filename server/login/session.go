@@ -41,6 +41,7 @@ type session struct {
 
 	closed bool // the connection was closed from this side
 
+	gmLevel          int
 	accountID        int32
 	accountName      string
 	loggedIn         bool

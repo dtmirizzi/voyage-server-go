@@ -28,14 +28,14 @@ type handler struct {
 	handle func(*session, context.Context, *packet.Reader) error
 }
 
-// handlers lists the ported login handlers. Still to come are creating characters and
-// checking a name; their packets are ignored.
+// handlers lists the ported login handlers. Port of PacketProcessor.java
 // Port of net/PacketProcessor.java registerCommonHandlers and registerLoginHandlers.
 var handlers map[opcodes.RecvOpcode]handler
 
 func init() { // not a plain initializer: dispatch reads it, which would be a cycle
 	handlers = map[opcodes.RecvOpcode]handler{
 		opcodes.Recv_PONG:                 {anyState, (*session).handlePong},
+		opcodes.Recv_CUSTOM_PACKET:        {anyState, (*session).handleCustomPacket},
 		opcodes.Recv_LOGIN_PASSWORD:       {loggedOutOnly, (*session).handleLoginPassword},
 		opcodes.Recv_ACCEPT_TOS:           {loggedOutOnly, (*session).handleAcceptTOS},
 		opcodes.Recv_RELOG:                {loggedOutOnly, (*session).handleRelog},
@@ -51,6 +51,8 @@ func init() { // not a plain initializer: dispatch reads it, which would be a cy
 		opcodes.Recv_REGISTER_PIC:         {loggedInOnly, (*session).handleRegisterPIC},
 		opcodes.Recv_GUEST_LOGIN:          {loggedInOnly, (*session).handleGuestLogin},
 		opcodes.Recv_DELETE_CHAR:          {loggedInOnly, (*session).handleDeleteChar},
+		opcodes.Recv_CHECK_CHAR_NAME:      {loggedInOnly, (*session).handleCheckCharName},
+		opcodes.Recv_CREATE_CHAR:          {loggedInOnly, (*session).handleCreateChar},
 
 		opcodes.Recv_VIEW_ALL_CHAR:         {loggedInOnly, (*session).handleViewAllChar},
 		opcodes.Recv_PICK_ALL_CHAR:         {loggedInOnly, (*session).handlePickAllChar},
@@ -218,6 +220,11 @@ func (s *session) handleCharList(ctx context.Context, p *packet.Reader) error {
 	chars, err := s.srv.store.Characters(ctx, s.accountID, world)
 	if err != nil { // Java prints it and sends an empty list
 		s.log.Error("could not load characters", "account", s.accountID, "err", err)
+	}
+	for _, c := range chars {
+		if c.GM > s.gmLevel {
+			s.gmLevel = c.GM
+		}
 	}
 	if len(chars) > 0 { // loading a character refreshes its account's slots
 		if slots, err := s.srv.store.CharacterSlots(ctx, s.accountID); err != nil {
