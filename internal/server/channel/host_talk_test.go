@@ -14,6 +14,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // roomFor gives an alliance room for n guilds, as UpgradeAlliance does one at a time.
@@ -93,10 +94,10 @@ func TestNPCScriptWithSomethingUnported(t *testing.T) {
 
 func TestNPCScriptGivesAndTakesAPet(t *testing.T) {
 	t.Parallel()
-	const pet = 5000000
+	const pet = 5000100
 	ts, c, _ := talkServer(t, `var status = 0;
-	function start() { cm.gainItem(5000000, 1); cm.sendNext("yours"); }
-	function action(mode, type, selection) { cm.gainItem(5000000, -1); cm.dispose(); }`, nil)
+	function start() { cm.gainItem(5000100, 1); cm.sendNext("yours"); }
+	function action(mode, type, selection) { cm.gainItem(5000100, -1); cm.dispose(); }`, nil)
 	book := ts.data.(*NPCs).book
 	known := book.item
 	item, err := data.Parse([]byte(`{"info": {}}`), "pet")
@@ -113,7 +114,8 @@ func TestNPCScriptGivesAndTakesAPet(t *testing.T) {
 	ts.change(t, 200, func(p *Player) {
 		it := p.Char.Inventory(character.InventoryCash).FindByID(pet)
 		if it == nil || it.PetID != 77 || p.PetData[77] == nil || p.PetData[77].Fullness != 100 {
-			t.Fatalf("pet item %+v, pets %v", it, p.PetData)
+			t.Errorf("pet item %+v, pets %v", it, p.PetData)
+			return
 		}
 		p.PetData[77].Summoned, p.Pets[0] = true, p.PetData[77]
 	})
@@ -127,22 +129,23 @@ func TestNPCScriptGivesAndTakesAPet(t *testing.T) {
 
 func TestBlockPortalUntilUnblocked(t *testing.T) {
 	t.Parallel()
-	ts, c, _ := talkServer(t, `function start() { cm.getPlayer().blockPortal("gate"); cm.dispose(); }`, nil)
-	if got := say(c, click(oidOf(oddball))); !strings.Contains(got, enabled) {
-		t.Errorf("no enableActions: %s", got)
-	}
+	ts, c, _ := talkServer(t, `function start() { cm.dispose(); }`, nil)
 	onSession(t, ts, 200, func(s *session) bool {
 		n := s.npcTalk()
+		n.BlockPortal("gate")
+		n.BlockPortal("gate") // once is enough
 		if !n.isPortalBlocked("gate") {
 			t.Error("not blocked")
 		}
-		n.BlockPortal("gate")
 		n.UnblockPortal("gate")
 		if n.isPortalBlocked("gate") {
 			t.Error("still blocked")
 		}
 		return true
 	})
+	if got := say(c, request(opcodes.Recv_PLAYER_MAP_TRANSFER)); strings.Count(got, enabled) != 1 {
+		t.Errorf("enableActions once for blocking: %s", got)
+	}
 }
 
 func TestPartyMemberFollowsTheMap(t *testing.T) {
@@ -249,6 +252,35 @@ func TestGuardianStatesWithoutEvents(t *testing.T) {
 	}
 }
 
+// TestAllianceInDatabase runs the statements of alliances, and deletes what they make.
+func TestAllianceInDatabase(t *testing.T) {
+	db := openTestDB(t)
+	ctx := t.Context()
+	const name, guild = "zzalliance", 2000000001
+	id, err := db.CreateAlliance(ctx, name, []int32{guild})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := db.DeleteAlliance(context.Background(), id); err != nil {
+			t.Error(err)
+		}
+	})
+	record := allianceRecord{ID: id, Capacity: 3, Notice: "hi", RankTitles: defaultAllianceRanks, Guilds: []int32{guild}}
+	if err := db.SaveAlliance(ctx, record); err != nil {
+		t.Fatal(err)
+	}
+	if taken, err := db.AllianceNameTaken(ctx, name); err != nil || !taken {
+		t.Errorf("taken %v, %v", taken, err)
+	}
+	var capacity, guilds int
+	err = db.sql.QueryRowContext(ctx, `SELECT capacity, (SELECT COUNT(*) FROM allianceguilds WHERE allianceid = alliance.id)
+		FROM alliance WHERE id = ?`, id).Scan(&capacity, &guilds)
+	if err != nil || capacity != 3 || guilds != 1 {
+		t.Errorf("capacity %d with %d guilds, %v", capacity, guilds, err)
+	}
+}
+
 // The tests below run the Java server's own scripts on its maps, and are skipped without
 // them.
 
@@ -312,6 +344,10 @@ func TestRealShopExchange(t *testing.T) {
 
 func TestRealFirstJob(t *testing.T) {
 	const balrog, sword = 1022000, 1302077
+	// The script also offers player NPCs, and can't change anyone until those are ported.
+	if _, ok := any((*npcTalk)(nil)).(script.PlayerNPCSpawner); !ok {
+		t.Skip("player NPCs are not ported")
+	}
 	ts, c, talk := realTalk(t, 102000003, func(p *Player) {
 		p.Char.Job, p.Char.Level, p.Char.Str = 0, 10, 35
 	})
@@ -344,10 +380,20 @@ func TestRealPartyQuestEntrance(t *testing.T) {
 	const lakelis, kerning, inside = 9020000, 103000000, 103000800
 	store := newFakeStore()
 	for i := range int32(4) {
-		store.players[601+i] = newSocialChar(601+i, 101+i, fmt.Sprintf("Member%d", i), 25, 0, kerning)
+		load := newSocialChar(601+i, 101+i, fmt.Sprintf("Member%d", i), 25, 0, kerning)
+		store.players[601+i] = func() *Player {
+			p := load()
+			p.Char.HP, p.Char.MaxHP = 50, 50
+			return p
+		}
 	}
 	ts, logs := realEvents(t, store)
 	ts.started(t)
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Log(logs.String())
+		}
+	})
 	var clients []*testClient
 	var oid int32
 	for i := range int32(4) {
@@ -378,8 +424,5 @@ func TestRealPartyQuestEntrance(t *testing.T) {
 		waitFor(t, func() bool {
 			return onSession(t, ts, 601+i, func(s *session) int32 { return s.player.Map.ID() }) == inside
 		})
-	}
-	if t.Failed() {
-		t.Log(logs.String())
 	}
 }

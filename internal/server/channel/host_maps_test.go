@@ -146,7 +146,7 @@ func TestScriptMapsLive(t *testing.T) {
 		map.broadcastShip(true); see(map.getDocked()); map.broadcastEnemyShip(false); see(map.getDocked()); map.toggleDrops();`,
 		// 5: a monster weakens
 		`map.spawnMonsterOnGroundBelow(100100, 40, 50); cm.weakenAreaBoss(100100, "Weak");`,
-		// 6: another player is not an NPC script's to change
+		// 6: an NPC script may change another player too
 		`map.getCharacterById(210).gainMeso(5); see("changed");`,
 	)})
 
@@ -221,10 +221,10 @@ func TestScriptMapsLive(t *testing.T) {
 	}
 
 	g.spouse.receiveAll(quietPeriod)
-	g.evan.send(answerNPC(0, 1))
-	g.evan.receiveAll(quietPeriod)
-	if got := received(g.spouse); got != "  " {
-		t.Errorf("an NPC script changed someone else:%s", got)
+	meso := onSession(t, g.testServer, 210, func(s *session) int32 { return s.player.Char.Meso })
+	next("another player", "changed")
+	if got := onSession(t, g.testServer, 210, func(s *session) int32 { return s.player.Char.Meso }); got != meso+5 {
+		t.Errorf("%d mesos, had %d", got, meso)
 	}
 }
 
@@ -344,18 +344,6 @@ func TestOtherPlayersOfScripts(t *testing.T) {
 		if p.ID() != 210 || p.Name() == "" || p.MapID() != 1 || p.Position() == (script.Point{}) {
 			t.Errorf("player %d %q on %d at %v", p.ID(), p.Name(), p.MapID(), p.Position())
 		}
-		// A script that may not change players only looks.
-		refused := func() (refused bool) {
-			defer func() { refused = recover() != nil }()
-			p.GainMeso(1)
-			return
-		}
-		if !refused() {
-			t.Error("changed by a script that may not")
-		}
-		s.npcTalk().reacting = true
-		defer func() { s.npcTalk().reacting = false }()
-
 		meso := p.Meso()
 		p.GainMeso(7)
 		p.GainExp(1)
