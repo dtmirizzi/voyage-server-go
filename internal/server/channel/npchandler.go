@@ -386,8 +386,21 @@ func (t *npcTalk) Meso() int32 {
 	return t.p.Char.Meso
 }
 
-// IsPartyLeader is false, as there are no parties yet.
-func (t *npcTalk) IsPartyLeader() bool { return false }
+// IsPartyLeader returns whether the player leads their party.
+// Port of client/Character.java isPartyLeader.
+func (t *npcTalk) IsPartyLeader() bool {
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	pid := hub.partyByChar[t.p.Char.ID]
+	party := hub.parties[pid]
+	if party == nil {
+		hub.mu.Unlock()
+		return false
+	}
+	isLeader := party.leaderID == t.p.Char.ID
+	hub.mu.Unlock()
+	return isLeader
+}
 
 // QuestExpRate is 1, as in config.yaml.
 func (t *npcTalk) QuestExpRate() int32 { return 1 }

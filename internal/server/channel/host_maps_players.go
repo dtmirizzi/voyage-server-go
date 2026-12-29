@@ -13,11 +13,22 @@ import (
 // its session, so what the script of one session wants of another's player is done there.
 
 var (
-	_ script.Player     = (*otherPlayer)(nil)
-	_ script.Positioned = (*otherPlayer)(nil)
-	_ script.PacketSink = (*otherPlayer)(nil)
-	_ script.EventHost  = (*otherPlayer)(nil)
-	_ script.MapHost    = (*otherPlayer)(nil)
+	_ script.Player          = (*otherPlayer)(nil)
+	_ script.Positioned      = (*otherPlayer)(nil)
+	_ script.PacketSink      = (*otherPlayer)(nil)
+	_ script.PartyHost       = (*otherPlayer)(nil)
+	_ script.Guilded         = (*otherPlayer)(nil)
+	_ script.GuildMessenger  = (*otherPlayer)(nil)
+	_ script.Friendly        = (*otherPlayer)(nil)
+	_ script.Relative        = (*otherPlayer)(nil)
+	_ script.RingBearer      = (*otherPlayer)(nil)
+	_ script.PartySeeker     = (*otherPlayer)(nil)
+	_ script.LetterKeeper    = (*otherPlayer)(nil)
+	_ script.Allianced       = (*otherPlayer)(nil)
+	_ script.WeddingHost     = (*otherPlayer)(nil)
+	_ script.CharacterLookup = (*otherPlayer)(nil)
+	_ script.EventHost       = (*otherPlayer)(nil)
+	_ script.MapHost         = (*otherPlayer)(nil)
 )
 
 // askWait is how long a script waits for another player's session. Two scripts that ask each
@@ -352,3 +363,168 @@ func (o *otherPlayer) SetNPCCooldown(at time.Time) {
 
 // FlushDelayedQuestUpdates sends the player its news about quests.
 func (o *otherPlayer) FlushDelayedQuestUpdates() { o.tell((*npcTalk).FlushDelayedQuestUpdates) }
+
+// ---- script.PartyHost ----
+
+// Party returns the player's party, or nil.
+func (o *otherPlayer) Party() *script.Party {
+	return get(o, (*npcTalk).Party)
+}
+
+// ---- script.Guilded ----
+
+// Guild returns the player's guild, or nil.
+func (o *otherPlayer) Guild() *script.Guild {
+	return get(o, (*npcTalk).Guild)
+}
+
+// GuildRank returns the player's rank in their guild.
+func (o *otherPlayer) GuildRank() int32 {
+	return get(o, (*npcTalk).GuildRank)
+}
+
+// GuildRanks returns the top 50 guilds.
+func (o *otherPlayer) GuildRanks() []script.GuildRanking {
+	return get(o, (*npcTalk).GuildRanks)
+}
+
+// ---- script.GuildMessenger ----
+
+// GuildMessage sends a message to the player's guild.
+func (o *otherPlayer) GuildMessage(message string) {
+	o.tell(func(t *npcTalk) { t.GuildMessage(message) })
+}
+
+// ---- script.Friendly ----
+
+// BuddyCapacity returns the player's buddy list capacity.
+func (o *otherPlayer) BuddyCapacity() int32 {
+	return get(o, (*npcTalk).BuddyCapacity)
+}
+
+// SetBuddyCapacity sets the player's buddy list capacity.
+func (o *otherPlayer) SetBuddyCapacity(cap int32) {
+	o.tell(func(t *npcTalk) { t.SetBuddyCapacity(cap) })
+}
+
+// ---- script.Relative ----
+
+// Married returns whether the player is married.
+func (o *otherPlayer) Married() bool {
+	return get(o, (*npcTalk).Married)
+}
+
+// PartnerID returns the player's spouse's character id, or 0.
+func (o *otherPlayer) PartnerID() int32 {
+	return get(o, (*npcTalk).PartnerID)
+}
+
+// FamilyJuniors returns how many juniors the player has.
+func (o *otherPlayer) FamilyJuniors() (n int32, inFamily bool) {
+	type familyResult struct {
+		n        int32
+		inFamily bool
+	}
+	r := get(o, func(t *npcTalk) familyResult {
+		n, inFamily := t.FamilyJuniors()
+		return familyResult{n, inFamily}
+	})
+	return r.n, r.inFamily
+}
+
+// UnclaimedGifts returns wedding gifts waiting for the player.
+func (o *otherPlayer) UnclaimedGifts() []script.ItemStack {
+	return get(o, (*npcTalk).UnclaimedGifts)
+}
+
+// ---- script.RingBearer ----
+
+// GiveMarriageRings gives marriage rings to both the player and their partner.
+func (o *otherPlayer) GiveMarriageRings(partner *script.Client, ringID int32) {
+	o.tell(func(t *npcTalk) { t.GiveMarriageRings(partner, ringID) })
+}
+
+// BreakMarriageRing breaks a marriage ring or engagement token.
+func (o *otherPlayer) BreakMarriageRing(ringItemID int32) {
+	o.tell(func(t *npcTalk) { t.BreakMarriageRing(ringItemID) })
+}
+
+// ---- script.PartySeeker ----
+
+// PartySearch returns whether the player accepts party search invites.
+func (o *otherPlayer) PartySearch() bool {
+	return get(o, (*npcTalk).PartySearch)
+}
+
+// SetPartySearch sets whether the player accepts party search invites.
+func (o *otherPlayer) SetPartySearch(on bool) {
+	o.tell(func(t *npcTalk) { t.SetPartySearch(on) })
+}
+
+// ---- script.LetterKeeper ----
+
+// Letters returns the player's data string.
+func (o *otherPlayer) Letters() string {
+	return get(o, (*npcTalk).Letters)
+}
+
+// SetLetters sets the player's data string.
+func (o *otherPlayer) SetLetters(s string) {
+	o.tell(func(t *npcTalk) { t.SetLetters(s) })
+}
+
+// ---- script.Allianced ----
+
+// Alliance returns the player's alliance, or nil.
+func (o *otherPlayer) Alliance() *script.Alliance {
+	return get(o, (*npcTalk).Alliance)
+}
+
+// CanBeUsedAllianceName checks whether an alliance name is available.
+func (o *otherPlayer) CanBeUsedAllianceName(name string) bool {
+	return get(o, func(t *npcTalk) bool { return t.CanBeUsedAllianceName(name) })
+}
+
+// CreateAlliance creates an alliance from the player's party guild masters.
+func (o *otherPlayer) CreateAlliance(name string) *script.Alliance {
+	return changeOther(o, func(t *npcTalk) *script.Alliance { return t.CreateAlliance(name) })
+}
+
+// DisbandAlliance disbands an alliance by id.
+func (o *otherPlayer) DisbandAlliance(allianceID int32) {
+	o.tell(func(t *npcTalk) { t.DisbandAlliance(allianceID) })
+}
+
+// UpgradeAlliance increases alliance capacity.
+func (o *otherPlayer) UpgradeAlliance() {
+	o.tell((*npcTalk).UpgradeAlliance)
+}
+
+// ---- script.WeddingHost ----
+
+// SendMarriageWishlist sends the wishlist for the groom or bride.
+func (o *otherPlayer) SendMarriageWishlist(groom bool) {
+	o.tell(func(t *npcTalk) { t.SendMarriageWishlist(groom) })
+}
+
+// CreateMarriageWishlist opens the wishlist input dialog.
+func (o *otherPlayer) CreateMarriageWishlist() bool {
+	return changeOther(o, (*npcTalk).CreateMarriageWishlist)
+}
+
+// SendMarriageGifts sends a wedding gift result packet.
+func (o *otherPlayer) SendMarriageGifts(items []script.ItemStack) {
+	o.tell(func(t *npcTalk) { t.SendMarriageGifts(items) })
+}
+
+// ---- script.CharacterLookup ----
+
+// GetClientByID finds an online player's script client by their character ID.
+func (o *otherPlayer) GetClientByID(id int32) *script.Client {
+	return get(o, func(t *npcTalk) *script.Client { return t.GetClientByID(id) })
+}
+
+// GetClientByName finds an online player's script client by their name.
+func (o *otherPlayer) GetClientByName(name string) *script.Client {
+	return get(o, func(t *npcTalk) *script.Client { return t.GetClientByName(name) })
+}

@@ -133,7 +133,7 @@ func (i *interaction) partyMethods() methods {
 	}
 	if maps, ok := i.player().(MapHost); ok {
 		h["warpParty"] = append(h["warpParty"], func(mapID int32, portal string) {
-			id := int32(0) // of the first portal, if there is none of that name
+			id := int32(0)
 			if where := maps.WarpMap(mapID); where == nil {
 				panic("there is no such map")
 			} else if to := where.Portal(portal); to != nil {
@@ -142,5 +142,60 @@ func (i *interaction) partyMethods() methods {
 			here(mapID, id)
 		})
 	}
+
+	// giveCharacterExp gives exp to a specific character.
+	// Port of AbstractPlayerInteraction.java giveCharacterExp.
+	h["giveCharacterExp"] = []any{func(amount int32, chr charRef) {
+		if chr.Client == nil {
+			return
+		}
+		chr.Player.GainExp(amount)
+	}}
+
+	// givePartyExp gives exp to all members of a party.
+	// Port of AbstractPlayerInteraction.java givePartyExp.
+	h["givePartyExp"] = []any{func(amount int32, party partyRef) {
+		if party.Party == nil {
+			return
+		}
+		for _, member := range party.Members {
+			if member.Online && member.Client != nil {
+				member.Client.Player.GainExp(amount)
+			}
+		}
+	}}
+
+	// givePartyItems gives or removes items from all party members.
+	// Port of AbstractPlayerInteraction.java givePartyItems.
+	h["givePartyItems"] = []any{func(id int32, quantity int16, party partyRef) {
+		if party.Party == nil {
+			return
+		}
+		for _, member := range party.Members {
+			if member.Online && member.Client != nil {
+				if quantity >= 0 {
+					i2 := &interaction{manager: i.manager, client: member.Client}
+					i2.gainItem(id, quantity, false, true, -1)
+				} else {
+					i2 := &interaction{manager: i.manager, client: member.Client}
+					i2.removeAll(id)
+				}
+			}
+		}
+	}}
+
+	// removeFromParty removes all items of the given ID from all party members.
+	// Port of AbstractPlayerInteraction.java removeFromParty.
+	h["removeFromParty"] = []any{func(id int32, party partyRef) {
+		if party.Party == nil {
+			return
+		}
+		for _, member := range party.Members {
+			if member.Online && member.Client != nil {
+				(&interaction{manager: i.manager, client: member.Client}).removeAll(id)
+			}
+		}
+	}}
+
 	return h
 }
