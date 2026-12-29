@@ -82,18 +82,37 @@ func (i *interaction) playerMethods() methods {
 	if host, ok := p.(StorageHost); ok {
 		h["getStorage"] = []any{func() handle { return host.Storage().handle() }}
 	}
+	h["getAbstractPlayerInteraction"] = []any{func() handle { return handle{methods: i.methods()} }}
+	if user, ok := p.(ItemUser); ok {
+		// Port of cancelEffect(int).
+		h["cancelEffect"] = []any{user.CancelItem}
+	}
+	if host, ok := p.(Respawner); ok {
+		// Port of respawn(int) and respawn(EventInstanceManager, int).
+		h["respawn"] = []any{
+			func(to int32) { host.Respawn(to) },
+			func(in eventRef, to int32) {
+				in.Unregister(i.client)
+				host.Respawn(to)
+			},
+		}
+	}
 	if host, ok := p.(Positioned); ok {
 		h["getPosition"] = []any{func() handle { return pointHandle(host.Position()) }}
 	}
 	return h
 }
 
+// Respawner is a Player whose death can be undone. Respawn is client/Character.java
+// respawn, after the event: to that map, with 50 HP.
+type Respawner interface{ Respawn(mapID int32) }
+
 // playerNotPorted is what scripts call on a Character that needs more than a Player has.
 var playerNotPorted = []string{
 	"getMap", "getPosition", "getWarpMap",
 	"addDojoPointsByMap", "canHold", "getBuffSource", "changeJob", "countItem", "disbandGuild",
 	"enteredScript", "forceUpdateItem", "gainAriantPoints", "gainExp",
-	"genericGuildMessage", "getAbstractPlayerInteraction", "getAriantColiseum",
+	"genericGuildMessage", "getAriantColiseum",
 	"getAriantPoints", "getBuddylist", "getCashShop", "getDojoPoints",
 	"getDojoStage", "getEventInstance", "getEvents", "getExp", "getExpRate", "getFace",
 	"getFamilyEntry", "getFestivalPoints", "getFinishedDojoTutorial", "getGuild",

@@ -22,7 +22,7 @@ import (
 
 // changing refuses if it is not a quest's or a reactor's script that wants something changed.
 func (t *npcTalk) changing() {
-	if !t.reacting && !t.portaling && t.game().scripts.QuestConversation(t.client) == nil {
+	if !t.reacting && !t.portaling && !t.eventing && t.game().scripts.QuestConversation(t.client) == nil {
 		t.refuse()
 	}
 }
@@ -560,13 +560,6 @@ func (t *npcTalk) ResetPartyDojoEnergy() {
 			}
 		}
 	}
-}
-
-// StartDungeonInstance checks if a mini-dungeon instance can be started.
-// Port of AbstractPlayerInteraction.java startDungeonInstance.
-func (t *npcTalk) StartDungeonInstance(dungeonID int32) bool {
-	// Mini-dungeons are not ported yet. Return false to indicate failure.
-	return false
 }
 
 // GuildMessage sends a message to the player's guild.

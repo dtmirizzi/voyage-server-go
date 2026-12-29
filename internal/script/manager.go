@@ -28,6 +28,21 @@ type Loader struct {
 	ScriptsDir string
 }
 
+// names lists the scripts of a folder of the server's own, without their ".js".
+func (l Loader) names(folder string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(l.ScriptsDir, folder))
+	if err != nil {
+		return nil, fmt.Errorf("scripts of %s: %w", folder, err)
+	}
+	var names []string
+	for _, e := range entries {
+		if name, ok := strings.CutSuffix(e.Name(), ".js"); ok && !e.IsDir() {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
 // File returns the file that path (such as "npc/1002000.js") is read from, or "" if there
 // is none. Port of scripting/AbstractScriptManager.java scriptFile.
 func (l Loader) File(path string) string {

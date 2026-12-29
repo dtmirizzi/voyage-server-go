@@ -172,7 +172,8 @@ func (s *session) acceptNewYearCard(ctx context.Context, id int32) error {
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()
 	if sender := s.srv.player(s.world, card.SenderID); sender != nil {
-		where := fieldKey{sender.world, sender.channel, sender.now.Load().mapID}
+		v := sender.now.Load()
+		where := fieldKey{sender.world, sender.channel, v.mapID, v.instance}
 		s.srv.onField(where, func(o *member, _ *view) { o.send(shown(sender.id)) })
 		sender.send(chat.ServerNotice(chat.NoticeLightBlue, "[New Year] Your addressee successfully received the New Year card."))
 		got := *card

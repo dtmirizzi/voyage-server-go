@@ -61,6 +61,12 @@ type ItemUser interface {
 	CancelItem(id int32)
 }
 
+// DungeonStarter can take one of the channel's mini-dungeons, and reports false if it is
+// taken. Port of AbstractPlayerInteraction.java startDungeonInstance.
+type DungeonStarter interface {
+	StartDungeonInstance(mapID int32) bool
+}
+
 // Shopper can be shown a shop. OpenShop returns false if there is none of that id.
 type Shopper interface {
 	OpenShop(id int32) bool
@@ -383,6 +389,9 @@ func (i *interaction) extraMethods() methods {
 	}
 	if host, ok := p.(Traveler); ok {
 		h["getJailTimeLeft"] = []any{host.JailTimeLeft}
+	}
+	if host, ok := p.(DungeonStarter); ok {
+		h["startDungeonInstance"] = []any{host.StartDungeonInstance}
 	}
 	if host, ok := p.(MapHost); ok {
 		if _, ok := host.Map().(MobWeakener); ok {

@@ -139,6 +139,10 @@ func introLeadsTo(from, to int32) bool {
 // respawn, without what it does to buffs and safety charms.
 func (s *session) respawn() error {
 	me := s.player
+	// An event may see to its dead itself. Port of the eim in ChangeMapHandler.java.
+	if in := s.eventInstance(); in != nil && !in.RevivePlayer(s.npcTalk().client) {
+		return nil
+	}
 	town := int32(gamemap.MapIDNone)
 	if m := mapData(me.Map); m != nil {
 		town = int32(m.ReturnMap)
@@ -259,10 +263,20 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 		at, portal = *place, firstDoorPortal
 		me.chasing, me.Position = true, at
 	}
+	// The maps are those of the event the player is in now, even if the change takes it
+	// out of the event. Port of client/Character.java getWarpMap, and of changeMapInternal.
+	in := s.eventInstance()
+	number := srv.instanceNumber(in)
+	if in != nil {
+		c := s.npcTalk().client
+		s.eventHook(func() { in.ChangedMap(c, to.ID()) })
+		defer s.eventHook(func() { in.AfterChangedMap(c, to.ID()) })
+	}
 	warp := warpToMap(me, to.ID(), portal, srv.now())
 	from := me.field()
 	me.chasing, me.mapLoaded, me.shop = false, false, nil
 	me.Map, me.Char.MapID, me.Position = to, to.ID(), at
+	me.instance = number
 	me.Foothold = 0 // the stance stays
 	me.placePets()
 	if isFreeMarketRoom(to.ID()) {
@@ -270,18 +284,33 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	}
 	now := srv.viewOf(me)
 	srv.loadField(me.field(), to)
+	srv.attachInstance(me.field())
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	s.send(warp)
-	srv.othersOn(me, from.mapID, func(o *member, _ *view) { o.send(removePlayer(me.Char.ID)) })
+	srv.onField(from, func(o *member, _ *view) {
+		if o != me.member {
+			o.send(removePlayer(me.Char.ID))
+		}
+	})
 	me.member.now.Store(now) // from here on the others see it on the new map
 	srv.releaseMobs(from, me.member)
+	srv.leaveDungeon(me, from)
 	srv.enterMap(me)
+	srv.enterDungeon(me)
 	if partner := srv.partner(me); partner != nil {
 		partner.send(partnerMoved(me.Char.ID, to.ID()))
 	}
 	s.send(movingObstacles(srv.fields[me.field()]))
+	// Port of the clock and the gate in server/maps/MapleMap.java addPlayer.
+	if in := s.eventInstance(); in != nil {
+		if in.IsTimerStarted() {
+			s.send(clockShown(int32(in.TimeLeft() / 1000)))
+		}
+		c := s.npcTalk().client
+		defer in.RecoverOpenedGate(c, to.ID())
+	}
 	return nil
 }
 

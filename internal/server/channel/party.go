@@ -117,6 +117,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 			snap := party.clone()
 			hub.mu.Unlock()
 
+			s.eventPartyLeft(true)
 			me.Char.PartyID = -1
 			for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
 				if m.id != me.Char.ID {
@@ -131,6 +132,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 			snap := party.clone()
 			hub.mu.Unlock()
 
+			s.eventPartyLeft(false)
 			me.Char.PartyID = -1
 			s.send(updatePartyPacket(me.channel, snap, partyOpLeave, targetCopy))
 			for _, m := range s.srv.onlineMembersByIDs(me.world, remainingIDs) {
@@ -250,7 +252,10 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		hub.mu.Unlock()
 
 		if vm, _ := s.srv.findOnlineByID(me.world, cid); vm != nil {
-			vm.session.post(func(pl *Player) { pl.Char.PartyID = -1 })
+			vm.session.post(func(pl *Player) {
+				pl.session.eventPartyLeft(false)
+				pl.Char.PartyID = -1
+			})
 			vm.send(updatePartyPacket(vm.channel, snap, partyOpExpel, victimCopy))
 		}
 		for _, m := range s.srv.onlineMembersByIDs(me.world, remainingIDs) {
@@ -280,6 +285,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
 			m.send(updatePartyPacket(m.channel, snap, partyOpChangeLeader, nlCopy))
 		}
+		s.leaderPassedOn(nlCopy)
 	}
 	return nil
 }

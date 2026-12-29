@@ -9,12 +9,15 @@ import (
 	"log/slog"
 	"net"
 	"runtime/debug"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/crypto"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
@@ -48,6 +51,10 @@ type session struct {
 
 	inbox   chan func(*Player) // what others want done with the player, see post
 	leaving chan struct{}      // closed when nothing more is done from the inbox
+
+	event     atomic.Pointer[script.EventInstance] // the event the player is in
+	eventOnce sync.Once
+	eventSide *script.Client // see eventClient
 
 	enteredMaps map[int32]bool // maps whose onFirstUserEnter ran this session
 	player      *Player        // nil until it entered the world
@@ -102,6 +109,7 @@ func RemoteIP(addr net.Addr) string {
 // Port of net/netty/ServerChannelInitializer.java initPipeline and setUpHandlers.
 func (s *session) run(ctx context.Context) {
 	defer s.close()
+	defer s.srv.ownEvents(s)()
 	// closing the connection is what wakes a blocked read or write
 	stop := context.AfterFunc(ctx, s.close)
 	defer stop()
@@ -595,6 +603,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	if p == nil {
 		return
 	}
+	s.eventLeft(state != database.NotLoggedIn)
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
 	s.player = nil
@@ -614,6 +623,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		s.srv.groups.PartyOnline(p, false)
 		s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
 		s.srv.releaseMobs(p.field(), p.member)
+		s.srv.leaveDungeon(p, p.field())
 		s.srv.tellBuddies(p, -1)
 	}()
 	s.ch.RemovePlayer()

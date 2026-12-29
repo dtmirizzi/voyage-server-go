@@ -17,6 +17,40 @@ type npcKeepers struct {
 	m  map[fieldKey]npcKeeper
 
 	guests map[fieldKey][]mapNPC // those that are not in the map data
+	gone   map[fieldKey][]int32  // the object ids of those of the data that scripts destroyed
+}
+
+// present returns the NPCs that are on a map: those of its data, data, that are still there,
+// and those that scripts added.
+func (k *npcKeepers) present(key fieldKey, data []mapNPC) []mapNPC {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	data = slices.DeleteFunc(data, func(n mapNPC) bool { return slices.Contains(k.gone[key], n.oid) })
+	return append(data, k.guests[key]...)
+}
+
+// destroy takes the NPCs of an id off a map, and returns them.
+func (k *npcKeepers) destroy(key fieldKey, id int32, data []mapNPC) (destroyed []mapNPC) {
+	all := k.present(key, data)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, n := range all {
+		if n.id != id {
+			continue
+		}
+		destroyed = append(destroyed, n)
+		if k.gone == nil {
+			k.gone = make(map[fieldKey][]int32)
+		}
+		k.gone[key] = append(k.gone[key], n.oid)
+		same := func(o mapNPC) bool { return o.oid == n.oid }
+		k.guests[key] = slices.DeleteFunc(k.guests[key], same)
+		if keeper, ok := k.m[key]; ok {
+			keeper.npcs = slices.DeleteFunc(slices.Clone(keeper.npcs), same)
+			k.m[key] = keeper
+		}
+	}
+	return destroyed
 }
 
 type npcKeeper struct {
@@ -36,12 +70,6 @@ func (k *npcKeepers) claim(key fieldKey, m *member, npcs []mapNPC) bool {
 		k.m[key] = npcKeeper{m, npcs}
 	}
 	return k.m[key].who == m
-}
-
-func (k *npcKeepers) guestsOf(key fieldKey) []mapNPC {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return slices.Clone(k.guests[key])
 }
 
 // addNPC adds an NPC that everyone on the map has been shown, and has someone control it.

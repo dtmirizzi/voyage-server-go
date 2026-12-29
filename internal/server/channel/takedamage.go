@@ -187,6 +187,9 @@ func (s *session) onPlayerDead() {
 	me.publishPosition()
 
 	s.cancelAllBuffs() // debuffs and chairs are not ported
+	if in := s.eventInstance(); in != nil {
+		in.PlayerKilled(s.npcTalk().client)
+	}
 
 	// EXP loss on death (Character.java:7532-7553):
 	// Beginners lose 0 EXP; maps with FieldLimitNoExpDecrease lose 0 EXP;

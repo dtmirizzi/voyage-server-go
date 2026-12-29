@@ -80,6 +80,7 @@ func (m *Manager) member(p PartyMember) handle {
 		"getMapId":   {func() int32 { return p.MapID }},
 		"getChannel": {func() int32 { return p.Channel }},
 		"isOnline":   {func() bool { return p.Online }},
+		"isLeader":   {func() bool { return p.Client != nil && p.Client.Player.IsPartyLeader() }},
 		"getPlayer":  {func() handle { return m.character(p.Client) }},
 	}}
 }

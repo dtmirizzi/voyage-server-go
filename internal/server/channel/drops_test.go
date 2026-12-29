@@ -202,7 +202,7 @@ func TestPlayerDrops(t *testing.T) {
 	evan.receiveAll(quietPeriod)
 	g.wait(dropLifetime + time.Second)
 	g.mu.Lock()
-	g.expireDrops(g.fields[fieldKey{0, 1, 1}])
+	g.expireDrops(g.fields[fieldKey{0, 1, 1, 0}])
 	g.mu.Unlock()
 	expectHexes(t, "expired", evan, expired(oid+2), expired(oid+3))
 }
@@ -255,7 +255,7 @@ func TestPickupLimits(t *testing.T) {
 	// One of a kind.
 	evan.receiveAll(quietPeriod)
 	g.mu.Lock()
-	f := g.fields[fieldKey{0, 1, 1}]
+	f := g.fields[fieldKey{0, 1, 1, 0}]
 	d := newDrop(character.NewItem(4000101, 0, 1), 0, 200, g.now())
 	d.kind = dropFree
 	g.addDrop(f, d, packet.Point{}, 0)
@@ -411,7 +411,7 @@ func TestSnailDropInDatabase(t *testing.T) {
 
 	// Snails drop a shell 6 times in 10, so kill some until one does.
 	var shell *drop
-	key := fieldKey{0, 1, 50000}
+	key := fieldKey{0, 1, 50000, 0}
 	for range 40 {
 		var oid int32
 		ts.mu.Lock()

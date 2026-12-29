@@ -76,6 +76,8 @@ type Server struct {
 	open      map[channelKey]bool // the channels being served
 
 	npcKeepers npcKeepers
+	events     eventState
+	dungeons   map[fieldKey]*miniDungeon
 
 	loot  lootTables
 	shops shopCache
@@ -129,6 +131,8 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	srv.log.Info("channel server listening", "world", ch.WorldID(), "channel", ch.ID(), "addr", ln.Addr().String())
 	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
 	defer stop()
+	// the events end when the players have left
+	defer srv.startEvents(ch)()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	srv.setOpen(ch, true)
@@ -174,7 +178,7 @@ func (srv *Server) onMap(p *Player, f func(*member, *view)) { srv.on(p, p.Map.ID
 
 // on is onMap for another map of p's channel.
 func (srv *Server) on(p *Player, mapID int32, f func(*member, *view)) {
-	srv.onField(fieldKey{p.world, p.channel, mapID}, f)
+	srv.onField(fieldKey{p.world, p.channel, mapID, p.instance}, f)
 }
 
 // onField calls f for every player on a map of a channel. srv.mu must be held.
@@ -183,7 +187,7 @@ func (srv *Server) onField(key fieldKey, f func(*member, *view)) {
 		if m.world != key.world || m.channel != key.channel {
 			continue
 		}
-		if v := m.now.Load(); v.mapID == key.mapID {
+		if v := m.now.Load(); v.mapID == key.mapID && v.instance == key.instance {
 			f(m, v)
 		}
 	}

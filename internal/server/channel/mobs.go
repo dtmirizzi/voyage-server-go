@@ -14,6 +14,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/movement"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
@@ -46,7 +47,9 @@ type MobInfo struct {
 	Boss          bool
 	TagColor      byte // of its HP bar, 0 for none
 	TagBackground byte
-	Revives       []int32 // the monsters that take its place when it has died
+	Revives       []int32       // the monsters that take its place when it has died
+	Friendly      bool          // players protect it, and others attack it
+	DropPeriod    time.Duration // between what a friendly one drops
 
 	// Attack and defense, weapon and magic.
 	PADamage, MADamage, PDDamage, MDDamage int32
@@ -81,6 +84,8 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
 		m.Exp, m.Boss = get("exp"), get("boss") > 0
+		m.Friendly = get("damagedByMob") == 1
+		m.DropPeriod = time.Duration(get("dropItemPeriod")) * 10 * time.Second
 		m.Explodes, m.FreeForAll = get("explosiveReward") > 0, get("publicReward") > 0
 		m.PADamage, m.MADamage, m.PDDamage, m.MDDamage = get("PADamage"), get("MADamage"), get("PDDamage"), get("MDDamage")
 		if ban := n.Child("ban"); ban != nil {
@@ -153,21 +158,27 @@ type field struct {
 	moving   []movingPart // in the order they were last changed
 	land     *gamemap.Map
 	lastID   int32
+
+	event                              *script.EventInstance // of an instance's map, or nil
+	events                             *channelEvents
+	noDrops, noSummons, docked, effect bool
 }
 
 type fieldKey struct {
 	world, channel int
 	mapID          int32
+	instance       int32 // see Server.instanceNumber
 }
 
 // spawnPoint is a place where one monster at a time appears.
 // Port of server/life/SpawnPoint.java.
 type spawnPoint struct {
-	life  gamemap.LifeSpawn
-	info  MobInfo
-	at    packet.Point
-	taken bool
-	next  time.Time // not before this
+	life   gamemap.LifeSpawn
+	info   MobInfo
+	at     packet.Point
+	taken  bool
+	denied bool      // closed by a script, see MapleMap.java closeMapSpawnPoints
+	next   time.Time // not before this
 }
 
 // mob is a monster on a map. Port of the fields of server/life/Monster.java that something
@@ -183,6 +194,9 @@ type mob struct {
 	point      *spawnPoint // nil for one that does not come back
 	hurtBy     []hurt      // the players who hit it, in the order they first did
 	anger      []*anger    // at them, the worst first
+
+	dropEvery time.Duration // see dropsForFriends, 0 unless a blow makes it start over
+	nextDrop  time.Time
 }
 
 // loadField makes the field of a map when there is none yet. It may read files, so not while
@@ -236,7 +250,7 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 	}
 }
 
-func (p *Player) field() fieldKey { return fieldKey{p.world, p.channel, p.Map.ID()} }
+func (p *Player) field() fieldKey { return fieldKey{p.world, p.channel, p.Map.ID(), p.instance} }
 
 func standing(at packet.Point, foothold int) movement.Position {
 	return movement.Position{X: at.X, Y: at.Y, Stance: mobStance, Foothold: int16(foothold)}
@@ -244,7 +258,7 @@ func standing(at packet.Point, foothold int) movement.Position {
 
 // Port of server/life/SpawnPoint.java shouldSpawn.
 func (p *spawnPoint) ready(now time.Time) bool {
-	return p.life.MobTime >= 0 && !p.taken && !p.next.After(now)
+	return !p.denied && p.life.MobTime >= 0 && !p.taken && !p.next.After(now)
 }
 
 // mob makes the monster that appears here now. Port of server/life/SpawnPoint.java getMonster.
@@ -266,6 +280,9 @@ func (f *field) add(m *mob) bool {
 	f.lastID++
 	m.oid, m.hp, m.mp = f.lastID, m.info.HP, m.info.MP
 	f.mobs = append(f.mobs, m)
+	if f.event != nil && !m.info.Friendly {
+		f.event.RegisterMonster(m)
+	}
 	return true
 }
 
@@ -305,7 +322,9 @@ func (srv *Server) updateFields(ch *world.Channel) {
 		if key.world != ch.WorldID() || key.channel != ch.ID() {
 			continue
 		}
-		srv.respawnMobs(f)
+		if key.instance == 0 { // the event sees to those of its own maps
+			srv.respawnMobs(f)
+		}
 		srv.expireDrops(f)
 		for _, m := range f.mobs {
 			m.mp = min(m.mp+m.info.Level, m.info.MP)
@@ -319,7 +338,7 @@ func (srv *Server) updateFields(ch *world.Channel) {
 func (srv *Server) respawnMobs(f *field) {
 	players := 0
 	srv.onField(f.key, func(*member, *view) { players++ })
-	if players == 0 {
+	if players == 0 || f.noSummons {
 		return
 	}
 	rate := 0.70 + float64(0.05*float64(min(6, players))) // the conversion rounds it, as Java does
@@ -349,6 +368,7 @@ func (srv *Server) showNewMob(f *field, m *mob) {
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
 	srv.giveMob(f, m)
 	srv.showBossHP(f, m)
+	srv.dropsForFriends(f, m)
 }
 
 // removeMob kills a monster without a killer. Its place is free again after its mobTime, or
@@ -356,10 +376,9 @@ func (srv *Server) showNewMob(f *field, m *mob) {
 // Port of server/maps/MapleMap.java killMonster for no character, and of monsterKilled in
 // server/life/SpawnPoint.java.
 func (srv *Server) removeMob(f *field, m *mob) {
-	f.take(m, srv.now())
-	w := killMob(m.oid, 1)
-	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
-	m.release()
+	if hear := srv.takeMob(f, m); hear != nil {
+		go hear() // srv.mu is held
+	}
 }
 
 // take takes a dead monster off the map, and lets its place have another in time.

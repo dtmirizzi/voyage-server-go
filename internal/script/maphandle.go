@@ -277,6 +277,7 @@ func (m *Manager) mapHandle(where Map) handle {
 			return m.mapHandle(host.ReturnMap())
 		}}
 	}
+	h.extend(shipMethods(where))
 	if areas, ok := where.(MapAreas); ok {
 		h.extend(m.areaMethods(where, areas))
 	}

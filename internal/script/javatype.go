@@ -266,12 +266,3 @@ func ordinal(n int32) string {
 	}
 	return strconv.Itoa(int(n)) + suffix
 }
-
-// partyQuestRecordClass is the Java class client.PartyQuestRecord.
-// Port of client/PartyQuestRecord.java: static methods tried and cleared.
-// The static methods themselves are not ported yet (need area info persistence).
-func partyQuestRecordClass(env javaEnv) javaClass {
-	return javaClass{
-		statics: notPorted([]string{"tried", "cleared"}),
-	}
-}

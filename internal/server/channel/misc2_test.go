@@ -434,7 +434,7 @@ func TestFieldObstacle(t *testing.T) {
 		t.Errorf("hit without an obstacle: %s", got)
 	}
 	p.spouse.receiveAll(quietPeriod)
-	p.moveEnvironment(fieldKey{0, 1, 1}, "trap", 1)
+	p.moveEnvironment(fieldKey{0, 1, 1, 0}, "trap", 1)
 	p.evan.receiveAll(quietPeriod)
 	p.spouse.receiveAll(quietPeriod)
 	hit(5)
@@ -456,7 +456,7 @@ func TestFieldObstacle(t *testing.T) {
 func TestCoconutAndSnowball(t *testing.T) {
 	t.Parallel()
 	p := misc2Duo(t, nil)
-	key := fieldKey{0, 1, 1}
+	key := fieldKey{0, 1, 1, 0}
 	p.startCoconut(key)
 	p.startSnowball(key)
 	p.evan.receiveAll(quietPeriod)

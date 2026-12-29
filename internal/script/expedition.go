@@ -27,6 +27,8 @@ type Expedition struct {
 	Add func(c *Client) string
 	// Ban removes a member for good.
 	Ban func(id int32)
+	// Start ends the registration: server/expeditions/Expedition.java start. It may be nil.
+	Start func()
 }
 
 // ExpeditionMember is an entry of the members of an expedition.

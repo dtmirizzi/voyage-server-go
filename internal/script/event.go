@@ -39,6 +39,12 @@ type EventStart struct {
 	Party      *Party
 	Map        Map
 	Difficulty int32
+	// HasDifficulty tells a party's start with a difficulty from one without.
+	HasDifficulty bool
+	Expedition    *Expedition
+	// Instance and LeaderName are for an instance that exists already, as of a wedding.
+	Instance   *EventInstance
+	LeaderName string
 }
 
 // EventManager is an event that instances can be started of. It is the part of
@@ -60,6 +66,8 @@ type EventManager struct {
 	instances map[string]*EventInstance
 	// Now is used by scheduleAtTimestamp.
 	Now func() time.Time
+
+	script *eventScript // nil without an event runtime
 }
 
 // Property returns a property of the event, or nil if it is not set.
@@ -89,6 +97,10 @@ func (em *EventManager) ScheduleAtTimestamp(methodName string, timestamp int64) 
 	delay := timestamp - now().UnixMilli()
 	if delay < 0 {
 		delay = 0
+	}
+	if em.script != nil {
+		em.script.schedule(methodName, nil, time.Duration(delay)*time.Millisecond)
+		return
 	}
 	// Schedule on the event manager's own timer - stored as a goroutine
 	em.mu.Lock()
@@ -147,6 +159,20 @@ type EventHooks struct {
 	// function's whole argument list, as in Java, and the instance is not added.
 	// It is never called with a lock held, but may be called while a script runs.
 	Invoke func(function string, in *EventInstance, player *Client, args ...any)
+
+	// The rest may be nil.
+
+	// Query is Invoke for a function whose result counts.
+	Query func(function string, in *EventInstance, player *Client, args ...any) any
+	// Adopt returns the player of a Client as one that the event may keep and use from
+	// any goroutine.
+	Adopt func(*Client) *Client
+	// Disposed is told that the instance has ended, and Cleared that it is won. With
+	// them the server takes the instance's name away when it sees fit; without, at once.
+	Disposed, Cleared func(*EventInstance)
+	// Record keeps the player's record of a party quest: it was tried, or cleared that
+	// long after it started. It reports whether the player had cleared it before.
+	Record func(c *Client, quest int32, cleared bool, took time.Duration) bool
 }
 
 // EventInstance is a running event: its players, maps, timer and state. It is the part of
@@ -189,6 +215,9 @@ type EventInstance struct {
 	killCount map[int32]int32
 	// eventStarted marks whether the event has been started.
 	eventStarted bool
+	// mobs are the monsters of the event that live, by whatever the server knows them as:
+	// EventInstanceManager.java mobs.
+	mobs []any
 }
 
 type eventReward struct {
@@ -252,12 +281,21 @@ func (in *EventInstance) SetLeader(id int32) {
 	in.leader = id
 }
 
+// adopt returns c as the instance keeps it.
+func (in *EventInstance) adopt(c *Client) *Client {
+	if c == nil || in.hooks.Adopt == nil {
+		return c
+	}
+	return in.hooks.Adopt(c)
+}
+
 // Register adds a player, unless they are in it already.
 // Port of EventInstanceManager.java registerPlayer.
 func (in *EventInstance) Register(c *Client) {
 	if c == nil {
 		return
 	}
+	c = in.adopt(c)
 	id := c.Player.ID()
 	in.mu.Lock()
 	if in.disposed || in.players[id] != nil {
@@ -268,6 +306,15 @@ func (in *EventInstance) Register(c *Client) {
 	in.mu.Unlock()
 	setEvent(c, in)
 	in.hooks.Invoke("playerEntry", in, c)
+
+	in.mu.Lock()
+	quest := in.partyQuest
+	in.mu.Unlock()
+	if quest > 0 && in.hooks.Record != nil && in.hooks.Record(c, quest, false, 0) {
+		in.mu.Lock()
+		in.clearedBefore[id] = true
+		in.mu.Unlock()
+	}
 }
 
 func setEvent(c *Client, in *EventInstance) {
@@ -279,6 +326,10 @@ func setEvent(c *Client, in *EventInstance) {
 // Unregister takes a player out, which the event's script asks for when they leave.
 // Port of EventInstanceManager.java unregisterPlayer, without the event's exclusive items.
 func (in *EventInstance) Unregister(c *Client) {
+	if c == nil {
+		return
+	}
+	c = in.adopt(c)
 	in.hooks.Invoke("playerUnregistered", in, c)
 	in.mu.Lock()
 	id := c.Player.ID()
@@ -321,8 +372,22 @@ func (in *EventInstance) SetProperty(key, value string) {
 // though its players are still in it. Port of setEventCleared, without quest points.
 func (in *EventInstance) SetCleared() {
 	in.mu.Lock()
+	quest, took := in.partyQuest, time.Now().UnixMilli()-in.partyQuestStart
+	first := !in.cleared
+	in.mu.Unlock()
+	// The players keep their record of the clear before it counts as cleared.
+	if quest > 0 && first && in.hooks.Record != nil {
+		for _, c := range in.Players() {
+			in.hooks.Record(c, quest, true, time.Duration(took)*time.Millisecond)
+		}
+	}
+	in.mu.Lock()
 	in.cleared = true
 	in.mu.Unlock()
+	if in.hooks.Cleared != nil {
+		in.hooks.Cleared(in)
+		return
+	}
 	in.em.drop(in)
 }
 
@@ -366,7 +431,13 @@ func (in *EventInstance) Dispose() {
 		t.Stop()
 	}
 	in.pending = nil
+	in.mobs = nil
+	clear(in.killCount)
 	in.mu.Unlock()
+	if in.hooks.Disposed != nil {
+		in.hooks.Disposed(in)
+		return
+	}
 	in.em.drop(in)
 }
 
@@ -718,6 +789,7 @@ func setEventRewards(in *EventInstance, level int32, rwds, qtys []int32, exp int
 }
 
 func (in *EventInstance) giveReward(m *Manager, c *Client, level int32) bool {
+	c = in.adopt(c)
 	in.mu.Lock()
 	reward, levels := in.rewards[level], len(in.rewards)
 	in.mu.Unlock()
@@ -808,7 +880,7 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 	wrong := func(mapID int32) { in.showResult(mapID, "quest/party/wrong_kor", "Party1/Failed") }
 	setInt := func(key string, value int32) { in.SetProperty(key, strconv.Itoa(int(value))) }
 	getMap := []any{func(id int32) handle { return m.mapHandle(in.Map(id)) }}
-	return handle{eventRef{in}, notPorted(eventNotPorted).extend(methods{
+	return handle{eventRef{in}, notPorted(eventNotPorted).extend(m.eventLiveMethods(in)).extend(methods{
 		"getMonster": {func(id int32) handle {
 			return handle{mobRef{id}, methods{"getId": {func() int32 { return id }}}}
 		}},
@@ -961,7 +1033,6 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		"isExpeditionTeamLackingNow": {in.IsExpeditionTeamLackingNow},
 		"disposeIfPlayerBelow":       {in.DisposeIfPlayerBelow},
 		"dispatchRaiseQuestMobCount": {in.DispatchRaiseQuestMobCount},
-		"registerMonster":            notPortedOverloads, // needs Monster type
 		"giveEventReward": {
 			func(c charRef) bool { return in.giveReward(m, c.Client, 1) },
 			func(c charRef, level int32) bool { return in.giveReward(m, c.Client, level) },
@@ -1026,6 +1097,9 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 	h["attemptStartGuildInstance"] = notPortedOverloads // needs guild subsystem
 	h["cancel"] = []any{em.Cancel}
 	h["disposeInstance"] = []any{em.DisposeInstance}
+	if em.script != nil {
+		h.extend(m.scriptedEventMethods(em.script))
+	}
 	if em.Start != nil {
 		h["startInstance"] = []any{
 			func(c charRef) bool { return em.Start(EventStart{Lobby: -1, Player: c.Client, Difficulty: 1}) },
@@ -1036,10 +1110,22 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 				return em.Start(EventStart{Lobby: -1, Party: p.Party, Map: where.Map})
 			},
 			func(p partyRef, where mapRef, difficulty int32) bool {
-				return em.Start(EventStart{Lobby: -1, Party: p.Party, Map: where.Map, Difficulty: difficulty})
+				return em.Start(EventStart{Lobby: -1, Party: p.Party, Map: where.Map, Difficulty: difficulty, HasDifficulty: true})
 			},
 			func(lobby int32, p partyRef, where mapRef, difficulty int32) bool {
-				return em.Start(EventStart{Lobby: lobby, Party: p.Party, Map: where.Map, Difficulty: difficulty})
+				return em.Start(EventStart{Lobby: lobby, Party: p.Party, Map: where.Map, Difficulty: difficulty, HasDifficulty: true})
+			},
+			func(e expeditionRef) bool {
+				return em.Start(EventStart{Lobby: -1, Expedition: e.Expedition})
+			},
+			func(lobby int32, e expeditionRef) bool {
+				return em.Start(EventStart{Lobby: lobby, Expedition: e.Expedition})
+			},
+			func(in eventRef, leader string) bool {
+				return em.Start(EventStart{Lobby: -1, Instance: in.EventInstance, LeaderName: leader, Player: m.leaderNamed(em, leader)})
+			},
+			func(in eventRef, leader charRef) bool {
+				return em.Start(EventStart{Lobby: -1, Instance: in.EventInstance, LeaderName: leader.Player.Name(), Player: leader.Client})
 			},
 		}
 	}
@@ -1048,7 +1134,11 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 			if p.Party == nil {
 				return nil
 			}
-			return m.members(em.Eligible(p.online()))
+			picked := em.Eligible(p.online())
+			if em.script != nil {
+				em.script.keepEligible(p.ID, picked)
+			}
+			return m.members(picked)
 		}}
 	}
 	return handle{managerRef{em}, h}
@@ -1083,17 +1173,8 @@ func (i *interaction) eventMethods() methods {
 var (
 	eventNotPorted = []string{
 		"applyEventPlayersSkillBuff", // needs SkillUser interface
-		"changedLeader",              // needs PartyCharacter type
 		"createMapMonitor",           // needs Monster type
 		"dispelAllMonsters",          // needs Monster type
-		"friendlyDamaged",            // needs Monster type
-		"friendlyItemDrop",           // needs Monster type
-		"friendlyKilled",             // needs Monster type
-		"monsterKilled",              // needs Monster type
-		"playerDisconnected",         // needs EventRecallCoordinator
-		"registerExpedition",         // needs Expedition type
-		"reviveMonster",              // needs Monster type
-		"revivePlayer",               // needs Character type for return value
 		"spawnFakeMonster",           // needs Monster type
 	}
 	managerNotPorted = []string{

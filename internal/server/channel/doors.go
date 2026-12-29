@@ -98,7 +98,7 @@ func (s *session) openDoor() (problem string) {
 		}
 	}
 	d := &door{
-		owner: me.Char.ID, area: me.field(), town: fieldKey{me.world, me.channel, to.ID()},
+		owner: me.Char.ID, area: me.field(), town: fieldKey{me.world, me.channel, to.ID(), 0},
 		at: packet.Point{X: int32(at.X), Y: int32(at.Y)}, portal: int32(portal.ID),
 		townAt: packet.Point{X: int32(portal.Pos.X), Y: int32(portal.Pos.Y)}, opened: srv.now(),
 	}

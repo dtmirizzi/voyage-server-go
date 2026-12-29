@@ -138,11 +138,11 @@ func spawnNPC(n mapNPC) *packet.Writer {
 
 // npcsHere returns the NPCs on the player's map.
 func (s *session) npcsHere() []mapNPC {
-	guests := s.srv.npcKeepers.guestsOf(s.player.field())
+	var data []mapNPC
 	if m, ok := s.player.Map.(npcMap); ok {
-		return append(m.npcs(), guests...)
+		data = m.npcs()
 	}
-	return guests
+	return s.srv.npcKeepers.present(s.player.field(), data)
 }
 
 // showNPCs shows the client the NPCs on its map, in the middle of entering it. Who comes first
@@ -180,6 +180,9 @@ type npcTalk struct {
 	cooldown  time.Time // when the last conversation ended
 	reacting  bool      // the script of a reactor is running
 	portaling bool      // going through a portal script (set by enterPortal)
+	eventing  bool      // the script of an event is at work
+	// remote collects what the event must be told once it is done, see eventPlayer.do.
+	remote *[]func()
 
 	// blockedPortals remembers portal script names that are blocked for this player.
 	// A blocked portal cannot be re-entered for 4 hours.

@@ -46,6 +46,7 @@ type Player struct {
 	Quickslots      [8]byte
 
 	Map      MapHandle
+	instance int32 // of the event whose maps the player is on
 	Position packet.Point
 	Stance   int8  // as its last move left it
 	Foothold int16 // the one it stands on, 0 in the air or before its first move

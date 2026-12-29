@@ -58,7 +58,7 @@ func (ts *testServer) fieldOf(t *testing.T, mapID int32, f func(*field)) {
 	t.Helper()
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
-	field := ts.fields[fieldKey{0, 1, mapID}]
+	field := ts.fields[fieldKey{0, 1, mapID, 0}]
 	if field == nil {
 		t.Fatalf("map %d has no field", mapID)
 	}
@@ -343,7 +343,7 @@ func TestMobRespawnCount(t *testing.T) {
 		{1, 4, 500, 3}, {1, 20, 500, 15}, {2, 20, 500, 16}, {6, 20, 500, 20}, {9, 20, 500, 20}, {6, 20, 7, 7}, {6, 20, -1, 20},
 	} {
 		srv := New(DefaultConfig(), nil, nil, fakeData{}, nil, discard)
-		f := &field{key: fieldKey{0, 1, 1}, capacity: tt.capacity}
+		f := &field{key: fieldKey{0, 1, 1, 0}, capacity: tt.capacity}
 		for range tt.places {
 			f.points = append(f.points, &spawnPoint{life: snail(0, 0)})
 		}

@@ -42,6 +42,7 @@ type array []any
 
 func (l list) methods() methods {
 	return methods{
+		"toArray": {func() array { return array(l) }},
 		"size":    {func() int32 { return int32(len(l)) }},
 		"isEmpty": {func() bool { return len(l) == 0 }},
 		"get": {func(n int32) any {

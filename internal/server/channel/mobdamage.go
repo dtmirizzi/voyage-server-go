@@ -8,6 +8,7 @@ import (
 
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // Players hurting monsters, and what they get for killing them.
@@ -38,6 +39,7 @@ type reward struct {
 	share    float32 // of exp, before the player's level is looked at
 	white    bool    // the exp is shown in white: it did a good part of the work
 	loot     *loot   // what the monster drops, instead of all that but killer
+	after    func()  // what its event hears, instead of all of that
 }
 
 // hitMobs hurts the monsters of an attack that are on the map, and returns what those who
@@ -116,10 +118,16 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 		}
 	})
 	rewards := srv.rewardsFor(f, m, p)
+	if hear := srv.eventMonsterGone(f, m, p); hear != nil {
+		rewards = append(rewards, reward{after: hear})
+	}
 	srv.reviveLater(f, m)
 	m.release()
 	w := killMob(m.oid, animation)
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
+	if f.noDrops {
+		return rewards
+	}
 	return append(rewards, reward{killer: p, loot: srv.lootOf(f, m, p, delay)})
 }
 
@@ -161,6 +169,10 @@ func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
 // give gives a player its reward, in its own time if it is not the one that is calling.
 // srv.mu must not be held.
 func (r reward) give() {
+	if r.after != nil {
+		r.after()
+		return
+	}
 	if r.loot != nil {
 		r.loot.drop(r.killer)
 		return
@@ -234,8 +246,10 @@ func (srv *Server) reviveLater(f *field, dead *mob) {
 			}
 			m := &mob{id: id, info: info, at: dead.at}
 			m.at.Stance = mobStance
+			var hear func()
 			srv.mu.Lock()
 			if f.add(m) {
+				hear = srv.eventHears(f, m, (*script.Manager).ReviveMonster)
 				srv.showNewMob(f, m)
 				srv.onField(f.key, func(o *member, _ *view) {
 					if o == controller {
@@ -244,6 +258,9 @@ func (srv *Server) reviveLater(f *field, dead *mob) {
 				})
 			}
 			srv.mu.Unlock()
+			if hear != nil {
+				hear()
+			}
 		}
 	})
 }

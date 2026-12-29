@@ -10,6 +10,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // onMob calls f with a monster of the player's map, if it is there, holding srv.mu.
@@ -154,7 +155,7 @@ var friendlyDeaths = map[int32]string{
 const snowmanDeath = "The Snowman has melted on the heat of the battle."
 
 // handleMobHitsFriend is for a monster that hits one that players protect.
-// Port of net/server/channel/handlers/MobDamageMobFriendlyHandler.java, without events.
+// Port of net/server/channel/handlers/MobDamageMobFriendlyHandler.java.
 func (s *session) handleMobHitsFriend(p *packet.Reader) {
 	attacker := p.ReadInt()
 	p.Skip(4)
@@ -176,6 +177,12 @@ func (s *session) handleMobHitsFriend(p *packet.Reader) {
 			rewards = slices.DeleteFunc(s.srv.killMobBy(f, m, s.player, 1, 0), func(r reward) bool { return r.loot != nil })
 		} else {
 			m.hp = left
+			if m.dropEvery > 0 { // Monster.java restartItemDrop
+				m.nextDrop = s.srv.now().Add(m.dropEvery)
+			}
+			if hear := s.srv.eventHears(f, m, (*script.Manager).FriendlyDamaged); hear != nil {
+				rewards = append(rewards, reward{after: hear})
+			}
 		}
 		everyone(damageMob(to, 1, damage, left, m.info.HP))
 	})

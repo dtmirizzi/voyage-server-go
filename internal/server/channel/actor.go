@@ -62,6 +62,7 @@ type member struct {
 // published.
 type view struct {
 	mapID      int32
+	instance   int32 // of the event whose maps it is on, 0 for the channel's own
 	position   packet.Point
 	stance     int8
 	foothold   int16
@@ -115,6 +116,7 @@ func (p *Player) publishPosition() {
 
 func (p *Player) place(v *view) {
 	v.mapID, v.position, v.stance, v.foothold = p.Map.ID(), p.Position, p.Stance, p.Foothold
+	v.instance = p.instance
 	v.dead = p.Char.HP <= 0
 }
 
