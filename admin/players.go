@@ -445,7 +445,7 @@ func nameIn(body map[string]any) (string, error) {
 	name, _ := body["name"].(string)
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 13 {
-		return "", fmt.Errorf("Which character?")
+		return "", wireError("Which character?")
 	}
 	return name, nil
 }

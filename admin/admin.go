@@ -88,10 +88,10 @@ type LiveCharacter struct {
 
 // StatusInfo is the live part of GET /api/status.
 type StatusInfo struct {
-	Online   bool
-	Since    time.Time
-	Worlds   []WorldStatus
-	Memory   map[string]int64 // "used", "max"
+	Online bool
+	Since  time.Time
+	Worlds []WorldStatus
+	Memory map[string]int64 // "used", "max"
 }
 
 // WorldStatus is one world entry of /api/status.
@@ -110,18 +110,18 @@ type ChannelStatus struct {
 
 // Server is the admin HTTP server.  Port of net/server/admin/AdminServer.java.
 type Server struct {
-	cfg    Config
-	db     *sql.DB
-	tokens *Tokens
-	rt     Runtime
-	log    *slog.Logger
+	cfg     Config
+	db      *sql.DB
+	tokens  *Tokens
+	rt      Runtime
+	log     *slog.Logger
 	started time.Time
 
-	mu       sync.Mutex
-	sessions map[string]time.Time
+	mu         sync.Mutex
+	sessions   map[string]time.Time
 	adminFails map[string]failRec
 	botFails   map[string]failRec
-	logs     []logLine
+	logs       []logLine
 }
 
 type failRec struct {
@@ -165,8 +165,8 @@ func (s *Server) Start(ctx context.Context) error {
 		return nil
 	}
 	srv := &http.Server{
-		Addr:         s.Addr(),
-		Handler:      s.Handler(),
+		Addr:              s.Addr(),
+		Handler:           s.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errCh := make(chan error, 1)
@@ -237,14 +237,14 @@ func readBody(r *http.Request) (map[string]any, error) {
 		return nil, err
 	}
 	if len(raw) > bodyMax {
-		return nil, errors.New("That is too much to send.")
+		return nil, wireError("That is too much to send.")
 	}
 	if len(raw) == 0 {
 		return map[string]any{}, nil
 	}
 	var m map[string]any
 	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
-		return nil, errors.New("That is not something to do.")
+		return nil, wireError("That is not something to do.")
 	}
 	return m, nil
 }
@@ -325,3 +325,9 @@ func (s *Server) appendLog(level, text string) logLine {
 	}
 	return l
 }
+
+// wireError carries a verbatim message for the API response (Java's exact text),
+// without Go's error-string style constraints.
+type wireError string
+
+func (e wireError) Error() string { return string(e) }

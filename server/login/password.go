@@ -175,7 +175,6 @@ func (s *session) login(ctx context.Context, name, password, hwid string) (int, 
 		return loginAlreadyIn, nil
 	}
 
-	match := passwordWrong
 	if account.Bot {
 		if s.srv.cfg.BotTokens != nil && s.srv.cfg.BotTokens.Use(account.ID, password) {
 			s.hwid = hwid
@@ -186,7 +185,8 @@ func (s *session) login(ctx context.Context, name, password, hwid string) (int, 
 		s.hwid = hwid
 		return loginWrongPassword, nil
 	}
-	if match, err = checkPassword(account.Password, password); err != nil {
+	match, err := checkPassword(account.Password, password)
+	if err != nil {
 		return 0, err
 	}
 	switch {

@@ -9,9 +9,9 @@ import (
 
 // fakeBotTokens implements the BotTokens interface for testing.
 type fakeBotTokens struct {
-	mu    sync.Mutex
-	m     map[int32]string // accountID → valid token
-	used  map[int32]int    // accountID → count of Use calls
+	mu   sync.Mutex
+	m    map[int32]string // accountID → valid token
+	used map[int32]int    // accountID → count of Use calls
 }
 
 func newFakeBotTokens() *fakeBotTokens {

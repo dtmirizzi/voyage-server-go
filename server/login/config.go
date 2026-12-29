@@ -72,7 +72,9 @@ type Config struct {
 	ClientKey           string // CLIENT_KEY
 
 	// BotTokens verifies a one-use bot token. Port of BotApi.useToken in Java.
-	BotTokens interface{ Use(accountID int32, token string) bool }
+	BotTokens interface {
+		Use(accountID int32, token string) bool
+	}
 }
 
 // DefaultConfig returns the values of the Java server's config.yaml.

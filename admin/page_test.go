@@ -114,8 +114,9 @@ func TestSessionFlow(t *testing.T) {
 	}
 	res.Body.Close()
 
-	// --- 5 failures -> 429 ---
-	for i := 0; i < 4; i++ {
+	// Java's lockout: 5 failed tries (401 each), then 429 while locked — even with
+	// the right password, until LOCK_MS passes.  AdminServer.login.
+	for i := 0; i < 3; i++ { // one wrong try already above -> 4 so far
 		req, _ = http.NewRequest("POST", ts.URL+"/api/login", bodyReader(`{"password":"wrong"}`))
 		req.Header.Set("X-Voyage-Admin", "1")
 		res, err = client.Do(req)
@@ -124,16 +125,36 @@ func TestSessionFlow(t *testing.T) {
 		}
 		res.Body.Close()
 	}
-	req, _ = http.NewRequest("POST", ts.URL+"/api/login", bodyReader(`{"password":"wrong"}`))
+	// 5th failure -> 401 (lock takes effect after recording it), 6th -> 429.
+	for _, want := range []int{401, 429} {
+		req, _ = http.NewRequest("POST", ts.URL+"/api/login", bodyReader(`{"password":"wrong"}`))
+		req.Header.Set("X-Voyage-Admin", "1")
+		res, err = client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != want {
+			t.Errorf("status %d: got %d, want %d", want, res.StatusCode, want)
+		}
+		res.Body.Close()
+	}
+	// While locked, even the right password is refused.
+	req, _ = http.NewRequest("POST", ts.URL+"/api/login", bodyReader(`{"password":"testpass"}`))
 	req.Header.Set("X-Voyage-Admin", "1")
 	res, err = client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.StatusCode != 429 {
-		t.Errorf("after 5 failures: got %d, want 429", res.StatusCode)
+		t.Errorf("locked with right password: got %d, want 429", res.StatusCode)
 	}
 	res.Body.Close()
+
+	// Fresh server (lock cleared) for the successful login flow.
+	s2 := New(s.cfg, s.db, s.tokens, nil, s.log)
+	ts2 := httptest.NewServer(s2.Handler())
+	defer ts2.Close()
+	ts = ts2
 
 	// --- Correct password -> 200 + cookie ---
 	req, _ = http.NewRequest("POST", ts.URL+"/api/login", bodyReader(`{"password":"testpass"}`))

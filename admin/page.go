@@ -21,11 +21,9 @@ import (
 // serveStatic answers non-/api/ requests with the admin page's assets.
 // Port of AdminServer.handle for non-/api/ paths.
 func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
-	name := r.URL.Path
-	if name == "/" {
-		name = "/index.html"
-	} else {
-		name = strings.TrimPrefix(name, "/")
+	name := strings.TrimPrefix(r.URL.Path, "/")
+	if name == "" {
+		name = "index.html"
 	}
 
 	// Must match ^[a-z]+\.(html|js|css)$
