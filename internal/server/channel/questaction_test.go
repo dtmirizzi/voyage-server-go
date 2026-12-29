@@ -614,7 +614,7 @@ func TestQuestScriptGaps(t *testing.T) {
 		q.client = &script.Client{Player: q.npcTalk, Sink: q.npcTalk}
 		q.do(questAt(questScriptStart, 104, packet.Point{}), want...)
 	}
-	for _, missing := range []string{"qm.saveLocation('X')", "Java.type('client.Family')"} {
+	for _, missing := range []string{"qm.blockPortal()", "Java.type('client.Family')"} {
 		run("function start() { qm.gainMeso(5); "+missing+"; }", pinkText(cannotYet), enabled)
 	}
 	run("function start() { /* qm.teachSkill() */ qm.gainMeso(5); qm.dispose(); // qm.warpMap(1)\n}",
