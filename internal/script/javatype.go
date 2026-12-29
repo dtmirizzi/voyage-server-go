@@ -107,6 +107,8 @@ var javaClasses = map[string]func(javaEnv) javaClass{
 	"net.server.guild.Guild":                            guildClass,
 	// The class of an array, which only Java.to takes.
 	"net.server.world.PartyCharacter[]": func(javaEnv) javaClass { return javaClass{} },
+	"java.util.ArrayList":               arrayListClass,
+	"server.life.BalrogFight":           balrogFightClass,
 	"server.ItemInformationProvider":    itemInformationClass,
 	"server.ShopFactory":                shopFactoryClass,
 	"server.expeditions.ExpeditionType": expeditionTypeClass,
@@ -140,6 +142,10 @@ func installJava(vm *goja.Runtime, env javaEnv) error {
 	// Java.to makes a Java array of a JavaScript one. Scripts return it to Go, which takes
 	// the JavaScript array as it is.
 	if err := java.Set("to", func(array, _ goja.Value) goja.Value { return array }); err != nil {
+		return err
+	}
+	// Java.from makes a JavaScript array of a Java one, which toArray() has made already.
+	if err := java.Set("from", func(array goja.Value) goja.Value { return array }); err != nil {
 		return err
 	}
 	if err := vm.Set("Java", java); err != nil {

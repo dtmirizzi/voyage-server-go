@@ -106,10 +106,13 @@ func (m *Manager) scriptedEventMethods(es *eventScript) methods {
 			}
 		}},
 	}
+	if numbered, ok := world.(WorldNumbered); ok {
+		channel["getWorld"] = []any{numbered.WorldID}
+	}
 	after := func(function string, in *EventInstance, milliseconds int64) handle {
 		return es.schedule(function, in, time.Duration(milliseconds)*time.Millisecond)
 	}
-	return methods{
+	h := methods{
 		"newInstance":      {func(name string) handle { return m.eventHandle(es.newInstance(name)) }},
 		"getChannelServer": {func() methods { return channel }},
 		"getMonster":       {monsterHandle},
@@ -123,6 +126,12 @@ func (m *Manager) scriptedEventMethods(es *eventScript) methods {
 		"completeQuest": {func(c charRef, quest, npc int32) { c.Player.ForceCompleteQuest(quest, npc) }},
 		"startQuest":    {func(c charRef, quest, npc int32) { c.Player.ForceStartQuest(quest, npc) }},
 	}
+	h["newMarriage"] = []any{func(name string) handle {
+		in := es.newInstance(name)
+		in.marriage = true
+		return m.eventHandle(in)
+	}}
+	return h.extend(es.queueMethods())
 }
 
 // leaderNamed is the player of that name on the event's channel, or nil.

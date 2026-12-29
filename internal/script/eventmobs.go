@@ -39,7 +39,11 @@ func (m *Manager) MonsterKilled(in *EventInstance, mob EventMob, hasKiller bool)
 		in.mobs = slices.Delete(in.mobs, i, i+1)
 	}
 	started, last := in.eventStarted, len(in.mobs) == 0
+	expedition := in.expedition
 	in.mu.Unlock()
+	if expedition != nil && expedition.BossKilled != nil && hasKiller {
+		expedition.BossKilled(mob.ID)
+	}
 	if !started {
 		return
 	}

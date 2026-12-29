@@ -76,8 +76,13 @@ func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32, delay int1
 		return nil
 	}
 	damage = min(damage, m.hp)
-	m.hp -= damage
+	if !m.hpHeld {
+		m.hp -= damage
+	}
 	m.addHurt(p.Char.ID, int64(damage))
+	if m.fight != nil {
+		m.fight.partDamaged(m, p, damage)
+	}
 	switch {
 	case m.hasBossBar():
 		p.member.boss, p.member.bossAt = m, srv.now()
@@ -126,7 +131,7 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 	w := killMob(m.oid, animation)
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
 	srv.armKilled(f, m)
-	if f.noDrops {
+	if f.noDrops || m.noDrops {
 		return rewards
 	}
 	return append(rewards, reward{killer: p, loot: srv.lootOf(f, m, p, delay)})
@@ -137,7 +142,7 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 // Port of server/life/Monster.java distributeExperience, isWhiteExpGain and
 // calcExperienceStandDevThreshold for players without a party.
 func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
-	expPerDamage := float32(m.info.Exp) / float32(m.info.HP)
+	expPerDamage := float32(m.info.Exp) / float32(int64(m.info.HP)+m.healed)
 	var ratios []float32
 	for _, h := range m.hurtBy {
 		srv.onField(f.key, func(o *member, _ *view) {
@@ -149,7 +154,7 @@ func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
 				r.killer = p
 			}
 			rewards = append(rewards, r)
-			ratios = append(ratios, float32(h.damage)/float32(m.info.HP))
+			ratios = append(ratios, float32(h.damage)/float32(int64(m.info.HP)+m.healed))
 		})
 	}
 	average, spread := float32(0), float32(0)
@@ -246,6 +251,7 @@ func (srv *Server) reviveLater(f *field, dead *mob) {
 				continue
 			}
 			m := &mob{id: id, info: info, at: dead.at}
+			m.noDrops = dead.noDrops
 			m.at.Stance = mobStance
 			var hear func()
 			srv.mu.Lock()
@@ -267,7 +273,7 @@ func (srv *Server) reviveLater(f *field, dead *mob) {
 }
 
 // hasBossBar is the port of server/life/Monster.java hasBossHPBar.
-func (m *mob) hasBossBar() bool { return m.info.Boss && m.info.TagColor > 0 }
+func (m *mob) hasBossBar() bool { return !m.barHidden && m.info.Boss && m.info.TagColor > 0 }
 
 // showBossHP shows a boss's HP to everyone on the map, except those who saw another boss's a
 // moment ago. Java also hides the scrolling message at the top, which is in the way.

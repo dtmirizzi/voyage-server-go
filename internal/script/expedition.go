@@ -29,6 +29,20 @@ type Expedition struct {
 	Ban func(id int32)
 	// Start ends the registration: server/expeditions/Expedition.java start. It may be nil.
 	Start func()
+	// The rest may be nil on a channel that does not have it.
+
+	// Active are the members who are online.
+	Active []*Client
+	// AddInt is addMemberInt: 0 if the player is registered, 1 if registration has closed,
+	// 2 if the player is banned and 3 if it is full.
+	AddInt func(c *Client) int32
+	// Property and SetProperty keep what a script notes about it.
+	Property    func(key string) (string, bool)
+	SetProperty func(key, value string)
+	// BossKilled is monsterKilled, for its log.
+	BossKilled func(mobID int32)
+	// Dispose is dispose and removeChannelExpedition, when its event is over.
+	Dispose func(cleared bool)
 }
 
 // ExpeditionMember is an entry of the members of an expedition.
@@ -50,9 +64,33 @@ func (m *Manager) expeditionHandle(e *Expedition) handle {
 	}
 	isLeader := func(c *Client) bool { return c != nil && e.Leader.Player.ID() == c.Player.ID() }
 	h := notPorted([]string{
-		"addMemberInt", "getActiveMembers", "getMembers", "getProperty", "setProperty", "start",
-		"warpExpeditionTeam",
+		"addMemberInt", "getProperty", "setProperty", "start",
 	}).extend(methods{
+		"getActiveMembers": {func() list {
+			var all list
+			for _, c := range e.Active {
+				all = append(all, m.character(c))
+			}
+			return all
+		}},
+		// only its size is asked for, and it is a Map
+		"getMembers": {func() methods {
+			return methods{"size": {func() int32 { return int32(len(e.Members)) }}}
+		}},
+		"warpExpeditionTeam": {
+			func(to int32) {
+				for _, c := range e.Active {
+					c.Player.ChangeMap(to)
+				}
+			},
+			func(from, to int32) {
+				for _, c := range e.Active {
+					if c.Player.MapID() == from {
+						c.Player.ChangeMap(to)
+					}
+				}
+			},
+		},
 		"getLeader":     {func() handle { return m.character(e.Leader) }},
 		"isLeader":      {func(c charRef) bool { return isLeader(c.Client) }},
 		"isRegistering": {func() bool { return e.Registering }},
@@ -79,6 +117,21 @@ func (m *Manager) expeditionHandle(e *Expedition) handle {
 			return all
 		}},
 	})
+	if e.AddInt != nil {
+		h["addMemberInt"] = []any{func(c charRef) int32 { return e.AddInt(c.Client) }}
+	}
+	if e.Property != nil && e.SetProperty != nil {
+		h["getProperty"] = []any{func(key string) any {
+			if value, ok := e.Property(key); ok {
+				return value
+			}
+			return nil
+		}}
+		h["setProperty"] = []any{e.SetProperty}
+	}
+	if e.Start != nil {
+		h["start"] = []any{e.Start}
+	}
 	return handle{expeditionRef{e}, h}
 }
 

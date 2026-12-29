@@ -147,7 +147,8 @@ type MapObject struct {
 	ID       int32 // the monster's, NPC's, reactor's or item's id
 	Name     string
 	Position Point
-	State    int8 // of a reactor
+	State    int8  // of a reactor
+	HP       int32 // of a monster
 }
 
 // mapRef, pointRef and itemRef are the parameters of methods that take a map, a position
@@ -296,6 +297,7 @@ func (m *Manager) mapHandle(where Map) handle {
 		h.extend(changerMethods(where, change))
 	}
 	h.extend(shipMethods(where))
+	m.tendedMapMethods(where, h)
 	return handle{mapRef{where}, h}
 }
 
@@ -362,7 +364,17 @@ func changerMethods(where Map, change MapChanger) methods {
 		"killAllMonsters": {change.KillAllMonsters},
 		"spawnMonsterOnGroundBelow": {
 			func(id, x, y int32) { change.SpawnMonster(id, Point{x, y}) },
-			func(mob mobRef, at pointRef) { change.SpawnMonster(mob.id, at.Point) },
+			func(mob mobRef, at pointRef) {
+				if mob.options != nil && mob.options.noDrops {
+					tender, ok := where.(MonsterTender)
+					if !ok {
+						panic("this method is not ported yet")
+					}
+					tender.SpawnMonsterNoDrops(mob.id, at.Point)
+					return
+				}
+				change.SpawnMonster(mob.id, at.Point)
+			},
 		},
 		"destroyNPC":  {change.DestroyNPC},
 		"toggleDrops": {change.ToggleDrops},
@@ -443,11 +455,20 @@ func objectHandle(where Map, kind ObjectKind, o MapObject) handle {
 		"getPosition": {func() handle { return pointHandle(o.Position) }},
 	}
 	switch kind {
+	case Monsters:
+		h["getHp"] = []any{func() int32 { return o.HP }}
+		if tender, ok := where.(MonsterTender); ok {
+			h["heal"] = []any{func(hp, mp int32) { tender.HealMonster(o.OID, hp, mp) }}
+		}
 	case Items:
 		delete(h, "getId") // MapItem.java has only getItemId
 		h["getItemId"] = []any{func() int32 { return o.ID }}
 	case Reactors:
 		h["getState"] = []any{func() int8 { return o.State }}
+		if mover, ok := where.(ReactorMover); ok {
+			h["setState"] = []any{func(state int8) { mover.SetReactorState(o.OID, state) }}
+			h["setEventState"] = []any{func(state int8) { mover.SetReactorEventState(o.OID, state) }}
+		}
 		h["hitReactor"], h["forceHitReactor"] = notPortedOverloads, notPortedOverloads
 		h["delayedHitReactor"] = notPortedOverloads
 		if change, ok := where.(MapChanger); ok {
@@ -512,7 +533,13 @@ func (i *interaction) mapMethods() methods {
 // first two take objects that scripts can only make with Java classes, but for an overload
 // of the second.
 // mobRef is the parameter of methods that take a Monster that is on no map yet.
-type mobRef struct{ id int32 }
+type mobRef struct {
+	id      int32
+	options *mobOptions
+}
+
+// mobOptions is what scripts have changed of a monster before it is on a map.
+type mobOptions struct{ noDrops bool }
 
 var mapNotPorted = []string{
 	"broadcastMessage", "spawnMonsterOnGroundBelow",

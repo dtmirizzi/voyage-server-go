@@ -81,7 +81,21 @@ func (m *Manager) member(p PartyMember) handle {
 		"getChannel": {func() int32 { return p.Channel }},
 		"isOnline":   {func() bool { return p.Online }},
 		"isLeader":   {func() bool { return p.Client != nil && p.Client.Player.IsPartyLeader() }},
-		"getPlayer":  {func() handle { return m.character(p.Client) }},
+		// Port of client/Character.java getJobType through PartyCharacter.
+		"getJobType": {func() int32 { return p.JobID / 1000 }},
+		// PartyCharacter.getGuildId asks the character, so someone who is away has none to ask.
+		"getGuildId": {func() int32 {
+			if p.Client != nil {
+				if host, ok := p.Client.Player.(Guilded); ok {
+					if g := host.Guild(); g != nil {
+						return g.ID
+					}
+					return 0
+				}
+			}
+			panic("getGuildId is not ported yet")
+		}},
+		"getPlayer": {func() handle { return m.character(p.Client) }},
 	}}
 }
 

@@ -165,16 +165,27 @@ func (l *liveMap) Broadcast(payload []byte) {
 // WarpEveryone is MapleMap.java warpEveryone: all of them go to a spawn point of the map.
 // It moves players, so only the scripts that may do that can.
 func (l *liveMap) WarpEveryone(mapID int32) {
+	l.warpEveryone(mapID, randomSpawnPoint, func(p script.Player) { p.ChangeMap(mapID) })
+}
+
+// WarpEveryoneTo is warpEveryone to a portal.
+func (l *liveMap) WarpEveryoneTo(mapID, portalID int32) {
+	choose := func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(int(portalID)) }
+	l.warpEveryone(mapID, choose, func(p script.Player) { p.ChangeMapToPortal(mapID, portalID) })
+}
+
+func (l *liveMap) warpEveryone(mapID int32, choose func(*gamemap.Map) *gamemap.Portal, proxy func(script.Player)) {
 	if l.s == nil {
+		// an event's players are proxies that move in their own sessions
 		for _, c := range l.Players() {
-			c.Player.ChangeMap(mapID)
+			proxy(c.Player)
 		}
 		return
 	}
 	l.s.npcTalk().changing()
 	for _, m := range l.members() {
 		warp := func(p *Player) {
-			if err := p.session.changeMap(mapID, randomSpawnPoint); err != nil {
+			if err := p.session.changeMap(mapID, choose); err != nil {
 				p.session.log.Error("could not warp", "map", mapID, "err", err)
 			}
 		}
@@ -256,7 +267,7 @@ func (l *liveMap) Objects(kind script.ObjectKind) (objects []script.MapObject) {
 		switch kind {
 		case script.Monsters:
 			for _, m := range f.mobs {
-				o := script.MapObject{OID: m.oid, ID: m.id, Position: script.Point{X: m.at.X, Y: m.at.Y}}
+				o := script.MapObject{OID: m.oid, ID: m.id, Position: script.Point{X: m.at.X, Y: m.at.Y}, HP: m.hp}
 				if game != nil {
 					o.Name = game.mobName(m.id)
 				}

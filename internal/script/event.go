@@ -215,6 +215,10 @@ type EventInstance struct {
 	killCount map[int32]int32
 	// eventStarted marks whether the event has been started.
 	eventStarted bool
+	// expedition is the one registered, until the event is over.
+	expedition *Expedition
+	// marriage is that of a server/Marriage.java, which newMarriage makes.
+	marriage bool
 	// mobs are the monsters of the event that live, by whatever the server knows them as:
 	// EventInstanceManager.java mobs.
 	mobs []any
@@ -384,6 +388,7 @@ func (in *EventInstance) SetCleared() {
 	in.mu.Lock()
 	in.cleared = true
 	in.mu.Unlock()
+	in.disposeExpedition()
 	if in.hooks.Cleared != nil {
 		in.hooks.Cleared(in)
 		return
@@ -406,6 +411,17 @@ func (in *EventInstance) Cleared() bool {
 	return in.cleared
 }
 
+// disposeExpedition is EventInstanceManager.java disposeExpedition.
+func (in *EventInstance) disposeExpedition() {
+	in.mu.Lock()
+	expedition, cleared := in.expedition, in.cleared
+	in.expedition = nil
+	in.mu.Unlock()
+	if expedition != nil && expedition.Dispose != nil {
+		expedition.Dispose(cleared)
+	}
+}
+
 // Dispose ends the event. Port of EventInstanceManager.java dispose.
 func (in *EventInstance) Dispose() {
 	in.mu.Lock()
@@ -416,6 +432,7 @@ func (in *EventInstance) Dispose() {
 	in.disposed = true // and not only after the call, which could end up here again
 	in.mu.Unlock()
 	in.hooks.Invoke("dispose", in, nil)
+	in.disposeExpedition()
 
 	for _, c := range in.Players() {
 		setEvent(c, nil)
@@ -880,9 +897,13 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 	wrong := func(mapID int32) { in.showResult(mapID, "quest/party/wrong_kor", "Party1/Failed") }
 	setInt := func(key string, value int32) { in.SetProperty(key, strconv.Itoa(int(value))) }
 	getMap := []any{func(id int32) handle { return m.mapHandle(in.Map(id)) }}
-	return handle{eventRef{in}, notPorted(eventNotPorted).extend(m.eventLiveMethods(in)).extend(methods{
+	base := notPorted(eventNotPorted).extend(m.eventLiveMethods(in))
+	if in.marriage {
+		base.extend(in.marriageMethods())
+	}
+	return handle{eventRef{in}, base.extend(methods{
 		"getMonster": {func(id int32) handle {
-			return handle{mobRef{id}, methods{"getId": {func() int32 { return id }}}}
+			return handle{mobRef{id, &mobOptions{}}, methods{"getId": {func() int32 { return id }}}}
 		}},
 		"getName":        {in.Name},
 		"getEm":          {func() handle { return m.managerHandle(in.em) }},

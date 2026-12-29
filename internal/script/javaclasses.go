@@ -152,7 +152,7 @@ func expeditionTypeClass(env javaEnv) javaClass {
 		name                                 string
 		minSize, maxSize, minLevel, maxLevel int32
 	}{
-		{"BALROG_EASY", 3, 30, 50, 255}, {"BALROG_NORMAL", 6, 30, 50, 255}, {"SCARGA", 6, 30, 100, 255},
+		{"BALROG_EASY", 3, 6, 50, 70}, {"BALROG_NORMAL", 6, 30, 50, 255}, {"SCARGA", 6, 30, 100, 255},
 		{"SHOWA", 3, 30, 100, 255}, {"ZAKUM", 6, 30, 50, 255}, {"HORNTAIL", 6, 30, 100, 255},
 		{"CHAOS_ZAKUM", 6, 30, 120, 255}, {"CHAOS_HORNTAIL", 6, 30, 120, 255}, {"ARIANT", 2, 7, 20, 30},
 		{"ARIANT1", 2, 7, 20, 30}, {"ARIANT2", 2, 7, 20, 30}, {"PINKBEAN", 6, 30, 120, 255},
@@ -231,25 +231,30 @@ func lifeFactoryClass(javaEnv) javaClass {
 }
 
 func monsterHandle(id int32) handle {
+	mob := mobRef{id, &mobOptions{}}
 	h := notPorted([]string{
-		"changeDifficulty", "disableDrops", "enableDrops", "getLevel", "getMap", "getPosition",
+		"changeDifficulty", "getLevel", "getMap", "getPosition",
 	}).extend(methods{
-		"getId":   {func() int32 { return id }},
-		"setBoss": {func(boss bool) { /* stored for spawn */ }},
+		"getId":        {func() int32 { return id }},
+		"setBoss":      {func(boss bool) { /* stored for spawn */ }},
+		"disableDrops": {func() { mob.options.noDrops = true }},
+		"enableDrops":  {func() { mob.options.noDrops = false }},
 	})
-	return handle{mobRef{id}, h}
+	return handle{mob, h}
 }
 
 // itemRef is the parameter of methods that take an Item that is in no inventory.
-type itemRef struct{ ItemStack }
+type itemRef struct{ *ItemStack }
 
 // Port of client/inventory/Item.java Item(int, short, short).
 func itemClass(javaEnv) javaClass {
 	return javaClass{construct: []any{func(id int32, position, quantity int16) handle {
-		return handle{itemRef{ItemStack{id, quantity}}, methods{
+		item := &ItemStack{id, quantity}
+		return handle{itemRef{item}, methods{
 			"getItemId":   {func() int32 { return id }},
 			"getPosition": {func() int16 { return position }},
-			"getQuantity": {func() int16 { return quantity }},
+			"getQuantity": {func() int16 { return item.Quantity }},
+			"setQuantity": {func(n int16) { item.Quantity = n }},
 		}}
 	}}}
 }
@@ -381,6 +386,10 @@ func serverClass(env javaEnv) javaClass {
 	instance := notPorted([]string{"getWorld"}).extend(methods{
 		"canEnterDeveloperRoom": {func() bool { return env.settings().DeveloperRoom }},
 	})
+	if env.m != nil && env.m.Worlds != nil {
+		control := env.m.Worlds
+		instance["getWorld"] = []any{func(world int32) methods { return worldHandle(control, world) }}
+	}
 	return service(instance)
 }
 

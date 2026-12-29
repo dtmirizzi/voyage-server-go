@@ -115,6 +115,8 @@ func (c *Client) send(w *packet.Writer) {
 type Manager struct {
 	// Settings may be set before the first conversation.
 	Settings Settings
+	// Worlds, if set before the first script runs, lets scripts change their world.
+	Worlds WorldControl
 
 	loader Loader
 	quests QuestData

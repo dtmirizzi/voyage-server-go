@@ -69,6 +69,7 @@ type eventScript struct {
 	lobbies [maxLobbies]bool
 	locks   map[string]int // the lobby that an instance of that name holds
 	timers  map[*time.Timer]bool
+	queue   []queuedGuild // of the guild quest
 }
 
 // EventNames lists the events that there are scripts for.
@@ -499,6 +500,9 @@ func (ev *Events) registerParty(in *EventInstance, party *Party, where Map) {
 // registerExpedition is EventInstanceManager.java registerExpedition: those of its members
 // who are where the leader is, which is where it recruited.
 func (ev *Events) registerExpedition(in *EventInstance, exped *Expedition) {
+	in.mu.Lock()
+	in.expedition = exped
+	in.mu.Unlock()
 	recruit := exped.Leader.Player.MapID()
 	var there []*Client
 	for _, member := range exped.Members {

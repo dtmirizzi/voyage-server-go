@@ -405,10 +405,17 @@ func writeMobStatuses(w *packet.Writer, m *mob) {
 	for _, s := range m.statuses {
 		mask |= s.bit
 	}
+	if m.shut() {
+		mask |= mobShutBit
+	}
 	w.WriteZeroBytes(12) // the client's mask is four ints, and these statuses are in the last
 	w.WriteInt(mask)
 	for _, s := range m.statuses {
 		writeMobStatus(w, s)
+	}
+	if m.shut() {
+		w.WriteBool(m.invincible)
+		w.WriteBool(m.disabled)
 	}
 }
 

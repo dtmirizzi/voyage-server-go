@@ -43,6 +43,8 @@ var (
 type eventState struct {
 	lock   eventLock
 	owners sync.Map // the sessions by the number of their goroutine
+	worlds sync.Once
+	queued sync.Map // the guilds waiting for the guild quest, by guildKey
 
 	mu        sync.Mutex // guards what follows; nothing else is locked while holding it
 	channels  map[channelKey]*channelEvents
@@ -138,6 +140,7 @@ func (srv *Server) startEvents(ch *world.Channel) (stop func()) {
 		return func() {}
 	}
 	ce := &channelEvents{srv: srv, ch: ch, stored: map[int32]int32{}}
+	srv.events.worlds.Do(func() { game.scripts.Worlds = worldControl{srv} })
 	events, err := game.scripts.Events(ce)
 	var failed *script.EventInitError
 	switch {
