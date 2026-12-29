@@ -810,7 +810,7 @@ var (
 		"getQuestRecord", "getUnclaimedMarriageGifts", "getWarpMap",
 		"giveCharacterExp", "givePartyExp", "givePartyItems",
 		"isAllReactorState", "isEventLeader", "isGuildLeader", "isLeaderExpedition",
-		"removeEquipFromSlot", "removeFromParty", "removeHPQItems", "removePartyItems",
+		"removeFromParty", "removeHPQItems", "removePartyItems",
 		"resetMapObjects",
 		"teachSkill", "useItem", "warpParty", "weakenAreaBoss",
 	}
@@ -819,14 +819,14 @@ var (
 		"challengeParty", "challengeParty2", "changeJob", "changeJobById",
 		"cpqLobby", "cpqLobby2", "createPyramid",
 		"displayGuildRanks", "fieldLobbied",
-		"fieldLobbied2", "fieldTaken", "fieldTaken2", "gainTameness",
+		"fieldLobbied2", "fieldTaken", "fieldTaken2",
 		"getAvailableMasteryBooks", "getAvailableSkillBooks", "getCosmeticItem",
 		"getEvent", "getItemEffect", "getJobName", "getNamesWhoDropsItem",
 		"getPlayerNPCByScriptid", "getSkillBookInfo",
 		"isCosmeticEquipped", "isUsingOldPqNpcStyle", "itemExists", "maxMastery",
 		"openAdminShop", "openShopNPC", "partyMembersInMap", "resetStats", "sendCPQMapLists",
 		"sendCPQMapLists2", "sendDefault",
-		"setFace", "setHair", "setSkin", "startCPQ",
+		"setSkin", "startCPQ",
 		"startCPQ2",
 	}
 	questNotPorted  = []string{"getMedalName"}
