@@ -101,12 +101,34 @@ func runEvent(t *testing.T, ts *testServer, ce *channelEvents, name string, func
 		}
 	}
 	timers()
-	in.Register(player)
-	in.LeftParty(player)
-	in.DisbandParty()
-	in.ExitPlayer(player)
-	in.PlayerDisconnected(player)
-	in.Register(player)
+	// Each of the ways out, with the player in an event that has just started, since the
+	// one above may have ended it.
+	for lobby, leave := range []func(*script.EventInstance){
+		func(in *script.EventInstance) { in.LeftParty(player) },
+		func(in *script.EventInstance) { in.DisbandParty() },
+		func(in *script.EventInstance) { in.ExitPlayer(player) },
+		func(in *script.EventInstance) { in.PlayerDisconnected(player) },
+		func(in *script.EventInstance) { in.ChangedMap(player, 100000000) },
+	} {
+		for _, other := range em.Instances() {
+			other.Dispose()
+		}
+		if player.Player.MapID() != 100000000 { // from where the last run left the player
+			player.Player.ChangeMap(100000000)
+			time.Sleep(20 * time.Millisecond)
+		}
+		// disposing alone leaves what playerExit would reset, as 3rdJob_mount has it
+		em.SetProperty("noEntry", "false")
+		settle()
+		// a lobby that was used is given up only after a while
+		if !em.Start(script.EventStart{Lobby: int32(lobby + 1), Player: player}) {
+			continue
+		}
+		if in = player.Player.(script.EventHost).EventInstance(); in != nil {
+			leave(in)
+			settle()
+		}
+	}
 	in.Unregister(player)
 	in.Dispose()
 	for _, other := range em.Instances() {
@@ -124,6 +146,8 @@ func knownScriptFailures() map[string]string {
 		// Character.java has no respawn of two maps
 		"RockSpirit":    "respawn: no overload takes the arguments",
 		"RockSpiritVIP": "respawn: no overload takes the arguments",
+		// changedMap uses `player`, which it does not declare: its parameter is `chr`
+		"MK_PrimeMinister2": "ReferenceError: player is not defined",
 	}
 	if _, ok := any((*npcTalk)(nil)).(script.Relative); !ok {
 		known["AmoriaPQ"] = "getPartnerId: panic: this method is not ported yet"
@@ -137,6 +161,10 @@ func knownScriptFailures() map[string]string {
 // unexpected are the lines of a log that no known failure explains.
 func unexpected(log, known string) (lines []string) {
 	for line := range strings.Lines(log) {
+		// an event that keeps its instance's name for a while cannot start again yet
+		if strings.Contains(line, "EventInstanceInProgressException") {
+			continue
+		}
 		if known == "" || !strings.Contains(line, known) {
 			lines = append(lines, line)
 		}

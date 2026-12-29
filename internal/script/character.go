@@ -123,6 +123,10 @@ func (i *interaction) playerMethods() methods {
 			},
 		}
 	}
+	h["equals"] = []any{func(o charRef) bool { return o.Client != nil && o.Player.ID() == p.ID() }}
+	if host, ok := p.(MapSetter); ok {
+		h["setMap"] = []any{host.SetMapID}
+	}
 	if host, ok := p.(Positioned); ok {
 		h["getPosition"] = []any{func() handle { return pointHandle(host.Position()) }}
 	}

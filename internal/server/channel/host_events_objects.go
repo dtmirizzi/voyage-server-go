@@ -28,6 +28,9 @@ var (
 	_ script.WorldNumbered    = (*channelEvents)(nil)
 	_ script.PortalWarper     = (*liveMap)(nil)
 	_ script.AliveCounter     = (*liveMap)(nil)
+	_ script.MapLeaver        = (*liveMap)(nil)
+	_ script.MapSetter        = (*npcTalk)(nil)
+	_ script.MapSetter        = (*eventPlayer)(nil)
 )
 
 // mobExtra is what only scripts change of a monster. Server.mu guards it.
@@ -174,6 +177,31 @@ func (l *liveMap) CountAlivePlayers() (n int32) {
 		}
 	}
 	return n
+}
+
+// SetMapID is Character.java setMap(int). The map id that it sets counts only while the
+// player is on no map, as in Java, where saving takes that of the map the player is on.
+func (t *npcTalk) SetMapID(mapID int32) {
+	if me := t.s.player; me.Map == nil {
+		me.Char.MapID = mapID
+	}
+}
+
+// SetMapID is setMap in the player's session.
+func (e *eventPlayer) SetMapID(mapID int32) { e.do(func(t *npcTalk) { t.SetMapID(mapID) }) }
+
+// RemovePlayer is MapleMap.java removePlayer, as the others on the map see it: the scripts
+// call it for a player who is leaving, whom the server forgets itself.
+func (l *liveMap) RemovePlayer(c *script.Client) {
+	id := c.Player.ID()
+	l.locked(func(srv *Server, _ *field) {
+		w := removePlayer(id)
+		srv.onField(l.key, func(o *member, _ *view) {
+			if o.id != id {
+				o.send(w)
+			}
+		})
+	})
 }
 
 // MoveEnvironment is MapleMap.java moveEnvironment.

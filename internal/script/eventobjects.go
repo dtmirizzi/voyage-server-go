@@ -75,6 +75,12 @@ type WorldNumbered interface{ WorldID() int32 }
 // themselves.
 type AliveCounter interface{ CountAlivePlayers() int32 }
 
+// MapSetter is client/Character.java setMap(int).
+type MapSetter interface{ SetMapID(mapID int32) }
+
+// MapLeaver is a map that can be told that a player is going: MapleMap.java removePlayer.
+type MapLeaver interface{ RemovePlayer(c *Client) }
+
 // EnvironmentMover moves the parts of a map, as ReactorHost does.
 type EnvironmentMover interface {
 	MoveEnvironment(name string, kind int32)
@@ -218,6 +224,9 @@ func (m *Manager) tendedMapMethods(where Map, h methods) {
 	}
 	if warper, ok := where.(PortalWarper); ok {
 		h["warpEveryone"] = append(h["warpEveryone"], warper.WarpEveryoneTo)
+	}
+	if leaver, ok := where.(MapLeaver); ok {
+		h["removePlayer"] = []any{func(c charRef) { leaver.RemovePlayer(c.Client) }}
 	}
 }
 
