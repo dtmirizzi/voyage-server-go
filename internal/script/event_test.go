@@ -69,6 +69,7 @@ func (o *other) EventInstance() *EventInstance             { return o.event }
 func (o *other) SetEventInstance(in *EventInstance)        { o.event = in }
 func (o *other) EventManager(name string) *EventManager    { return o.g.EventManager(name) }
 func (o *other) ExpRate() int32                            { return 1 }
+func (o *other) IsPartyLeader() bool                       { return false }
 func (o *other) MesoRate() int32                           { return 1 }
 func (o *other) HasEmptySlot(character.InventoryType) bool { return true }
 
@@ -80,7 +81,7 @@ func eventGame(t *testing.T) (*game, *other) {
 	c := &Client{Player: friend, Sink: friend}
 	in := g.EventManager("Quest").NewInstance("Quest1", EventHooks{
 		Map: func(id int32) Map { return g.where(id) },
-		Invoke: func(function string, in *EventInstance, player *Client) {
+		Invoke: func(function string, in *EventInstance, player *Client, _ ...any) {
 			who := ""
 			if player != nil {
 				who = " " + player.Player.Name()

@@ -40,6 +40,7 @@ type game struct {
 	party            *Party
 	vars             map[int32]int32
 	level            int32 // 0 for 30
+	partyLeader      bool  // controls IsPartyLeader
 }
 
 func newGame(t *testing.T, loader Loader) *game {
@@ -105,7 +106,7 @@ func (g *game) GainExp(n int32)      { g.note("exp %d", n) }
 func (g *game) GainFame(n int32)     { g.note("fame %d", n) }
 func (g *game) QuestExpRate() int32  { return 10 }
 func (g *game) QuestMesoRate() int32 { return 3 }
-func (g *game) IsPartyLeader() bool  { return false }
+func (g *game) IsPartyLeader() bool  { return g.partyLeader }
 
 func (g *game) ChangeMap(id int32)                                { g.mapID = id; g.note("warp %d", id) }
 func (g *game) ChangeMapToPortal(id, portal int32)                { g.mapID = id; g.note("warp %d %d", id, portal) }

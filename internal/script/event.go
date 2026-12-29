@@ -144,7 +144,7 @@ type EventHooks struct {
 	// Invoke calls a function of the event's script with the instance, and with the player
 	// if there is one, as in "playerEntry". It does nothing if there is no such function.
 	// It is never called with a lock held, but may be called while a script runs.
-	Invoke func(function string, in *EventInstance, player *Client)
+	Invoke func(function string, in *EventInstance, player *Client, args ...any)
 }
 
 // EventInstance is a running event: its players, maps, timer and state. It is the part of
@@ -182,6 +182,11 @@ type EventInstance struct {
 	ends    time.Time
 	timer   *time.Timer
 	pending []*time.Timer // of Schedule
+
+	// killCount tracks monster kills per player, port of EventInstanceManager.java killCount.
+	killCount map[int32]int32
+	// eventStarted marks whether the event has been started.
+	eventStarted bool
 }
 
 type eventReward struct {
@@ -196,7 +201,7 @@ func (em *EventManager) NewInstance(name string, hooks EventHooks) *EventInstanc
 		players: map[int32]*Client{}, props: map[string]string{}, grid: map[int32]int32{},
 		gates: map[int32]string{}, rewards: map[int32]eventReward{},
 		objectProps: map[string]any{}, exclusiveItems: map[int32]bool{},
-		clearedBefore: map[int32]bool{},
+		clearedBefore: map[int32]bool{}, killCount: map[int32]int32{},
 	}
 	em.mu.Lock()
 	defer em.mu.Unlock()
@@ -962,6 +967,25 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 			in.linkPortal(stage, "next00", family+strconv.Itoa(int(stage-1)), mapID)
 		}},
 		"linkPortalToScript": {in.linkPortal},
+
+		// Ported methods
+		"addEventTimer":             {in.AddEventTimer},
+		"afterChangedMap":           {func(c charRef, mapID int32) { in.AfterChangedMap(c.Client, mapID) }},
+		"changedMap":                {func(c charRef, mapID int32) { in.ChangedMap(c.Client, mapID) }},
+		"disbandParty":              {in.DisbandParty},
+		"exitPlayer":                {func(c charRef) { in.ExitPlayer(c.Client) }},
+		"getClearStageExp":          {in.GetClearStageExp},
+		"getClearStageMeso":         {in.GetClearStageMeso},
+		"getKillCount":              {func(c charRef) int32 { return in.GetKillCount(c.Client) }},
+		"isEventDisposed":           {in.IsEventDisposed},
+		"leftParty":                 {func(c charRef) { in.LeftParty(c.Client) }},
+		"movePlayer":                {func(c charRef) { in.MovePlayer(c.Client) }},
+		"playerKilled":              {func(c charRef) { in.PlayerKilled(c.Client) }},
+		"recoverOpenedGate":         {func(c charRef, mapID int32) { in.RecoverOpenedGate(c.Client, mapID) }},
+		"registerParty":             {func(c charRef) { in.RegisterParty(c.Client) }},
+		"setName":                   {func(name string) { in.SetName(name) }},
+		"startEvent":                {in.StartEvent},
+		"activatedAllReactorsOnMap": {in.ActivatedAllReactorsOnMap},
 	})}
 }
 
@@ -996,6 +1020,8 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 		return travelTime
 	}}
 	h["attemptStartGuildInstance"] = notPortedOverloads // needs guild subsystem
+	h["cancel"] = []any{em.Cancel}
+	h["disposeInstance"] = []any{em.DisposeInstance}
 	if em.Start != nil {
 		h["startInstance"] = []any{
 			func(c charRef) bool { return em.Start(EventStart{Lobby: -1, Player: c.Client, Difficulty: 1}) },
@@ -1051,7 +1077,21 @@ func (i *interaction) eventMethods() methods {
 // What scripts call on an event instance and on an event that needs more: monsters by
 // themselves, the Invocable of the event's script, and the queue of the guild quest.
 var (
-	eventNotPorted   = []string{}
+	eventNotPorted = []string{
+		"applyEventPlayersSkillBuff", // needs SkillUser interface
+		"changedLeader",              // needs PartyCharacter type
+		"createMapMonitor",           // needs Monster type
+		"dispelAllMonsters",          // needs Monster type
+		"friendlyDamaged",            // needs Monster type
+		"friendlyItemDrop",           // needs Monster type
+		"friendlyKilled",             // needs Monster type
+		"monsterKilled",              // needs Monster type
+		"playerDisconnected",         // needs EventRecallCoordinator
+		"registerExpedition",         // needs Expedition type
+		"reviveMonster",              // needs Monster type
+		"revivePlayer",               // needs Character type for return value
+		"spawnFakeMonster",           // needs Monster type
+	}
 	managerNotPorted = []string{
 		"addGuildToQueue", "getEligibleParty", "getIv", "getQueueSize", "isQueueFull", "startInstance",
 	}

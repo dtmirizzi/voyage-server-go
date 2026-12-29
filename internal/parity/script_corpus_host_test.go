@@ -33,7 +33,7 @@ func (p *corpusPlayer) setUp(src string) {
 	// The player leads an event whose script has set up the numbers that this one reads.
 	event := p.EventManager("Corpus").NewInstance("Corpus1", script.EventHooks{
 		Map:    p.WarpMap,
-		Invoke: func(string, *script.EventInstance, *script.Client) {},
+		Invoke: func(string, *script.EventInstance, *script.Client, ...any) {},
 	})
 	for _, m := range reIntProperty.FindAllStringSubmatch(src, -1) {
 		if m[2] == "" {
