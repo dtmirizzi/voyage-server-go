@@ -72,6 +72,8 @@ type Player struct {
 	// macros and so on) have changed. Until then saves leave their rows alone.
 	unsaved bool
 
+	adminShop *adminVisit // the NPC shop of the customs folder it was last at, or nil
+
 	savedLocations map[string]savedLocation // by the name of its kind, see host_locations.go
 }
 

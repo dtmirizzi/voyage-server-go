@@ -33,7 +33,9 @@ type questBook struct {
 	uses       onceMap[int32, itemUse]
 
 	customs string // the customs folder, "" for none
-	custom  onceMap[struct{}, *data.Node]
+	// adminShops are the NPC shops of the customs folder, see host_adminshop.go.
+	adminShops adminShops
+	custom     onceMap[struct{}, *data.Node]
 
 	infoNumbers onceMap[struct{}, map[int16]int16]
 }
