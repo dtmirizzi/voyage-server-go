@@ -404,17 +404,13 @@ func TestOtherPlayersOfScripts(t *testing.T) {
 		p.BroadcastToMap(serverNoticeBytes())
 		c.Sink.SendPacket(serverNoticeBytes())
 		// What the other cannot do fails the script.
-		for _, fails := range []func(){func() { p.SavedLocation("FREE_MARKET") }} {
-			func() {
-				defer func() {
-					if recover() == nil {
-						t.Error("did what is not there")
-					}
-				}()
-				fails()
-			}()
+		p.SaveLocation("FREE_MARKET")
+		if got := p.SavedLocation("FREE_MARKET"); got != 1 {
+			t.Errorf("saved location %d", got)
 		}
-		p.SaveLocation("FREE_MARKET") // fails in the other's session, which goes on
+		if got := p.SavedLocation("FREE_MARKET"); got != -1 {
+			t.Errorf("a taken location is still %d", got)
+		}
 		p.ChangeMapToPortal(2, 0)
 		p.ChangeMapToPortalName(1, "sp")
 		p.ChangeMap(2)

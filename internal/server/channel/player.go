@@ -71,6 +71,8 @@ type Player struct {
 	// unsaved is set for good once the items, skills, quests, areas or settings (keys,
 	// macros and so on) have changed. Until then saves leave their rows alone.
 	unsaved bool
+
+	savedLocations map[string]savedLocation // by the name of its kind, see host_locations.go
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.
@@ -125,6 +127,7 @@ type Quest struct {
 	Forfeited, Completed int32   // how often
 	MedalMaps            []int32 // visited for a medal
 	NPC                  int32   // where it was started or completed, 0 if unknown; not stored
+	custom               *string // the custom data that scripts write; not stored
 }
 
 type questProgress struct {

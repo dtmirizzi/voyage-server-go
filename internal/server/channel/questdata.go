@@ -12,6 +12,7 @@ import (
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/data"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // questBook is the game data of quests and of the items they give and take, each read when
@@ -26,8 +27,10 @@ type questBook struct {
 	canName func(name string) bool
 
 	quests onceMap[int16, *questDef]
-	items  onceMap[int32, itemInfo]
-	uses   onceMap[int32, itemUse]
+	// skillbooks is where each skill book can be had, see skillBooks.
+	skillbooks onceMap[struct{}, map[int32]script.SkillBookSource]
+	items      onceMap[int32, itemInfo]
+	uses       onceMap[int32, itemUse]
 
 	customs string // the customs folder, "" for none
 	custom  onceMap[struct{}, *data.Node]

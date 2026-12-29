@@ -151,6 +151,7 @@ func (d *DB) Player(ctx context.Context, id int32) (*Player, error) {
 		{"buddies", d.loadBuddies},
 		{"skills", d.loadSkills},
 		{"rest", d.loadRest},
+		{"saved locations", d.loadLocations},
 	} {
 		if err := part.load(ctx, p); err != nil {
 			return nil, fmt.Errorf("channel: load character %d: %s: %w", id, part.name, err)

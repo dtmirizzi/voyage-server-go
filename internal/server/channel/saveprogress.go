@@ -3,6 +3,7 @@ package channel
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -21,6 +22,8 @@ type progress struct {
 
 	storage *script.Storage // nil if it was never opened
 
+	locations map[string]savedLocation
+
 	settings
 }
 
@@ -31,7 +34,8 @@ type savedItem struct {
 
 // copyProgress is called by the owner.
 func copyProgress(p *Player) *progress {
-	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), cooldowns: slices.Clone(p.Cooldowns), settings: copySettings(p), storage: p.misc2.storage}
+	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), cooldowns: slices.Clone(p.Cooldowns), settings: copySettings(p), storage: p.misc2.storage,
+		locations: maps.Clone(p.savedLocations)}
 	for _, t := range []character.InventoryType{
 		character.InventoryEquip, character.InventoryUse, character.InventorySetup,
 		character.InventoryEtc, character.InventoryCash, character.InventoryEquipped,
@@ -141,6 +145,9 @@ func (c *progress) save(ctx context.Context, tx execer, id int32) error {
 		if err := q.save(insert, id); err != nil {
 			return fmt.Errorf("quest %d: %w", q.ID, err)
 		}
+	}
+	if err := c.saveLocations(ctx, tx, id); err != nil {
+		return err
 	}
 	if err := saveCooldowns(ctx, tx, id, c.cooldowns); err != nil {
 		return err

@@ -2,6 +2,7 @@ package script
 
 import (
 	"cmp"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -1025,8 +1026,12 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		}},
 		"getEventPlayersJobs":       {in.GetEventPlayersJobs},
 		"applyEventPlayersItemBuff": {in.ApplyEventPlayersItemBuff},
-		"giveEventPlayersClearExp":  {in.GiveEventPlayersClearExp},
-		"isTimerStarted":            {in.IsTimerStarted},
+		"applyEventPlayersSkillBuff": {
+			func(skill int32) { in.ApplyEventPlayersSkillBuff(skill, math.MaxInt32) },
+			in.ApplyEventPlayersSkillBuff,
+		},
+		"giveEventPlayersClearExp": {in.GiveEventPlayersClearExp},
+		"isTimerStarted":           {in.IsTimerStarted},
 		"setExclusiveItems": {func(items []int32) {
 			in.SetExclusiveItems(items)
 		}},
@@ -1117,6 +1122,7 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 	}}
 	h["attemptStartGuildInstance"] = notPortedOverloads // needs guild subsystem
 	h["cancel"] = []any{em.Cancel}
+	h["getIv"] = []any{func() handle { return m.invocable(em.script) }}
 	h["disposeInstance"] = []any{em.DisposeInstance}
 	if em.script != nil {
 		h.extend(m.scriptedEventMethods(em.script))
@@ -1193,12 +1199,11 @@ func (i *interaction) eventMethods() methods {
 // themselves, the Invocable of the event's script, and the queue of the guild quest.
 var (
 	eventNotPorted = []string{
-		"applyEventPlayersSkillBuff", // needs SkillUser interface
-		"createMapMonitor",           // needs Monster type
-		"dispelAllMonsters",          // needs Monster type
-		"spawnFakeMonster",           // needs Monster type
+		"createMapMonitor",  // needs Monster type
+		"dispelAllMonsters", // needs Monster type
+		"spawnFakeMonster",  // needs Monster type
 	}
 	managerNotPorted = []string{
-		"addGuildToQueue", "getEligibleParty", "getIv", "getQueueSize", "isQueueFull", "startInstance",
+		"addGuildToQueue", "getEligibleParty", "getQueueSize", "isQueueFull", "startInstance",
 	}
 )

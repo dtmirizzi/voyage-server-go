@@ -240,12 +240,6 @@ func (t *npcTalk) isPortalBlocked(scriptName string) bool {
 	return true
 }
 
-// SaveLocation is not ported yet.
-func (t *npcTalk) SaveLocation(string) { t.refuse() }
-
-// SavedLocation is not ported yet. It also clears what it returns.
-func (t *npcTalk) SavedLocation(string) int32 { t.refuse(); return 0 }
-
 // ---- GROUP D: guilds, alliances, marriage, CPQ & dungeons ----
 
 // LogLeaf logs a leaf prize. Port of MapleLeafLogger.log.

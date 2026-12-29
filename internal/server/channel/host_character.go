@@ -546,14 +546,18 @@ func (t *npcTalk) GainAndEquip(itemID int32, slot int16) {
 
 // AvailableMasteryBooks returns the mastery books the player can use.
 // Port of server/ItemInformationProvider.java usableMasteryBooks.
-func (t *npcTalk) AvailableMasteryBooks() []int32 {
+func (t *npcTalk) AvailableMasteryBooks() []int32 { return t.usableBooks(2290000, 2290139) }
+
+// usableBooks are the books of those ids that teach the player something.
+// Port of server/ItemInformationProvider.java canUseSkillBook.
+func (t *npcTalk) usableBooks(first, last int32) []int32 {
 	book := t.s.srv.book()
 	if book == nil {
 		return nil
 	}
 	c := t.p.Char
 	var usable []int32
-	for id := int32(2290000); id <= 2290139; id++ {
+	for id := first; id <= last; id++ {
 		use := book.use(id)
 		if len(use.skills) == 0 {
 			continue

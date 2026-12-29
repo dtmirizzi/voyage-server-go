@@ -807,10 +807,13 @@ func (cm *Conversation) extraMethods() methods {
 		}}
 	}
 	if host, ok := p.(Stylist); ok {
-		h["setHair"], h["setFace"], h["setSkin"] = []any{host.SetHair}, []any{host.SetFace}, []any{host.SetSkin}
+		h["setHair"] = []any{host.SetHair}
+		h["setFace"] = []any{host.SetFace}
+		h["setSkin"] = []any{host.SetSkin}
 	}
 	if host, ok := p.(JobChanger); ok {
-		h["changeJobById"], h["resetStats"] = []any{host.ChangeJob}, []any{host.ResetStats}
+		h["changeJobById"] = []any{host.ChangeJob}
+		h["resetStats"] = []any{host.ResetStats}
 		h["changeJob"] = []any{func(job jobRef) { host.ChangeJob(int32(*job.Job)) }}
 	}
 	if host, ok := p.(Shopper); ok {
@@ -921,6 +924,7 @@ func (cm *Conversation) extraMethods() methods {
 		}}
 	}
 	h.extend(cm.pqMethods())
+	h.extend(cm.lastMethods())
 	if names, ok := m.quests.(GameNames); ok {
 		h["itemExists"] = []any{func(id int32) bool { return itemExists(names, id) }}
 		h["getCosmeticItem"] = []any{func(id int32) int32 { return cosmeticItem(names, id) }}
