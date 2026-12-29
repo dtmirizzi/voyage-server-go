@@ -20,6 +20,8 @@ type Reactor interface {
 	Hit()
 	// Drop is ReactorActionManager.java dropItems. A delayed drop falls one thing at a time.
 	Drop(d ReactorDrop)
+	// DropFrom is ReactorActionManager.java dropFrom: drops specific items with delays.
+	DropFrom(d ReactorDropFrom)
 
 	MapID() int32
 	// AllInState is isAllReactorState.
@@ -44,6 +46,17 @@ type ReactorDrop struct {
 	X, Y                                   int32
 	Meso                                   bool
 	MesoChance, MinMeso, MaxMeso, MinItems int32
+}
+
+// DropEntry is a single item to drop from dropFrom.
+type DropEntry struct {
+	ItemID, Quantity int32
+}
+
+// ReactorDropFrom is a set of items to drop from dropFrom.
+type ReactorDropFrom struct {
+	Entries []DropEntry
+	X, Y    int32
 }
 
 // ReactorEvent is what happened to a reactor: the function of its script that is called.
@@ -174,6 +187,23 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 				i.broadcast(environmentChange(music, 6))
 				i.broadcast(serverNotice(6, message))
 			})
+		}},
+		"dropFrom": {func(contents ...int32) {
+			if len(contents) < 3 || len(contents)%3 != 0 {
+				return
+			}
+			x, y := r.Position()
+			var entries []DropEntry
+			for i := 0; i+2 < len(contents); i += 3 {
+				itemID, qty, chance := contents[i], contents[i+1], contents[i+2]
+				if chance <= 0 || int64(chance) >= 1000000 {
+					continue
+				}
+				entries = append(entries, DropEntry{itemID, qty})
+			}
+			if len(entries) > 0 {
+				r.DropFrom(ReactorDropFrom{Entries: entries, X: x, Y: y})
+			}
 		}},
 	})
 }

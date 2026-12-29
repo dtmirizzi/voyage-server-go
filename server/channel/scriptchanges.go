@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/character"
@@ -213,3 +214,99 @@ func (t *npcTalk) SaveLocation(string) { t.refuse() }
 
 // SavedLocation is not ported yet. It also clears what it returns.
 func (t *npcTalk) SavedLocation(string) int32 { t.refuse(); return 0 }
+
+// ---- GROUP D: guilds, alliances, marriage, CPQ & dungeons ----
+
+// LogLeaf logs a leaf prize. Port of MapleLeafLogger.log.
+func (t *npcTalk) LogLeaf(prize string) {
+	t.s.srv.log.Info("leaf", "character", t.p.Char.ID, "prize", prize)
+}
+
+// DivideTeams sets the player's team. Port of NPCConversationManager.java divideTeams.
+func (t *npcTalk) DivideTeams() {
+	// Without an event instance, set team 0.
+	t.team = 0
+}
+
+// DojoEnergy sends the dojo energy packet.
+// Port of AbstractPlayerInteraction.java dojoEnergy.
+func (t *npcTalk) DojoEnergy() {
+	t.s.send(dojoEnergyPacket(t.dojoEnergy))
+}
+
+// ResetDojoEnergy sets the player's dojo energy to 0.
+// Port of AbstractPlayerInteraction.java resetDojoEnergy.
+func (t *npcTalk) ResetDojoEnergy() {
+	t.dojoEnergy = 0
+}
+
+// ResetPartyDojoEnergy resets dojo energy for all party members on the same map.
+// Port of AbstractPlayerInteraction.java resetPartyDojoEnergy.
+func (t *npcTalk) ResetPartyDojoEnergy() {
+	t.dojoEnergy = 0
+	t.s.srv.mu.Lock()
+	defer t.s.srv.mu.Unlock()
+	for _, m := range t.s.srv.players {
+		if m.world == t.p.world && m.channel == t.p.channel && m.now.Load().mapID == t.p.Map.ID() {
+			if m.id != t.p.Char.ID {
+				if talk := m.session.npc; talk != nil {
+					talk.dojoEnergy = 0
+				}
+			}
+		}
+	}
+}
+
+// StartDungeonInstance checks if a mini-dungeon instance can be started.
+// Port of AbstractPlayerInteraction.java startDungeonInstance.
+func (t *npcTalk) StartDungeonInstance(dungeonID int32) bool {
+	// Mini-dungeons are not ported yet. Return false to indicate failure.
+	return false
+}
+
+// GuildMessage sends a message to the player's guild.
+// Port of AbstractPlayerInteraction.java guildMessage.
+func (t *npcTalk) GuildMessage(message string) {
+	// Guilds are not ported yet.
+}
+
+// SpawnMonster spawns a monster on the player's map.
+// Port of AbstractPlayerInteraction.java spawnMonster.
+func (t *npcTalk) SpawnMonster(id, x, y int32) {
+	// Monster spawning is not ported yet.
+}
+
+// SpawnNPC spawns an NPC on the player's map.
+// Port of AbstractPlayerInteraction.java spawnNpc.
+func (t *npcTalk) SpawnNPC(id, x, y int32) {
+	// NPC spawning is not ported yet.
+}
+
+// GetChrById finds a character by their ID.
+// Port of NPCConversationManager.java getChrById.
+func (t *npcTalk) GetChrById(id int32) *Player {
+	// Character lookup is not ported yet.
+	return nil
+}
+
+// GetMapleCharacter finds a character by their name.
+// Port of NPCConversationManager.java getMapleCharacter.
+func (t *npcTalk) GetMapleCharacter(name string) *Player {
+	// Character lookup is not ported yet.
+	return nil
+}
+
+// DoGachapon runs a gachapon roll.
+// Port of NPCConversationManager.java doGachapon.
+func (t *npcTalk) DoGachapon(npcID int32) {
+	// Gachapon is not ported yet.
+}
+
+// dojoEnergyPacket builds the dojo energy packet.
+// Port of PacketCreator.java getEnergy.
+func dojoEnergyPacket(energy int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_SESSION_VALUE)
+	w.WriteMapleString("energy")
+	w.WriteMapleString(strconv.Itoa(int(energy)))
+	return w
+}

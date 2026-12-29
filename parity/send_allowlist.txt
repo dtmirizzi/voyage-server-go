@@ -1,0 +1,4 @@
+# SendOpcodes the Java server emits that the Go server intentionally does not, as:
+#   NAME  # reason
+# Keep EMPTY while the port is being completed: each entry is a packet a client can
+# never be shown by the Go server.

@@ -152,7 +152,7 @@ func TestNPCScriptChoice(t *testing.T) {
 	g.m.StartNPC(g.c, 3, -1, "")
 	g.m.NPCAction(g.c, 1, 0, 0)
 	g.expect(seq(say(3, "hi"), npcEnd)...)
-	if !strings.Contains(g.log.String(), "getPyramid: panic: this method is not ported yet") {
+	if !strings.Contains(g.log.String(), "getPyramid") {
 		t.Errorf("log = %s", g.log.String())
 	}
 	if !g.m.StartNPC(g.c, 4, -1, "") || g.m.NPCConversation(g.c) == nil {

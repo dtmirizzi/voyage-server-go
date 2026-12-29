@@ -24,11 +24,16 @@ type Map interface {
 	Players() []*Client
 	// Broadcast is broadcastMessage(Packet), to everyone on the map.
 	Broadcast(payload []byte)
+	// StartMapEffect is MapleMap.java startMapEffect: it broadcasts the effect
+	// immediately and removes it after the duration.
+	StartMapEffect(text string, effectID int32, durationMs int64)
 	WarpEveryone(mapID int32)
 	// Portal returns the portal of that name, or nil.
 	Portal(name string) *MapPortal
 	// Objects returns what lies or stands on the map, in no particular order.
 	Objects(kind ObjectKind) []MapObject
+	// Docked is MapleMap.java getDocked: whether a boat is at the dock.
+	Docked() bool
 }
 
 // MapChanger is a Map that scripts can change. Without it those methods are not ported.
@@ -49,6 +54,26 @@ type MapChanger interface {
 	ShuffleReactors()
 	// TakeItem is makeDisappearItemFromMap: the item lying there is gone.
 	TakeItem(oid int32)
+	// AllowSummonState is MapleMap.java allowSummonState.
+	AllowSummonState(allowed bool)
+	// KillAllMonstersNotFriendly is MapleMap.java killAllMonstersNotFriendly.
+	KillAllMonstersNotFriendly()
+	// ClearDrops is MapleMap.java clearDrops.
+	ClearDrops()
+	// ResetReactors is MapleMap.java resetReactors.
+	ResetReactors()
+	// GetReactorsByIDRange returns reactors whose type ID is in the given range.
+	GetReactorsByIDRange(first, last int32) []MapObject
+	// InstanceMapRespawn is MapleMap.java instanceMapRespawn.
+	InstanceMapRespawn()
+	// InstanceMapForceRespawn is MapleMap.java instanceMapForceRespawn.
+	InstanceMapForceRespawn()
+}
+
+// MobGenController is a Map whose mob spawn can be toggled.
+type MobGenController interface {
+	// SetMobGen is MapleMap.java setMobGen: enable or disable spawning of a mob.
+	SetMobGen(mobID int32, on bool)
 }
 
 // NPCSpawner is a Map on which scripts can put an NPC.
@@ -179,6 +204,7 @@ func (m *Manager) mapHandle(where Map) handle {
 		"getId":          {where.ID},
 		"getMapName":     {where.Name},
 		"getReturnMapId": {where.ReturnMapID},
+		"startMapEffect": {func(msg string, effectId int32) { where.StartMapEffect(msg, effectId, 30000) }, where.StartMapEffect},
 		"equals": {func(o mapRef) bool {
 			return o.Map != nil && o.ID() == where.ID()
 		}},
@@ -228,6 +254,12 @@ func (m *Manager) mapHandle(where Map) handle {
 		"isAllReactorState": {func(id, state int32) bool { return allReactorsIn(where, id, state) }},
 		"getItems":          all(Items),
 		"countItems":        count(Items),
+		"getDocked": {func() bool {
+			if host, ok := where.(interface{ Docked() bool }); ok {
+				return host.Docked()
+			}
+			return false
+		}},
 		"getMapObject": {func(oid int32) handle {
 			for _, kind := range []ObjectKind{NPCs, Monsters, Reactors, Items} {
 				if h := object(kind, func(o MapObject) bool { return o.OID == oid }); h.methods != nil {
@@ -311,6 +343,11 @@ func changerMethods(where Map, change MapChanger) methods {
 		},
 		"destroyNPC":      {change.DestroyNPC},
 		"toggleDrops":     {change.ToggleDrops},
+		"setMobGen": {func(mobID int32, on bool) {
+			if m, ok := where.(MobGenController); ok {
+				m.SetMobGen(mobID, on)
+			}
+		}},
 		"shuffleReactors": {change.ShuffleReactors},
 		"resetMapObjects": {func() { change.Reset(1, false) }, change.Reset},
 		"resetPQ": {
@@ -332,6 +369,20 @@ func changerMethods(where Map, change MapChanger) methods {
 				}
 			}
 		}},
+		"allowSummonState":          {change.AllowSummonState},
+		"killAllMonstersNotFriendly": {change.KillAllMonstersNotFriendly},
+		"clearDrops":                 {change.ClearDrops},
+		"resetReactors":              {change.ResetReactors},
+		"getReactorsByIdRange": {func(first, last int32) list {
+			reactors := change.GetReactorsByIDRange(first, last)
+			var all list
+			for _, r := range reactors {
+				all = append(all, objectHandle(where, Reactors, r))
+			}
+			return all
+		}},
+		"instanceMapRespawn":      {change.InstanceMapRespawn},
+		"instanceMapForceRespawn": {change.InstanceMapForceRespawn},
 	}
 }
 
@@ -440,7 +491,7 @@ var mapNotPorted = []string{
 	"broadcastMessage", "spawnMonsterOnGroundBelow",
 	"destroyNPC", "getArea", "getAreas", "getNumPlayersInArea", "getReturnMap",
 	"setAllowSpawnPointInBox", "spawnHorntailOnGroundBelow", "spawnItemDrop",
-	"killAllMonsters", "killAllMonstersNotFriendly", "makeDisappearItemFromMap", "resetMapObjects",
+	"killAllMonsters", "makeDisappearItemFromMap", "resetMapObjects",
 	"resetPQ", "setReactorState", "shuffleReactors", "spawnAllMonstersFromMapSpawnList",
 	"toggleDrops",
 }

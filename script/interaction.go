@@ -106,7 +106,10 @@ type QuestHolder interface {
 	ForceStartQuest(quest, npc int32) bool
 	ForceCompleteQuest(quest, npc int32) bool
 	ContainsAreaInfo(area int16, info string) bool
+	GetAreaInfo(area int16) string
 	UpdateAreaInfo(area int16, info string)
+	// RaiseQuestMobCount is client/Character.java raiseQuestMobCount.
+	RaiseQuestMobCount(mobID int32)
 }
 
 // Field is the map the player is on.
@@ -243,6 +246,7 @@ func (i *interaction) methods() methods {
 		"completeQuest":      {i.completeQuest, p.ForceCompleteQuest},
 		"forceCompleteQuest": {i.completeQuest, p.ForceCompleteQuest},
 		"containsAreaInfo":   {p.ContainsAreaInfo},
+		"getAreaInfo":        {p.GetAreaInfo},
 		"updateAreaInfo": {func(area int16, info string) {
 			p.UpdateAreaInfo(area, info)
 			i.send(enableActions())
@@ -297,6 +301,37 @@ func (i *interaction) methods() methods {
 		"talkGuide":    {func(message string) { i.send(talkGuide(message)) }},
 		"guideHint":    {func(hint int32) { i.send(guideHint(hint)) }},
 		"goDojoUp":     {func() { i.send(dojoWarpUp()) }},
+
+		// Direction methods — shared by ms, cm, and pi.
+		"setDirectionStatus": {func(enable bool) {
+			i.send(lockUI(enable))
+			i.send(disableUI(enable))
+			i.send(getDirectionStatus(enable))
+		}},
+		"lockUI2": {func() {
+			i.send(lockUI(true))
+			i.send(disableUI(true))
+		}},
+		"setDirectionMode": {func(enable bool) {
+			i.send(lockUI(enable))
+			i.send(disableUI(enable))
+		}},
+		"setDirection": {func(n int32) {
+			// Stores the direction value; the client uses the lockUI/disableUI packets.
+		}},
+		"setStandAloneMode": {func(enable bool) {
+			i.send(lockUI(enable))
+			i.send(disableUI(enable))
+		}},
+		"sendDirectionInfo": {
+			func(kind int, value int32) { i.send(getDirectionInfo(kind, value)) },
+			func(data string, value, x, y, a, b int32) { i.send(getDirectionStringInfo(data, value, x, y, a, b)) },
+		},
+		"startDirection": {func(name string) {
+			if host, ok := i.player().(interface{ RunMapScript(string) }); ok {
+				host.RunMapScript("onUserEnter/" + name)
+			}
+		}},
 
 		"numberWithCommas":           {numberWithCommas},
 		"getFirstJobStatRequirement": {firstJobStatRequirement},
@@ -482,6 +517,28 @@ func (cm *Conversation) methods() methods {
 		"getGender":    {p.Gender},
 		"showEffect":   {func(effect string) { cm.broadcast(environmentChange(effect, 3)) }},
 		"mapClock":     {func(seconds int32) { cm.broadcast(clock(seconds)) }},
+		"forceStartReactor": {func(mapID, reactorID int32) {
+			// Find the map and force-hit the reactor by type ID.
+			var where Map
+			if host, ok := p.(MapHost); ok {
+				if in := cm.eventInstance(); in != nil {
+					where = in.Map(mapID)
+				} else {
+					where = host.WarpMap(mapID)
+				}
+			}
+			if where == nil {
+				return
+			}
+			for _, o := range where.Objects(Reactors) {
+				if o.ID == reactorID {
+					if change, ok := where.(MapChanger); ok {
+						change.ForceReactor(o.OID, 1)
+					}
+					break
+				}
+			}
+		}},
 	})
 }
 
@@ -700,32 +757,32 @@ var (
 	interactionNotPorted = []string{
 		"canGetFirstJob", "canHoldAllAfterRemoving", "cancelItem",
 		"countAllMonstersOnMap", "countMonster", "createExpedition", "displayAranIntro",
-		"dojoEnergy", "endExpedition", "evolvePet", "gainAndEquip",
+		"endExpedition", "evolvePet", "gainAndEquip",
 		"getDriedPets", "getEventInstance", "getEventManager", "getExpedition",
 		"getExpeditionMemberNames", "getGuild", "getInventory", "getJailTimeLeft",
-		"getMap", "getMarketPortalId", "getMonsterLifeFactory", "getParty", "getPyramid",
+		"getMap", "getMarketPortalId", "getParty",
 		"getQuestNoRecord", "getQuestRecord", "getUnclaimedMarriageGifts", "getWarpMap",
-		"giveCharacterExp", "givePartyExp", "givePartyItems", "guildMessage",
+		"giveCharacterExp", "givePartyExp", "givePartyItems",
 		"isAllReactorState", "isEventLeader", "isGuildLeader", "isLeaderExpedition",
 		"removeEquipFromSlot", "removeFromParty", "removeHPQItems", "removePartyItems",
-		"resetAllQuestProgress", "resetDojoEnergy", "resetMap", "resetMapObjects",
-		"resetPartyDojoEnergy", "resetQuestProgress", "spawnMonster", "spawnNpc",
-		"startDungeonInstance", "teachSkill", "useItem", "warpParty", "weakenAreaBoss",
+		"resetAllQuestProgress", "resetMap", "resetMapObjects",
+		"resetQuestProgress",
+		"teachSkill", "useItem", "warpParty", "weakenAreaBoss",
 	}
 	conversationNotPorted = []string{
-		"answerCPQChallenge", "canBeUsedAllianceName", "canSpawnPlayerNpc", "cancelCPQLobby",
+		"answerCPQChallenge", "canSpawnPlayerNpc", "cancelCPQLobby",
 		"challengeParty", "challengeParty2", "changeJob", "changeJobById", "cpqCalcAvgLvl",
-		"cpqLobby", "cpqLobby2", "createAlliance", "createMarriageWishlist", "createPyramid",
-		"disbandAlliance", "displayGuildRanks", "divideTeams", "doGachapon", "fieldLobbied",
-		"fieldLobbied2", "fieldTaken", "fieldTaken2", "gainTameness", "getAllianceCapacity",
-		"getAvailableMasteryBooks", "getAvailableSkillBooks", "getChrById", "getCosmeticItem",
-		"getEvent", "getItemEffect", "getJobName", "getMapleCharacter", "getNamesWhoDropsItem",
-		"getPlayerNPCByScriptid", "getSkillBookInfo", "hasMerchant", "hasMerchantItems",
-		"isCosmeticEquipped", "isUsingOldPqNpcStyle", "itemExists", "logLeaf", "maxMastery",
+		"cpqLobby", "cpqLobby2", "createPyramid",
+		"displayGuildRanks", "fieldLobbied",
+		"fieldLobbied2", "fieldTaken", "fieldTaken2", "gainTameness",
+		"getAvailableMasteryBooks", "getAvailableSkillBooks", "getCosmeticItem",
+		"getEvent", "getItemEffect", "getJobName", "getNamesWhoDropsItem",
+		"getPlayerNPCByScriptid", "getSkillBookInfo",
+		"isCosmeticEquipped", "isUsingOldPqNpcStyle", "itemExists", "maxMastery",
 		"openAdminShop", "openShopNPC", "partyMembersInMap", "resetStats", "sendCPQMapLists",
-		"sendCPQMapLists2", "sendDefault", "sendMarriageGifts", "sendMarriageWishlist",
-		"setFace", "setHair", "setSkin", "showFredrick", "startAriantBattle", "startCPQ",
-		"startCPQ2", "upgradeAlliance",
+		"sendCPQMapLists2", "sendDefault",
+		"setFace", "setHair", "setSkin", "startCPQ",
+		"startCPQ2",
 	}
 	questNotPorted  = []string{"getMedalName"}
 	portalNotPorted = []string{}

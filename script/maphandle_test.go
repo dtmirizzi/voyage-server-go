@@ -43,6 +43,9 @@ func (f *fakeMap) ReturnMapID() int32               { return 100000000 }
 func (f *fakeMap) ReturnMap() Map                   { return f.g.where(100000000) }
 func (f *fakeMap) Players() []*Client               { return f.players }
 func (f *fakeMap) Broadcast(p []byte)               { f.g.note("map %d %x", f.id, p) }
+func (f *fakeMap) StartMapEffect(msg string, effectId int32, durationMs int64) {
+	f.g.note("map %d effect %s %d %d", f.id, msg, effectId, durationMs)
+}
 func (f *fakeMap) WarpEveryone(to int32)            { f.g.note("map %d warp %d", f.id, to) }
 func (f *fakeMap) Objects(k ObjectKind) []MapObject { return f.objects[k] }
 func (f *fakeMap) Areas() []Rect                    { return f.areas }
@@ -57,7 +60,19 @@ func (f *fakeMap) HitReactor(oid int32, by *Client, delay time.Duration) {
 	f.g.note("reactor %d hit by %d after %v", oid, by.Player.ID(), delay)
 }
 func (f *fakeMap) ShuffleReactors()   { f.g.note("map %d shuffle", f.id) }
-func (f *fakeMap) TakeItem(oid int32) { f.g.note("item %d gone", oid) }
+func (f *fakeMap) TakeItem(oid int32)                     { f.g.note("item %d gone", oid) }
+func (f *fakeMap) AllowSummonState(allowed bool)          { f.g.note("map %d summon %v", f.id, allowed) }
+func (f *fakeMap) KillAllMonstersNotFriendly()            { f.g.note("map %d kill not friendly", f.id) }
+func (f *fakeMap) ClearDrops()                             { f.g.note("map %d clear drops", f.id) }
+func (f *fakeMap) Docked() bool                            { return false }
+func (f *fakeMap) SetMobGen(mobID int32, on bool)          { f.g.note("map %d mobgen %d %v", f.id, mobID, on) }
+func (f *fakeMap) ResetReactors()                          { f.g.note("map %d reset reactors", f.id) }
+func (f *fakeMap) GetReactorsByIDRange(first, last int32) []MapObject {
+	f.g.note("map %d reactors %d-%d", f.id, first, last)
+	return nil
+}
+func (f *fakeMap) InstanceMapRespawn()                     { f.g.note("map %d respawn", f.id) }
+func (f *fakeMap) InstanceMapForceRespawn()                { f.g.note("map %d force respawn", f.id) }
 
 func (f *fakeMap) Portal(name string) *MapPortal {
 	for n := range f.portals {

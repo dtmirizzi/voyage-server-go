@@ -46,6 +46,7 @@ func (m *Manager) partyHandle(p *Party) handle {
 		"getMembers":            members,
 		"getPartyMembers":       members,
 		"getPartyMembersOnline": {func() list { return m.members(p.online()) }},
+		"toArray": {func() list { return m.members(p.Members) }},
 	}}
 }
 

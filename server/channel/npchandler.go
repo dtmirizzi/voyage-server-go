@@ -186,6 +186,9 @@ type npcTalk struct {
 	// Port of client/Character.java blockedPortals.
 	blockedPortals map[string]time.Time
 
+	dojoEnergy int32 // dojo energy (Mu Lung Dojo)
+	team       int32 // team (CPQ: 0 or 1)
+
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
 }
@@ -449,6 +452,23 @@ func (t *npcTalk) ContainsAreaInfo(area int16, info string) bool {
 		}
 	}
 	return false
+}
+
+// GetAreaInfo is the port of client/Character.java getAreaInfo.
+func (t *npcTalk) GetAreaInfo(area int16) string {
+	for _, a := range t.p.Areas {
+		if a.Area == area {
+			return a.Info
+		}
+	}
+	return ""
+}
+
+// RaiseQuestMobCount is the port of client/Character.java raiseQuestMobCount.
+func (t *npcTalk) RaiseQuestMobCount(mobID int32) {
+	// The countForQuests method handles this in mobdamage.go.
+	// For now, just note that the quest mob count should be raised.
+	t.s.countForQuests(mobID)
 }
 
 // MapID returns the id of the map the player is on.

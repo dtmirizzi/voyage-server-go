@@ -26,6 +26,7 @@ func (*lever) AllInState(id, state int32) bool     { return id == 2001 && state 
 func (*lever) HasMonster(id int32) bool            { return id == 100100 }
 func (l *lever) Hit()                              { l.add("hit") }
 func (l *lever) Drop(d ReactorDrop)                { l.add("drop %+v", d) }
+func (l *lever) DropFrom(d ReactorDropFrom)        { l.add("dropFrom %+v", d) }
 func (l *lever) KillMonsters(id int32, d bool)     { l.add("kill %d %v", id, d) }
 func (l *lever) SpawnNPC(id, x, y int32)           { l.add("npc %d %d,%d", id, x, y) }
 func (l *lever) MoveEnvironment(s string, k int32) { l.add("move %s %d", s, k) }

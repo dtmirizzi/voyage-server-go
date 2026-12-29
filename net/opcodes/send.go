@@ -317,6 +317,8 @@ const (
 	Send_MAPLELIFE_ERROR                               SendOpcode = 0x15E
 	Send_VICIOUS_HAMMER                                SendOpcode = 0x162
 	Send_VEGA_SCROLL                                   SendOpcode = 0x166
+	Send_DIRECTION_STATUS                             SendOpcode = 0x158
+	Send_DIRECTION_INFO                              SendOpcode = 0x159
 )
 
 var sendNames = map[SendOpcode]string{
@@ -628,6 +630,8 @@ var sendNames = map[SendOpcode]string{
 	Send_MAPLELIFE_ERROR:                               "MAPLELIFE_ERROR",
 	Send_VICIOUS_HAMMER:                                "VICIOUS_HAMMER",
 	Send_VEGA_SCROLL:                                   "VEGA_SCROLL",
+	Send_DIRECTION_STATUS:                              "DIRECTION_STATUS",
+	Send_DIRECTION_INFO:                                "DIRECTION_INFO",
 }
 
 // String returns the Java enum name, or the hex value for an unknown opcode.

@@ -537,6 +537,47 @@ func (srv *Server) reactorDrops(id int32) []ReactorDrop {
 // Drop decides what the reactor drops, and has it fall from there in a row.
 // Port of scripting/reactor/ReactorActionManager.java dropItems and generateDropList, and of
 // server/maps/MapleMap.java dropFromReactor.
+func (r *reactorScript) DropFrom(d script.ReactorDropFrom) {
+	s, srv, now := r.s, r.s.srv, r.s.srv.now()
+	if srv.book() == nil {
+		return
+	}
+	left := d.X
+	if len(d.Entries)%2 == 0 {
+		left -= 12
+	}
+	left -= 12 * int32(len(d.Entries))
+	type fallen struct {
+		*drop
+		delay int16
+	}
+	var drops []fallen
+	for i, entry := range d.Entries {
+		at := packet.Point{X: left + 25*int32(i), Y: d.Y}
+		at = r.f.landing(at, r.r.at)
+		var made *drop
+		if entry.ItemID == 0 {
+			made = newDrop(nil, entry.Quantity, s.player.Char.ID, now)
+			made.kind, made.at = dropFree, r.f.landing(at, at)
+		} else {
+			it := character.NewItem(entry.ItemID, 0, int16(entry.Quantity))
+			if character.ItemInventoryType(entry.ItemID) == character.InventoryEquip {
+				it = srv.book().newEquip(entry.ItemID)
+				srv.randomizeStats(it.Equip)
+			}
+			made = newDrop(it, 0, s.player.Char.ID, now)
+			made.kind, made.at, made.quest = dropOwned, at, -1
+		}
+		made.dropper = r.r.oid
+		drops = append(drops, fallen{made, int16(200 * i)})
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	for _, d := range drops {
+		srv.addDrop(r.f, d.drop, r.r.at, d.delay)
+	}
+}
+
 func (x *reactorScript) Drop(d script.ReactorDrop) {
 	s, srv, book := x.s, x.s.srv, x.s.srv.book()
 	if book == nil {

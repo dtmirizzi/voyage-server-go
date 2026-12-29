@@ -52,10 +52,14 @@ type EventManager struct {
 	// Eligible calls the event's getEligibleParty with the party's online members. Without
 	// it getEligibleParty is not ported.
 	Eligible func(online []PartyMember) []PartyMember
+	// Rater provides world-level rates.
+	Rater WorldRater
 
 	mu        sync.Mutex
 	props     map[string]string
 	instances map[string]*EventInstance
+	// Now is used by scheduleAtTimestamp.
+	Now func() time.Time
 }
 
 // Property returns a property of the event, or nil if it is not set.
@@ -73,6 +77,37 @@ func (em *EventManager) SetProperty(key, value string) {
 		em.props = map[string]string{}
 	}
 	em.props[key] = value
+}
+
+// ScheduleAtTimestamp schedules a script function to run at a specific timestamp
+// (milliseconds since epoch). Port of EventManager.java scheduleAtTimestamp.
+func (em *EventManager) ScheduleAtTimestamp(methodName string, timestamp int64) {
+	now := em.Now
+	if now == nil {
+		now = time.Now
+	}
+	delay := timestamp - now().UnixMilli()
+	if delay < 0 {
+		delay = 0
+	}
+	// Schedule on the event manager's own timer - stored as a goroutine
+	em.mu.Lock()
+	if em.instances == nil {
+		em.instances = map[string]*EventInstance{}
+	}
+	em.mu.Unlock()
+	time.AfterFunc(time.Duration(delay)*time.Millisecond, func() {
+		// Invoke the method on all instances (the script has the method)
+		for _, in := range em.Instances() {
+			in.hooks.Invoke(methodName, in, nil)
+		}
+	})
+}
+
+// GetLobbyDelay returns the lobby delay in milliseconds.
+// Port of EventManager.java getLobbyDelay, which reads from config.
+func (em *EventManager) GetLobbyDelay() int64 {
+	return 10 * 1000 // 10 seconds, matches YamlConfig EVENT_LOBBY_DELAY default
 }
 
 // Instance returns the running instance of that name, or nil.
@@ -132,6 +167,18 @@ type EventInstance struct {
 	stageExp, stageMeso []int32
 	rewards             map[int32]eventReward // by level, from 1
 
+	// objectProps stores arbitrary objects, port of EventInstanceManager.java objectProps.
+	objectProps map[string]any
+	// exclusiveItems are item IDs that are removed when a player leaves.
+	exclusiveItems map[int32]bool
+	// repeatExpShare is the fraction of EXP given to repeat players.
+	repeatExpShare float64
+	// clearedBefore tracks which players have cleared the party quest before.
+	clearedBefore map[int32]bool
+	// partyQuest is the party quest record (1200-1206) kept for players.
+	partyQuest    int32
+	partyQuestStart int64
+
 	ends    time.Time
 	timer   *time.Timer
 	pending []*time.Timer // of Schedule
@@ -148,6 +195,8 @@ func (em *EventManager) NewInstance(name string, hooks EventHooks) *EventInstanc
 		em: em, name: name, hooks: hooks, leader: -1,
 		players: map[int32]*Client{}, props: map[string]string{}, grid: map[int32]int32{},
 		gates: map[int32]string{}, rewards: map[int32]eventReward{},
+		objectProps: map[string]any{}, exclusiveItems: map[int32]bool{},
+		clearedBefore: map[int32]bool{},
 	}
 	em.mu.Lock()
 	defer em.mu.Unlock()
@@ -209,6 +258,10 @@ func (in *EventInstance) Register(c *Client) {
 		return
 	}
 	in.players[id] = c
+	// Track if this player has cleared this party quest before
+	if in.partyQuest > 0 {
+		// In Java, PartyQuestRecord.getClears tells us. For now we check clearedBefore.
+	}
 	in.mu.Unlock()
 	setEvent(c, in)
 	in.hooks.Invoke("playerEntry", in, c)
@@ -230,6 +283,7 @@ func (in *EventInstance) Unregister(c *Client) {
 	delete(in.grid, id)
 	in.mu.Unlock()
 	setEvent(c, nil)
+	in.dropExclusiveItems(c)
 }
 
 // Property returns a property, or nil if it is not set.
@@ -399,6 +453,203 @@ func (in *EventInstance) SetRewards(level int32, items []ItemStack, exp int32) {
 	in.rewards[level] = eventReward{slices.Clone(items), exp}
 }
 
+// SetExclusiveItems stores item IDs that are removed when a player leaves the event.
+// Port of EventInstanceManager.java setExclusiveItems.
+func (in *EventInstance) SetExclusiveItems(items []int32) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	for _, id := range items {
+		in.exclusiveItems[id] = true
+	}
+}
+
+// SetRepeatExpShare sets the fraction of stage EXP given to players who have cleared
+// this party quest before. Port of EventInstanceManager.java setRepeatExpShare.
+func (in *EventInstance) SetRepeatExpShare(share float64) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.repeatExpShare = share
+}
+
+// SetPartyQuest sets the party quest record kept for the players.
+// Port of EventInstanceManager.java setPartyQuest.
+func (in *EventInstance) SetPartyQuest(quest int32) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.partyQuest = quest
+	in.partyQuestStart = time.Now().UnixMilli()
+}
+
+// SetObjectProperty stores an arbitrary object. Port of EventInstanceManager.java setObjectProperty.
+func (in *EventInstance) SetObjectProperty(key string, obj any) {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	in.objectProps[key] = obj
+}
+
+// GetObjectProperty returns a stored object, or nil.
+// Port of EventInstanceManager.java getObjectProperty.
+func (in *EventInstance) GetObjectProperty(key string) any {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.objectProps[key]
+}
+
+// IsTimerStarted tells whether the event timer has been started.
+// Port of EventInstanceManager.java isTimerStarted.
+func (in *EventInstance) IsTimerStarted() bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return !in.ends.IsZero()
+}
+
+// GetEventPlayersJobs returns a bitmask of the job niches of all players.
+// Port of EventInstanceManager.java getEventPlayersJobs.
+func (in *EventInstance) GetEventPlayersJobs() int32 {
+	mask := int32(0)
+	for _, c := range in.Players() {
+		niche := character.Job(c.Player.JobID()).Niche()
+		mask |= 1 << niche
+	}
+	return mask
+}
+
+// GiveEventPlayersClearExp gives stage clear EXP to players, scaled by repeatExpShare
+// for those who have cleared this party quest before.
+// Port of EventInstanceManager.java giveEventPlayersClearExp.
+func (in *EventInstance) GiveEventPlayersClearExp(gain int32) {
+	if gain == 0 {
+		return
+	}
+	for _, c := range in.Players() {
+		exp := gain
+		in.mu.Lock()
+		if in.clearedBefore[c.Player.ID()] {
+			exp = int32(float64(gain) * in.repeatExpShare)
+		}
+		in.mu.Unlock()
+		c.Player.GainExp(exp)
+	}
+}
+
+// CheckEventTeamLacking checks whether the event team is lacking players.
+// Port of EventInstanceManager.java checkEventTeamLacking.
+func (in *EventInstance) CheckEventTeamLacking(leavingEventMap bool, minPlayers int32) bool {
+	in.mu.Lock()
+	cleared := in.cleared
+	playerCount := int32(len(in.players))
+	in.mu.Unlock()
+	if cleared && playerCount > 1 {
+		return false
+	}
+	if !cleared && leavingEventMap && !in.isEventTeamLeaderOn() {
+		return true
+	}
+	return playerCount < minPlayers
+}
+
+func (in *EventInstance) isEventTeamLeaderOn() bool {
+	in.mu.Lock()
+	defer in.mu.Unlock()
+	return in.players[in.leader] != nil
+}
+
+// IsEventTeamLackingNow checks whether the event team is lacking right now.
+// Port of EventInstanceManager.java isEventTeamLackingNow.
+func (in *EventInstance) IsEventTeamLackingNow(leavingEventMap bool, minPlayers int32, quitter charRef) bool {
+	in.mu.Lock()
+	cleared := in.cleared
+	playerCount := int32(len(in.players))
+	in.mu.Unlock()
+	if cleared {
+		return leavingEventMap && playerCount <= 1
+	}
+	if leavingEventMap && in.Leader() == quitter.Player.ID() {
+		return true
+	}
+	return playerCount <= minPlayers
+}
+
+// IsExpeditionTeamLackingNow checks whether the expedition team is lacking right now.
+// Port of EventInstanceManager.java isExpeditionTeamLackingNow.
+func (in *EventInstance) IsExpeditionTeamLackingNow(leavingEventMap bool, minPlayers int32, quitter charRef) bool {
+	in.mu.Lock()
+	cleared := in.cleared
+	playerCount := int32(len(in.players))
+	in.mu.Unlock()
+	if cleared {
+		return leavingEventMap && playerCount <= 1
+	}
+	return playerCount <= 1
+}
+
+// DisposeIfPlayerBelow disposes the event if there are fewer than size players, warping
+// remaining players to the given map.
+// Port of EventInstanceManager.java disposeIfPlayerBelow.
+func (in *EventInstance) DisposeIfPlayerBelow(size int8, towarp int32) bool {
+	if in.disposed {
+		return true
+	}
+	players := in.Players()
+	if int32(len(players)) < int32(size) {
+		var where Map
+		if towarp > 0 {
+			where = in.Map(towarp)
+		}
+		for _, c := range players {
+			in.Unregister(c)
+			if where != nil {
+				c.Player.ChangeMap(towarp)
+			}
+		}
+		in.Dispose()
+		return true
+	}
+	return false
+}
+
+// DispatchRaiseQuestMobCount dispatches a raise quest mob count to all event players
+// on the given map.
+// Port of EventInstanceManager.java dispatchRaiseQuestMobCount.
+func (in *EventInstance) DispatchRaiseQuestMobCount(mobid, mapid int32) {
+	where := in.Map(mapid)
+	if where == nil {
+		return
+	}
+	players := in.Players()
+	for _, c := range players {
+		for _, mc := range where.Players() {
+			if mc.Player.ID() == c.Player.ID() {
+				c.Player.RaiseQuestMobCount(mobid)
+				break
+			}
+		}
+	}
+}
+
+// ApplyEventPlayersItemBuff applies an item's effect to all event players.
+// Port of EventInstanceManager.java applyEventPlayersItemBuff.
+func (in *EventInstance) ApplyEventPlayersItemBuff(itemID int32) {
+	for _, c := range in.Players() {
+		if host, ok := c.Player.(ItemUser); ok {
+			host.UseItem(itemID)
+		}
+	}
+}
+
+// dropExclusiveItems removes exclusive items from a player leaving the event.
+func (in *EventInstance) dropExclusiveItems(c *Client) {
+	in.mu.Lock()
+	items := make([]int32, 0, len(in.exclusiveItems))
+	for id := range in.exclusiveItems {
+		items = append(items, id)
+	}
+	in.mu.Unlock()
+	for _, id := range items {
+		c.Player.RemoveItem(id, 9999) // remove all
+	}
+}
+
 // SetGrid stores the number that the event keeps for a player: gridInsert.
 func (in *EventInstance) SetGrid(id, status int32) {
 	in.mu.Lock()
@@ -451,6 +702,18 @@ func (in *EventInstance) give(gain, mapID int32, to func(Player, EventHost)) {
 
 // giveReward returns false if the player has no room for some of the items.
 // Port of EventInstanceManager.java giveEventReward.
+// setEventRewards converts script lists to SetRewards format.
+func setEventRewards(in *EventInstance, level int32, rwds, qtys []int32, exp int32) {
+	if level <= 0 || len(rwds) != len(qtys) {
+		return
+	}
+	items := make([]ItemStack, min(len(rwds), len(qtys)))
+	for i := range items {
+		items[i] = ItemStack{ID: rwds[i], Quantity: int16(qtys[i])}
+	}
+	in.SetRewards(level, items, exp)
+}
+
 func (in *EventInstance) giveReward(m *Manager, c *Client, level int32) bool {
 	in.mu.Lock()
 	reward, levels := in.rewards[level], len(in.rewards)
@@ -603,10 +866,11 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		"getTimeLeft":       {in.TimeLeft},
 		"schedule":          {in.Schedule},
 
-		"clearPQ":         {func() { in.hooks.Invoke("clearPQ", in, nil) }},
-		"setEventCleared": {in.SetCleared},
-		"isEventCleared":  {in.Cleared},
-		"dispose":         {in.Dispose},
+		"clearPQ":              {func() { in.hooks.Invoke("clearPQ", in, nil) }},
+		"setEventCleared":      {in.SetCleared},
+		"isEventCleared":       {in.Cleared},
+		"invokeScriptFunction": {func(name string) { in.hooks.Invoke(name, in, nil) }},
+		"dispose":              {in.Dispose},
 
 		"getMapInstance": getMap,
 		"getInstanceMap": getMap,
@@ -657,6 +921,38 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 			exp, meso := in.stageReward(stage)
 			return list{exp, meso}
 		}},
+		"getEventPlayersJobs":        {in.GetEventPlayersJobs},
+		"applyEventPlayersItemBuff":   {in.ApplyEventPlayersItemBuff},
+		"giveEventPlayersClearExp":    {in.GiveEventPlayersClearExp},
+		"isTimerStarted":              {in.IsTimerStarted},
+		"setExclusiveItems": {func(items []int32) {
+			in.SetExclusiveItems(items)
+		}},
+		"setRepeatExpShare": {in.SetRepeatExpShare},
+		"setObjectProperty": {func(key string, value any) { in.SetObjectProperty(key, value) }},
+		"getObjectProperty": {func(key string) any { return in.GetObjectProperty(key) }},
+		"setEventClearStageExp": {func(gain []int32) {
+			in.mu.Lock()
+			in.stageExp = slices.Clone(gain)
+			in.mu.Unlock()
+		}},
+		"setEventClearStageMeso": {func(gain []int32) {
+			in.mu.Lock()
+			in.stageMeso = slices.Clone(gain)
+			in.mu.Unlock()
+		}},
+		"setEventRewards": {
+			func(rwds, qtys []int32) { setEventRewards(in, 1, rwds, qtys, 0) },
+			func(rwds, qtys []int32, exp int32) { setEventRewards(in, 1, rwds, qtys, exp) },
+			func(level int32, rwds, qtys []int32) { setEventRewards(in, level, rwds, qtys, 0) },
+			func(level int32, rwds, qtys []int32, exp int32) { setEventRewards(in, level, rwds, qtys, exp) },
+		},
+		"checkEventTeamLacking":      {in.CheckEventTeamLacking},
+		"isEventTeamLackingNow":      {in.IsEventTeamLackingNow},
+		"isExpeditionTeamLackingNow": {in.IsExpeditionTeamLackingNow},
+		"disposeIfPlayerBelow":       {in.DisposeIfPlayerBelow},
+		"dispatchRaiseQuestMobCount": {in.DispatchRaiseQuestMobCount},
+		"registerMonster":            notPortedOverloads, // needs Monster type
 		"giveEventReward": {
 			func(c charRef) bool { return in.giveReward(m, c.Client, 1) },
 			func(c charRef, level int32) bool { return in.giveReward(m, c.Client, level) },
@@ -691,6 +987,15 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 			return all
 		}},
 	})
+	h["scheduleAtTimestamp"] = []any{em.ScheduleAtTimestamp}
+	h["getLobbyDelay"] = []any{em.GetLobbyDelay}
+	h["getTransportationTime"] = []any{func(travelTime int32) int32 {
+		if rater, ok := em.Rater.(WorldRater); ok {
+			return rater.TransportationTime(travelTime)
+		}
+		return travelTime
+	}}
+	h["attemptStartGuildInstance"] = notPortedOverloads // needs guild subsystem
 	if em.Start != nil {
 		h["startInstance"] = []any{
 			func(c charRef) bool { return em.Start(EventStart{Lobby: -1, Player: c.Client, Difficulty: 1}) },
@@ -746,7 +1051,7 @@ func (i *interaction) eventMethods() methods {
 // What scripts call on an event instance and on an event that needs more: monsters by
 // themselves, the Invocable of the event's script, and the queue of the guild quest.
 var (
-	eventNotPorted   = []string{"invokeScriptFunction"}
+	eventNotPorted   = []string{}
 	managerNotPorted = []string{
 		"addGuildToQueue", "getEligibleParty", "getIv", "getQueueSize", "isQueueFull", "startInstance",
 	}

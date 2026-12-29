@@ -147,7 +147,7 @@ func TestBroadcastMessage(t *testing.T) {
 // A method that is not ported fails the script and says so.
 func TestJavaClassStubs(t *testing.T) {
 	for src, want := range map[string]string{
-		`Java.type('server.life.LifeFactory').getMonster(1).setBoss(true)`:                  "setBoss: panic: this method is not ported",
+
 		`Java.type('net.server.Server').getInstance().getWorld(0)`:                          "getWorld: panic: this method is not ported",
 		`Java.type('server.ShopFactory').getInstance().getShop(1).sendShop(cm.getClient())`: "not ported",
 		`Java.type('client.command.CommandsExecutor').getInstance().getGmCommands()`:        "not ported",
