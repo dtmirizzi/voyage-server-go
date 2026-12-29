@@ -572,9 +572,78 @@ func (t *npcTalk) SpawnNPC(id, x, y int32) {
 }
 
 // DoGachapon runs a gachapon roll.
-// Port of NPCConversationManager.java doGachapon.
+// Port of NPCConversationManager.java doGachapon and Gachapon.java process.
 func (t *npcTalk) DoGachapon(npcID int32) {
-	// Gachapon is not ported yet.
+	t.changing()
+	game := t.game()
+	if game == nil {
+		return
+	}
+
+	// Look up the gachapon type by NPC ID
+	key, ok := gachaponNPCs[npcID]
+	if !ok {
+		t.tell(1, "This is not a Gachapon machine.")
+		return
+	}
+	table, ok := gachaponTables[key]
+	if !ok {
+		t.tell(1, "Gachapon data not found.")
+		return
+	}
+
+	// Roll for tier: exactly as Java's getTier()
+	// chance = random(common+uncommon+rare) + 1
+	// chance > common+uncommon => rare (tier 2)
+	// chance > common => uncommon (tier 1)
+	// else => common (tier 0)
+	totalOdds := table.commonOdds + table.uncommonOdds + table.rareOdds
+	chance := t.s.srv.random(totalOdds) + 1
+	var tier int32
+	if chance > table.commonOdds+table.uncommonOdds {
+		tier = 2 // Rare
+	} else if chance > table.commonOdds {
+		tier = 1 // Uncommon
+	} else {
+		tier = 0 // Common
+	}
+
+	// Pick a random item from the location's tier + global tier
+	var tierItems []int32
+	switch tier {
+	case 0:
+		tierItems = table.commonItems
+	case 1:
+		tierItems = table.uncommonItems
+	case 2:
+		tierItems = table.rareItems
+	}
+
+	// Add global items for this tier
+	if global, ok := gachaponTables["GLOBAL"]; ok {
+		var globalItems []int32
+		switch tier {
+		case 0:
+			globalItems = global.commonItems
+		case 1:
+			globalItems = global.uncommonItems
+		case 2:
+			globalItems = global.rareItems
+		}
+		// Port of GachaponType.getItem: pick from gacha + global
+		allItems := append(append([]int32{}, tierItems...), globalItems...)
+		if len(allItems) == 0 {
+			t.tell(1, "The Gachapon machine is empty.")
+			return
+		}
+		itemID := allItems[t.s.srv.random(int32(len(allItems)))]
+		t.addByID(t.s.srv.book(), itemID, 1, -1)
+	} else if len(tierItems) > 0 {
+		itemID := tierItems[t.s.srv.random(int32(len(tierItems)))]
+		t.addByID(t.s.srv.book(), itemID, 1, -1)
+	} else {
+		t.tell(1, "The Gachapon machine is empty.")
+	}
 }
 
 // dojoEnergyPacket builds the dojo energy packet.
