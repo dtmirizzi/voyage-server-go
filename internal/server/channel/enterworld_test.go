@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
@@ -130,7 +131,13 @@ func (ts *testServer) enter(t *testing.T, account, character int32) (*testClient
 	ts.arrive(t, account)
 	c := dial(t, ts.addr)
 	c.send(loggedInRequest(character))
+	// Under -race, loading a real map outlasts quietPeriod, so wait for the map itself.
 	packets, closed := c.receiveAll(quietPeriod)
+	for deadline := time.Now().Add(30 * time.Second); findPacket(packets, opcodes.Send_SET_FIELD) == nil && !closed && time.Now().Before(deadline); {
+		var more [][]byte
+		more, closed = c.receiveAll(quietPeriod)
+		packets = append(packets, more...)
+	}
 	if closed {
 		t.Fatalf("character %d was hung up on", character)
 	}
