@@ -103,7 +103,7 @@ func (s *session) sendEngageProposal(ctx context.Context, name string, itemID in
 		if r.text != "" {
 			s.tell(r.kind, r.text)
 		}
-		s.send(marriageCancelled())
+		s.send(marriageCanceled())
 	}
 	popup := func(text string) { refuse(refusal{chat.NoticePopup, text}) }
 	switch {
@@ -193,9 +193,9 @@ func marriageRequest(name string, id int32) *packet.Writer {
 	return w
 }
 
-// marriageCancelled closes the window of one who waits for an answer. Port of
+// marriageCanceled closes the window of one who waits for an answer. Port of
 // WeddingPackets.java OnMarriageResult(byte).
-func marriageCancelled() *packet.Writer {
+func marriageCanceled() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MARRIAGE_RESULT)
 	w.WriteByteInt(0)
 	return w
@@ -252,7 +252,7 @@ func (s *session) handleEngageResponse(ctx context.Context, p *packet.Reader) {
 		}
 		if !accepted {
 			other.popup("She has politely declined your engagement request.")
-			other.send(marriageCancelled())
+			other.send(marriageCanceled())
 			sp.Char.MarriageItemID = -1
 			return nil
 		}

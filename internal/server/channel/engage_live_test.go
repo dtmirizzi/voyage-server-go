@@ -58,9 +58,11 @@ func read[T any](t *testing.T, ts *testServer, id int32, f func(*Player) T) (v T
 	return v
 }
 
-func popupText(s string) string { return hex.EncodeToString(chat.ServerNotice(chat.NoticePopup, s).Bytes()) }
+func popupText(s string) string {
+	return hex.EncodeToString(chat.ServerNotice(chat.NoticePopup, s).Bytes())
+}
 
-var cancelled = hex.EncodeToString(marriageCancelled().Bytes())
+var canceled = hex.EncodeToString(marriageCanceled().Bytes())
 
 func said(c *testClient) []string {
 	got, _ := c.receiveAll(quietPeriod)
@@ -136,7 +138,7 @@ func TestProposalRefused(t *testing.T) {
 			tt.item = ringBox
 		}
 		d.evan.send(ringActionRequest(0, tt.target, tt.item))
-		want := []string{tt.want, cancelled, enabled}
+		want := []string{tt.want, canceled, enabled}
 		if tt.want == "" {
 			want = want[1:]
 		}
@@ -210,7 +212,7 @@ func TestProposalDeclined(t *testing.T) {
 	d := courting(t)
 	propose(t, d)
 	d.spouse.send(ringActionRequest(2, false, "Evan", int32(200)))
-	want := []string{popupText("She has politely declined your engagement request."), cancelled}
+	want := []string{popupText("She has politely declined your engagement request."), canceled}
 	if got := said(d.evan); !slices.Equal(got, want) {
 		t.Errorf("proposer: got %v want %v", got, want)
 	}
@@ -246,11 +248,11 @@ func TestProposalAnswerIgnored(t *testing.T) {
 	})
 	answer("Evan", 200)
 	d.evan.expectSilence()
-	// cancelling takes the proposal back, so a late answer finds none
+	// canceling takes the proposal back, so a late answer finds none
 	d.evan.send(ringActionRequest(1))
 	said(d.evan)
 	if got := engagementOf(t, d, 200); got.token != -1 {
-		t.Errorf("cancelled: %+v", got)
+		t.Errorf("canceled: %+v", got)
 	}
 }
 
