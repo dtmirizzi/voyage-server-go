@@ -254,7 +254,17 @@ func (s *Server) players(r *http.Request) (map[string]any, error) {
 			return statusOrder(a) - statusOrder(b)
 		}
 	}
-	sortSlice(filtered, sortFn, desc)
+	// Ties go by name, ascending whichever way the column is sorted.
+	sortSlice(filtered, func(a, b playerRow) int {
+		c := sortFn(a, b)
+		if desc {
+			c = -c
+		}
+		if c == 0 {
+			c = cmp(strings.ToLower(a.name), strings.ToLower(b.name))
+		}
+		return c
+	}, false)
 
 	// Paginate
 	pages := int(math.Max(1, float64((len(filtered)+size-1)/size)))
