@@ -96,6 +96,30 @@ type Guild struct {
 	GainGP                   func(points int32)
 }
 
+// Alliance is what scripts see of net/server/guild/Alliance.java.
+type Alliance struct {
+	ID       int32
+	Name     string
+	Capacity int32
+}
+
+// Allianced can be in an alliance and has NPC conversation methods for alliances.
+type Allianced interface {
+	Alliance() *Alliance // or nil
+	// CanBeUsedAllianceName checks whether a name is available for an alliance.
+	// Port of NPCConversationManager.java canBeUsedAllianceName.
+	CanBeUsedAllianceName(name string) bool
+	// CreateAlliance creates an alliance from the player's party guild masters.
+	// Port of NPCConversationManager.java createAlliance.
+	CreateAlliance(name string) *Alliance
+	// DisbandAlliance disbands an alliance by id.
+	// Port of NPCConversationManager.java disbandAlliance.
+	DisbandAlliance(allianceID int32)
+	// UpgradeAlliance increases alliance capacity by 1 and broadcasts updates.
+	// Port of NPCConversationManager.java upgradeAlliance.
+	UpgradeAlliance()
+}
+
 // GuildRanking is a guild in the list of the best.
 type GuildRanking struct {
 	Name                                     string
@@ -149,12 +173,33 @@ type DojoFighter interface {
 	SetDojoPoints(int32)
 }
 
+// MerchantOwner knows whether its hired merchant is open.
+type MerchantOwner interface {
+	HasMerchant() bool
+}
+
 // Merchant can have a hired merchant.
 type Merchant interface {
 	HasMerchant() bool
 	// HasMerchantItems tells whether Fredrick keeps items or mesos of the player.
 	HasMerchantItems() bool
 	ShowFredrick()
+}
+
+// WeddingHost is a player in a marriage ceremony and can do wedding wishlist operations.
+type WeddingHost interface {
+	// SendMarriageWishlist sends the wishlist for the groom or bride.
+	// Port of NPCConversationManager.java sendMarriageWishlist.
+	SendMarriageWishlist(groom bool)
+	// CreateMarriageWishlist opens the wishlist input dialog.
+	// Port of NPCConversationManager.java createMarriageWishlist.
+	CreateMarriageWishlist() bool
+}
+
+// LeafLogger can log a maple leaf prize redemption.
+type LeafLogger interface {
+	// LogLeaf logs a leaf prize. Port of MapleLeafLogger.log.
+	LogLeaf(prize string)
 }
 
 // CashHolder has cash. The kinds are 1 for NX credit, 2 for maple points and 4 for NX prepaid.
@@ -643,6 +688,38 @@ func (cm *Conversation) extraMethods() methods {
 	if host, ok := p.(Merchant); ok {
 		h["hasMerchant"], h["hasMerchantItems"] = []any{host.HasMerchant}, []any{host.HasMerchantItems}
 		h["showFredrick"] = []any{host.ShowFredrick}
+	}
+	if host, ok := p.(MerchantOwner); ok {
+		h["hasMerchant"] = []any{host.HasMerchant}
+	}
+	if host, ok := p.(LeafLogger); ok {
+		h["logLeaf"] = []any{host.LogLeaf}
+	}
+	if host, ok := p.(Allianced); ok {
+		h["canBeUsedAllianceName"] = []any{host.CanBeUsedAllianceName}
+		h["createAlliance"] = []any{func(name string) any {
+			a := host.CreateAlliance(name)
+			if a == nil {
+				return nil
+			}
+			return handle{nil, methods{
+				"getId":       {func() int32 { return a.ID }},
+				"getName":     {func() string { return a.Name }},
+				"getCapacity": {func() int32 { return a.Capacity }},
+			}}
+		}}
+		h["disbandAlliance"] = []any{func(_ any, allianceID int32) { host.DisbandAlliance(allianceID) } /* Java takes the client too */}
+		h["getAllianceCapacity"] = []any{func() int32 {
+			if a := host.Alliance(); a != nil {
+				return a.Capacity
+			}
+			return 0
+		}}
+		h["upgradeAlliance"] = []any{host.UpgradeAlliance}
+	}
+	if host, ok := p.(WeddingHost); ok {
+		h["sendMarriageWishlist"] = []any{host.SendMarriageWishlist}
+		h["createMarriageWishlist"] = []any{host.CreateMarriageWishlist}
 	}
 	if host, ok := p.(Guest); ok {
 		h["getPlayerNPCByScriptid"] = []any{func(id int32) methods { return host.PlayerNPC(id).methods() }}

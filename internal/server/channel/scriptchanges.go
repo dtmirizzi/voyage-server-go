@@ -1,10 +1,12 @@
 package channel
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -218,8 +220,279 @@ func (t *npcTalk) SavedLocation(string) int32 { t.refuse(); return 0 }
 // ---- GROUP D: guilds, alliances, marriage, CPQ & dungeons ----
 
 // LogLeaf logs a leaf prize. Port of MapleLeafLogger.log.
+// Also satisfies script.LeafLogger.
 func (t *npcTalk) LogLeaf(prize string) {
 	t.s.srv.log.Info("leaf", "character", t.p.Char.ID, "prize", prize)
+}
+
+// HasMerchant returns whether the player has an open hired merchant.
+// Port of client/Character.java hasMerchant.
+func (t *npcTalk) HasMerchant() bool {
+	return t.p.Char.HasMerchant
+}
+
+// Alliance returns the player's alliance, or nil.
+// Port of Server.getInstance().getAlliance(getPlayer().getGuild().getAllianceId()).
+func (t *npcTalk) Alliance() *script.Alliance {
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	gid := hub.guildByChar[t.p.Char.ID]
+	g := hub.guilds[gid]
+	if g == nil || g.allianceID == 0 {
+		hub.mu.Unlock()
+		return nil
+	}
+	a := hub.alliances[g.allianceID]
+	if a == nil {
+		hub.mu.Unlock()
+		return nil
+	}
+	alliance := &script.Alliance{ID: a.id, Name: a.name, Capacity: a.capacity}
+	hub.mu.Unlock()
+	return alliance
+}
+
+// CanBeUsedAllianceName checks whether an alliance name is available.
+// Port of Alliance.canBeUsedAllianceName.
+func (t *npcTalk) CanBeUsedAllianceName(name string) bool {
+	if strings.Contains(name, " ") || len(name) > 12 {
+		return false
+	}
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	for _, a := range hub.alliances {
+		if strings.EqualFold(a.name, name) {
+			return false
+		}
+	}
+	return true
+}
+
+// CreateAlliance creates an alliance from the player's party guild masters.
+// Port of Alliance.createAlliance(getParty(), name).
+func (t *npcTalk) CreateAlliance(name string) *script.Alliance {
+	// Find the party and guild masters.
+	guildMasters := t.partyGuildMasters()
+	if len(guildMasters) != 2 {
+		return nil
+	}
+	if !t.CanBeUsedAllianceName(name) {
+		return nil
+	}
+	guildIDs := make([]int32, len(guildMasters))
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	for i, cid := range guildMasters {
+		gid := hub.guildByChar[cid]
+		guildIDs[i] = gid
+		// Neither guild may be in an alliance already, as createAllianceOnDb requires.
+		if g := hub.guilds[gid]; g == nil || g.allianceID != 0 || i > 0 && gid == guildIDs[0] {
+			hub.mu.Unlock()
+			return nil
+		}
+	}
+	hub.mu.Unlock()
+
+	a := t.s.srv.createAlliance(name, guildIDs...)
+	if a == nil {
+		return nil
+	}
+
+	// Broadcast alliance creation packets to all members.
+	hub.mu.Lock()
+	asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
+	hub.mu.Unlock()
+
+	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, updateAllianceInfoPacket(asnap, gsnaps))
+	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
+	return &script.Alliance{ID: a.id, Name: a.name, Capacity: a.capacity}
+}
+
+// DisbandAlliance disbands an alliance by id.
+// Port of Alliance.disbandAlliance.
+func (t *npcTalk) DisbandAlliance(allianceID int32) {
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	a := hub.alliances[allianceID]
+	if a == nil {
+		hub.mu.Unlock()
+		return
+	}
+	// Get all member IDs before disbanding.
+	var allIDs []int32
+	guildIDs := slices.Clone(a.guilds)
+	for _, gid := range guildIDs {
+		if g := hub.guilds[gid]; g != nil {
+			allIDs = append(allIDs, g.memberIDs()...)
+			g.allianceID = 0
+			for _, m := range g.members {
+				m.allianceRank = 5
+			}
+		}
+	}
+	delete(hub.alliances, allianceID)
+	hub.mu.Unlock()
+
+	// Broadcast disband packet to all members.
+	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, disbandAlliancePacket(allianceID))
+	if db := t.s.srv.socialDB(); db != nil {
+		for _, gid := range guildIDs {
+			if _, err := db.sql.ExecContext(context.Background(), "UPDATE guilds SET allianceId = 0 WHERE guildid = ?", gid); err != nil {
+				t.s.srv.log.Warn("disband alliance", "guild", gid, "err", err)
+			}
+		}
+	}
+}
+
+// UpgradeAlliance increases alliance capacity and broadcasts updates.
+// Port of NPCConversationManager.java upgradeAlliance.
+func (t *npcTalk) UpgradeAlliance() {
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	gid := hub.guildByChar[t.p.Char.ID]
+	g := hub.guilds[gid]
+	if g == nil || g.allianceID == 0 {
+		hub.mu.Unlock()
+		return
+	}
+	a := hub.alliances[g.allianceID]
+	if a == nil {
+		hub.mu.Unlock()
+		return
+	}
+	a.capacity++
+	asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
+	hub.mu.Unlock()
+
+	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
+	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, allianceNoticePacket(asnap.id, asnap.notice))
+	t.s.send(updateAllianceInfoPacket(asnap, gsnaps))
+}
+
+// SendMarriageWishlist sends the marriage wishlist packet.
+// Port of NPCConversationManager.java sendMarriageWishlist.
+func (t *npcTalk) SendMarriageWishlist(groom bool) {
+	hub := misc2Of(t.s.srv)
+	key := channelKey{t.p.world, t.p.channel}
+	hub.mu.Lock()
+	wed := hub.weddings[key]
+	if wed == nil {
+		hub.mu.Unlock()
+		return
+	}
+	side := 0
+	if groom {
+		side = 1
+	}
+	var mode byte
+	var myID int32
+	if groom {
+		myID = wed.groom
+	} else {
+		myID = wed.bride
+	}
+	if t.p.Char.ID == myID {
+		mode = 0x0A // Load own wishlist
+	} else {
+		mode = 0x09 // Load wedding registry
+	}
+	wishes := slices.Clone(wed.wishes[side])
+	gifts := slices.Clone(wed.gifts[side])
+	hub.mu.Unlock()
+
+	pkt := packet.NewOpcodeWriter(opcodes.Send_WEDDING_GIFT_RESULT)
+	pkt.WriteByteInt(int(mode))
+	if mode == 0x09 {
+		pkt.WriteByteInt(len(wishes))
+		for _, name := range wishes {
+			pkt.WriteMapleString(name)
+		}
+	} else {
+		pkt.WriteLong(32)
+		pkt.WriteByteInt(len(gifts))
+		for _, it := range gifts {
+			t.s.srv.addItemDetails(pkt, t.p, it)
+		}
+	}
+	t.s.send(pkt)
+}
+
+// CreateMarriageWishlist opens the wishlist input dialog for the player's marriage.
+// Port of NPCConversationManager.java createMarriageWishlist.
+func (t *npcTalk) CreateMarriageWishlist() bool {
+	hub := misc2Of(t.s.srv)
+	key := channelKey{t.p.world, t.p.channel}
+	hub.mu.Lock()
+	wed := hub.weddings[key]
+	if wed == nil {
+		hub.mu.Unlock()
+		return false
+	}
+	var side int
+	if wed.groom == t.p.Char.ID {
+		side = 1
+	} else if wed.bride == t.p.Char.ID {
+		side = 0
+	} else {
+		hub.mu.Unlock()
+		return false
+	}
+	if len(wed.wishes[side]) > 0 {
+		hub.mu.Unlock()
+		return false
+	}
+	hub.mu.Unlock()
+
+	// Send MARRIAGE_REQUEST with byte 9 (open wishlist dialog).
+	pkt := packet.NewOpcodeWriter(opcodes.Send_MARRIAGE_REQUEST)
+	pkt.WriteByteInt(9)
+	t.s.send(pkt)
+	return true
+}
+
+// partyGuildMasters returns character IDs of party members who are guild masters
+// (guild rank 1) and are on the same map as the party leader.
+// Port of Alliance.getPartyGuildMasters.
+func (t *npcTalk) partyGuildMasters() []int32 {
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	partyID := hub.partyByChar[t.p.Char.ID]
+	party := hub.parties[partyID]
+	if party == nil {
+		hub.mu.Unlock()
+		return nil
+	}
+	leader := party.memberByID(party.leaderID)
+	if leader == nil {
+		hub.mu.Unlock()
+		return nil
+	}
+	var guildMasters []int32
+	for _, m := range party.members {
+		g := hub.guilds[hub.guildByChar[m.id]]
+		if g != nil {
+			member := g.memberByID(m.id)
+			if member != nil && member.guildRank == 1 && m.mapID == leader.mapID {
+				guildMasters = append(guildMasters, m.id)
+			}
+		}
+	}
+	hub.mu.Unlock()
+
+	if len(guildMasters) < 2 {
+		return nil
+	}
+	// Ensure the party leader is first.
+	if guildMasters[0] != party.leaderID {
+		for i, id := range guildMasters {
+			if id == party.leaderID {
+				guildMasters[0], guildMasters[i] = guildMasters[i], guildMasters[0]
+				break
+			}
+		}
+	}
+	return guildMasters
 }
 
 // DivideTeams sets the player's team. Port of NPCConversationManager.java divideTeams.
@@ -267,7 +540,7 @@ func (t *npcTalk) StartDungeonInstance(dungeonID int32) bool {
 // GuildMessage sends a message to the player's guild.
 // Port of AbstractPlayerInteraction.java guildMessage.
 func (t *npcTalk) GuildMessage(message string) {
-	// Guilds are not ported yet.
+	// Guild messaging is not ported yet.
 }
 
 // SpawnMonster spawns a monster on the player's map.
