@@ -27,6 +27,7 @@ var (
 	_ script.WorldControl     = worldControl{}
 	_ script.WorldNumbered    = (*channelEvents)(nil)
 	_ script.PortalWarper     = (*liveMap)(nil)
+	_ script.AliveCounter     = (*liveMap)(nil)
 )
 
 // mobExtra is what only scripts change of a monster. Server.mu guards it.
@@ -163,6 +164,16 @@ func (l *liveMap) ShuffleReactorObjects(oids []int32) {
 			r.at = places[i]
 		}
 	})
+}
+
+// CountAlivePlayers is MapleMap.java countAlivePlayers.
+func (l *liveMap) CountAlivePlayers() (n int32) {
+	for _, m := range l.members() {
+		if !m.now.Load().dead {
+			n++
+		}
+	}
+	return n
 }
 
 // MoveEnvironment is MapleMap.java moveEnvironment.

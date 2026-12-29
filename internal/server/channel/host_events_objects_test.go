@@ -1,8 +1,11 @@
 package channel
 
 import (
+	"encoding/hex"
 	"io"
 	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +176,124 @@ func TestBalrogFightLive(t *testing.T) {
 	in.Dispose()
 	if text := logs.String(); text != "" {
 		t.Log(text)
+	}
+}
+
+// What the event scripts do with a map's monsters, reactors and drops.
+func TestScriptMapObjectsLive(t *testing.T) {
+	t.Parallel()
+	g := newScriptedMaps(t, `{"0": {"event": {"0": {"type": 0, "state": 1}}},
+		"1": {"event": {"0": {"type": 0, "state": 2}}}}`, map[string]string{"npc/9000000.js": steps(
+		// 0: monsters
+		`var Point = Java.type('java.awt.Point');
+		map.killAllMonsters();
+		var quiet = cm.getMonsterLifeFactory(100100); quiet.disableDrops(); map.spawnMonsterOnGroundBelow(quiet, new Point(40, 50));
+		map.spawnMonsterWithEffect(cm.getMonsterLifeFactory(100100), 15, new Point(60, 50));
+		var one = map.getMonsters().get(0); see(one.getHp() > 0); one.heal(5, 0); see(map.countMonsters());
+		see(map.countAlivePlayers());`,
+		// 1: reactors and what moves
+		`var box = map.getReactorByName("box"); box.setState(1); see(map.getReactorByName("box").getState());
+		box.setEventState(0); box.setState(0);
+		var List = Java.type('java.util.ArrayList'), all = new List(); all.add(box); map.shuffleReactors(all);
+		see(all.size()); map.moveEnvironment("gate", 1); map.toggleEnvironment("gate"); map.toggleEnvironment("gate");`,
+		// 2: drops
+		`var Item = Java.type('client.inventory.Item'), item = new Item(4000000, 0, 1); item.setQuantity(3);
+		see(item.getQuantity()); var me = cm.getPlayer();
+		map.spawnItemDrop(me, me, item, me.getPosition(), true, false);
+		map.dropLootOf(100100, me, me.getPosition());`,
+		// 3: what the world hears
+		`map.broadcastBalrogVictory("Evan"); map.broadcastHorntailVictory(); map.broadcastZakumVictory();
+		map.broadcastPinkBeanVictory(1); cm.getPlayer().startMapEffect("Mine", 5120000);
+		see(cm.getPlayer().getJobType()); see(Java.from([1, 2]).length);`,
+	)})
+
+	said := func(what, want string) string {
+		t.Helper()
+		got := received(g.evan)
+		if !strings.Contains(got, sayNext(keeperNPC, want)) {
+			t.Fatalf("%s: want %q in%s", what, want, got)
+		}
+		return got
+	}
+	next := func(what, want string) string {
+		t.Helper()
+		g.evan.send(answerNPC(0, 1))
+		return said(what, want)
+	}
+	g.evan.send(click(firstObjectID))
+	said("monsters", "true 2 2")
+	g.fieldOf(t, 1, func(f *field) {
+		if len(f.mobs) != 2 || !f.mobs[0].noDrops || f.mobs[1].noDrops {
+			t.Errorf("%d monsters", len(f.mobs))
+		}
+	})
+	got := next("reactors", "1 1")
+	gate := func(kind int32) string {
+		return le16(int(opcodes.Send_FIELD_OBSTACLE_ONOFF)) + mapleString("gate") + le32(kind)
+	}
+	if !strings.Contains(got, gate(1)) || !strings.Contains(got, gate(2)) {
+		t.Errorf("the gate:%s", got)
+	}
+	next("drops", "3")
+	g.fieldOf(t, 1, func(f *field) {
+		if !slices.ContainsFunc(f.drops, func(d *drop) bool { return d.id == 4000000 && d.item.Quantity == 3 && d.kind == dropFree }) {
+			t.Errorf("%d drops", len(f.drops))
+		}
+	})
+	g.spouse.receiveAll(quietPeriod)
+	next("news", "2 2")
+	if other := received(g.spouse); !strings.Contains(other, mapleString("[Victory] Evan's party has successfully defeated the Balrog! Praise to them, they finished with 2 players alive.")) ||
+		strings.Contains(other, mapleString("Mine")) {
+		t.Errorf("for the world:%s", other)
+	}
+}
+
+// The guild quest's queue and a wedding's instance.
+func TestGuildQueueLive(t *testing.T) {
+	t.Parallel()
+	g := newScriptedMaps(t, `{}`, map[string]string{
+		"npc/9000000.js": steps(
+			`var em = cm.getEventManager("Quest");
+			see(em.getQueueSize()); see(em.isQueueFull()); see(em.addGuildToQueue(7, 200)); see(em.getQueueSize());
+			see(em.addGuildToQueue(8, 999)); see(em.addGuildToQueue(8, 999)); see(em.getQueueSize());`,
+			`var em = cm.getEventManager("Quest");
+			for (var i = 10; i < 25; i++) { var last = em.addGuildToQueue(i, 999); }
+			see(last); see(em.isQueueFull()); see(em.attemptStartGuildInstance()); see(em.getQueueSize());`,
+			`var em = cm.getEventManager("Wedding"); em.startInstance(cm.getPlayer());
+			see(cm.getPlayer().getEventInstance().getName());`,
+		),
+		"event/Quest.js": `function init() {}
+			function setup(level, lobby) { return em.newInstance("Quest" + lobby); }
+			function afterSetup(eim) {}
+			function playerEntry(eim, player) {}
+			function cancelSchedule() {}`,
+		"event/Wedding.js": `function init() {}
+			function setup(level, lobby) { var eim = em.newMarriage("Wedding" + lobby); eim.initializeGiftItems(); return eim; }
+			function afterSetup(eim) {}
+			function playerEntry(eim, player) {}
+			function cancelSchedule() {}`,
+	})
+	hub := g.social()
+	hub.mu.Lock()
+	hub.guilds[7] = &socialGuild{id: 7, members: []*guildMember{{id: 210}}}
+	hub.mu.Unlock()
+
+	g.evan.send(click(firstObjectID))
+	got := received(g.evan)
+	// The first starts at once. The next is not online, so its quest does not start.
+	if want := sayNext(keeperNPC, "0 false 2 0 1 -1 1"); !strings.Contains(got, want) {
+		t.Errorf("queue: want %s in%s", want, got)
+	}
+	if other := received(g.spouse); !strings.Contains(other, hex.EncodeToString([]byte("HAS JUST STARTED"))) {
+		t.Errorf("the guild hears nothing:%s", other)
+	}
+	g.evan.send(answerNPC(0, 1))
+	if got = received(g.evan); !strings.Contains(got, sayNext(keeperNPC, "0 true false 0")) {
+		t.Errorf("a full queue:%s", got)
+	}
+	g.evan.send(answerNPC(0, 1))
+	got = received(g.evan)
+	if !strings.Contains(got, sayNext(keeperNPC, "Wedding0")) && !strings.Contains(got, sayNext(keeperNPC, "Wedding1")) {
+		t.Errorf("no wedding:%s", got)
 	}
 }

@@ -71,6 +71,10 @@ type PortalWarper interface {
 // WorldNumbered is an EventWorld that says which world it is of.
 type WorldNumbered interface{ WorldID() int32 }
 
+// AliveCounter counts those on a map who are alive, when its players cannot say so
+// themselves.
+type AliveCounter interface{ CountAlivePlayers() int32 }
+
 // EnvironmentMover moves the parts of a map, as ReactorHost does.
 type EnvironmentMover interface {
 	MoveEnvironment(name string, kind int32)
@@ -181,6 +185,9 @@ func (m *Manager) tendedMapMethods(where Map, h methods) {
 	}
 	// Port of MapleMap.java countAlivePlayers.
 	alive := func() int32 {
+		if counter, ok := where.(AliveCounter); ok {
+			return counter.CountAlivePlayers()
+		}
 		n := int32(0)
 		for _, c := range where.Players() {
 			sheet, ok := c.Player.(Sheet)
