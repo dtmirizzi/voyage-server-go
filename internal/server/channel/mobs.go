@@ -162,6 +162,7 @@ type field struct {
 	event                              *script.EventInstance // of an instance's map, or nil
 	events                             *channelEvents
 	noDrops, noSummons, docked, effect bool
+	portals                            map[int]string // the scripts that scripts gave portals, by their id
 }
 
 type fieldKey struct {

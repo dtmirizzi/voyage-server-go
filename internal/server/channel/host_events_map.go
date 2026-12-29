@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/data"
+	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
@@ -141,14 +142,42 @@ func (m *liveMap) WarpEveryone(mapID int32) {
 	}
 }
 
-// Portal returns a portal of the map. Scripts can't open, close or rescript it yet: the
-// portals belong to the map's data, which all instances share.
+// Portal returns a portal of the map. The map's data is shared by all who use it, so a
+// script that is given to a portal is the field's.
 func (m *liveMap) Portal(name string) *script.MapPortal {
 	p := mapData(m.handle).PortalByName(name)
 	if p == nil {
 		return nil
 	}
-	return &script.MapPortal{ID: int32(p.ID), Name: p.Name, Position: script.Point{X: int32(p.Pos.X), Y: int32(p.Pos.Y)}}
+	return &script.MapPortal{
+		ID: int32(p.ID), Name: p.Name, Position: script.Point{X: int32(p.Pos.X), Y: int32(p.Pos.Y)},
+		// setPortalState of server/maps/GenericPortal.java only keeps a flag that nothing
+		// but a game master's debug command reads.
+		SetState: func(bool) {},
+		SetScript: func(name string) {
+			m.with(func(f *field) {
+				if f.portals == nil {
+					f.portals = map[int]string{}
+				}
+				f.portals[p.ID] = name
+			})
+		},
+	}
+}
+
+// rescripted returns a portal of a field with the script that it has there.
+// Port of server/maps/GenericPortal.java setScriptName.
+func (srv *Server) rescripted(key fieldKey, p *gamemap.Portal) *gamemap.Portal {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if f := srv.fields[key]; f != nil {
+		if name, ok := f.portals[p.ID]; ok {
+			changed := *p
+			changed.Script = name
+			return &changed
+		}
+	}
+	return p
 }
 
 func (m *liveMap) Objects(kind script.ObjectKind) []script.MapObject {

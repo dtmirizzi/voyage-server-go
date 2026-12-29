@@ -123,8 +123,19 @@ func TestRealEventInstance(t *testing.T) {
 	if where := player.Player.(script.MapHost).Map(); where.ID() != entry || len(where.Players()) != 1 {
 		t.Errorf("map %d with %d players", where.ID(), len(where.Players()))
 	}
-	if ce.ChannelMap(entry).Portal("sp") == nil {
-		t.Error("no portal")
+	here := player.Player.(script.MapHost).Map()
+	door := here.Portal("sp")
+	if door == nil {
+		t.Fatal("no portal")
+	}
+	door.SetState(false)
+	door.SetScript("opened")
+	got := onSession(t, ts, 200, func(s *session) string {
+		d := mapData(s.player.Map)
+		return s.srv.rescripted(s.player.field(), d.PortalByName("sp")).Script + "," + d.PortalByName("sp").Script
+	})
+	if got != "opened," {
+		t.Errorf("scripts %q: only this instance's portal has one", got)
 	}
 	if len(ce.ChannelMap(entry).Players()) != 0 {
 		t.Error("the player is on the channel's map")
