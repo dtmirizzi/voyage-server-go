@@ -414,27 +414,50 @@ func (d *DB) CreatePet(ctx context.Context, name string) (id int32, err error) {
 	return id, err
 }
 
+// newPet makes a pet of an item, which is not the player's yet.
+// Port of client/inventory/Pet.java createPet.
+func (t *npcTalk) newPet(itemID int32) (*Pet, bool) {
+	creator, ok := t.s.srv.store.(petCreator)
+	if !ok {
+		t.s.log.Error("cannot make pets", "item", itemID)
+		return nil, false
+	}
+	name, _ := t.s.srv.book().ItemName(itemID)
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	id, err := creator.CreatePet(ctx, name)
+	if err != nil {
+		t.s.log.Error("could not create a pet", "item", itemID, "err", err)
+		return nil, false
+	}
+	return &Pet{ID: id, ItemID: itemID, Name: name, Level: 1, Fullness: 100}, true
+}
+
+// keepPet remembers the data of a pet whose item the player gets.
+func (p *Player) keepPet(pet *Pet) {
+	if p.PetData == nil {
+		p.PetData = make(map[int32]*Pet)
+	}
+	p.PetData[pet.ID] = pet
+}
+
 // EvolvePet gives the player a new pet that is like the old one but for its kind, and takes
 // the old one, room for the new one or not. Port of scripting/AbstractPlayerInteraction.java
 // evolvePet and gainItem.
 func (t *npcTalk) EvolvePet(old script.Pet, id int32, life time.Duration) bool {
 	t.changing()
-	creator, canCreate := t.s.srv.store.(petCreator)
 	book := t.s.srv.book()
 	cash := t.p.Char.Inventory(character.InventoryCash)
 	before := cash.Item(old.Position)
-	if !canCreate || book == nil || before == nil || before.PetID < 0 {
+	if book == nil || before == nil || before.PetID < 0 {
 		t.s.log.Error("cannot evolve a pet", "item", old.ItemID)
 		return false
 	}
-	name, _ := book.ItemName(id)
-	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
-	defer cancel()
-	petID, err := creator.CreatePet(ctx, name)
-	if err != nil {
-		t.s.log.Error("could not create a pet", "item", id, "err", err)
+	born, ok := t.newPet(id)
+	if !ok {
 		return false
 	}
+	petID, name := born.ID, born.Name
 	if oldName, _ := book.ItemName(old.ItemID); old.Name != oldName {
 		name = old.Name
 	}
@@ -443,10 +466,7 @@ func (t *npcTalk) EvolvePet(old script.Pet, id int32, life time.Duration) bool {
 	t.s.savePet(pet)
 	it := character.NewItem(id, 0, 1)
 	it.PetID, it.Expiration = petID, t.s.srv.now().Add(life).UnixMilli()
-	if t.p.PetData == nil {
-		t.p.PetData = make(map[int32]*Pet)
-	}
-	t.p.PetData[petID] = pet
+	t.p.keepPet(pet)
 	added := t.addNew(it)
 	t.s.take(cash, before, 1, false)
 	t.p.unsaved = true

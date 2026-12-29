@@ -7,22 +7,23 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
-// The methods of script.Player that change the player. They work for quest and
-// reactor scripts only,
-// see refuse.
+// The methods of script.Player that change the player. Any script may call them, as in
+// Java, except an NPC's that also needs something the server cannot do, see refuse.
 
-// changing refuses if it is not a quest's or a reactor's script that wants something changed.
+// changing refuses if the NPC or item script that wants something changed could not do all
+// that it goes on to ask for. Quest scripts are checked for that before they start, and
+// those of reactors, portals, maps and events are let do what they can.
 func (t *npcTalk) changing() {
-	if !t.reacting && !t.portaling && !t.eventing && t.game().scripts.QuestConversation(t.client) == nil {
+	if !t.reacting && !t.portaling && !t.eventing && len(t.client.Unported()) > 0 {
 		t.refuse()
 	}
 }
@@ -79,7 +80,7 @@ func (t *npcTalk) CanHoldAfterRemoving(item script.ItemStack, removeID, removeQu
 }
 
 // AddItem is the port of scripting/AbstractPlayerInteraction.java gainItem for a quantity
-// of 0 or more. Pets are not ported.
+// of 0 or more.
 func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64) bool {
 	t.changing()
 	inv := t.p.Char.Inventory(character.ItemInventoryType(item.ID))
@@ -87,13 +88,18 @@ func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64
 	if inv == nil || !book.itemInfo(item.ID).known {
 		panic(fmt.Sprintf("there is no item %d", item.ID))
 	}
-	if character.IsPet(item.ID) {
-		t.refuse()
-	}
 	if _, ok := t.space(inv, item, 0); !ok {
 		return false
 	}
 	it := character.NewItem(item.ID, 0, item.Quantity)
+	if character.IsPet(item.ID) {
+		pet, ok := t.newPet(item.ID)
+		if !ok {
+			return false
+		}
+		it.PetID = pet.ID
+		t.p.keepPet(pet)
+	}
 	if inv.Type() == character.InventoryEquip {
 		it = book.newEquip(item.ID)
 		if accessory := item.ID >= 1110000 && item.ID < 1140000; accessory && it.Equip.UpgradeSlots <= 0 {
@@ -106,7 +112,8 @@ func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64
 	if expires >= 0 {
 		it.SetExpiration(t.s.srv.now().UnixMilli() + expires)
 	}
-	if it.Equip != nil {
+	// A pet does not stack, so it is added as it is, which also keeps its number.
+	if it.Equip != nil || it.PetID > -1 {
 		return t.addNew(it)
 	}
 	return t.addStack(book, it, false)
@@ -208,13 +215,17 @@ func (t *npcTalk) UpdateAreaInfo(area int16, info string) {
 	t.s.send(w)
 }
 
-// BlockPortal marks a portal as blocked for this player for 4 hours.
-// Port of client/Character.java blockPortal.
+// BlockPortal keeps the player out of the portals of a script until it is unblocked or the
+// session ends. Port of client/Character.java blockPortal.
 func (t *npcTalk) BlockPortal(scriptName string) {
-	if t.blockedPortals == nil {
-		t.blockedPortals = make(map[string]time.Time)
+	if t.blockedPortals[scriptName] {
+		return
 	}
-	t.blockedPortals[scriptName] = t.s.srv.now().Add(4 * time.Hour)
+	if t.blockedPortals == nil {
+		t.blockedPortals = make(map[string]bool)
+	}
+	t.blockedPortals[scriptName] = true
+	t.s.send(chat.EnableActions())
 }
 
 // UnblockPortal removes a portal block.
@@ -224,21 +235,8 @@ func (t *npcTalk) UnblockPortal(scriptName string) {
 }
 
 // isPortalBlocked reports whether a portal script is blocked for this player.
-// Port of client/Character.java containsPortalBlockedByScript.
-func (t *npcTalk) isPortalBlocked(scriptName string) bool {
-	if t.blockedPortals == nil {
-		return false
-	}
-	expiry, ok := t.blockedPortals[scriptName]
-	if !ok {
-		return false
-	}
-	if t.s.srv.now().After(expiry) {
-		delete(t.blockedPortals, scriptName)
-		return false
-	}
-	return true
-}
+// Port of client/Character.java getBlockedPortals.
+func (t *npcTalk) isPortalBlocked(scriptName string) bool { return t.blockedPortals[scriptName] }
 
 // SaveLocation is not ported yet.
 func (t *npcTalk) SaveLocation(string) { t.refuse() }

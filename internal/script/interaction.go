@@ -451,7 +451,8 @@ type Conversation struct {
 	scriptName string
 	itemScript bool
 	getText    *string
-	end        func() // dispose, which QuestConversation overrides
+	unported   []string // what its script mentions that is not ported
+	end        func()   // dispose, which QuestConversation overrides
 }
 
 func newConversation(m *Manager, c *Client, npc, oid int32, scriptName string, itemScript bool) *Conversation {

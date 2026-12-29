@@ -62,9 +62,11 @@ func WithNPCs(game GameData, assetsDir, scriptsDir string, log *slog.Logger) (*N
 		return nil, err
 	}
 	loader := script.Loader{CustomsDir: filepath.Join(assetsDir, "customs"), ScriptsDir: scriptsDir}
+	scripts := script.NewManager(loader, book, log)
+	scripts.Cannot = cannotScript
 	return &NPCs{
 		GameData: game,
-		scripts:  script.NewManager(loader, book, log),
+		scripts:  scripts,
 		book:     book,
 		random:   rand.Int32N,
 		names: sync.OnceValue(func() *data.Node {
@@ -167,8 +169,7 @@ func (s *session) showNPCs() {
 // like the player, and scripts run there too, so reading the player takes no lock.
 //
 // It is the script.Player of the conversations. All scripts can look at the player and
-// talk. Those of quests can also change it, see scriptchanges.go; for others the methods
-// that would do so end the conversation with refuse.
+// talk, and change it, see scriptchanges.go.
 type npcTalk struct {
 	s         *session
 	p         *Player
@@ -181,9 +182,8 @@ type npcTalk struct {
 	remote *[]func()
 
 	// blockedPortals remembers portal script names that are blocked for this player.
-	// A blocked portal cannot be re-entered for 4 hours.
 	// Port of client/Character.java blockedPortals.
-	blockedPortals map[string]time.Time
+	blockedPortals map[string]bool
 
 	dojoEnergy int32            // of the Mu Lung Dojo
 	entered    map[int32]string // the script seen on each map, see ScriptMemory
@@ -203,7 +203,7 @@ func (t *npcTalk) game() *NPCs {
 
 func (s *session) npcTalk() *npcTalk {
 	if s.npc == nil {
-		s.npc = &npcTalk{s: s, p: s.player, blockedPortals: make(map[string]time.Time)}
+		s.npc = &npcTalk{s: s, p: s.player}
 		s.npc.client = &script.Client{Player: s.npc, Sink: s.npc}
 	}
 	return s.npc
@@ -346,9 +346,10 @@ const cannotYet = "This NPC can't do that yet."
 
 // refuse ends the conversation, by failing the script, and tells the player why. It is for
 // what is not ported, and for everything that would change the player in the script of an
-// NPC. Those use much that is missing. If only some of it worked, a script could take the
-// player's mesos and then fail to give what they were for. Quest scripts are looked
-// through for that before they start, see script.Manager.QuestGaps.
+// NPC that mentions something of that kind, see script.Client.Unported. If only some of
+// such a script worked, it could take the player's mesos and then fail to give what they
+// were for. Quest scripts are looked through for that before they start, see
+// script.Manager.QuestGaps.
 func (t *npcTalk) refuse() {
 	t.tell(chat.NoticePinkText, cannotYet)
 	t.s.send(chat.EnableActions())

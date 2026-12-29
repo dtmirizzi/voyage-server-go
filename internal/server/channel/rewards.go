@@ -323,9 +323,7 @@ func (t *npcTalk) remove(kind character.InventoryType, itemID, quantity int32) {
 		slices.Reverse(items)
 	}
 	for _, it := range items {
-		if it.PetID > -1 && t.p.petIndex(it.PetID) >= 0 {
-			t.refuse() // it would have to be put away first
-		}
+		t.s.putAwayPet(it) // one that is out goes back first, as in removeFromSlot
 	}
 	for _, it := range items {
 		n := min(quantity, int32(it.Quantity))

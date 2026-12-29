@@ -95,7 +95,15 @@ type Client struct {
 	Sink   PacketSink
 
 	lastNPCClick int64 // milliseconds; client/Client.java lastNpcClick
+
+	unported []string // see Unported
 }
+
+// Unported returns what the NPC or item script that is running now mentions that is not
+// ported, see Manager.QuestGaps. It is nil if none is running, or if the server can do all
+// that the script asks for. A Player uses it to keep such a script from changing anything,
+// as it would stop halfway: with the fare taken and the player still there, say.
+func (c *Client) Unported() []string { return c.unported }
 
 func (c *Client) send(w *packet.Writer) {
 	c.Sink.SendPacket(w.Bytes())
@@ -117,6 +125,8 @@ type Manager struct {
 	Settings Settings
 	// Worlds, if set before the first script runs, lets scripts change their world.
 	Worlds WorldControl
+	// Cannot names methods that the Player has but cannot carry out, see Unported.
+	Cannot []string
 
 	loader Loader
 	quests QuestData
@@ -248,34 +258,54 @@ func (m *Manager) startNPC(cm *Conversation, global string, args ...any) bool {
 	m.setNPCSession(c, npcSession{cm: cm})
 
 	var rt *Runtime
+	var path string
 	if cm.scriptName != "" {
 		folder := "npc/"
 		if cm.itemScript {
 			folder = "item/"
 		}
-		rt = m.load(folder + cm.scriptName + ".js")
+		path = folder + cm.scriptName + ".js"
+		rt = m.load(path)
 	}
 	if rt == nil {
-		rt = m.load(fmt.Sprintf("npc/%d.js", cm.npc))
+		path = fmt.Sprintf("npc/%d.js", cm.npc)
+		rt = m.load(path)
 		cm.itemScript = false
 	}
 	if rt == nil {
 		m.DisposeNPC(c)
 		return false
 	}
-	if err := rt.Set(global, cm.methods()); err != nil {
+	known := cm.methods()
+	cm.unported = m.gapsIn(c, m.loader.File(path), known, m.Cannot)
+	if len(cm.unported) > 0 {
+		m.log.Warn("NPC script needs something that is not ported, so it can't change the player",
+			"npc", cm.npc, "path", path, "needs", cm.unported)
+	}
+	if err := rt.Set(global, known); err != nil {
 		m.failNPC(c, cm.npc, err)
 		return false
 	}
 	m.setNPCSession(c, npcSession{cm: cm, runtime: rt})
 	m.setClickedNPC(c)
-	if _, err := rt.Invoke("start", args...); errors.Is(err, ErrNoFunction) {
+	if err := m.invokeNPC(cm, rt, "start", args...); errors.Is(err, ErrNoFunction) {
 		m.log.Error("NPC script has no start", "npc", cm.npc) // Java leaves it open as well
 	} else if err != nil {
 		m.failNPC(c, cm.npc, err)
 		return false
 	}
 	return true
+}
+
+// invokeNPC calls a function of an NPC's script, during which the client knows what the
+// script is missing. A script may dispose of its conversation and then go on, and one may
+// open another, so this follows the call and not the conversation.
+func (m *Manager) invokeNPC(cm *Conversation, rt *Runtime, function string, args ...any) error {
+	c := cm.client
+	defer func(was []string) { c.unported = was }(c.unported)
+	c.unported = cm.unported
+	_, err := rt.Invoke(function, args...)
+	return err
 }
 
 func (m *Manager) failNPC(c *Client, npc int32, err error) {
@@ -292,7 +322,7 @@ func (m *Manager) NPCAction(c *Client, mode, kind int8, selection int32) {
 		return
 	}
 	m.setClickedNPC(c)
-	if _, err := s.runtime.Invoke("action", mode, kind, selection); err != nil {
+	if err := m.invokeNPC(s.cm, s.runtime, "action", mode, kind, selection); err != nil {
 		m.failNPC(c, s.cm.npc, err)
 	}
 }
