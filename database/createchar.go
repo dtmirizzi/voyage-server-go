@@ -67,6 +67,17 @@ func (d *DB) CreateCharacter(ctx context.Context, c *character.Character, items 
 		}
 	}
 
+	// The default key configuration, as client/Character.java insertNewChar writes
+	// it. Without these rows the client is sent an empty keymap and has no keys at
+	// all, so a fresh character cannot jump or attack.
+	for _, k := range character.DefaultKeymap() {
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO keymap (characterid, `key`, `type`, `action`) VALUES (?, ?, ?, ?)",
+			cid, k[0], k[1], k[2]); err != nil {
+			return 0, err
+		}
+	}
+
 	if err := tx.Commit(); err != nil {
 		return 0, err
 	}

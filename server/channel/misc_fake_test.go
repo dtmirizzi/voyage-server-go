@@ -192,3 +192,15 @@ func miscGame(t *testing.T, dir, items string) *NPCs {
 	g.mobs = func() *data.Node { return nil }
 	return g
 }
+
+func (s *fakeStore) MaxCharacterLevel(_ context.Context, accountID int32) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	best := 0
+	for _, load := range s.players {
+		if p := load(); p != nil && p.Char.AccountID == accountID && int(p.Char.Level) > best {
+			best = int(p.Char.Level)
+		}
+	}
+	return best, nil
+}

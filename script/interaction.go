@@ -574,8 +574,12 @@ type Portal struct {
 func portalMethods(m *Manager, c *Client, portal Portal) methods {
 	i := &interaction{manager: m, client: c, questNPC: npcMapleAdministrator}
 	h := i.methods().extend(notPorted(portalNotPorted))
-	if host, ok := c.Player.(Guest); ok {
+	// PortalPlayerInteraction itself has these two, whatever the player is, so a
+	// portal script may always call them.
+	if host, ok := c.Player.(interface{ HasLevel30Character() bool }); ok {
 		h["hasLevel30Character"] = []any{host.HasLevel30Character}
+	}
+	if host, ok := c.Player.(interface{ RunMapScript(string) }); ok {
 		h["runMapScript"] = []any{func() { host.RunMapScript("onUserEnter/" + portal.ScriptName) }}
 	}
 	return h.extend(methods{
@@ -724,5 +728,5 @@ var (
 		"startCPQ2", "upgradeAlliance",
 	}
 	questNotPorted  = []string{"getMedalName"}
-	portalNotPorted = []string{"hasLevel30Character", "runMapScript"}
+	portalNotPorted = []string{}
 )

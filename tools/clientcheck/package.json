@@ -1,0 +1,13 @@
+{
+  "name": "voyage-clientcheck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Drives the real Voyage web client in a headless browser: registers an account, creates a character, enters the world, and reports whether the character can act. Reproducible end-to-end check of a running server.",
+  "scripts": {
+    "check": "node run.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.40.0"
+  }
+}

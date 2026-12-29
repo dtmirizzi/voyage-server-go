@@ -1,14 +1,27 @@
 package channel
 
-import "strconv"
+import (
+	"strconv"
+)
 
-// runEnterMapScripts runs onUserEnter/<mapid> (and, the first time this session
-// enters the map, onFirstUserEnter/<mapid>) when the client has finished loading
-// a map. Port of server/maps/MapleMap.java playerEntered's MapScriptManager calls
-// (MapFactory.java defaults onUserEnter and onFirstUserEnter to the map id).
+// runEnterMapScripts runs a map's onUserEnter script (and, the first time this
+// session enters the map, its onFirstUserEnter script) when the client has
+// finished loading the map.
+//
+// The script NAME is the map's own onUserEnter / onFirstUserEnter field, not the
+// map id: map 10000's is "go10000" (which unlocks the UI the intro left locked).
+// MapFactory.java defaults each field to the map id string when the map data
+// leaves it out, and gamemap already applies that default.
+//
+// Port of server/maps/MapleMap.java playerEntered's MapScriptManager calls
+// (MapScriptManager.java runMapScript).
 func (s *session) runEnterMapScripts() {
 	p := s.player
 	if p == nil {
+		return
+	}
+	where, ok := p.Map.(gameMap)
+	if !ok || where.m == nil {
 		return
 	}
 	mid := p.Map.ID()
@@ -32,9 +45,16 @@ func (s *session) runEnterMapScripts() {
 		}
 	}()
 
-	id := strconv.Itoa(int(mid))
 	if first {
-		game.scripts.RunMapScript(t.client, "onFirstUserEnter/"+id)
+		if name := where.m.OnFirstUserEnter; name != "" {
+			game.scripts.RunMapScript(t.client, "onFirstUserEnter/"+name)
+		}
 	}
-	game.scripts.RunMapScript(t.client, "onUserEnter/"+id)
+	if name := where.m.OnUserEnter; name != "" {
+		game.scripts.RunMapScript(t.client, "onUserEnter/"+name)
+	} else {
+		// A map whose data has no onUserEnter field still uses its id, as Java's
+		// MapFactory default does (the field is then the id string).
+		game.scripts.RunMapScript(t.client, "onUserEnter/"+strconv.Itoa(int(mid)))
+	}
 }

@@ -2,6 +2,7 @@ package channel
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -25,6 +26,10 @@ type MiscStore interface {
 	// NewYearCard returns a card, or nil if there is none with that id.
 	NewYearCard(ctx context.Context, id int32) (*NewYearCard, error)
 	AcceptNewYearCard(ctx context.Context, id int32, at time.Time) error
+
+	// MaxCharacterLevel returns the highest level among an account's characters, 0 for none.
+	// Port of scripting/portal/PortalPlayerInteraction.java hasLevel30Character.
+	MaxCharacterLevel(ctx context.Context, accountID int32) (int, error)
 
 	// Ban bans the account of the character with a name for good, and returns whether there
 	// is one.
@@ -147,4 +152,14 @@ func (d *DB) Ban(ctx context.Context, name, reason string) (bool, error) {
 func (d *DB) Block(ctx context.Context, account, kind int32, reason string, until time.Time) error {
 	_, err := d.exec(ctx, "block", "UPDATE accounts SET banreason = ?, tempban = ?, greason = ? WHERE id = ?", reason, until, kind, account)
 	return err
+}
+
+// MaxCharacterLevel returns the highest level of an account's characters, 0 if it has none.
+// Port of scripting/portal/PortalPlayerInteraction.java hasLevel30Character.
+func (d *DB) MaxCharacterLevel(ctx context.Context, accountID int32) (int, error) {
+	var level sql.NullInt64
+	if err := d.sql.QueryRowContext(ctx, "SELECT MAX(`level`) FROM characters WHERE accountid = ?", accountID).Scan(&level); err != nil {
+		return 0, err
+	}
+	return int(level.Int64), nil
 }
