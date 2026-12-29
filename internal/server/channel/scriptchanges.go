@@ -569,12 +569,6 @@ func (t *npcTalk) StartDungeonInstance(dungeonID int32) bool {
 	return false
 }
 
-// GuildMessage sends a message to the player's guild.
-// Port of AbstractPlayerInteraction.java guildMessage.
-func (t *npcTalk) GuildMessage(message string) {
-	// Guild messaging is not ported yet.
-}
-
 // SpawnMonster spawns a monster on the player's map.
 // Port of AbstractPlayerInteraction.java spawnMonster.
 func (t *npcTalk) SpawnMonster(id, x, y int32) {
@@ -585,20 +579,6 @@ func (t *npcTalk) SpawnMonster(id, x, y int32) {
 // Port of AbstractPlayerInteraction.java spawnNpc.
 func (t *npcTalk) SpawnNPC(id, x, y int32) {
 	// NPC spawning is not ported yet.
-}
-
-// GetChrById finds a character by their ID.
-// Port of NPCConversationManager.java getChrById.
-func (t *npcTalk) GetChrById(id int32) *Player {
-	// Character lookup is not ported yet.
-	return nil
-}
-
-// GetMapleCharacter finds a character by their name.
-// Port of NPCConversationManager.java getMapleCharacter.
-func (t *npcTalk) GetMapleCharacter(name string) *Player {
-	// Character lookup is not ported yet.
-	return nil
 }
 
 // DoGachapon runs a gachapon roll.

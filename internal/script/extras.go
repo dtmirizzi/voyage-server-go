@@ -146,6 +146,11 @@ type Guilded interface {
 	GuildRanks() []GuildRanking
 }
 
+// GuildMessenger can send a message to its guild.
+type GuildMessenger interface {
+	GuildMessage(message string)
+}
+
 // Friendly has a buddy list. SetBuddyCapacity also tells the client.
 type Friendly interface {
 	BuddyCapacity() int32
@@ -207,6 +212,16 @@ type WeddingHost interface {
 	// CreateMarriageWishlist opens the wishlist input dialog.
 	// Port of NPCConversationManager.java createMarriageWishlist.
 	CreateMarriageWishlist() bool
+	// SendMarriageGifts sends a wedding gift result packet with the given gifts.
+	// Port of NPCConversationManager.java sendMarriageGifts.
+	SendMarriageGifts(items []ItemStack)
+}
+
+// CharacterLookup can find characters by ID or name.
+// Port of NPCConversationManager.java getChrById / getMapleCharacter.
+type CharacterLookup interface {
+	GetClientByID(id int32) *Client
+	GetClientByName(name string) *Client
 }
 
 // LeafLogger can log a maple leaf prize redemption.
@@ -620,6 +635,11 @@ func (i *interaction) extraPlayerMethods() methods {
 			}
 			return 0
 		}}
+		// guildMessage sends a notice to the player's guild.
+		// Port of AbstractPlayerInteraction.java guildMessage.
+		if messenger, ok := p.(GuildMessenger); ok {
+			h["guildMessage"] = []any{messenger.GuildMessage}
+		}
 	}
 	if host, ok := p.(Friendly); ok {
 		h["getBuddylist"] = []any{func() methods { return methods{"getCapacity": {host.BuddyCapacity}} }}
@@ -771,6 +791,17 @@ func (cm *Conversation) extraMethods() methods {
 	if host, ok := p.(WeddingHost); ok {
 		h["sendMarriageWishlist"] = []any{host.SendMarriageWishlist}
 		h["createMarriageWishlist"] = []any{host.CreateMarriageWishlist}
+		h["sendMarriageGifts"] = []any{host.SendMarriageGifts}
+	}
+	if host, ok := p.(CharacterLookup); ok {
+		h["getChrById"] = []any{func(id int32) handle {
+			c := host.GetClientByID(id)
+			return cm.manager.character(c)
+		}}
+		h["getMapleCharacter"] = []any{func(name string) handle {
+			c := host.GetClientByName(name)
+			return cm.manager.character(c)
+		}}
 	}
 	if host, ok := p.(Guest); ok {
 		h["getPlayerNPCByScriptid"] = []any{func(id int32) methods { return host.PlayerNPC(id).methods() }}
