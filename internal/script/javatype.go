@@ -89,6 +89,7 @@ func forPlayer[T any](e javaEnv) bool {
 var javaClasses = map[string]func(javaEnv) javaClass{
 	"client.BuffStat":                                   buffStatClass,
 	"client.Character":                                  characterClass,
+	"client.PartyQuestRecord":                           partyQuestRecordClass,
 	"client.Job":                                        jobClass,
 	"client.command.CommandsExecutor":                   commandsClass,
 	"client.inventory.InventoryType":                    inventoryTypeClass,
@@ -264,4 +265,13 @@ func ordinal(n int32) string {
 		suffix = "th"
 	}
 	return strconv.Itoa(int(n)) + suffix
+}
+
+// partyQuestRecordClass is the Java class client.PartyQuestRecord.
+// Port of client/PartyQuestRecord.java: static methods tried and cleared.
+// The static methods themselves are not ported yet (need area info persistence).
+func partyQuestRecordClass(env javaEnv) javaClass {
+	return javaClass{
+		statics: notPorted([]string{"tried", "cleared"}),
+	}
 }
