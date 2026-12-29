@@ -381,6 +381,9 @@ func serverNoticePacket(kind int32, message string) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SERVERMESSAGE)
 	w.WriteByteInt(int(kind))
 	w.WriteMapleString(message)
+	if kind == 6 { // light blue text ends with an int
+		w.WriteInt(0)
+	}
 	return w
 }
 
