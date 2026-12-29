@@ -151,12 +151,17 @@ func TestMovePlayer(t *testing.T) {
 
 func TestPlayerKilled(t *testing.T) {
 	g, _ := eventGame(t)
-	g.events = nil
+	// playerDead runs on its own goroutine: hand the call back over a channel.
+	called := make(chan string, 1)
+	g.event.hooks.Invoke = func(function string, _ *EventInstance, _ *Client, _ ...any) { called <- function }
 	g.event.PlayerKilled(g.c)
-	// playerDead is invoked in a goroutine, give it time
-	time.Sleep(10 * time.Millisecond)
-	if !strings.Contains(strings.Join(g.events, " "), "Quest1 playerDead") {
-		t.Errorf("playerDead not invoked: %s", g.events)
+	select {
+	case function := <-called:
+		if function != "playerDead" {
+			t.Errorf("invoked %q, want playerDead", function)
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("playerDead not invoked")
 	}
 }
 
