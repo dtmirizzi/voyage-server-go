@@ -2,6 +2,7 @@ package script
 
 import (
 	"encoding/hex"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -307,6 +308,35 @@ func TestMedalName(t *testing.T) {
 		over := newQuestConversation(r.m, r.c, quest, 1, true).methods()["getMedalName"][0].(func() *string)()
 		if (over == nil) != (want == nil) || over != nil && *over != want {
 			t.Errorf("%d: %v", quest, over)
+		}
+	}
+}
+
+// dressed is a rich player who can also be dressed and taught.
+type dressed struct {
+	*rich
+	done []string
+}
+
+func (d *dressed) GainAndEquip(id int32, slot int16) {
+	d.done = append(d.done, fmt.Sprintf("gainAndEquip %d %d", id, slot))
+}
+func (d *dressed) AvailableMasteryBooks() []int32 { return []int32{2290000} }
+func (d *dressed) MaxMastery()                    { d.done = append(d.done, "maxMastery") }
+
+// The mastery methods and gainAndEquip reach the player, and removeHPQItems takes the
+// seeds and rice cakes.
+func TestMasteryAndEquipMethods(t *testing.T) {
+	r := &dressed{rich: richGame(t)}
+	r.c.Player = r
+	r.items[4001095], r.items[4001101] = 1, 1
+	r.checks(
+		`cm.getAvailableMasteryBooks().length === 1 && cm.getAvailableMasteryBooks()[0] === 2290000`,
+		`(function () { cm.maxMastery(); cm.gainAndEquip(1302000, -11); cm.removeHPQItems(); return true; })()`,
+		`!cm.haveItem(4001095) && !cm.haveItem(4001101)`)
+	for _, want := range []string{"maxMastery", "gainAndEquip 1302000 -11"} {
+		if !slices.Contains(r.done, want) {
+			t.Errorf("no %q in %q", want, r.done)
 		}
 	}
 }

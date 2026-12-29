@@ -511,3 +511,90 @@ func TestGameNames(t *testing.T) {
 		}
 	}
 }
+
+// Every method that is forwarded to another session's player answers as that player does.
+func TestForwardedMethods(t *testing.T) {
+	t.Parallel()
+	c := newCouple(t)
+	c.guildUp(t)
+	c.act(t, 200, func(nt *npcTalk) {
+		o := nt.s.clientOf(c.player(0, 210)).Player.(*otherPlayer)
+		if o.HP() != 50 || o.Str() != 12 || o.Dex() != 5 || o.Int() != 4 {
+			t.Error("stats")
+		}
+		if o.Hair() != 31000 || o.Face() != 21000 || o.GMLevel() != 0 || o.RemainingSP() != 61 {
+			t.Error("looks")
+		}
+		o.SetHair(31010)
+		o.SetFace(21001)
+		o.SetSkin(2)
+		if o.Hair() != 31010 || o.Face() != 21001 {
+			t.Error("new looks")
+		}
+		o.ChangeSkill(1001, script.Skill{Level: 1, MasterLevel: 1, Expiration: -1})
+		if s, ok := o.Skill(1001); !ok || s.Level != 1 {
+			t.Error("skill")
+		}
+		if o.Pets() != [3]*script.Pet{} || len(o.DriedPets()) != 0 || o.BuffSource(int64(buffMagicGuard.value)) != -1 {
+			t.Error("pets and buffs")
+		}
+		if level, ok := o.MountLevel(); !ok || level != 1 {
+			t.Error("mount", level)
+		}
+		o.UpdateHP(20)
+		o.GainTameness(1)
+		o.ResetStats()
+		o.ChangeJob(1110)
+		o.GainAndEquip(1302001, -11)
+		o.RemoveEquipFromSlot(-11)
+		o.RemoveFromSlot(character.InventoryEtc, 1, 1, false)
+		if used, limit := o.Slots(character.InventoryEtc); used != 0 || limit != 28 {
+			t.Error("slots", used, limit)
+		}
+		if len(o.AvailableMasteryBooks()) != 0 {
+			t.Error("books")
+		}
+		o.MaxMastery()
+		o.UseItem(2000000)
+		o.CancelItem(2000000)
+		if o.OpenShop(1) || o.HasMerchant() || o.HasMerchantItems() {
+			t.Error("shops")
+		}
+		o.ShowFredrick()
+		o.LogLeaf("prize")
+		o.GainCash(cashNXCredit, 7)
+		if o.Cash(cashNXCredit) != 7 || o.JailTimeLeft() >= 0 || o.NPCCooldown() != 0 {
+			t.Error("cash and times")
+		}
+		if o.GuildRank() != 0 || len(o.GuildRanks()) != 1 || o.Guild().ID != 9 {
+			t.Error("guild")
+		}
+		o.GuildMessage(6, "hi")
+		o.SetBuddyCapacity(26)
+		o.SetPartySearch(true)
+		o.SetLetters("JB")
+		if o.BuddyCapacity() != 26 || !o.PartySearch() || o.Letters() != "JB" || !o.Married() || o.PartnerID() != 200 {
+			t.Error("social")
+		}
+		if n, family := o.FamilyJuniors(); n != 0 || family {
+			t.Error("family")
+		}
+		if o.Alliance() != nil || !o.CanBeUsedAllianceName("Union") || o.CreateAlliance("Union") != nil {
+			t.Error("alliance")
+		}
+		o.UpgradeAlliance()
+		o.DisbandAlliance(1)
+		o.SendMarriageWishlist(true)
+		o.SendMarriageGifts(nil)
+		if o.CreateMarriageWishlist() || len(o.UnclaimedGifts()) != 0 {
+			t.Error("wedding")
+		}
+		o.BreakMarriageRing(4031000) // it has none
+		if o.GetClientByID(200) != nt.client || o.GetClientByName("Spouse") == nil {
+			t.Error("lookups")
+		}
+		if party := o.Party(); party == nil || party.Members[0].Client != nt.client || o.IsPartyLeader() {
+			t.Error("party")
+		}
+	})
+}

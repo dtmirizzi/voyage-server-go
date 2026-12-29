@@ -13,7 +13,7 @@ import (
 // skips the test.
 func openLive(t *testing.T) *DB {
 	t.Helper()
-	cfg, err := mysql.ParseDSN(DSNFromEnv())
+	cfg, err := mysql.ParseDSN(TestDSN())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func openLive(t *testing.T) *DB {
 	}
 	db, err := Open(t.Context(), cfg.FormatDSN())
 	if err != nil {
-		if os.Getenv("VOYAGE_DB") == "" {
+		if os.Getenv("VOYAGE_TEST_DB") == "" {
 			t.Skipf("no database: %v", err)
 		}
 		t.Fatal(err)
