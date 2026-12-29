@@ -71,8 +71,11 @@ func (f *fakeMap) GetReactorsByIDRange(first, last int32) []MapObject {
 	f.g.note("map %d reactors %d-%d", f.id, first, last)
 	return nil
 }
-func (f *fakeMap) InstanceMapRespawn()      { f.g.note("map %d respawn", f.id) }
-func (f *fakeMap) InstanceMapForceRespawn() { f.g.note("map %d force respawn", f.id) }
+func (f *fakeMap) KillMonsters(id int32, drops bool) { f.g.note("map %d kill %d %v", f.id, id, drops) }
+func (f *fakeMap) BroadcastShip(docked bool)         { f.g.note("map %d ship %v", f.id, docked) }
+func (f *fakeMap) BroadcastEnemyShip(docked bool)    { f.g.note("map %d enemy ship %v", f.id, docked) }
+func (f *fakeMap) InstanceMapRespawn()               { f.g.note("map %d respawn", f.id) }
+func (f *fakeMap) InstanceMapForceRespawn()          { f.g.note("map %d force respawn", f.id) }
 
 func (f *fakeMap) Portal(name string) *MapPortal {
 	for n := range f.portals {

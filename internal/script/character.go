@@ -34,16 +34,23 @@ func (m *Manager) characters(clients []*Client) list {
 func (i *interaction) playerMethods() methods {
 	p := i.player()
 	h := notPorted(playerNotPorted).extend(methods{
-		"getId":            {p.ID},
-		"getName":          {p.Name},
-		"getGender":        {p.Gender},
-		"getLevel":         {p.Level},
-		"getJob":           {func() handle { return jobHandle(p.JobID()) }},
-		"getMapId":         {p.MapID},
-		"getMeso":          {p.Meso},
-		"gainMeso":         {p.GainMeso},
-		"changeMap":        {p.ChangeMap, p.ChangeMapToPortal, p.ChangeMapToPortalName},
-		"saveLocation":     {p.SaveLocation},
+		"getId":        {p.ID},
+		"getName":      {p.Name},
+		"getGender":    {p.Gender},
+		"getLevel":     {p.Level},
+		"getJob":       {func() handle { return jobHandle(p.JobID()) }},
+		"getMapId":     {p.MapID},
+		"getMeso":      {p.Meso},
+		"gainMeso":     {p.GainMeso},
+		"changeMap":    {p.ChangeMap, p.ChangeMapToPortal, p.ChangeMapToPortalName},
+		"saveLocation": {p.SaveLocation},
+		// Java's is null where there is none.
+		"getAreaInfo": {func(area int16) *string {
+			if info := p.GetAreaInfo(area); info != "" {
+				return &info
+			}
+			return nil
+		}},
 		"getSavedLocation": {p.SavedLocation},
 		"getClient":        {func() handle { return i.manager.clientHandle(i.client) }},
 		"setCS":            {p.SetCS},

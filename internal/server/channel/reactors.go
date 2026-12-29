@@ -167,8 +167,9 @@ type reactor struct {
 	attacked bool // by a blow, the last time
 	hungry   bool // it would take an item
 
-	timeout *time.Timer
-	waiting int // counts the timeouts, so that one which was stopped too late does nothing
+	timeout  *time.Timer
+	waiting  int // counts the timeouts, so that one which was stopped too late does nothing
+	respawns int // counts the destructions, so that a forced return is the only one
 }
 
 func (r *reactor) kind() int { return r.info.kind(r.state) }
@@ -287,9 +288,14 @@ func (srv *Server) destroyReactor(f *field, r *reactor) {
 	}
 	r.gone = true
 	r.stopTimeout()
+	r.respawns++
+	n := r.respawns
 	srv.after(r.delay, func() {
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
+		if r.respawns != n {
+			return
+		}
 		srv.resetReactor(f, r, 0)
 		r.gone = false
 		srv.toField(f, reactorShown(r))
@@ -472,12 +478,22 @@ type reactorScript struct {
 	r *reactor
 }
 
-func (x *reactorScript) ID() int32              { return x.r.id }
-func (x *reactorScript) ObjectID() int32        { return x.r.oid }
-func (x *reactorScript) Name() string           { return x.r.name }
-func (x *reactorScript) Position() (_, _ int32) { return x.r.at.X, x.r.at.Y }
-func (x *reactorScript) MapID() int32           { return x.f.key.mapID }
-func (x *reactorScript) Hit()                   { x.s.srv.hitReactor(x.f, x.r, blow{}, x.s) }
+func (x *reactorScript) ID() int32       { return x.r.id }
+func (x *reactorScript) ObjectID() int32 { return x.r.oid }
+func (x *reactorScript) Name() string    { return x.r.name }
+func (x *reactorScript) Position() (_, _ int32) {
+	at := x.at()
+	return at.X, at.Y
+}
+
+// at is where the reactor stands; scripts can shuffle reactors.
+func (x *reactorScript) at() packet.Point {
+	x.s.srv.mu.Lock()
+	defer x.s.srv.mu.Unlock()
+	return x.r.at
+}
+func (x *reactorScript) MapID() int32 { return x.f.key.mapID }
+func (x *reactorScript) Hit()         { x.s.srv.hitReactor(x.f, x.r, blow{}, x.s) }
 
 func (x *reactorScript) State() int32 {
 	x.s.srv.mu.Lock()
@@ -552,9 +568,10 @@ func (r *reactorScript) DropFrom(d script.ReactorDropFrom) {
 		delay int16
 	}
 	var drops []fallen
+	from := r.at()
 	for i, entry := range d.Entries {
 		at := packet.Point{X: left + 25*int32(i), Y: d.Y}
-		at = r.f.landing(at, r.r.at)
+		at = r.f.landing(at, from)
 		var made *drop
 		if entry.ItemID == 0 {
 			made = newDrop(nil, entry.Quantity, s.player.Char.ID, now)
@@ -574,7 +591,7 @@ func (r *reactorScript) DropFrom(d script.ReactorDropFrom) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	for _, d := range drops {
-		srv.addDrop(r.f, d.drop, r.r.at, d.delay)
+		srv.addDrop(r.f, d.drop, from, d.delay)
 	}
 }
 
@@ -611,6 +628,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 		delay int16
 	}
 	var drops []fallen
+	from := x.at()
 	for i, row := range rows {
 		at, wait := packet.Point{X: left, Y: d.Y}, int16(0)
 		switch n := int32(i) + 1; {
@@ -622,7 +640,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 		default:
 			at.X -= 25 * (n / 2)
 		}
-		at = x.f.landing(at, x.r.at)
+		at = x.f.landing(at, from)
 		var made *drop
 		if row.ItemID == 0 {
 			made = newDrop(nil, (srv.random(d.MaxMeso-d.MinMeso)+d.MinMeso)*int32(rates.Meso), s.player.Char.ID, now)
@@ -642,7 +660,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	for _, d := range drops {
-		srv.addDrop(x.f, d.drop, x.r.at, d.delay)
+		srv.addDrop(x.f, d.drop, from, d.delay)
 	}
 }
 
@@ -736,17 +754,7 @@ func (x *reactorScript) KillMonsters(id int32, withDrops bool) {
 // SpawnNPC adds an NPC to the map, for good.
 // Port of scripting/AbstractPlayerInteraction.java spawnNpc.
 func (x *reactorScript) SpawnNPC(id, atX, atY int32) {
-	srv := x.s.srv
-	n := mapNPC{id: id, x: int(atX), y: int(atY), cy: int(atY), rx0: int(atX) + 50, rx1: int(atX) - 50}
-	if below := x.f.land.FindFootholdBelow(data.Point{X: n.x, Y: n.y}); below != nil {
-		n.fh = below.ID
-	}
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
-	x.f.lastID++
-	n.oid = x.f.lastID
-	srv.toField(x.f, spawnNPC(n))
-	srv.addNPC(x.f.key, n)
+	x.s.srv.spawnMapNPC(x.f, id, atX, atY)
 }
 
 // MoveEnvironment is the port of server/maps/MapleMap.java moveEnvironment.
