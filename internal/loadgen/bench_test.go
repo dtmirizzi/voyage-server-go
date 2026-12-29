@@ -27,7 +27,7 @@ func benchStack(b *testing.B) *InProcessStack {
 		b.Skipf("skip (assets unavailable): %v", err)
 	}
 
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	probeCtx, probeCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	probeDB, err := openRawMySQL(probeCtx, dsn)
 	probeCancel()

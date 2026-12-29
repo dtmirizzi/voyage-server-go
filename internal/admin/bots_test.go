@@ -12,6 +12,8 @@ import (
 	"time"
 
 	_ "github.com/go-sql-driver/mysql"
+
+	"github.com/dtmirizzi/voyage-go/internal/database"
 )
 
 // ---- unit tests (no DB needed) ----
@@ -215,19 +217,18 @@ func TestHandleBots_UnknownRoute(t *testing.T) {
 
 // ---- integration tests (against real MySQL) ----
 
-const testDSN = "root@tcp(127.0.0.1:3307)/voyage?parseTime=true"
-
 // testDB opens a connection to the test DB, skipping if unreachable.
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("mysql", testDSN)
+	db, err := sql.Open("mysql", database.TestDSN())
 	if err != nil {
 		t.Skipf("DB unreachable: %v", err)
 	}
 	if err := db.Ping(); err != nil {
-		db.Close()
+		_ = db.Close()
 		t.Skipf("DB unreachable: %v", err)
 	}
+	t.Cleanup(func() { _ = db.Close() }) // registered first, so it runs after the rows are deleted
 	return db
 }
 
@@ -252,7 +253,6 @@ func uniqueBotName() string {
 
 func TestBotsNewAccount_Integration(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	name := uniqueBotName()
@@ -295,7 +295,6 @@ func TestBotsNewAccount_Integration(t *testing.T) {
 
 func TestBotsNewAccount_Duplicate(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	name := uniqueBotName()
@@ -358,7 +357,6 @@ func TestBotsNewAccount_InvalidGender(t *testing.T) {
 
 func TestBotsToken_Integration(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	// Create a bot account first
@@ -401,7 +399,6 @@ func TestBotsToken_Integration(t *testing.T) {
 
 func TestBotsToken_NonBotAccount(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	// Create a non-bot account
@@ -429,7 +426,6 @@ func TestBotsToken_NonBotAccount(t *testing.T) {
 
 func TestBotsDeleteAccount_Integration(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	// Create a bot account with a character
@@ -486,7 +482,6 @@ func TestBotsDeleteAccount_Integration(t *testing.T) {
 
 func TestBotsSetup_Integration(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	// Create a bot account and character
@@ -591,7 +586,6 @@ func TestBotsSetup_Integration(t *testing.T) {
 
 func TestBotsSetup_NonBotCharacter(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	// Create a non-bot account with a character
@@ -648,7 +642,6 @@ func TestBotsSetup_InvalidJob(t *testing.T) {
 
 func TestBotsList_Integration(t *testing.T) {
 	db := testDB(t)
-	defer db.Close()
 	s := testServer(t, db)
 
 	// Create bot accounts

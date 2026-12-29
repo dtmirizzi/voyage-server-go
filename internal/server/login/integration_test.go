@@ -28,7 +28,7 @@ func TestBinaryLogin(t *testing.T) {
 	if password == "" {
 		t.Skip("VOYAGE_ADMIN_PASSWORD is not set")
 	}
-	cfg, err := mysql.ParseDSN(database.DSNFromEnv())
+	cfg, err := mysql.ParseDSN(database.TestDSN())
 	if err != nil {
 		t.Fatal(err)
 	}

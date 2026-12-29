@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -1301,13 +1301,7 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 // =============================================================================
 
 func TestEconomyMySQLIntegration(t *testing.T) {
-	conn, err := net.DialTimeout("tcp", "127.0.0.1:3307", 400*time.Millisecond)
-	if err != nil {
-		t.Skipf("live MariaDB at 127.0.0.1:3307 not reachable (%v); skipping MySQL parity test", err)
-	}
-	_ = conn.Close()
-
-	db, err := sql.Open("mysql", "root@tcp(127.0.0.1:3307)/voyage?parseTime=true")
+	db, err := sql.Open("mysql", database.TestDSN())
 	if err != nil {
 		t.Skipf("cannot open voyage DB: %v", err)
 	}
