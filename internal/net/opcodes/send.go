@@ -317,8 +317,8 @@ const (
 	Send_MAPLELIFE_ERROR                               SendOpcode = 0x15E
 	Send_VICIOUS_HAMMER                                SendOpcode = 0x162
 	Send_VEGA_SCROLL                                   SendOpcode = 0x166
-	Send_DIRECTION_STATUS                             SendOpcode = 0x158
-	Send_DIRECTION_INFO                              SendOpcode = 0x159
+	Send_DIRECTION_STATUS                              SendOpcode = 0x158
+	Send_DIRECTION_INFO                                SendOpcode = 0x159
 )
 
 var sendNames = map[SendOpcode]string{

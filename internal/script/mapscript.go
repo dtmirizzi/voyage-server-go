@@ -46,8 +46,8 @@ func mapScriptMethods(m *Manager, c *Client) methods {
 func mapMSMethods(i *interaction) methods {
 	p := i.player()
 	return methods{
-		"displayCygnusIntro": {func() { i.displayCygnusIntro() }},
-		"displayAranIntro":   {func() { i.displayAranIntro() }},
+		"displayCygnusIntro":      {func() { i.displayCygnusIntro() }},
+		"displayAranIntro":        {func() { i.displayAranIntro() }},
 		"startExplorerExperience": {func() { i.startExplorerExperience() }},
 		"goAdventure":             {func() { i.goAdventure() }},
 		"goLith":                  {func() { i.goLith() }},
@@ -114,11 +114,11 @@ func (i *interaction) displayCygnusIntro() {
 // Port of MapScriptMethods.java displayAranIntro.
 func (i *interaction) displayAranIntro() {
 	const (
-		aranTuto1     = 914090010
-		aranTuto2     = 914090011
-		aranTuto3     = 914090012
-		aranTuto4     = 914090013
-		aranPolearm   = 914090014
+		aranTuto1   = 914090010
+		aranTuto2   = 914090011
+		aranTuto3   = 914090012
+		aranTuto4   = 914090013
+		aranPolearm = 914090014
 	)
 	gender := i.player().Gender()
 	switch i.player().MapID() {

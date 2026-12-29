@@ -9,14 +9,18 @@ const (
 	javaSendCount = 308
 )
 
+// Send opcodes the port has and Java's SendOpcode does not: scripts call
+// setDirectionStatus and sendDirectionInfo, which this Java tree never defines.
+var goOnlySend = []SendOpcode{Send_DIRECTION_STATUS, Send_DIRECTION_INFO}
+
 // The name maps are keyed by constant, so a duplicated value does not compile:
 // the map size is the number of enum values.
 func TestOpcodeCounts(t *testing.T) {
 	if got := len(recvNames); got != javaRecvCount {
 		t.Errorf("recv opcodes = %d, want %d", got, javaRecvCount)
 	}
-	if got := len(sendNames); got != javaSendCount {
-		t.Errorf("send opcodes = %d, want %d", got, javaSendCount)
+	if got, want := len(sendNames), javaSendCount+len(goOnlySend); got != want {
+		t.Errorf("send opcodes = %d, want %d (%d from Java and %d of our own)", got, want, javaSendCount, len(goOnlySend))
 	}
 }
 

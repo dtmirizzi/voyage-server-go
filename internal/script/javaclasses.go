@@ -234,8 +234,8 @@ func monsterHandle(id int32) handle {
 	h := notPorted([]string{
 		"changeDifficulty", "disableDrops", "enableDrops", "getLevel", "getMap", "getPosition",
 	}).extend(methods{
-		"getId":    {func() int32 { return id }},
-		"setBoss":  {func(boss bool) { /* stored for spawn */ }},
+		"getId":   {func() int32 { return id }},
+		"setBoss": {func(boss bool) { /* stored for spawn */ }},
 	})
 	return handle{mobRef{id}, h}
 }

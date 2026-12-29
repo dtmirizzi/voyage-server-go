@@ -341,8 +341,8 @@ func changerMethods(where Map, change MapChanger) methods {
 			func(id, x, y int32) { change.SpawnMonster(id, Point{x, y}) },
 			func(mob mobRef, at pointRef) { change.SpawnMonster(mob.id, at.Point) },
 		},
-		"destroyNPC":      {change.DestroyNPC},
-		"toggleDrops":     {change.ToggleDrops},
+		"destroyNPC":  {change.DestroyNPC},
+		"toggleDrops": {change.ToggleDrops},
 		"setMobGen": {func(mobID int32, on bool) {
 			if m, ok := where.(MobGenController); ok {
 				m.SetMobGen(mobID, on)
@@ -369,7 +369,7 @@ func changerMethods(where Map, change MapChanger) methods {
 				}
 			}
 		}},
-		"allowSummonState":          {change.AllowSummonState},
+		"allowSummonState":           {change.AllowSummonState},
 		"killAllMonstersNotFriendly": {change.KillAllMonstersNotFriendly},
 		"clearDrops":                 {change.ClearDrops},
 		"resetReactors":              {change.ResetReactors},

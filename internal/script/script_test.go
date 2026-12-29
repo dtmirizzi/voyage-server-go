@@ -171,7 +171,7 @@ func (g *game) FlushDelayedQuestUpdates() { g.note("flush") }
 func (g *game) HasScriptRequirement(int16, bool) bool { return !g.unscripted }
 func (g *game) IsAutoComplete(int16) bool             { return false }
 func (g *game) IsMedalQuest(int16) bool               { return g.medal }
-func (g *game) RaiseQuestMobCount(mobID int32)          { g.note("raiseMob %d", mobID) }
+func (g *game) RaiseQuestMobCount(mobID int32)        { g.note("raiseMob %d", mobID) }
 
 // The packets below are spelled out from tools/PacketCreator.java, without net/packet.
 

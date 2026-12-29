@@ -176,7 +176,7 @@ type EventInstance struct {
 	// clearedBefore tracks which players have cleared the party quest before.
 	clearedBefore map[int32]bool
 	// partyQuest is the party quest record (1200-1206) kept for players.
-	partyQuest    int32
+	partyQuest      int32
 	partyQuestStart int64
 
 	ends    time.Time
@@ -921,10 +921,10 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 			exp, meso := in.stageReward(stage)
 			return list{exp, meso}
 		}},
-		"getEventPlayersJobs":        {in.GetEventPlayersJobs},
-		"applyEventPlayersItemBuff":   {in.ApplyEventPlayersItemBuff},
-		"giveEventPlayersClearExp":    {in.GiveEventPlayersClearExp},
-		"isTimerStarted":              {in.IsTimerStarted},
+		"getEventPlayersJobs":       {in.GetEventPlayersJobs},
+		"applyEventPlayersItemBuff": {in.ApplyEventPlayersItemBuff},
+		"giveEventPlayersClearExp":  {in.GiveEventPlayersClearExp},
+		"isTimerStarted":            {in.IsTimerStarted},
 		"setExclusiveItems": {func(items []int32) {
 			in.SetExclusiveItems(items)
 		}},
