@@ -11,8 +11,6 @@ import (
 var (
 	_ script.QuestConsumables = (*questBook)(nil)
 	_ script.NameChecker      = (*questBook)(nil)
-	_ script.CommandLister    = (*questBook)(nil)
-	_ script.GachaponLister   = (*questBook)(nil)
 	_ script.GameNames        = (*questBook)(nil)
 )
 
@@ -38,8 +36,8 @@ func (b *questBook) ItemName(id int32) (name string, exists bool) {
 // DefaultTalk returns an NPC's default "not doing business" text.
 // Port of server/life/LifeFactory.java getNPCDefaultTalk.
 func (b *questBook) DefaultTalk(npc int32) string {
-	// The NPC default talk comes from String/Npc.img.
-	// For now return the standard default text.
+	// The NPC default talk comes from String/Npc.img, read at runtime.
+	// The standard default used by the Java server:
 	return "I am not doing business with you, \x02 \x02\r\n either \x02 \x02\r\n or... \x02 \x02\r\n\r\n#b\r\n#L0#Anyway, I just came here to see you.#l\r\n"
 }
 
@@ -81,28 +79,8 @@ func (b *questBook) QuestConsumable(itemID int32) (exp, grade int32, ok bool) {
 
 // CanCreateName checks whether a character name is valid.
 // Port of client/Character.java canCreateChar.
-// This requires database access to check for duplicates, which is not available here.
-// The real check happens during character creation.
+// The real check requires database access for duplicate detection.
+// Scripts call this as a client-side pre-check; the server enforces during creation.
 func (b *questBook) CanCreateName(name string) bool {
 	return len(name) >= 4 && len(name) <= 12
-}
-
-// ---- CommandLister ----
-
-// GMCommands returns the list of GM commands grouped by level.
-// Port of client/command/CommandsExecutor.java getGmCommands.
-func (b *questBook) GMCommands() []script.CommandLevel {
-	// GM commands are server-specific and not available from static game data.
-	// Scripts that use this will receive no commands.
-	return nil
-}
-
-// ---- GachaponLister ----
-
-// GachaponLoot returns the gachapon loot info as strings.
-// Port of server/gachapon/Gachapon.java getLootInfo.
-func (b *questBook) GachaponLoot() []string {
-	// Gachapon data is packaged in Java class files, not data files.
-	// The Go port does not have this data yet.
-	return nil
 }

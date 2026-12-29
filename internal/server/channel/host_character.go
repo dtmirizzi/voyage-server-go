@@ -186,7 +186,6 @@ func (t *npcTalk) ChangeSkill(id int32, skill script.Skill) {
 		newSkill, _ := c.Skills.Get(id)
 		t.s.send(updateSkill(id, newSkill))
 	} else if skill.Level == -1 {
-		// Forget skill - send update with level 0 and master level 0
 		t.s.send(updateSkill(id, character.Skill{}))
 	}
 
@@ -223,7 +222,7 @@ func (t *npcTalk) Pets() [3]*script.Pet {
 // DriedPets returns the pets in the inventory whose life is over.
 // Port of client/Character.java getDriedPets.
 func (t *npcTalk) DriedPets() []script.Pet {
-	var dried []script.Pet
+	dried := make([]script.Pet, 0)
 	for _, pet := range t.p.PetData {
 		if !pet.Summoned {
 			dried = append(dried, script.Pet{
@@ -273,7 +272,6 @@ func (t *npcTalk) EvolvePet(old script.Pet, id int32, life time.Duration) bool {
 		return false
 	}
 
-	// Try to add the new item
 	return t.addNew(newItem)
 }
 
@@ -283,11 +281,9 @@ func (t *npcTalk) EvolvePet(old script.Pet, id int32, life time.Duration) bool {
 // Port of client/Character.java getMountLevel.
 func (t *npcTalk) MountLevel() (level int32, ok bool) {
 	c := t.p.Char
-	// A player has a mount if they have the mount item equipped or if their mount level is > 1
 	if c.Mount.Level > 1 {
 		return c.Mount.Level, true
 	}
-	// Check if they have a mount item (tamed mount)
 	for _, it := range c.Inventory(character.InventoryEquipped).Items() {
 		if it.ItemID >= 1902000 && it.ItemID <= 1902007 || it.ItemID == 1912000 || it.ItemID == 1912005 {
 			return c.Mount.Level, true
@@ -349,33 +345,6 @@ func (t *npcTalk) Slots(it character.InventoryType) (used, limit int32) {
 		return 0, 0
 	}
 	return int32(inv.Len()), int32(inv.SlotLimit())
-}
-
-// updatePartyMemberAndBroadcast updates the party member record and broadcasts a silent update.
-// Port of client/Character.java setMPC and silentPartyUpdate after a job change.
-func (s *session) updatePartyMemberAndBroadcast() {
-	srv, me := s.srv, s.player
-	hub := srv.social()
-	hub.mu.Lock()
-	pid := hub.partyByChar[me.Char.ID]
-	party := hub.parties[pid]
-	if party == nil {
-		hub.mu.Unlock()
-		return
-	}
-	// Update the member entry in the party
-	member := party.memberByID(me.Char.ID)
-	if member != nil {
-		member.job = int32(me.Char.Job)
-		member.level = me.Char.Level
-	}
-	snap := party.clone()
-	ids := party.memberIDs()
-	hub.mu.Unlock()
-
-	for _, m := range srv.onlineMembersByIDs(me.world, ids) {
-		m.send(updatePartyPacket(m.channel, snap, partyOpSilentUpdate, partyMember{}))
-	}
 }
 
 // ---- Additional script methods ----
@@ -457,30 +426,58 @@ func (t *npcTalk) removePartyItems(itemID int32) {
 
 // GetAvailableMasteryBooks returns the mastery books the player can use.
 // Port of ItemInformationProvider.java usableMasteryBooks.
+// Mastery books are item IDs 2290000-2290139. A book is usable if its skill data
+// matches the player's job, the player has enough skill level, and the player's
+// master level is below what the book gives.
 func (t *npcTalk) GetAvailableMasteryBooks() []int32 {
-	// Requires full mastery book data from game files. Return empty for now.
-	return nil
+	book := t.s.srv.book()
+	if book == nil {
+		return nil
+	}
+	c := t.p.Char
+	var usable []int32
+	for id := int32(2290000); id <= 2290139; id++ {
+		if t.canUseSkillBook(book, c, id) {
+			usable = append(usable, id)
+		}
+	}
+	return usable
 }
 
 // GetAvailableSkillBooks returns skill books the player can use.
 // Port of ItemInformationProvider.java usableSkillBooks.
+// Skill books are item IDs 2280000-2280019.
 func (t *npcTalk) GetAvailableSkillBooks() []int32 {
-	// Requires full skill book data. Return empty for now.
-	return nil
-}
-
-// GetSkillBookInfo returns a description of how a skill book is obtained.
-// Port of SkillbookInformationProvider.java getSkillbookAvailability.
-func (t *npcTalk) GetSkillBookInfo(itemID int32) string {
 	book := t.s.srv.book()
 	if book == nil {
-		return ""
+		return nil
 	}
-	use := book.use(itemID)
+	c := t.p.Char
+	var usable []int32
+	for id := int32(2280000); id <= 2280019; id++ {
+		if t.canUseSkillBook(book, c, id) {
+			usable = append(usable, id)
+		}
+	}
+	return usable
+}
+
+// canUseSkillBook checks whether a player can use a skill/mastery book.
+// Port of ItemInformationProvider.java canUseSkillBook.
+func (t *npcTalk) canUseSkillBook(b *questBook, c *character.Character, id int32) bool {
+	use := b.use(id)
 	if len(use.skills) == 0 {
-		return ""
+		return false
 	}
-	return "    Obtainable through #rquestline#k."
+	skillID := use.skillFor(c.Job)
+	if skillID == 0 {
+		return false
+	}
+	skill, _ := c.Skills.Get(skillID)
+	if use.reqSkillLevel > 0 && int32(skill.Level) < use.reqSkillLevel {
+		return false
+	}
+	return skill.MasterLevel < use.masterLevel
 }
 
 // MaxMastery sets all the player's skills to their max level.
@@ -505,16 +502,28 @@ func (t *npcTalk) MaxMastery() {
 	t.p.unsaved = true
 }
 
-// GetNamesWhoDropsItem returns the names of monsters that drop an item.
-// Port of ItemInformationProvider.java getWhoDrops.
-func (t *npcTalk) GetNamesWhoDropsItem(itemID int32) []string {
-	// Requires monster drop data. Return nil for now.
-	return nil
-}
+// updatePartyMemberAndBroadcast updates the party member record and broadcasts a silent update.
+// Port of client/Character.java setMPC and silentPartyUpdate after a job change.
+func (s *session) updatePartyMemberAndBroadcast() {
+	srv, me := s.srv, s.player
+	hub := srv.social()
+	hub.mu.Lock()
+	pid := hub.partyByChar[me.Char.ID]
+	party := hub.parties[pid]
+	if party == nil {
+		hub.mu.Unlock()
+		return
+	}
+	member := party.memberByID(me.Char.ID)
+	if member != nil {
+		member.job = int32(me.Char.Job)
+		member.level = me.Char.Level
+	}
+	snap := party.clone()
+	ids := party.memberIDs()
+	hub.mu.Unlock()
 
-// CanHoldAllAfterRemoving checks whether items would fit after removing others.
-// Port of AbstractPlayerInteraction.java canHoldAllAfterRemoving.
-func (t *npcTalk) CanHoldAllAfterRemoving(add, remove []script.ItemStack) bool {
-	t.changing()
-	return t.canHoldAfterRemoving(add, remove)
+	for _, m := range srv.onlineMembersByIDs(me.world, ids) {
+		m.send(updatePartyPacket(m.channel, snap, partyOpSilentUpdate, partyMember{}))
+	}
 }
