@@ -273,6 +273,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 		s.eventHook(func() { in.ChangedMap(c, to.ID()) })
 		defer s.eventHook(func() { in.AfterChangedMap(c, to.ID()) })
 	}
+	s.leaveArena(false) // Port of client/Character.java leaveMap
 	warp := warpToMap(me, to.ID(), portal, srv.now())
 	from := me.field()
 	me.chasing, me.mapLoaded, me.shop = false, false, nil
@@ -304,6 +305,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 		partner.send(partnerMoved(me.Char.ID, to.ID()))
 	}
 	s.send(movingObstacles(srv.fields[me.field()]))
+	s.enterCarnival()
 	// Port of the clock and the gate in server/maps/MapleMap.java addPlayer.
 	if in := s.eventInstance(); in != nil {
 		if in.IsTimerStarted() {

@@ -2,6 +2,7 @@ package channel
 
 import (
 	"sync"
+	"time"
 )
 
 // partyQuests is what the server keeps of the Mu Lung Dojo, the Monster Carnival, the
@@ -10,6 +11,14 @@ import (
 type partyQuests struct {
 	mu    sync.Mutex
 	dojos map[channelKey]*dojoChannel
+
+	// The Monster Carnival, see host_carnival.go.
+	rooms      map[cpqRoom]bool
+	matches    map[int32]*cpqChallenge // by both leaders
+	challenged map[int32]bool
+	lobby      map[int32]*time.Timer
+	lobbyTurn  map[int32]int // tells a stale timer from the one that counts
+	turns      int
 }
 
 // partyOf returns the id of the party of a character, or 0.

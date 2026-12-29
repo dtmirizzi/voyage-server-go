@@ -23,8 +23,8 @@ import (
 // Scripts run in the session of whoever set the reactor off, without Server.mu.
 //
 // Not ported, as there is none of it yet: event instances, which most reactors of party
-// quests need; the guardians of the Monster Carnival, which are reactors that no map data
-// has; and parties, which share what a reactor drops.
+// quests need; and parties, which share what a reactor drops. The guardians of the Monster
+// Carnival are in host_guardians.go.
 
 const (
 	reactorTakesItem = 100 // the kind of a state that ends when an item is dropped there

@@ -665,12 +665,6 @@ func (i *interaction) extraPlayerMethods() methods {
 	}
 	if host, ok := p.(Contender); ok {
 		h["getTeam"], h["setChallenged"] = []any{host.Team}, []any{host.SetChallenged}
-		h["getAriantColiseum"] = []any{func() methods {
-			if !host.InColiseum() {
-				return nil
-			}
-			return notPorted([]string{"clearAriantRewardTier", "clearAriantScore", "getAriantRewardTier", "getAriantScore"})
-		}}
 	}
 	return h
 }

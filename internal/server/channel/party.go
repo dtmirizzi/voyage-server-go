@@ -292,6 +292,10 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 
 func (s *session) partyCreate(hub *socialHub) {
 	me := s.player
+	if s.npc != nil && s.npc.arena != nil {
+		s.send(chat.ServerNotice(5, "You cannot request a party creation while participating the Ariant Battle Arena."))
+		return
+	}
 	hub.mu.Lock()
 	if hub.partyByChar[me.Char.ID] > 0 {
 		hub.mu.Unlock()

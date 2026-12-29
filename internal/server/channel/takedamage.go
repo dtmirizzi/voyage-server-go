@@ -187,6 +187,10 @@ func (s *session) onPlayerDead() {
 	// Publish dead=true in member.now so mob controller handoff skips this player.
 	me.publishPosition()
 
+	if s.carnivalDeath() { // nothing else is lost there
+		return
+	}
+
 	s.cancelAllBuffs() // debuffs and chairs are not ported
 	if in := s.eventInstance(); in != nil {
 		in.PlayerKilled(s.npcTalk().client)

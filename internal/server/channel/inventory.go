@@ -913,8 +913,6 @@ const (
 
 // handleCatchItem catches a monster that is weak enough.
 //
-// Not ported: the score of the Ariant Coliseum.
-//
 // Port of net/server/channel/handlers/UseCatchItemHandler.java.
 func (s *session) handleCatchItem(p *packet.Reader) {
 	defer s.enableActions()
@@ -980,6 +978,9 @@ func (s *session) handleCatchItem(p *packet.Reader) {
 	if caught {
 		s.takeByID(character.InventoryUse, id, 1, true)
 		s.give(how.gives, 1)
+		if how.gives == ariantJewel {
+			s.updateAriantScore(0)
+		}
 	}
 }
 

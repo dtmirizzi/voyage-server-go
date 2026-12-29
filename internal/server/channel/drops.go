@@ -257,6 +257,9 @@ func (s *session) dropItem(inv *character.Inventory, slot, quantity int16) {
 		}
 	}
 	s.throw(newDrop(gone, 0, s.player.Char.ID, s.srv.now()), s.vanishes(gone))
+	if gone.ItemID == ariantJewel { // Java counts what is left as dropped
+		s.updateAriantScore(int32(s.player.Char.Inventory(character.InventoryEtc).CountByID(ariantJewel)))
+	}
 }
 
 // vanishes is the port of isDisappearingItemDrop in InventoryManipulator.java.
@@ -393,7 +396,11 @@ func (s *session) pickUp(d *drop) bool {
 		s.showFull()
 		return false
 	}
-	return s.mayHave(d) && s.addFromDrop(it)
+	took := s.mayHave(d) && s.addFromDrop(it)
+	if took && d.id == ariantJewel {
+		s.updateAriantScore(0)
+	}
+	return took
 }
 
 // mayHave reports whether the player may take a drop, and tells it if not: one that only a

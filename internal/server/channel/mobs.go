@@ -163,8 +163,9 @@ type field struct {
 	land     *gamemap.Map
 	lastID   int32
 
-	event  *script.EventInstance // of an instance's map, or nil
-	events *channelEvents
+	event    *script.EventInstance // of an instance's map, or nil
+	carnival *carnival             // the match on it, or nil
+	events   *channelEvents
 }
 
 type fieldKey struct {
@@ -374,6 +375,7 @@ func (srv *Server) showNewMob(f *field, m *mob) {
 	srv.giveMob(f, m)
 	srv.showBossHP(f, m)
 	srv.dropsForFriends(f, m)
+	srv.buffNewMob(f, m)
 }
 
 // removeMob kills a monster without a killer. Its place is free again after its mobTime, or

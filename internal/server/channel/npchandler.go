@@ -187,6 +187,8 @@ type npcTalk struct {
 
 	dojoEnergy int32            // of the Mu Lung Dojo
 	entered    map[int32]string // the script seen on each map, see ScriptMemory
+	festival   int32            // points of the Monster Carnival
+	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit

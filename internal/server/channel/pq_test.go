@@ -35,10 +35,42 @@ func (d pqGameData) SkillEffect(id, level int32) (SkillEffect, bool) {
 	return d.mapGameData.SkillEffect(id, level)
 }
 
+func (d pqGameData) guardian(num int32) (guardianKind, bool) {
+	if num > 1 {
+		return guardianKind{}, false
+	}
+	return guardianKind{cost: 3, skill: 150 + num, level: 1}, true
+}
+
+// reactor knows the guardians, which are hit four times.
+func (d pqGameData) reactor(id int32) *reactorInfo {
+	if id != reactorGuardianRed && id != reactorGuardianBlue {
+		return d.mapGameData.reactor(id)
+	}
+	info := &reactorInfo{states: map[int8]reactorState{}}
+	for state := int8(1); state <= 4; state++ {
+		info.states[state] = reactorState{events: []reactorEvent{{next: state + 1}}, timeout: -1}
+	}
+	return info
+}
+
 type pqServer struct {
 	*testServer
 	later   *alarms
 	clients map[int32]*testClient
+}
+
+// party puts players in a party of their own, the first one leading it.
+func (p *pqServer) party(members ...int32) {
+	hub := p.social()
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	party := &socialParty{id: members[0], leaderID: members[0]}
+	for _, id := range members {
+		party.members = append(party.members, &partyMember{id: id, name: fmt.Sprint(id), level: 40, channel: 1, online: true})
+		hub.partyByChar[id] = party.id
+	}
+	hub.parties[party.id] = party
 }
 
 // pqMap is the data of a map with ground, a portal to spawn at and an NPC.

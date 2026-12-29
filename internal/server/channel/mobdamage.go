@@ -118,6 +118,9 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 		}
 	})
 	rewards := srv.rewardsFor(f, m, p)
+	if cp := m.info.CP; cp > 0 && isCPQMap(f.key.mapID) {
+		rewards = append(rewards, reward{after: func() { p.session.gainCP(cp) }})
+	}
 	if hear := srv.eventMonsterGone(f, m, p); hear != nil {
 		rewards = append(rewards, reward{after: hear})
 	}
