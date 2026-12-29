@@ -143,6 +143,8 @@ type EventHooks struct {
 	Map func(mapID int32) Map
 	// Invoke calls a function of the event's script with the instance, and with the player
 	// if there is one, as in "playerEntry". It does nothing if there is no such function.
+	// args follow the player. Without a player, args from invokeScriptFunction are the
+	// function's whole argument list, as in Java, and the instance is not added.
 	// It is never called with a lock held, but may be called while a script runs.
 	Invoke func(function string, in *EventInstance, player *Client, args ...any)
 }
@@ -876,7 +878,7 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		"isEventCleared":  {in.Cleared},
 		"invokeScriptFunction": {
 			func(name string) { in.hooks.Invoke(name, in, nil) },
-			func(name string, _ ...any) { in.hooks.Invoke(name, in, nil) },
+			func(name string, args ...any) { in.hooks.Invoke(name, in, nil, args...) },
 		},
 		"dispose": {in.Dispose},
 
