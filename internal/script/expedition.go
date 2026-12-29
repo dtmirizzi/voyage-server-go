@@ -17,7 +17,7 @@ type ExpeditionHost interface {
 }
 
 // Expedition is what scripts see of server/expeditions/Expedition.java, as it is at this
-// moment.
+// moment. Refresh, which may be nil, reads it again.
 type Expedition struct {
 	Leader *Client
 	// Members are those registered, the leader first.
@@ -30,6 +30,8 @@ type Expedition struct {
 	// Start ends the registration: server/expeditions/Expedition.java start. It may be nil.
 	Start func()
 	// The rest may be nil on a channel that does not have it.
+
+	Refresh func() *Expedition
 
 	// Active are the members who are online.
 	Active []*Client
@@ -62,29 +64,36 @@ func (m *Manager) expeditionHandle(e *Expedition) handle {
 	if e == nil {
 		return handle{}
 	}
+	// a script keeps the one it got, and reads what it is like by then
+	now := func() *Expedition {
+		if e.Refresh != nil {
+			return e.Refresh()
+		}
+		return e
+	}
 	isLeader := func(c *Client) bool { return c != nil && e.Leader.Player.ID() == c.Player.ID() }
 	h := notPorted([]string{
 		"addMemberInt", "getProperty", "setProperty", "start",
 	}).extend(methods{
 		"getActiveMembers": {func() list {
 			var all list
-			for _, c := range e.Active {
+			for _, c := range now().Active {
 				all = append(all, m.character(c))
 			}
 			return all
 		}},
 		// only its size is asked for, and it is a Map
 		"getMembers": {func() methods {
-			return methods{"size": {func() int32 { return int32(len(e.Members)) }}}
+			return methods{"size": {func() int32 { return int32(len(now().Members)) }}}
 		}},
 		"warpExpeditionTeam": {
 			func(to int32) {
-				for _, c := range e.Active {
+				for _, c := range now().Active {
 					c.Player.ChangeMap(to)
 				}
 			},
 			func(from, to int32) {
-				for _, c := range e.Active {
+				for _, c := range now().Active {
 					if c.Player.MapID() == from {
 						c.Player.ChangeMap(to)
 					}
@@ -93,10 +102,10 @@ func (m *Manager) expeditionHandle(e *Expedition) handle {
 		},
 		"getLeader":     {func() handle { return m.character(e.Leader) }},
 		"isLeader":      {func(c charRef) bool { return isLeader(c.Client) }},
-		"isRegistering": {func() bool { return e.Registering }},
-		"isInProgress":  {func() bool { return !e.Registering }},
+		"isRegistering": {func() bool { return now().Registering }},
+		"isInProgress":  {func() bool { return !now().Registering }},
 		"contains": {func(c charRef) bool {
-			for _, one := range e.Members {
+			for _, one := range now().Members {
 				if one.ID == c.Player.ID() {
 					return true
 				}
@@ -108,7 +117,7 @@ func (m *Manager) expeditionHandle(e *Expedition) handle {
 		// a List of the entries of a Map, so with getKey and getValue
 		"getMemberList": {func() list {
 			var all list
-			for _, one := range e.Members {
+			for _, one := range now().Members {
 				all = append(all, handle{memberEntryRef{one}, methods{
 					"getKey":   {func() int32 { return one.ID }},
 					"getValue": {func() string { return one.Name }},

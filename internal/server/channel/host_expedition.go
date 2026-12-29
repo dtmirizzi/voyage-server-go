@@ -237,6 +237,10 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 		Leader:      e.leader,
 		Members:     slices.Clone(e.members),
 		Registering: e.registering,
+		Refresh: func() (now *script.Expedition) {
+			locked(func() { now = all.snapshot(e, events) })
+			return now
+		},
 		Add: func(c *script.Client) (told string) {
 			id, name := c.Player.ID(), c.Player.Name()
 			locked(func() {
