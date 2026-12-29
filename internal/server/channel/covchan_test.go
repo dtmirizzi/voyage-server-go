@@ -2,12 +2,9 @@ package channel
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
-	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
-	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
 // =============================================================================
@@ -223,52 +220,9 @@ func TestDBSendAndDeleteNote(t *testing.T) {
 // skills.go — special move, cancel buff
 // =============================================================================
 
-func TestHandleSpecialMoveZeroSkill(t *testing.T) {
-	t.Parallel()
-	d := newDuo(t, fakeData{}, newMobMap(1), nil)
-	w := request(opcodes.Recv_SPECIAL_MOVE)
-	w.WriteInt(0)
-	w.WritePos(packet.Point{X: 1, Y: 1})
-	w.WriteShort(0)
-	got, _ := d.evan.receiveAll(quietPeriod)
-	if all := hexes(got); len(all) > 0 && all[len(all)-1] != enabled {
-		t.Logf("special move zero skill: %v", all)
-	}
-}
-
-func TestHandleCancelBuff(t *testing.T) {
-	t.Parallel()
-	d := newDuo(t, fakeData{}, newMobMap(1), nil)
-	w := request(opcodes.Recv_CANCEL_BUFF)
-	w.WriteInt(100)
-	got, _ := d.evan.receiveAll(quietPeriod)
-	if len(got) == 0 {
-		t.Log("silence for cancel buff without game data")
-	}
-	_ = got
-}
-
 // =============================================================================
 // misc_people.go — buddy/messenger edge cases
 // =============================================================================
-
-func TestBuddyListRefresh(t *testing.T) {
-	t.Parallel()
-	p := newDuo(t, fakeData{}, newMobMap(1), nil)
-	got := ask2(p, req(opcodes.Recv_BUDDYLIST_MODIFY, int8(0)))
-	if !strings.Contains(got, enabled) && got != "" {
-		t.Logf("buddylist refresh: %s", got)
-	}
-}
-
-func TestMessengerHandler(t *testing.T) {
-	t.Parallel()
-	p := newDuo(t, fakeData{}, newMobMap(1), nil)
-	got := ask2(p, req(opcodes.Recv_MESSENGER, int8(0)))
-	if !strings.Contains(got, enabled) && got != "" {
-		t.Logf("messenger: %s", got)
-	}
-}
 
 // =============================================================================
 // economy_store_mysql.go — merchant operations
