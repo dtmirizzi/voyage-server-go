@@ -528,3 +528,8 @@ func (o *otherPlayer) GetClientByID(id int32) *script.Client {
 func (o *otherPlayer) GetClientByName(name string) *script.Client {
 	return get(o, func(t *npcTalk) *script.Client { return t.GetClientByName(name) })
 }
+
+// MarketPortalID is the portal of a map's way to the market, as the player's session finds it.
+func (o *otherPlayer) MarketPortalID(mapID int32) int32 {
+	return get(o, func(t *npcTalk) int32 { return t.MarketPortalID(mapID) })
+}

@@ -13,6 +13,9 @@ type MapHost interface {
 	// WarpMap is client/Character.java getWarpMap outside of an event: the map of that id
 	// on the player's channel, or nil if there is none.
 	WarpMap(mapID int32) Map
+	// MarketPortalID returns the id of a map's market portal, or a spawn point if there
+	// is none. Port of AbstractPlayerInteraction.java getMarketPortalId.
+	MarketPortalID(mapID int32) int32
 }
 
 // Map is what scripts can see of server/maps/MapleMap.java.

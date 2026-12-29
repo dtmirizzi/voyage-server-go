@@ -46,6 +46,14 @@ func (m *Manager) clientHandle(c *Client) handle {
 		})
 	}
 	h["getChannelServer"] = []any{func() methods { return m.channelMethods(c) }}
+	// getWorldServer returns a world object with whatever world-level methods are available.
+	h["getWorldServer"] = []any{func() methods {
+		w := methods{}
+		if rater, ok := c.Player.(WorldRater); ok {
+			w["getTransportationTime"] = []any{rater.TransportationTime}
+		}
+		return w
+	}}
 	return handle{clientRef{c}, h}
 }
 

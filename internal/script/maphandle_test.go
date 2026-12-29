@@ -25,6 +25,8 @@ func (g *game) WarpMap(id int32) Map {
 	return g.where(id)
 }
 
+func (*game) MarketPortalID(int32) int32 { return 0 }
+
 func (g *game) where(id int32) *fakeMap {
 	if g.maps == nil {
 		g.maps = map[int32]*fakeMap{}

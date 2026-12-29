@@ -16,6 +16,7 @@ import (
 func (p *corpusPlayer) GetAreaInfo(int16) string { return "" }
 
 func (p *corpusPlayer) Map() script.Map             { return corpusMap{p, p.mapID} }
+func (p *corpusPlayer) MarketPortalID(int32) int32  { return 0 }
 func (p *corpusPlayer) WarpMap(id int32) script.Map { return corpusMap{p, id} }
 func (*corpusPlayer) Position() script.Point        { return script.Point{} }
 func (p *corpusPlayer) client() *script.Client      { return &script.Client{Player: p, Sink: p} }

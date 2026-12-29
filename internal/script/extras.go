@@ -409,6 +409,7 @@ func (i *interaction) extraMethods() methods {
 		h["startDungeonInstance"] = []any{host.StartDungeonInstance}
 	}
 	if host, ok := p.(MapHost); ok {
+		h["getMarketPortalId"] = []any{host.MarketPortalID}
 		if _, ok := host.Map().(MobWeakener); ok {
 			h["weakenAreaBoss"] = []any{func(mob int32, message string) { weakenAreaBoss(host.Map(), mob, message) }}
 		}

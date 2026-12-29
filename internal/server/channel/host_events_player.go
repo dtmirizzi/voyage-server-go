@@ -181,3 +181,8 @@ func (e *eventPlayer) Map() script.Map {
 
 // WarpMap is the map of that id for the player.
 func (e *eventPlayer) WarpMap(mapID int32) script.Map { return e.s.warpMap(nil, mapID) }
+
+// MarketPortalID is the portal of a map's way to the market.
+func (e *eventPlayer) MarketPortalID(mapID int32) int32 {
+	return e.s.npcTalk().MarketPortalID(mapID)
+}

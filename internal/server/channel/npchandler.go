@@ -188,6 +188,9 @@ type npcTalk struct {
 	dojoEnergy int32 // dojo energy (Mu Lung Dojo)
 	team       int32 // team (CPQ: 0 or 1)
 
+	// cash caches the account's cash balances for script access.
+	cash *cashInfo
+
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
 }

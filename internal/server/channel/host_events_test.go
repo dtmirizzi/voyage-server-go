@@ -490,7 +490,7 @@ func TestEventPlayer(t *testing.T) {
 		t.Error("lookups")
 	}
 	p := c.Player
-	e := p.(*eventPlayer)
+	e := p.(eventPartyPlayer).eventPlayer
 	if p.ID() != 200 || p.Name() == "" || p.Level() == 0 || p.MapID() != 2 || p.PlayerCount(2) != 0 { // an instance's map is not the channel's
 		t.Errorf("%d %q %d %d", p.ID(), p.Name(), p.Level(), p.MapID())
 	}
