@@ -204,7 +204,13 @@ function playerEntry(eim, player) {
 	count("entry");
 	var map = eim.getInstanceMap(2);
 	map.resetPQ(1);
-	player.changeMap(2, 0);
+	eim.setExclusiveItems([4001007]); // taken from those who leave
+	map.closeMapSpawnPoints();
+	map.shuffleReactors(0, 1);
+	player.changeMap(map);
+	player.changeMap(map, map.getPortal("sp"));
+	player.changeMap(map, map.getPortal(0));
+	player.changeMap(map, 0);
 	map.spawnMonsterOnGroundBelow(100100, 0, 50);
 	map.spawnMonsterOnGroundBelow(100100, 0, 50);
 	eim.startEventTimer(60000);

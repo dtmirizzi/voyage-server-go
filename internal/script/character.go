@@ -68,7 +68,15 @@ func (i *interaction) playerMethods() methods {
 		h["changeJob"] = []any{func(job jobRef) { host.ChangeJob(int32(*job.Job)) }}
 	}
 	if host, ok := p.(MapHost); ok {
-		h["changeMap"] = append(h["changeMap"], func(to mapRef) { p.ChangeMapToPortal(to.ID(), 0) })
+		h["changeMap"] = append(h["changeMap"], func(to mapRef) { p.ChangeMapToPortal(to.ID(), 0) },
+			func(to mapRef, portal int32) { p.ChangeMapToPortal(to.ID(), portal) },
+			func(to mapRef, portal portalRef) {
+				var id int32 // Java goes to the first portal when given none
+				if portal.MapPortal != nil {
+					id = portal.ID
+				}
+				p.ChangeMapToPortal(to.ID(), id)
+			})
 		h["getMap"] = []any{func() handle { return i.manager.mapHandle(host.Map()) }}
 		h["getWarpMap"] = []any{func(id int32) handle { return i.manager.mapHandle(i.warpMap(host)(id)) }}
 	}

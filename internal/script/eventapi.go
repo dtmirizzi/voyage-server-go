@@ -12,10 +12,26 @@ type EventShip interface {
 	BroadcastEnemyShip(state bool)
 }
 
+// spawnCloser is a Map that can stop its monsters from coming back: MapleMap.java
+// closeMapSpawnPoints. rangeShuffler is one on which the reactors of some ids can swap
+// places: shuffleReactors(int, int).
+type (
+	spawnCloser   interface{ CloseSpawnPoints() }
+	rangeShuffler interface{ ShuffleReactorRange(first, last int32) }
+)
+
 // shipMethods are what scripts call on a map of an EventShip, and on any map that can be
 // changed, for the ways in which MapleMap.java puts it back.
 func shipMethods(where Map) methods {
 	h := methods{}
+	if closer, ok := where.(spawnCloser); ok {
+		h["closeMapSpawnPoints"] = []any{closer.CloseSpawnPoints}
+	}
+	if shuffler, ok := where.(rangeShuffler); ok {
+		if change, ok := where.(MapChanger); ok {
+			h["shuffleReactors"] = []any{change.ShuffleReactors, shuffler.ShuffleReactorRange}
+		}
+	}
 	if ship, ok := where.(EventShip); ok {
 		h["setDocked"] = []any{ship.SetDocked}
 		h["broadcastShip"] = []any{ship.BroadcastShip}

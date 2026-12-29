@@ -720,7 +720,7 @@ func (in *EventInstance) dropExclusiveItems(c *Client) {
 	}
 	in.mu.Unlock()
 	for _, id := range items {
-		c.Player.RemoveItem(id, 9999) // remove all
+		(&interaction{client: c}).removeAll(id)
 	}
 }
 

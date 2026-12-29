@@ -277,13 +277,16 @@ func (m *Manager) mapHandle(where Map) handle {
 			return m.mapHandle(host.ReturnMap())
 		}}
 	}
-	h.extend(shipMethods(where))
+	if portals, ok := where.(interface{ PortalByID(int32) *MapPortal }); ok {
+		h["getPortal"] = append(h["getPortal"], func(id int32) handle { return portals.PortalByID(id).handle() })
+	}
 	if areas, ok := where.(MapAreas); ok {
 		h.extend(m.areaMethods(where, areas))
 	}
 	if change, ok := where.(MapChanger); ok {
 		h.extend(changerMethods(where, change))
 	}
+	h.extend(shipMethods(where))
 	return handle{mapRef{where}, h}
 }
 

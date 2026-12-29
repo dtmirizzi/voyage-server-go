@@ -4,6 +4,7 @@ package channel
 // server/maps/MapleMap.java. It holds nothing of its own, so any goroutine may use one.
 
 import (
+	"math"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -145,7 +146,15 @@ func (m *liveMap) WarpEveryone(mapID int32) {
 // Portal returns a portal of the map. The map's data is shared by all who use it, so a
 // script that is given to a portal is the field's.
 func (m *liveMap) Portal(name string) *script.MapPortal {
-	p := mapData(m.handle).PortalByName(name)
+	return m.portal(mapData(m.handle).PortalByName(name))
+}
+
+// PortalByID is Portal by the portal's id.
+func (m *liveMap) PortalByID(id int32) *script.MapPortal {
+	return m.portal(mapData(m.handle).PortalByID(int(id)))
+}
+
+func (m *liveMap) portal(p *gamemap.Portal) *script.MapPortal {
 	if p == nil {
 		return nil
 	}
@@ -458,15 +467,30 @@ func (m *liveMap) HitReactor(oid int32, by *script.Client, delay time.Duration) 
 
 // ShuffleReactors has the reactors swap places.
 // Port of MapleMap.java shuffleReactors.
-func (m *liveMap) ShuffleReactors() {
+func (m *liveMap) ShuffleReactors() { m.ShuffleReactorRange(math.MinInt32, math.MaxInt32) }
+
+// ShuffleReactorRange has the reactors of some ids swap places.
+func (m *liveMap) ShuffleReactorRange(first, last int32) {
 	m.with(func(f *field) {
-		places := make([]packet.Point, len(f.reactors))
-		for i, r := range f.reactors {
-			places[i] = r.at
+		var some []*reactor
+		var places []packet.Point
+		for _, r := range f.reactors {
+			if r.id >= first && r.id <= last {
+				some, places = append(some, r), append(places, r.at)
+			}
 		}
 		rand.Shuffle(len(places), func(i, j int) { places[i], places[j] = places[j], places[i] })
-		for i, r := range f.reactors {
+		for i, r := range some {
 			r.at = places[i]
+		}
+	})
+}
+
+// CloseSpawnPoints is MapleMap.java closeMapSpawnPoints.
+func (m *liveMap) CloseSpawnPoints() {
+	m.with(func(f *field) {
+		for _, p := range f.points {
+			p.denied = true
 		}
 	})
 }
