@@ -246,8 +246,8 @@ func (s *Server) botAccount(which any) (int, int, error) {
 
 // botsInGame checks if a character is currently in-game.
 func (s *Server) botsInGame(cid int) bool {
-	if s.rt != nil {
-		for _, c := range s.rt.OnlineCharacters() {
+	if rt := s.runtime(); rt != nil {
+		for _, c := range rt.OnlineCharacters() {
 			if c.ID == int32(cid) {
 				return true
 			}
@@ -288,8 +288,8 @@ func (s *Server) botsList() (any, error) {
 	}
 
 	live := make(map[int]LiveCharacter) // by character id
-	if s.rt != nil {
-		for _, lc := range s.rt.OnlineCharacters() {
+	if rt := s.runtime(); rt != nil {
+		for _, lc := range rt.OnlineCharacters() {
 			live[int(lc.ID)] = lc
 		}
 	}
@@ -350,7 +350,7 @@ func (s *Server) botsList() (any, error) {
 			ch.Online = true
 			ch.Channel = lc.Channel
 			onlineCount++
-		} else if loggedIn > 0 && s.rt == nil {
+		} else if loggedIn > 0 && s.runtime() == nil {
 			ch.Online = true
 		}
 		acc.Characters = append(acc.Characters, ch)

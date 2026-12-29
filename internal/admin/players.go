@@ -56,8 +56,9 @@ func (s *Server) players(r *http.Request) (map[string]any, error) {
 	// Live characters: overlay from Runtime if available
 	live := make(map[int32]struct{})
 	var liveByName map[string]LiveCharacter
-	if s.rt != nil {
-		chars := s.rt.OnlineCharacters()
+	rt := s.runtime()
+	if rt != nil {
+		chars := rt.OnlineCharacters()
 		liveByName = make(map[string]LiveCharacter, len(chars))
 		for _, c := range chars {
 			live[c.ID] = struct{}{}
@@ -116,6 +117,9 @@ func (s *Server) players(r *http.Request) (map[string]any, error) {
 
 			if isOnline {
 				lc := liveByName[name]
+				if lc.Busy { // what was last saved
+					lc.Level, lc.Job, lc.MapName = int32(level), int32(job), s.loadMapName(int(lc.MapID))
+				}
 				all = append(all, playerRow{
 					name:    name,
 					account: accountName,
@@ -299,8 +303,8 @@ func (s *Server) players(r *http.Request) (map[string]any, error) {
 
 	// Build world list
 	worldSet := make(map[int]struct{})
-	if s.rt != nil {
-		for _, w := range s.rt.StatusInfo().Worlds {
+	if rt != nil {
+		for _, w := range rt.StatusInfo().Worlds {
 			worldSet[w.ID] = struct{}{}
 		}
 	}
@@ -565,8 +569,10 @@ func sortInts(s []int) {
 	}
 }
 
-// loadMapName loads a map name from the String data provider, or returns "".
+// loadMapName returns a map's name, or "" without SetPlaceNames.
 func (s *Server) loadMapName(mapID int) string {
-	// Keep it simple: return empty string if no data provider is configured
-	return ""
+	if s.places == nil {
+		return ""
+	}
+	return s.places(int32(mapID))
 }

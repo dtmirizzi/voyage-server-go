@@ -14,6 +14,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -56,9 +57,9 @@ func ConfigFromEnv(base Config) Config {
 }
 
 // Runtime is what the admin page needs from the live game servers (online
-// players, kicks, notices, etc.).  Optional: routes that need live state fall
-// back to the database when rt is nil, like Java's AdminServer reading the DB
-// for offline players.
+// players, kicks, notices, etc.).  Without one (no game channel runs in this
+// process, or it is not up yet) lists come from the database alone, and routes
+// that have to reach the game say that they cannot.
 type Runtime interface {
 	// OnlineCharacters returns info on the characters currently in game.
 	OnlineCharacters() []LiveCharacter
@@ -68,6 +69,13 @@ type Runtime interface {
 	Kick(name string, reason string) bool
 	// Notice broadcasts a notice to every online player.
 	Notice(text string) int // returns how many received it
+	// IsOnline reports whether a named character is in the game.
+	IsOnline(name string) bool
+	// SetGMLevel gives a character in the game a GM level at once, and tells it.
+	// online is false if there is none of the name, which is no error. A character
+	// that was leaving has been saved when it returns, so a row written after it
+	// stays.
+	SetGMLevel(name string, level int) (online bool, err error)
 	// Shutdown ends the server process after answering. Used by /api/control.
 	Shutdown(restart bool)
 }
@@ -76,7 +84,6 @@ type Runtime interface {
 type LiveCharacter struct {
 	ID      int32
 	Name    string
-	Account string
 	Level   int32
 	Job     int32
 	MapID   int32
@@ -84,6 +91,9 @@ type LiveCharacter struct {
 	World   int
 	Channel int
 	GM      int32
+	// Busy marks a character whose session did not answer in time: Level, Job and
+	// MapName are unknown, and the database's are shown.
+	Busy bool
 }
 
 // StatusInfo is the live part of GET /api/status.
@@ -92,6 +102,8 @@ type StatusInfo struct {
 	Since  time.Time
 	Worlds []WorldStatus
 	Memory map[string]int64 // "used", "max"
+	// Accounts holds the account of every character in the game, to count bots.
+	Accounts []int32
 }
 
 // WorldStatus is one world entry of /api/status.
@@ -113,7 +125,9 @@ type Server struct {
 	cfg     Config
 	db      *sql.DB
 	tokens  *Tokens
-	rt      Runtime
+	rt      atomic.Pointer[Runtime]
+	stop    func(restart bool) // ends the process; see SetStop
+	places  func(mapID int32) string
 	log     *slog.Logger
 	started time.Time
 
@@ -141,11 +155,35 @@ func New(cfg Config, db *sql.DB, tokens *Tokens, rt Runtime, log *slog.Logger) *
 	if cfg.Host == "" {
 		cfg.Host = "0.0.0.0"
 	}
-	return &Server{
-		cfg: cfg, db: db, tokens: tokens, rt: rt, log: log, started: time.Now(),
+	s := &Server{
+		cfg: cfg, db: db, tokens: tokens, log: log, started: time.Now(),
 		sessions: map[string]time.Time{}, adminFails: map[string]failRec{}, botFails: map[string]failRec{},
 	}
+	if rt != nil {
+		s.SetRuntime(rt)
+	}
+	return s
 }
+
+// SetRuntime connects the live game servers, which come up after the admin page
+// does. It is safe while the page is served.
+func (s *Server) SetRuntime(rt Runtime) { s.rt.Store(&rt) }
+
+// runtime returns the live game servers, or nil.
+func (s *Server) runtime() Runtime {
+	if p := s.rt.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
+
+// SetPlaceNames gives the Players tab the names of the maps of offline
+// characters; without it they have none. Call it before serving.
+func (s *Server) SetPlaceNames(name func(mapID int32) string) { s.places = name }
+
+// SetStop gives /api/control a way to end a process that has no Runtime, such as
+// one that runs only the login server. Call it before serving.
+func (s *Server) SetStop(stop func(restart bool)) { s.stop = stop }
 
 // Tokens exposes the token store (shared with the login server's bot check).
 func (s *Server) Tokens() *Tokens { return s.tokens }

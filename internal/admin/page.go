@@ -3,6 +3,7 @@ package admin
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"fmt"
 	"math"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -231,21 +233,22 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 // ---- route handlers ----
 
-func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	out := make(map[string]any)
-	online := false
-	since := s.started
-	players := 0
-	bots := 0
-	var worlds []map[string]any
+// noChannel answers what needs the game when this process has none to reach.
+const noChannel = "No game channel is running in this process, so this cannot reach the game."
 
-	if s.rt != nil {
-		si := s.rt.StatusInfo()
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	since := s.started
+	online := false
+	players, bots := 0, 0
+	worlds := []map[string]any{}
+	var memory map[string]int64
+
+	if rt := s.runtime(); rt != nil {
+		si := rt.StatusInfo()
 		online = si.Online
 		if !si.Since.IsZero() {
 			since = si.Since
 		}
-
 		for _, w := range si.Worlds {
 			channels := make([]map[string]any, 0, len(w.Channels))
 			for _, ch := range w.Channels {
@@ -262,65 +265,45 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			})
 			players += w.Players
 		}
-
-		// Count online bots from DB
-		bots = s.countOnlineBots()
-
-		mem := si.Memory
-		if mem == nil {
-			mem = map[string]int64{"used": 0, "max": 0}
-		}
-		out["memory"] = mem
-	} else {
-		// Derive from DB
-		if s.db != nil {
-			var count int
-			err := s.db.QueryRow("SELECT COUNT(*) FROM characters WHERE loggedin > 0").Scan(&count)
-			if err == nil {
-				players = count
-			}
-			bots = s.countOnlineBots()
-		}
-		// One default world
-		worlds = []map[string]any{
-			{
-				"id":   0,
-				"name": "Scania",
-				"channels": []map[string]any{
-					{"id": 0, "players": players},
-				},
-				"players": players,
-			},
-		}
-		out["memory"] = map[string]int64{"used": 0, "max": 0}
+		bots = s.countBots(si.Accounts)
+		memory = si.Memory
+	}
+	if memory == nil {
+		memory = map[string]int64{"used": 0, "max": 0}
 	}
 
-	out["online"] = online
-	out["since"] = since.UnixMilli()
-	out["players"] = players
-	out["bots"] = bots
-	out["worlds"] = worlds
-	out["assets"] = s.cfg.AssetsDir
-	out["customs"] = ""
-
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"online": online, "since": since.UnixMilli(), "players": players, "bots": bots,
+		"worlds": worlds, "memory": memory, "assets": s.cfg.AssetsDir, "customs": "",
+	})
 }
 
-func (s *Server) countOnlineBots() int {
-	if s.db == nil {
+// countBots returns how many of the accounts in the game are bots'.
+// Port of BotApi.online.
+func (s *Server) countBots(accounts []int32) int {
+	if s.db == nil || len(accounts) == 0 {
 		return 0
 	}
-	var count int
-	err := s.db.QueryRow(`
-		SELECT COUNT(*)
-		FROM characters c
-		JOIN accounts a ON a.id = c.accountid
-		WHERE a.bot = 1 AND c.loggedin > 0
-	`).Scan(&count)
+	rows, err := s.db.Query("SELECT id FROM accounts WHERE bot = 1")
 	if err != nil {
+		s.log.Error("Admin page: could not read the bot accounts", "error", err)
 		return 0
 	}
-	return count
+	defer func() { _ = rows.Close() }()
+	bots := map[int32]bool{}
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err == nil {
+			bots[id] = true
+		}
+	}
+	n := 0
+	for _, id := range accounts {
+		if bots[id] {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Server) handleGetPlayers(w http.ResponseWriter, r *http.Request) {
@@ -345,12 +328,13 @@ func (s *Server) handleKick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.rt == nil {
-		writeErr(w, http.StatusBadRequest, name+" is not in the game.")
+	rt := s.runtime()
+	if rt == nil {
+		writeErr(w, http.StatusServiceUnavailable, noChannel)
 		return
 	}
 
-	if !s.rt.Kick(name, "You have been kicked from the server.") {
+	if !rt.Kick(name, "You have been kicked from the server.") {
 		writeErr(w, http.StatusBadRequest, name+" is not in the game.")
 		return
 	}
@@ -411,6 +395,10 @@ func (s *Server) handleBan(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "There is no character called "+name+".")
 		return
 	}
+	rt := s.runtime()
+	if minutes <= 0 && rt != nil && rt.IsOnline(name) {
+		s.banMacs(aid)
+	}
 	if minutes > 0 {
 		_, err = s.db.Exec(
 			"UPDATE accounts SET banreason = ?, tempban = ?, greason = ? WHERE id = ?",
@@ -426,16 +414,60 @@ func (s *Server) handleBan(w http.ResponseWriter, r *http.Request) {
 	}
 	// A player in the game is told for how long and why, and is disconnected,
 	// after a timed ban as after one for good.
-	if s.rt != nil {
+	if rt != nil {
 		told := "You have been banned " + length + "."
 		if given != "" {
 			told += "\r\nReason: " + given
 		}
-		_ = s.rt.Kick(name, told)
+		_ = rt.Kick(name, told)
 	}
 
 	s.log.Warn("Admin page: banned", "name", name, "reason", reason)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// banMacs bans the machines of an account, but for those that macfilters excuses.
+// A ban for good of a character in the game does it.
+// Port of client/Client.java loadMacsIfNescessary and banMacs. An address that is
+// banned already is passed over; Java gives up on the rest of the list there.
+func (s *Server) banMacs(aid int32) {
+	var macs sql.NullString
+	if err := s.db.QueryRow("SELECT macs FROM accounts WHERE id = ?", aid).Scan(&macs); err != nil {
+		s.log.Error("Admin page: could not read the machine ids", "error", err)
+		return
+	}
+	rows, err := s.db.Query("SELECT filter FROM macfilters")
+	if err != nil {
+		s.log.Error("Admin page: could not read the machine id filters", "error", err)
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	var filters []*regexp.Regexp
+	for rows.Next() {
+		var filter string
+		if err := rows.Scan(&filter); err != nil {
+			s.log.Error("Admin page: could not read a machine id filter", "error", err)
+			return
+		}
+		re, err := regexp.Compile("^(?:" + filter + ")$") // String.matches takes all of it
+		if err != nil {
+			s.log.Error("Admin page: bad machine id filter", "filter", filter, "error", err)
+			return
+		}
+		filters = append(filters, re)
+	}
+	if err := rows.Err(); err != nil {
+		s.log.Error("Admin page: could not read the machine id filters", "error", err)
+		return
+	}
+	for _, mac := range strings.Split(macs.String, ", ") {
+		if mac == "" || slices.ContainsFunc(filters, func(re *regexp.Regexp) bool { return re.MatchString(mac) }) {
+			continue
+		}
+		if _, err := s.db.Exec("INSERT IGNORE INTO macbans (mac, aid) VALUES (?, ?)", mac, strconv.Itoa(int(aid))); err != nil {
+			s.log.Error("Admin page: could not ban a machine id", "error", err)
+		}
+	}
 }
 
 func (s *Server) handleUnban(w http.ResponseWriter, r *http.Request) {
@@ -502,6 +534,16 @@ func (s *Server) handleGM(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil {
 		writeErr(w, http.StatusInternalServerError, "No database.")
 		return
+	}
+
+	// The character in the game comes first: it saves its level with the rest of
+	// itself, so a row written before would be overwritten by a save.
+	if rt := s.runtime(); rt != nil {
+		if _, err := rt.SetGMLevel(name, gmLevel); err != nil {
+			s.log.Error("Admin page: set GM level in the game failed", "name", name, "error", err)
+			writeErr(w, http.StatusServiceUnavailable, name+" did not answer: the level was not set. Try again.")
+			return
+		}
 	}
 
 	res, err := s.db.Exec("UPDATE characters SET gm = ? WHERE name = ?", gmLevel, name)
@@ -672,9 +714,12 @@ func (s *Server) handleNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.rt != nil {
-		s.rt.Notice(text)
+	rt := s.runtime()
+	if rt == nil {
+		writeErr(w, http.StatusServiceUnavailable, noChannel)
+		return
 	}
+	rt.Notice(text)
 	s.log.Info("Admin page: notice sent", "text", text)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -700,16 +745,22 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	stop := s.stop
+	if rt := s.runtime(); rt != nil {
+		stop = rt.Shutdown
+	}
+	if stop == nil {
+		writeErr(w, http.StatusServiceUnavailable, noChannel)
+		return
+	}
 	s.log.Warn("Admin page: control", "action", action)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 
 	// Answer first, then shut down after a tiny delay
-	if s.rt != nil {
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			s.rt.Shutdown(restart)
-		}()
-	}
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		stop(restart)
+	}()
 }
 
 // ---- helpers ----

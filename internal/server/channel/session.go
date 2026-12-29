@@ -51,6 +51,7 @@ type session struct {
 
 	inbox   chan func(*Player) // what others want done with the player, see post
 	leaving chan struct{}      // closed when nothing more is done from the inbox
+	gone    chan struct{}      // closed when run has ended, with the player saved
 
 	event     atomic.Pointer[script.EventInstance] // the event the player is in
 	eventOnce sync.Once
@@ -77,6 +78,7 @@ func newSession(srv *Server, ch *world.Channel, conn net.Conn) *session {
 		out:      make(chan []byte, sendQueue),
 		inbox:    make(chan func(*Player), inboxSize),
 		leaving:  make(chan struct{}),
+		gone:     make(chan struct{}),
 	}
 }
 
@@ -108,6 +110,7 @@ func RemoteIP(addr net.Addr) string {
 // run serves the connection until it ends or ctx is done.
 // Port of net/netty/ServerChannelInitializer.java initPipeline and setUpHandlers.
 func (s *session) run(ctx context.Context) {
+	defer close(s.gone)
 	defer s.close()
 	defer s.srv.ownEvents(s)()
 	// closing the connection is what wakes a blocked read or write
@@ -140,6 +143,10 @@ func (s *session) run(ctx context.Context) {
 		for {
 			select {
 			case b := <-s.out:
+				if b == nil { // closeAfterSend: what was sent before it has been written
+					s.close()
+					return
+				}
 				if !s.write(s.ciphers.Send.EncodePacket(b)) {
 					return
 				}

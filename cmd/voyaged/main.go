@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -35,7 +36,14 @@ const (
 	// It leaves 7575-7577 to a Java server running beside this one, while staying
 	// inside the web client relay's allowed 7575-7699 channel range.
 	devChannelPort = 7585
+
+	// restartCode is the exit code that asks whatever started the server to start it
+	// again, after the admin page's Restart. Port of AdminServer.java RESTART_CODE.
+	restartCode = 75
 )
+
+// errRestart is what run returns when the admin page asked for a restart.
+var errRestart = errors.New("voyaged: restart asked for on the admin page")
 
 func main() {
 	runAll := flag.Bool("all", false, fmt.Sprintf(
@@ -65,7 +73,11 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, wantLogin, wantChannel, defaultLoginPort); err != nil {
+	err := run(ctx, wantLogin, wantChannel, defaultLoginPort)
+	if errors.Is(err, errRestart) {
+		os.Exit(restartCode)
+	}
+	if err != nil {
 		slog.Error("voyaged stopped", "err", err)
 		os.Exit(1)
 	}
@@ -80,17 +92,43 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 		handoff = new(channel.Handoff)
 	}
 	adminTokens := admin.NewTokens()
+	// The admin page's Restart and Shutdown end the servers as a signal does.
+	var asked, restart atomic.Bool
+	stop := func(again bool) {
+		restart.Store(again)
+		asked.Store(true)
+		cancel()
+	}
+	assets := resolveAssetsPath(config.Default().Server.AssetsPath)
+	placeName := channel.PlaceNames(assets, slog.Default()) // reads them when first asked
+	var page *admin.Server                                  // nil if it is off
+	if runLogin {
+		var closeDB func()
+		var err error
+		if page, closeDB, err = newAdmin(ctx, adminTokens, runChannel, assets); err != nil {
+			return err
+		}
+		if page != nil {
+			page.SetStop(stop)
+			page.SetPlaceNames(placeName)
+		}
+		defer closeDB()
+	}
 	var servers []func(context.Context) error
 	if runLogin {
-		allMode := runLogin && runChannel
 		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, defaultLoginPort, handoff, adminTokens) })
-		servers = append(servers, func(ctx context.Context) error { return serveAdmin(ctx, adminTokens, allMode) })
+		servers = append(servers, func(ctx context.Context) error { return serveAdmin(ctx, page) })
 	}
 	if runChannel {
 		if !runLogin {
 			slog.Warn("the channel lets in only clients of a login server in the same process: run it with -login or -all")
 		}
-		servers = append(servers, func(ctx context.Context) error { return serveChannel(ctx, handoff) })
+		attach := func(srv *channel.Server) {
+			if page != nil {
+				page.SetRuntime(srv.AdminRuntime(stop, placeName))
+			}
+		}
+		servers = append(servers, func(ctx context.Context) error { return serveChannel(ctx, handoff, attach) })
 	}
 	results := make(chan error, len(servers))
 	for _, serve := range servers {
@@ -98,10 +136,18 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 	}
 	var errs []error
 	for range servers {
-		errs = append(errs, <-results)
+		err := <-results
+		if asked.Load() && errors.Is(err, context.Canceled) {
+			err = nil // it was still starting when the admin page stopped it
+		}
+		errs = append(errs, err)
 		cancel()
 	}
-	return errors.Join(errs...)
+	err := errors.Join(errs...)
+	if err == nil && restart.Load() {
+		return errRestart
+	}
+	return err
 }
 
 func loginConfigFromEnv(defaultPort int) (login.Config, error) {
@@ -220,17 +266,17 @@ func adminConfigFromEnv(allMode bool) admin.Config {
 	return cfg
 }
 
-func serveAdmin(ctx context.Context, tokens *admin.Tokens, allMode bool) error {
+// newAdmin builds the admin page, or nil if it has no password. closeDB is never nil.
+func newAdmin(ctx context.Context, tokens *admin.Tokens, allMode bool, assets string) (page *admin.Server, closeDB func(), err error) {
 	acfg := adminConfigFromEnv(allMode)
 	if acfg.Password == "" {
 		slog.Warn("the admin server is off: no ADMIN_PASSWORD or VOYAGE_ADMIN_PASSWORD set")
-		return nil
+		return nil, func() {}, nil
 	}
 	db, err := sql.Open("mysql", database.DSNFromEnv())
 	if err != nil {
-		return fmt.Errorf("admin: open db: %w", err)
+		return nil, func() {}, fmt.Errorf("admin: open db: %w", err)
 	}
-	defer func() { _ = db.Close() }()
 	pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	if err := db.PingContext(pingCtx); err != nil {
@@ -238,11 +284,21 @@ func serveAdmin(ctx context.Context, tokens *admin.Tokens, allMode bool) error {
 	} else {
 		slog.Info("admin: database connected")
 	}
-	srv := admin.New(acfg, db, tokens, nil, slog.Default())
-	return srv.Start(ctx)
+	acfg.AssetsDir = assets
+	return admin.New(acfg, db, tokens, nil, slog.Default()), func() { _ = db.Close() }, nil
 }
 
-func serveChannel(ctx context.Context, handoff *channel.Handoff) error {
+// serveAdmin serves the admin page until ctx is done. Without a page it only waits:
+// a server that returns ends the others.
+func serveAdmin(ctx context.Context, page *admin.Server) error {
+	if page == nil {
+		<-ctx.Done()
+		return nil
+	}
+	return page.Start(ctx)
+}
+
+func serveChannel(ctx context.Context, handoff *channel.Handoff, attach func(*channel.Server)) error {
 	port, err := channelPortFromEnv(devChannelPort)
 	if err != nil {
 		return err
@@ -290,5 +346,6 @@ func serveChannel(ctx context.Context, handoff *channel.Handoff) error {
 		gameData = npcs
 	}
 	srv := channel.New(cfg, db, channel.GameMaps{Registry: maps}, gameData, handoff, slog.Default())
+	attach(srv)
 	return srv.ListenAndServe(ctx, ch, port)
 }

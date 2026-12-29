@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -53,6 +54,10 @@ func (g *liveGame) Notice(text string) int {
 	return len(g.online)
 }
 func (g *liveGame) Shutdown(restart bool) { g.shutdowns <- restart }
+func (g *liveGame) IsOnline(name string) bool {
+	return slices.ContainsFunc(g.online, func(c LiveCharacter) bool { return c.Name == name })
+}
+func (g *liveGame) SetGMLevel(name string, _ int) (bool, error) { return g.IsOnline(name), nil }
 
 type adminAPI struct {
 	t      *testing.T
@@ -163,10 +168,18 @@ func TestRefusalsBeforeTheDatabase(t *testing.T) {
 		{"POST", "/api/notice", `{"text":"a\nb"}`, "A notice is one line of up to 200 characters."},
 		{"POST", "/api/notice", `{"text":"` + strings.Repeat("x", 201) + `"}`, "A notice is one line of up to 200 characters."},
 		{"POST", "/api/control", ``, "Restart or shutdown."},
-		{"POST", "/api/players/kick", `{"name":"Bo"}`, "Bo is not in the game."},
 		{"POST", "/api/players/kick", `{"name":"` + strings.Repeat(" ", bodyMax) + `"}`, "That is too much to send."},
 	} {
 		a.refuse(c.method, c.path, c.body, 400, c.msg)
+	}
+	// Without a game there is nothing to kick from, to tell or to stop, and none of
+	// them answers that it was done.
+	for path, body := range map[string]string{
+		"/api/players/kick": `{"name":"Bo"}`,
+		"/api/notice":       `{"text":"hello"}`,
+		"/api/control":      `{"action":"restart"}`,
+	} {
+		a.refuse("POST", path, body, 503, noChannel)
 	}
 	// What would change something needs a database.
 	for path, body := range map[string]string{

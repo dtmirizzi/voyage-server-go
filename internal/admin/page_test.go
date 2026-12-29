@@ -433,7 +433,7 @@ func TestNotice(t *testing.T) {
 		t.Errorf("empty notice: got %d, want 400", res.StatusCode)
 	}
 
-	// POST /api/notice with valid text -> 200
+	// POST /api/notice with valid text and nobody to send it -> 503
 	req, _ = http.NewRequest("POST", ts.URL+"/api/notice", bodyReader(`{"text":"Hello everyone!"}`))
 	req.Header.Set("X-Voyage-Admin", "1")
 	res, err = client.Do(req)
@@ -441,8 +441,9 @@ func TestNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		t.Errorf("valid notice: got %d, want 200", res.StatusCode)
+	// with no game channel to send it, it is not reported as sent
+	if res.StatusCode != 503 {
+		t.Errorf("valid notice: got %d, want 503", res.StatusCode)
 	}
 }
 

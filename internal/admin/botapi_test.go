@@ -252,7 +252,7 @@ func TestBotAccountRefusals(t *testing.T) {
 	refuse("DELETE", "/api/bots/accounts", del, "That bot is logged in: log it out first.")
 
 	// Without a game to ask, the account's own state says whether it is in one.
-	s.rt = nil
+	s.rt.Store(nil)
 	if !s.botsInGame(cid) || s.botsInGame(-1) {
 		t.Error("logged in state not read from the account")
 	}
