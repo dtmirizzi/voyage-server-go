@@ -1,0 +1,3 @@
+# Script-API methods intentionally not ported, one per line as:  name  # reason
+# Keep this EMPTY: it is the list of the API the Go server refuses to serve, and it
+# should only ever hold methods that cannot be ported at all (with the reason).

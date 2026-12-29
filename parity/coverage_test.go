@@ -384,3 +384,6 @@ func javaSourceDir() string {
 	}
 	return defaultJavaRepo
 }
+
+// filepathGlob is filepath.Glob, kept here so this package has one helper.
+func filepathGlob(pattern string) ([]string, error) { return filepath.Glob(pattern) }

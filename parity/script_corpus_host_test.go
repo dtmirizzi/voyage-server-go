@@ -13,6 +13,8 @@ import (
 // The optional interfaces of script/, on the corpus player: enough of a world for a script
 // to go on, with the player alone on every map.
 
+func (p *corpusPlayer) GetAreaInfo(int16) string { return "" }
+
 func (p *corpusPlayer) Map() script.Map             { return corpusMap{p, p.mapID} }
 func (p *corpusPlayer) WarpMap(id int32) script.Map { return corpusMap{p, id} }
 func (*corpusPlayer) Position() script.Point        { return script.Point{} }
@@ -114,7 +116,9 @@ type corpusMap struct {
 	id int32
 }
 
-func (m corpusMap) ID() int32        { return m.id }
+func (m corpusMap) ID() int32 { return m.id }
+
+func (m corpusMap) Docked() bool     { return false }
 func (corpusMap) Name() string       { return "Map" }
 func (corpusMap) ReturnMapID() int32 { return 100000000 }
 func (m corpusMap) ReturnMap() script.Map {
@@ -252,3 +256,9 @@ func (*corpusPlayer) IngressDojo(bool, *script.Party, int32) int32      { return
 func (*corpusPlayer) ResetDojoMap(int32)                                {}
 func (*corpusPlayer) FreeDojoSectionIfEmpty(int32)                      {}
 func (*corpusPlayer) SetDojoStage(int32)                                {}
+
+// StartMapEffect is script.Map's map-effect broadcast; the corpus host has nothing to
+// show it on.
+func (m corpusMap) StartMapEffect(string, int32, int64) {}
+
+func (p *corpusPlayer) RaiseQuestMobCount(int32) {}
