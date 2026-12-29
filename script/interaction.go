@@ -324,7 +324,7 @@ func (i *interaction) methods() methods {
 			i.send(disableUI(enable))
 		}},
 		"sendDirectionInfo": {
-			func(kind int, value int32) { i.send(getDirectionInfo(kind, value)) },
+			func(kind, value int32) { i.send(getDirectionInfo(int(kind), value)) },
 			func(data string, value, x, y, a, b int32) { i.send(getDirectionStringInfo(data, value, x, y, a, b)) },
 		},
 		"startDirection": {func(name string) {
