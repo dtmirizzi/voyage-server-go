@@ -1,13 +1,1237 @@
 package admin
 
-import "net/http"
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"golang.org/x/crypto/bcrypt"
+)
+
+// serveStatic answers non-/api/ requests with the admin page's assets.
+// Port of AdminServer.handle for non-/api/ paths.
+func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Path
+	if name == "/" {
+		name = "/index.html"
+	} else {
+		name = strings.TrimPrefix(name, "/")
+	}
+
+	// Must match ^[a-z]+\.(html|js|css)$
+	matched, err := regexp.MatchString(`^[a-z]+\.(html|js|css)$`, name)
+	if err != nil || !matched {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("Not here."))
+		return
+	}
+
+	data, err := staticFS.ReadFile("static/" + name)
+	if err != nil {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("Not here."))
+		return
+	}
+
+	// Determine content type
+	var contentType string
+	switch {
+	case strings.HasSuffix(name, ".html"):
+		contentType = "text/html; charset=utf-8"
+	case strings.HasSuffix(name, ".js"):
+		contentType = "text/javascript; charset=utf-8"
+	case strings.HasSuffix(name, ".css"):
+		contentType = "text/css; charset=utf-8"
+	default:
+		contentType = mime.TypeByExtension(filepath.Ext(name))
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+	}
+
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+}
 
 // handleAdminAPI answers the admin page's /api/* routes (AdminServer.java).
 func (s *Server) handleAdminAPI(w http.ResponseWriter, r *http.Request, route string) {
-	writeErr(w, 404, "No such thing.")
+	// GET /session: always accessible, before header/sign-in checks
+	if route == "/session" && r.Method == "GET" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"in":       s.signedIn(r),
+			"password": s.cfg.Password != "",
+		})
+		return
+	}
+
+	// Non-GET requests must carry X-Voyage-Admin: 1
+	if r.Method != "GET" && r.Header.Get("X-Voyage-Admin") != "1" {
+		writeErr(w, http.StatusForbidden, "not from the admin page")
+		return
+	}
+
+	// POST /login
+	if route == "/login" && r.Method == "POST" {
+		s.handleLogin(w, r)
+		return
+	}
+
+	// POST /logout
+	if route == "/logout" && r.Method == "POST" {
+		s.handleLogout(w, r)
+		return
+	}
+
+	// All other routes require sign-in
+	if !s.signedIn(r) {
+		writeErr(w, http.StatusUnauthorized, "Sign in.")
+		return
+	}
+
+	// Route dispatch
+	method := r.Method
+	switch method + " " + route {
+	case "GET /status":
+		s.handleStatus(w, r)
+	case "GET /players":
+		s.handleGetPlayers(w, r)
+	case "POST /players/kick":
+		s.handleKick(w, r)
+	case "POST /players/ban":
+		s.handleBan(w, r)
+	case "POST /players/unban":
+		s.handleUnban(w, r)
+	case "POST /players/gm":
+		s.handleGM(w, r)
+	case "POST /accounts":
+		s.handleNewAccount(w, r)
+	case "GET /settings":
+		s.handleGetSettings(w, r)
+	case "PUT /settings":
+		s.handlePutSettings(w, r)
+	case "GET /log":
+		s.handleGetLog(w, r)
+	case "POST /notice":
+		s.handleNotice(w, r)
+	case "POST /control":
+		s.handleControl(w, r)
+	default:
+		writeErr(w, http.StatusNotFound, "No such thing.")
+	}
 }
 
-// serveStatic answers non-/api/ requests with the admin page's assets.
-func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusNotFound)
+// ---- session management ----
+
+const sessionMS int64 = 12 * 60 * 60 * 1000 // 12 hours
+const lockMS int64 = 60_000                 // 1 minute
+const loginTries = 5
+
+func (s *Server) signedIn(r *http.Request) bool {
+	id := s.readCookie(r)
+	if id == "" {
+		return false
+	}
+	s.mu.Lock()
+	until, ok := s.sessions[id]
+	s.mu.Unlock()
+	if !ok || time.Now().UnixMilli() > until.UnixMilli() {
+		return false
+	}
+	return true
+}
+
+func (s *Server) readCookie(r *http.Request) string {
+	c, err := r.Cookie("voyage_server_admin")
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+
+	// Rate limiting: 5 tries / 60s
+	if !s.failAllowed(s.adminFails, ip, loginTries, time.Duration(lockMS)*time.Millisecond) {
+		writeErr(w, http.StatusTooManyRequests, "Too many tries. Wait a minute.")
+		return
+	}
+
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	given, _ := body["password"].(string)
+
+	// Constant-time digest compare (SHA-256)
+	givenDigest := sha256.Sum256([]byte(given))
+	wantDigest := sha256.Sum256([]byte(s.cfg.Password))
+	if !equalDigest(givenDigest, wantDigest) {
+		s.failNote(s.adminFails, ip, time.Duration(lockMS)*time.Millisecond)
+		s.log.Warn("Admin page: a wrong password from", "ip", ip)
+		writeErr(w, http.StatusUnauthorized, "Wrong password.")
+		return
+	}
+
+	// Success: clear failures
+	s.failClear(s.adminFails, ip)
+
+	// Mint session id
+	var raw [32]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		s.log.Error("Admin page: failed to generate session id", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Something went wrong.")
+		return
+	}
+	id := hex.EncodeToString(raw[:])
+
+	s.mu.Lock()
+	// Clean expired sessions
+	for sid, until := range s.sessions {
+		if until.Before(time.Now()) {
+			delete(s.sessions, sid)
+		}
+	}
+	s.sessions[id] = time.Now().Add(time.Duration(sessionMS) * time.Millisecond)
+	s.mu.Unlock()
+
+	// Set cookie
+	cookie := fmt.Sprintf("voyage_server_admin=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=%d", id, sessionMS/1000)
+	w.Header().Add("Set-Cookie", cookie)
+
+	s.log.Info("Admin page: signed in from", "ip", ip)
+	writeJSON(w, http.StatusOK, map[string]any{"in": true})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	id := s.readCookie(r)
+	if id != "" {
+		s.mu.Lock()
+		delete(s.sessions, id)
+		s.mu.Unlock()
+	}
+	w.Header().Add("Set-Cookie", "voyage_server_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
+	writeJSON(w, http.StatusOK, map[string]any{"in": false})
+}
+
+// ---- route handlers ----
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	out := make(map[string]any)
+	online := false
+	since := s.started
+	players := 0
+	bots := 0
+	var worlds []map[string]any
+
+	if s.rt != nil {
+		si := s.rt.StatusInfo()
+		online = si.Online
+		if !si.Since.IsZero() {
+			since = si.Since
+		}
+
+		for _, w := range si.Worlds {
+			channels := make([]map[string]any, 0, len(w.Channels))
+			for _, ch := range w.Channels {
+				channels = append(channels, map[string]any{
+					"id":      ch.ID,
+					"players": ch.Players,
+				})
+			}
+			worlds = append(worlds, map[string]any{
+				"id":       w.ID,
+				"name":     worldName(w.ID),
+				"players":  w.Players,
+				"channels": channels,
+			})
+			players += w.Players
+		}
+
+		// Count online bots from DB
+		bots = s.countOnlineBots()
+
+		mem := si.Memory
+		if mem == nil {
+			mem = map[string]int64{"used": 0, "max": 0}
+		}
+		out["memory"] = mem
+	} else {
+		// Derive from DB
+		if s.db != nil {
+			var count int
+			err := s.db.QueryRow("SELECT COUNT(*) FROM characters WHERE loggedin > 0").Scan(&count)
+			if err == nil {
+				players = count
+			}
+			bots = s.countOnlineBots()
+		}
+		// One default world
+		worlds = []map[string]any{
+			{
+				"id":   0,
+				"name": "Scania",
+				"channels": []map[string]any{
+					{"id": 0, "players": players},
+				},
+				"players": players,
+			},
+		}
+		out["memory"] = map[string]int64{"used": 0, "max": 0}
+	}
+
+	out["online"] = online
+	out["since"] = since.UnixMilli()
+	out["players"] = players
+	out["bots"] = bots
+	out["worlds"] = worlds
+	out["assets"] = s.cfg.AssetsDir
+	out["customs"] = ""
+
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) countOnlineBots() int {
+	if s.db == nil {
+		return 0
+	}
+	var count int
+	err := s.db.QueryRow(`
+		SELECT COUNT(*)
+		FROM characters c
+		JOIN accounts a ON a.id = c.accountid
+		WHERE a.bot = 1 AND c.loggedin > 0
+	`).Scan(&count)
+	if err != nil {
+		return 0
+	}
+	return count
+}
+
+func (s *Server) handleGetPlayers(w http.ResponseWriter, r *http.Request) {
+	result, err := s.players(r)
+	if err != nil {
+		s.log.Error("Admin page: players query failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not load players.")
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) handleKick(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	name, err := nameIn(body)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if s.rt == nil {
+		writeErr(w, http.StatusBadRequest, name+" is not in the game.")
+		return
+	}
+
+	if !s.rt.Kick(name, "You have been kicked from the server.") {
+		writeErr(w, http.StatusBadRequest, name+" is not in the game.")
+		return
+	}
+
+	s.log.Warn("Admin page: kicked", "name", name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+const mostMinutes int64 = 10 * 366 * 24 * 60 // ten years in minutes
+const timedBanReason = 7                     // TIMED_BAN_REASON
+
+func (s *Server) handleBan(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	name, err := nameIn(body)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	given, _ := body["reason"].(string)
+	given = strings.TrimSpace(given)
+	if len(given) > 100 || strings.Contains(given, "\n") {
+		writeErr(w, http.StatusBadRequest, "A reason is one line of up to 100 characters.")
+		return
+	}
+
+	minutes := int64(0)
+	if asked, ok := body["minutes"]; ok {
+		switch v := asked.(type) {
+		case float64:
+			minutes = int64(v)
+		case int64:
+			minutes = v
+		case json.Number:
+			minutes, _ = v.Int64()
+		default:
+			writeErr(w, http.StatusBadRequest, "A ban lasts from a minute to ten years, in whole minutes (or 0 for good).")
+			return
+		}
+		if minutes < 0 || minutes > mostMinutes {
+			writeErr(w, http.StatusBadRequest, "A ban lasts from a minute to ten years, in whole minutes (or 0 for good).")
+			return
+		}
+	}
+
+	length := "permanently"
+	if minutes > 0 {
+		length = "for " + span(minutes)
+	}
+	reason := "Banned from the admin page " + length
+	if given != "" {
+		reason += ": " + given
+	}
+
+	if minutes > 0 {
+		// Timed ban
+		aid := s.characterAccountID(name)
+		if aid <= 0 {
+			writeErr(w, http.StatusBadRequest, "There is no character called "+name+".")
+			return
+		}
+		if s.db == nil {
+			writeErr(w, http.StatusInternalServerError, "No database.")
+			return
+		}
+		_, err := s.db.Exec(
+			"UPDATE accounts SET banreason = ?, tempban = ?, greason = ? WHERE id = ?",
+			reason, time.Now().Add(time.Duration(minutes)*time.Minute), timedBanReason, aid,
+		)
+		if err != nil {
+			s.log.Error("Admin page: ban update failed", "error", err)
+			writeErr(w, http.StatusInternalServerError, "Could not ban.")
+			return
+		}
+	} else {
+		// Permanent ban: use the Runtime if character is online, else DB
+		if s.rt != nil {
+			// Try kicking the player first; the Runtime handles the ban
+			_ = s.rt.Kick(name, "You have been banned permanently."+func() string {
+				if given != "" {
+					return "\r\nReason: " + given
+				}
+				return ""
+			}())
+		}
+		if s.db == nil {
+			writeErr(w, http.StatusInternalServerError, "No database.")
+			return
+		}
+		// Simple ban via DB
+		_, err := s.db.Exec(
+			"UPDATE accounts SET banned = 1, banreason = ? WHERE id = (SELECT accountid FROM characters WHERE name = ?)",
+			reason, name,
+		)
+		if err != nil {
+			s.log.Error("Admin page: permanent ban failed", "error", err)
+			writeErr(w, http.StatusInternalServerError, "Could not ban.")
+			return
+		}
+	}
+
+	s.log.Warn("Admin page: banned", "name", name, "reason", reason)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleUnban(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	name, err := nameIn(body)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if s.db == nil {
+		writeErr(w, http.StatusInternalServerError, "No database.")
+		return
+	}
+
+	aid := s.characterAccountID(name)
+	if aid <= 0 {
+		writeErr(w, http.StatusBadRequest, "There is no character called "+name+".")
+		return
+	}
+
+	_, err = s.db.Exec(
+		"UPDATE accounts SET banned = IF(banned = 1, -1, banned), tempban = ? WHERE id = ?",
+		"2005-05-11 00:00:00", aid,
+	)
+	if err != nil {
+		s.log.Error("Admin page: unban failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not unban.")
+		return
+	}
+
+	// Delete IP and MAC bans for this account
+	_, _ = s.db.Exec("DELETE FROM ipbans WHERE aid = ?", fmt.Sprintf("%d", aid))
+	_, _ = s.db.Exec("DELETE FROM macbans WHERE aid = ?", fmt.Sprintf("%d", aid))
+
+	s.log.Warn("Admin page: unbanned", "name", name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleGM(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	name, err := nameIn(body)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	asked := body["level"]
+	level, ok := asked.(float64)
+	if !ok || level != float64(int(level)) || int(level) < 0 || int(level) > 6 {
+		writeErr(w, http.StatusBadRequest, "A GM level is 0 (a player) to 6.")
+		return
+	}
+	gmLevel := int(level)
+
+	if s.db == nil {
+		writeErr(w, http.StatusInternalServerError, "No database.")
+		return
+	}
+
+	res, err := s.db.Exec("UPDATE characters SET gm = ? WHERE name = ?", gmLevel, name)
+	if err != nil {
+		s.log.Error("Admin page: set GM level failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not set GM level.")
+		return
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		writeErr(w, http.StatusBadRequest, "There is no character called "+name+".")
+		return
+	}
+
+	s.log.Warn("Admin page: set GM level", "name", name, "level", gmLevel)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handleNewAccount(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	name, _ := body["name"].(string)
+	name = strings.TrimSpace(name)
+	password, _ := body["password"].(string)
+
+	var gender int
+	if g, ok := body["gender"]; ok {
+		switch v := g.(type) {
+		case float64:
+			gender = int(v)
+		case int64:
+			gender = int(v)
+		default:
+			writeErr(w, http.StatusBadRequest, "Which gender?")
+			return
+		}
+		if gender != 0 && gender != 1 {
+			writeErr(w, http.StatusBadRequest, "Which gender?")
+			return
+		}
+	}
+
+	// Validate
+	matchName, _ := regexp.MatchString(`^[A-Za-z0-9]{4,12}$`, name)
+	if !matchName {
+		writeErr(w, http.StatusBadRequest, "An account name is 4 to 12 letters and digits.")
+		return
+	}
+	matchPass, _ := regexp.MatchString(`^[\x21-\x7E]{4,12}$`, password)
+	if !matchPass {
+		writeErr(w, http.StatusBadRequest, "A password is 4 to 12 letters, digits or symbols, with no spaces.")
+		return
+	}
+
+	if s.db == nil {
+		writeErr(w, http.StatusInternalServerError, "No database.")
+		return
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	if err != nil {
+		s.log.Error("Admin page: bcrypt failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not create account.")
+		return
+	}
+
+	_, err = s.db.Exec(
+		"INSERT INTO accounts (name, password, birthday, tempban, gender, tos) VALUES (?, ?, ?, ?, ?, 1)",
+		name, string(hash), "2005-05-11", "2005-05-11 00:00:00", gender,
+	)
+	if err != nil {
+		if strings.Contains(err.Error(), "Duplicate") || strings.Contains(err.Error(), "UNIQUE") {
+			writeErr(w, http.StatusBadRequest, "There is already an account called "+name+".")
+			return
+		}
+		s.log.Error("Admin page: create account failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not create account.")
+		return
+	}
+
+	s.log.Warn("Admin page: made the account", "name", name)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// ---- settings ----
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	path := s.settingsPath()
+	settings, err := readSettings(path)
+	if err != nil {
+		s.log.Error("Admin page: read settings failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not read settings.")
+		return
+	}
+	abs, _ := filepath.Abs(path)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"file":     abs,
+		"settings": settings,
+	})
+}
+
+func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	path := s.settingsPath()
+	n, err := writeSettings(path, body)
+	if err != nil {
+		if bad, ok := err.(*settingsBad); ok {
+			writeErr(w, http.StatusBadRequest, bad.Error())
+			return
+		}
+		s.log.Error("Admin page: write settings failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not write settings.")
+		return
+	}
+
+	if n > 0 {
+		s.log.Warn("Admin page: settings changed", "lines", n)
+	}
+
+	settings, err := readSettings(path)
+	if err != nil {
+		s.log.Error("Admin page: re-read settings after write failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not read settings after write.")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"changed":  n,
+		"settings": settings,
+	})
+}
+
+func (s *Server) settingsPath() string {
+	p := s.cfg.ConfigPath
+	if p == "" {
+		p = "config.yaml"
+	}
+	return p
+}
+
+// ---- log ----
+
+func (s *Server) handleGetLog(w http.ResponseWriter, r *http.Request) {
+	after := queryNumber(query(r, "after"))
+	s.mu.Lock()
+	lines := make([]logLine, 0, len(s.logs))
+	for _, l := range s.logs {
+		if l.N > uint64(after) {
+			lines = append(lines, l)
+		}
+	}
+	s.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"lines": lines})
+}
+
+// ---- notice ----
+
+func (s *Server) handleNotice(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	text, _ := body["text"].(string)
+	text = strings.TrimSpace(text)
+	if text == "" || len(text) > 200 || strings.Contains(text, "\n") {
+		writeErr(w, http.StatusBadRequest, "A notice is one line of up to 200 characters.")
+		return
+	}
+
+	if s.rt != nil {
+		s.rt.Notice(text)
+	}
+	s.log.Info("Admin page: notice sent", "text", text)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// ---- control ----
+
+func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
+	body, err := readBody(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	action, _ := body["action"].(string)
+
+	var restart bool
+	switch action {
+	case "restart":
+		restart = true
+	case "shutdown":
+		restart = false
+	default:
+		writeErr(w, http.StatusBadRequest, "Restart or shutdown.")
+		return
+	}
+
+	s.log.Warn("Admin page: control", "action", action)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+
+	// Answer first, then shut down after a tiny delay
+	if s.rt != nil {
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			s.rt.Shutdown(restart)
+		}()
+	}
+}
+
+// ---- helpers ----
+
+func (s *Server) characterAccountID(name string) int32 {
+	if s.db == nil {
+		return 0
+	}
+	var id int32
+	err := s.db.QueryRow("SELECT accountid FROM characters WHERE name = ?", name).Scan(&id)
+	if err != nil {
+		return 0
+	}
+	return id
+}
+
+// ---- YAML settings reader/writer (line-preserving) ----
+
+type settingsBad struct{ msg string }
+
+func (e *settingsBad) Error() string { return e.msg }
+
+var secretPattern = regexp.MustCompile(`(?i)(^|_)(PASS|PASSWORD|SECRET|TOKEN|API_KEY)(_|$)`)
+
+var worldFields = map[string]string{
+	"flag":                 "int",
+	"channels":             "int",
+	"exp_rate":             "int",
+	"meso_rate":            "int",
+	"drop_rate":            "int",
+	"boss_drop_rate":       "int",
+	"quest_rate":           "int",
+	"fishing_rate":         "int",
+	"travel_rate":          "int",
+	"server_message":       "text",
+	"event_message":        "text",
+	"why_am_i_recommended": "text",
+}
+
+type settingEntry struct {
+	lead    string // leading whitespace and "- "
+	key     string
+	gap     string // whitespace after ":"
+	raw     string // the value part before comment
+	pad     string // whitespace padding between raw value and comment
+	comment string // "# ..." including the #
+}
+
+var entryPattern = regexp.MustCompile(`^(\s*(?:- )?)([A-Za-z_0-9]+):(\s*)(.*)$`)
+
+func parseEntry(line string) *settingEntry {
+	m := entryPattern.FindStringSubmatch(line)
+	if m == nil {
+		return nil
+	}
+	rest := m[4]
+	comment := ""
+	// Find comment: # preceded by space, outside quotes
+	inQuote := false
+	quoteChar := byte(0)
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
+		if inQuote {
+			if c == quoteChar {
+				inQuote = false
+			}
+			continue
+		}
+		if c == '"' || c == '\'' {
+			if i == 0 {
+				inQuote = true
+				quoteChar = c
+			}
+			continue
+		}
+		if c == '#' && (i == 0 || rest[i-1] == ' ') {
+			comment = rest[i:]
+			rest = rest[:i]
+			break
+		}
+	}
+	raw := strings.TrimRight(rest, " \t")
+	pad := rest[len(raw):]
+	return &settingEntry{
+		lead:    m[1],
+		key:     m[2],
+		gap:     m[3],
+		raw:     raw,
+		pad:     pad,
+		comment: comment,
+	}
+}
+
+func kindOf(raw string) string {
+	if raw == "true" || raw == "false" {
+		return "bool"
+	}
+	if matched, _ := regexp.MatchString(`^-?\d+$`, raw); matched {
+		return "int"
+	}
+	if matched, _ := regexp.MatchString(`^-?\d*\.\d+$`, raw); matched {
+		return "number"
+	}
+	return "text"
+}
+
+func quoteOf(raw string) byte {
+	if len(raw) >= 2 && (raw[0] == '"' || raw[0] == '\'') && raw[len(raw)-1] == raw[0] {
+		return raw[0]
+	}
+	return 0
+}
+
+func unquote(raw string) string {
+	q := quoteOf(raw)
+	if q == 0 {
+		return raw
+	}
+	inner := raw[1 : len(raw)-1]
+	return inner
+}
+
+func readSettings(path string) (map[string]any, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(string(data), "\n")
+
+	worlds := make([]map[string]any, 0)
+	groups := make([]map[string]any, 0)
+
+	section := ""
+	var currentWorld map[string]any
+	var currentGroup map[string]any
+
+	for i, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		if trimmed == "worlds:" {
+			section = "worlds"
+			continue
+		}
+		if trimmed == "server:" {
+			section = "server"
+			continue
+		}
+		if line != "" && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") && !strings.HasPrefix(line, "#") {
+			section = ""
+			continue
+		}
+		if section == "" || trimmed == "" {
+			continue
+		}
+
+		if section == "worlds" {
+			// Check for world header comments
+			if strings.HasPrefix(trimmed, "#") && strings.Contains(trimmed, "Properties for") {
+				continue
+			}
+			e := parseEntry(line)
+			if e == nil || strings.HasPrefix(trimmed, "#") {
+				continue
+			}
+			if strings.Contains(e.lead, "-") {
+				currentWorld = make(map[string]any)
+				currentWorld["index"] = len(worlds)
+				currentWorld["name"] = "World " + strconv.Itoa(len(worlds))
+				currentWorld["fields"] = make(map[string]any)
+				currentWorld["last"] = i
+				worlds = append(worlds, currentWorld)
+			}
+			if currentWorld == nil {
+				continue
+			}
+			fields := currentWorld["fields"].(map[string]any)
+			fields[e.key] = map[string]any{
+				"value": unquote(e.raw),
+				"kind":  kindOf(e.raw),
+				"line":  i,
+				"note":  strings.TrimPrefix(strings.TrimSpace(e.comment), "# "),
+			}
+			currentWorld["last"] = i
+			continue
+		}
+
+		if section == "server" {
+			if strings.HasPrefix(trimmed, "#") {
+				note := strings.TrimSpace(strings.TrimPrefix(trimmed, "#"))
+				if currentGroup == nil {
+					currentGroup = make(map[string]any)
+					currentGroup["title"] = note
+					currentGroup["notes"] = make([]string, 0)
+					currentGroup["options"] = make([]map[string]any, 0)
+					groups = append(groups, currentGroup)
+				} else {
+					opts := currentGroup["options"].([]map[string]any)
+					if len(opts) == 0 {
+						notes := currentGroup["notes"].([]string)
+						currentGroup["notes"] = append(notes, note)
+					}
+				}
+				continue
+			}
+
+			e := parseEntry(line)
+			if e == nil {
+				continue
+			}
+			if currentGroup == nil {
+				currentGroup = make(map[string]any)
+				currentGroup["title"] = "Settings"
+				currentGroup["notes"] = make([]string, 0)
+				currentGroup["options"] = make([]map[string]any, 0)
+				groups = append(groups, currentGroup)
+			}
+			secret := secretPattern.MatchString(e.key)
+			opt := map[string]any{
+				"key":   e.key,
+				"kind":  "text",
+				"value": "",
+				"note":  strings.TrimPrefix(strings.TrimSpace(e.comment), "# "),
+				"line":  i,
+			}
+			if e.raw == "" {
+				opt["kind"] = "block"
+			} else {
+				opt["kind"] = kindOf(e.raw)
+				if !secret {
+					opt["value"] = unquote(e.raw)
+				}
+			}
+			if secret {
+				opt["secret"] = true
+				opt["set"] = unquote(e.raw) != ""
+			}
+			opts := currentGroup["options"].([]map[string]any)
+			currentGroup["options"] = append(opts, opt)
+		}
+	}
+
+	// Remove empty groups
+	cleanGroups := make([]map[string]any, 0, len(groups))
+	for _, g := range groups {
+		if len(g["options"].([]map[string]any)) > 0 {
+			cleanGroups = append(cleanGroups, g)
+		}
+	}
+
+	return map[string]any{
+		"worlds": worlds,
+		"groups": cleanGroups,
+	}, nil
+}
+
+func writeSettings(path string, changes map[string]any) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	text := string(data)
+	lines := strings.Split(text, "\n")
+
+	// Read current state
+	now, err := readSettings(path)
+	if err != nil {
+		return 0, err
+	}
+
+	changed := 0
+
+	// Build option key -> line index map
+	options := make(map[string]map[string]any)
+	for _, g := range now["groups"].([]map[string]any) {
+		for _, o := range g["options"].([]map[string]any) {
+			options[o["key"].(string)] = o
+		}
+	}
+
+	// Process server changes
+	if server, ok := changes["server"].(map[string]any); ok {
+		for key, val := range server {
+			o, ok := options[key]
+			if !ok {
+				return 0, &settingsBad{msg: "There is no setting called " + key + "."}
+			}
+			if o["kind"] == "block" {
+				return 0, &settingsBad{msg: key + " is a list: change it in the file itself."}
+			}
+			e := parseEntry(lines[o["line"].(int)])
+			if e == nil {
+				continue
+			}
+			next, err := writtenValue(o["kind"].(string), e.raw, val, key)
+			if err != nil {
+				return 0, err
+			}
+			if next == e.raw {
+				continue
+			}
+			head := e.lead + e.key + ":"
+			if e.gap == "" {
+				head += " "
+			} else {
+				head += e.gap
+			}
+			room := len(e.raw + e.pad)
+			if e.comment == "" {
+				lines[o["line"].(int)] = head + next
+			} else {
+				if len(next) < room {
+					next = fmt.Sprintf("%-*s", room, next)
+				} else {
+					next = next + " "
+				}
+				lines[o["line"].(int)] = head + next + e.comment
+			}
+			changed++
+		}
+	}
+
+	// Process world changes
+	if worldsList, ok := changes["worlds"].([]any); ok {
+		nowWorlds := now["worlds"].([]map[string]any)
+		// Process in reverse order to preserve line numbers
+		type worldChange struct {
+			index  int
+			fields map[string]any
+		}
+		var wcs []worldChange
+		for _, w := range worldsList {
+			if wm, ok := w.(map[string]any); ok {
+				idx := int(wm["index"].(float64))
+				fm := make(map[string]any)
+				if f, ok := wm["fields"].(map[string]any); ok {
+					fm = f
+				}
+				wcs = append(wcs, worldChange{index: idx, fields: fm})
+			}
+		}
+		// Sort by index descending
+		for i := 0; i < len(wcs); i++ {
+			for j := i + 1; j < len(wcs); j++ {
+				if wcs[i].index < wcs[j].index {
+					wcs[i], wcs[j] = wcs[j], wcs[i]
+				}
+			}
+		}
+
+		for _, wc := range wcs {
+			if wc.index < 0 || wc.index >= len(nowWorlds) {
+				return 0, &settingsBad{msg: "There is no world " + strconv.Itoa(wc.index) + "."}
+			}
+			world := nowWorlds[wc.index]
+			fields := world["fields"].(map[string]any)
+			add := make([]string, 0)
+
+			for key, val := range wc.fields {
+				kind, ok := worldFields[key]
+				if !ok {
+					return 0, &settingsBad{msg: "A world has no setting called " + key + "."}
+				}
+				label := world["name"].(string) + "'s " + key
+				if had, ok := fields[key].(map[string]any); ok {
+					e := parseEntry(lines[had["line"].(int)])
+					if e == nil {
+						continue
+					}
+					next, err := writtenValue(kind, e.raw, val, label)
+					if err != nil {
+						return 0, err
+					}
+					if next == e.raw {
+						continue
+					}
+					head := e.lead + e.key + ":"
+					if e.gap == "" {
+						head += " "
+					} else {
+						head += e.gap
+					}
+					room := len(e.raw + e.pad)
+					if e.comment == "" {
+						lines[had["line"].(int)] = head + next
+					} else {
+						if len(next) < room {
+							next = fmt.Sprintf("%-*s", room, next)
+						} else {
+							next = next + " "
+						}
+						lines[had["line"].(int)] = head + next + e.comment
+					}
+					changed++
+				} else {
+					next, err := writtenValue(kind, "", val, label)
+					if err != nil {
+						return 0, err
+					}
+					add = append(add, "    "+key+": "+next)
+				}
+			}
+
+			if len(add) > 0 {
+				lastLine := world["last"].(int) + 1
+				newLines := make([]string, 0, len(lines)+len(add))
+				newLines = append(newLines, lines[:lastLine]...)
+				newLines = append(newLines, add...)
+				newLines = append(newLines, lines[lastLine:]...)
+				lines = newLines
+				changed += len(add)
+			}
+		}
+	}
+
+	if changed > 0 {
+		// Write backup
+		backupPath := path + ".before-admin"
+		_ = os.WriteFile(backupPath, []byte(text), 0644)
+		_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0644)
+	}
+
+	return changed, nil
+}
+
+func writtenValue(kind, was string, value any, key string) (string, error) {
+	switch kind {
+	case "bool":
+		b, ok := value.(bool)
+		if !ok {
+			return "", &settingsBad{msg: key + " is on or off."}
+		}
+		if b {
+			return "true", nil
+		}
+		return "false", nil
+	case "int":
+		var n int64
+		switch v := value.(type) {
+		case float64:
+			n = int64(v)
+			if float64(n) != v {
+				return "", &settingsBad{msg: key + " is a whole number."}
+			}
+		case int64:
+			n = v
+		case int:
+			n = int64(v)
+		default:
+			return "", &settingsBad{msg: key + " is a whole number."}
+		}
+		return strconv.FormatInt(n, 10), nil
+	case "number":
+		var d float64
+		switch v := value.(type) {
+		case float64:
+			d = v
+		case int64:
+			d = float64(v)
+		case int:
+			d = float64(v)
+		default:
+			return "", &settingsBad{msg: key + " is a number."}
+		}
+		return fmt.Sprintf("%v", d), nil
+	default: // text
+		text, ok := value.(string)
+		if !ok || strings.Contains(text, "\n") || strings.Contains(text, "\r") {
+			return "", &settingsBad{msg: key + " is one line of text."}
+		}
+		q := quoteOf(was)
+		if q == '\'' {
+			return "'" + strings.ReplaceAll(text, "'", "''") + "'", nil
+		}
+		plain := q == 0 && text != "" && text == strings.TrimSpace(text) &&
+			!strings.HasPrefix(text, "-") && !strings.HasPrefix(text, ":") &&
+			!strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "{") &&
+			!strings.HasPrefix(text, "}") && !strings.HasPrefix(text, "[") &&
+			!strings.HasPrefix(text, "]") && !strings.HasPrefix(text, "#") &&
+			!strings.HasPrefix(text, "&") && !strings.HasPrefix(text, "*") &&
+			!strings.HasPrefix(text, "!") && !strings.HasPrefix(text, ">") &&
+			!strings.HasPrefix(text, "'") && !strings.HasPrefix(text, "\"") &&
+			!strings.HasPrefix(text, "%") && !strings.HasPrefix(text, "@") &&
+			!strings.HasPrefix(text, "`") &&
+			!strings.Contains(text, ": ") && !strings.Contains(text, " #") &&
+			!strings.HasSuffix(text, ":") &&
+			kindOf(text) == "text" &&
+			!regexp.MustCompile(`(?i)^null|~|yes|no|on|off$`).MatchString(text)
+		if plain {
+			return text, nil
+		}
+		return `"` + strings.ReplaceAll(strings.ReplaceAll(text, `\`, `\\`), `"`, `\"`) + `"`, nil
+	}
 }
