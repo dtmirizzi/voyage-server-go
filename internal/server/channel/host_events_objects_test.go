@@ -297,3 +297,27 @@ func TestGuildQueueLive(t *testing.T) {
 		t.Errorf("no wedding:%s", got)
 	}
 }
+
+func TestPartyQuestData(t *testing.T) {
+	assets, scripts := tutorquestData(t)
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	loaded, err := OpenAssets(assets, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	game, err := WithNPCs(loaded, assets, scripts, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the party quest of Kerning City
+	ranks := game.book.PartyQuestRanks(1200)
+	if len(ranks) < 2 || ranks[0].Name == "" || len(ranks[0].Conditions) == 0 {
+		t.Errorf("ranks of 1200: %+v", ranks)
+	}
+	if npc := game.book.StartNPC(1200); npc <= 0 {
+		t.Errorf("who starts 1200: %d", npc)
+	}
+	if game.book.PartyQuestRanks(1) != nil || game.book.StartNPC(32000) != -1 {
+		t.Error("there is no such quest")
+	}
+}
