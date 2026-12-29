@@ -309,6 +309,44 @@ func streamObject(vm *goja.Runtime, items []any) *goja.Object {
 		}
 		return streamObject(vm, filtered)
 	})
+	_ = obj.Set("allMatch", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 1 {
+			panic(vm.NewTypeError("allMatch requires a predicate function"))
+		}
+		pred, ok := goja.AssertFunction(call.Arguments[0])
+		if !ok {
+			panic(vm.NewTypeError("allMatch: argument is not a function"))
+		}
+		for _, item := range items {
+			result, err := pred(goja.Undefined(), toValue(vm, item))
+			if err != nil {
+				panic(vm.NewGoError(err))
+			}
+			if !result.ToBoolean() {
+				return vm.ToValue(false)
+			}
+		}
+		return vm.ToValue(true)
+	})
+	_ = obj.Set("noneMatch", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 1 {
+			panic(vm.NewTypeError("noneMatch requires a predicate function"))
+		}
+		pred, ok := goja.AssertFunction(call.Arguments[0])
+		if !ok {
+			panic(vm.NewTypeError("noneMatch: argument is not a function"))
+		}
+		for _, item := range items {
+			result, err := pred(goja.Undefined(), toValue(vm, item))
+			if err != nil {
+				panic(vm.NewGoError(err))
+			}
+			if result.ToBoolean() {
+				return vm.ToValue(false)
+			}
+		}
+		return vm.ToValue(true)
+	})
 	_ = obj.Set("anyMatch", func(call goja.FunctionCall) goja.Value {
 		if len(call.Arguments) < 1 {
 			panic(vm.NewTypeError("anyMatch requires a predicate function"))
