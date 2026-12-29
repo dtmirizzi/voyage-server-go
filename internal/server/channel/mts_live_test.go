@@ -125,13 +125,13 @@ func TestMTSSellingAndBuying(t *testing.T) {
 		t.Errorf("not taken home: %d", m.etc(other))
 	}
 
-	// cancelling returns the item to the transfer inventory
+	// canceling returns the item to the transfer inventory
 	m.sell(m.a, 2000)
 	m.says("cancel another's", m.do(m.b, 7, int32(2)), mtsResultPacket(0x26))
 	m.says("cancel", m.do(m.a, 7, int32(2)), mtsResultPacket(0x25))
 	m.do(m.a, 8, int32(2))
 	if m.etc(trader) != 90 {
-		t.Errorf("after cancelling %d", m.etc(trader))
+		t.Errorf("after canceling %d", m.etc(trader))
 	}
 }
 
@@ -199,11 +199,11 @@ func TestMTSWanted(t *testing.T) {
 	}
 	m.says("accept twice", m.do(m.a, 12, int32(2)), mtsResultPacket(0x36))
 
-	// cancelling a request gives back what was held
+	// canceling a request gives back what was held
 	ask(1000)
 	m.says("cancel another's", m.do(m.b, 13, int32(4)), mtsResultPacket(0x32))
 	m.says("cancel", m.do(m.a, 13, int32(4)), mtsResultPacket(0x31))
 	if got := m.cash(); got[0] != 100_000-hold {
-		t.Errorf("after cancelling %v", got)
+		t.Errorf("after canceling %v", got)
 	}
 }
