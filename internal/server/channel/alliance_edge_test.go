@@ -56,6 +56,7 @@ func TestSocialAllianceChangeRankTitles(t *testing.T) {
 	h.drain(alice)
 
 	alliance := h.srv.createAlliance("Union", g1)
+	roomFor(h.srv, alliance.id, 5) // as after upgrades
 
 	w = request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x03)
@@ -187,6 +188,7 @@ func TestSocialAllianceChangeMemberRank(t *testing.T) {
 	ss.drain(ss.alice)
 
 	alliance := ss.createAlliance("Union", g1)
+	roomFor(ss.Server, alliance.id, 5) // as after upgrades
 
 	w = request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x03)

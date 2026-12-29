@@ -33,7 +33,6 @@ const (
 	guildDefaultCap     = 10
 	guildCreateCost     = 1500000 // config.yaml CREATE_GUILD_COST
 	guildEmblemCost     = 5000000 // config.yaml CHANGE_EMBLEM_COST
-	allianceDefaultCap  = 5
 	messengerMaxMembers = 3
 	familyMaxJuniors    = 2
 	familyMaxGen        = 100

@@ -60,7 +60,7 @@ func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 }
 
 // levelUp is the port of client/Character.java levelUp(true) with the settings of
-// config.yaml. Parties, guilds, families and the news of a highest level are not ported.
+// config.yaml. Guilds, families and the news of a highest level are not ported.
 func (t *npcTalk) levelUp() {
 	c := t.p.Char
 	random, skillX := rand.Int32N, func(id, level int32) int32 {
@@ -131,6 +131,7 @@ func (t *npcTalk) levelUp() {
 		statValue{character.StatStr, c.Str}, statValue{character.StatDex, c.Dex}))
 	t.s.srv.publish(t.p)
 	t.showOthers(effectLevelUp)
+	t.s.updatePartyMemberAndBroadcast() // setMPC and silentPartyUpdate
 }
 
 // gainFame is the port of client/Character.java gainFame(int).

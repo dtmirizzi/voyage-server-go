@@ -42,16 +42,32 @@ func (h *socialHub) allianceSnapshotLocked(a *socialAlliance) (*socialAlliance, 
 	return asnap, gsnaps, memberIDs
 }
 
-// createAlliance forms an alliance from one or more guilds (used by NPC scripts & tests).
+// createAlliance forms an alliance from guilds, with room for those only. It returns nil
+// if it could not be written. Port of net/server/guild/Alliance.java createAlliance.
 func (srv *Server) createAlliance(name string, guildIDs ...int32) *socialAlliance {
 	hub := srv.social()
+	id := int32(0)
+	if records := srv.allianceStore(); records != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+		defer cancel()
+		var err error
+		if id, err = records.CreateAlliance(ctx, name, guildIDs); err != nil {
+			srv.log.Error("could not create an alliance", "name", name, "err", err)
+			return nil
+		}
+	}
+	defer func() { srv.saveAlliance(id) }() // the capacity, once the lock is free
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
-	hub.nextAllianceID++
+	if id == 0 {
+		hub.nextAllianceID++
+		id = hub.nextAllianceID
+	}
+	hub.nextAllianceID = max(hub.nextAllianceID, id)
 	a := &socialAlliance{
-		id:         hub.nextAllianceID,
+		id:         id,
 		name:       name,
-		capacity:   allianceDefaultCap,
+		capacity:   int32(len(guildIDs)),
 		rankTitles: defaultAllianceRanks,
 	}
 	for i, gid := range guildIDs {
@@ -81,6 +97,13 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 	me := s.player
 	hub := s.srv.social()
 	op := p.ReadUnsignedByte()
+	// Java saves the alliance after what was done to it.
+	changed := int32(0)
+	defer func() {
+		if changed != 0 {
+			s.srv.saveAlliance(changed)
+		}
+	}()
 
 	hub.mu.Lock()
 	gid := hub.guildByChar[me.Char.ID]
@@ -118,6 +141,10 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 			s.send(chat.EnableActions())
 			return nil
 		}
+	}
+
+	if alliance != nil && op != 0x01 {
+		changed = alliance.id
 	}
 
 	switch op {
@@ -161,6 +188,7 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 		hub.mu.Unlock()
 
 		if disband {
+			s.srv.deleteAlliance(aid)
 			s.srv.broadcastToIDs(me.world, append(remIDs, leavingIDs...), 0, disbandAlliancePacket(aid))
 		} else {
 			remPkt := removeGuildFromAlliancePacket(asnap, leavingSnap, false)
@@ -219,6 +247,7 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 		}
 		a.guilds = append(a.guilds, gid)
 		g.allianceID = a.id
+		changed = a.id
 		for _, m := range g.members {
 			if m.id == g.leaderID {
 				m.allianceRank = 2

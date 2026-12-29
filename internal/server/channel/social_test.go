@@ -387,6 +387,7 @@ func TestSocialAllianceLifecycle(t *testing.T) {
 	h.drain(alice, bob, carol)
 
 	alliance := h.srv.createAlliance("Union", g1, g2)
+	roomFor(h.srv, alliance.id, 5) // as after upgrades
 	if alliance.id <= 0 {
 		t.Fatalf("expected positive alliance id, got %d", alliance.id)
 	}

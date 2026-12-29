@@ -285,6 +285,17 @@ func (t *npcTalk) CanBeUsedAllianceName(name string) bool {
 	if strings.Contains(name, " ") || len(name) > 12 {
 		return false
 	}
+	if records := t.s.srv.allianceStore(); records != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+		defer cancel()
+		taken, err := records.AllianceNameTaken(ctx, name)
+		if err != nil {
+			t.s.log.Error("could not look up an alliance name", "name", name, "err", err)
+		}
+		if err != nil || taken {
+			return false
+		}
+	}
 	hub := t.s.srv.social()
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
@@ -326,6 +337,20 @@ func (t *npcTalk) CreateAlliance(name string) *script.Alliance {
 		return nil
 	}
 
+	// The guild masters' ranks are written, as saveGuildStatus does.
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	for i, cid := range guildMasters {
+		t.s.saveCharGuildStatus(ctx, cid, guildIDs[i], 1, int8(i+1))
+	}
+	if db := t.s.srv.socialDB(); db != nil {
+		for _, gid := range guildIDs {
+			if _, err := db.sql.ExecContext(ctx, "UPDATE guilds SET allianceId = ? WHERE guildid = ?", a.id, gid); err != nil {
+				t.s.log.Warn("create alliance", "guild", gid, "err", err)
+			}
+		}
+	}
+
 	// Broadcast alliance creation packets to all members.
 	hub.mu.Lock()
 	asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
@@ -360,6 +385,7 @@ func (t *npcTalk) DisbandAlliance(allianceID int32) {
 	}
 	delete(hub.alliances, allianceID)
 	hub.mu.Unlock()
+	t.s.srv.deleteAlliance(allianceID)
 
 	// Broadcast disband packet to all members.
 	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, disbandAlliancePacket(allianceID))
@@ -391,6 +417,7 @@ func (t *npcTalk) UpgradeAlliance() {
 	a.capacity++
 	asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
 	hub.mu.Unlock()
+	t.s.srv.saveAlliance(asnap.id)
 
 	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
 	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, allianceNoticePacket(asnap.id, asnap.notice))
@@ -495,6 +522,7 @@ func (t *npcTalk) partyGuildMasters() []int32 {
 		hub.mu.Unlock()
 		return nil
 	}
+	leaderID := party.leaderID // the party may change once the lock is free
 	var guildMasters []int32
 	for _, m := range party.members {
 		g := hub.guilds[hub.guildByChar[m.id]]
@@ -511,21 +539,15 @@ func (t *npcTalk) partyGuildMasters() []int32 {
 		return nil
 	}
 	// Ensure the party leader is first.
-	if guildMasters[0] != party.leaderID {
+	if guildMasters[0] != leaderID {
 		for i, id := range guildMasters {
-			if id == party.leaderID {
+			if id == leaderID {
 				guildMasters[0], guildMasters[i] = guildMasters[i], guildMasters[0]
 				break
 			}
 		}
 	}
 	return guildMasters
-}
-
-// SpawnNPC spawns an NPC on the player's map.
-// Port of AbstractPlayerInteraction.java spawnNpc.
-func (t *npcTalk) SpawnNPC(id, x, y int32) {
-	// NPC spawning is not ported yet.
 }
 
 // dojoEnergyPacket builds the dojo energy packet.

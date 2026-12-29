@@ -612,7 +612,8 @@ func (t *npcTalk) MaxMastery() {
 }
 
 // updatePartyMemberAndBroadcast updates the party member record and broadcasts a silent update.
-// Port of client/Character.java setMPC and silentPartyUpdate after a job change.
+// Port of client/Character.java setMPC and silentPartyUpdate, after a change of job,
+// level or map.
 func (s *session) updatePartyMemberAndBroadcast() {
 	srv, me := s.srv, s.player
 	hub := srv.social()
@@ -627,6 +628,7 @@ func (s *session) updatePartyMemberAndBroadcast() {
 	if member != nil {
 		member.job = int32(me.Char.Job)
 		member.level = me.Char.Level
+		member.mapID = me.Map.ID()
 	}
 	snap := party.clone()
 	ids := slices.Clone(party.memberIDs())
