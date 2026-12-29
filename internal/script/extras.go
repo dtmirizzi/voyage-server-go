@@ -1,6 +1,7 @@
 package script
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -147,6 +148,8 @@ type PartySeeker interface {
 type DojoFighter interface {
 	DojoPoints() int32
 	SetDojoPoints(int32)
+	DojoEnergy() int32
+	SetDojoEnergy(int32)
 }
 
 // Merchant can have a hired merchant.
@@ -178,6 +181,7 @@ type WorldRater interface {
 // Contender can be in a monster carnival or an Ariant coliseum.
 type Contender interface {
 	Team() int8 // -1 for none
+	SetTeam(int8)
 	// LeaveLobby stops the timer that throws the player out of the carnival's lobby.
 	LeaveLobby()
 	InColiseum() bool
@@ -329,6 +333,37 @@ func (i *interaction) extraMethods() methods {
 		if _, ok := host.Map().(MobWeakener); ok {
 			h["weakenAreaBoss"] = []any{func(mob int32, message string) { weakenAreaBoss(host.Map(), mob, message) }}
 		}
+	}
+	if host, ok := p.(DojoFighter); ok {
+		h["dojoEnergy"] = []any{func() {
+			w := packet.NewOpcodeWriter(opcodes.Send_SESSION_VALUE)
+			w.WriteMapleString("energy")
+			w.WriteMapleString(strconv.Itoa(int(host.DojoEnergy())))
+			i.send(w)
+		}}
+		h["resetDojoEnergy"] = []any{func() { host.SetDojoEnergy(0) }}
+		h["resetPartyDojoEnergy"] = []any{func() {
+			// Port of AbstractPlayerInteraction.java resetPartyDojoEnergy:
+			// Java's getPartyMembersOnSameMap returns party members on the same map,
+			// or just the player if there is no party or no members on the same map.
+			myMapID := i.player().MapID()
+			reset := false
+			if ph, ok := p.(PartyHost); ok {
+				if party := ph.Party(); party != nil {
+					for _, member := range party.Members {
+						if member.Client != nil && member.MapID == myMapID {
+							if m, ok := member.Client.Player.(DojoFighter); ok {
+								m.SetDojoEnergy(0)
+								reset = true
+							}
+						}
+					}
+				}
+			}
+			if !reset {
+				host.SetDojoEnergy(0)
+			}
+		}}
 	}
 	return h
 }
@@ -672,6 +707,15 @@ func (cm *Conversation) extraMethods() methods {
 		h["getCosmeticItem"] = []any{func(id int32) int32 { return cosmeticItem(names, id) }}
 		h["sendDefault"] = []any{func() {
 			cm.send(npcTalk(cm.npc, talkSay, names.DefaultTalk(cm.npc), buttonsOk, 0))
+		}}
+	}
+	if host, ok := p.(Guest); ok {
+		h["divideTeams"] = []any{func() {
+			if event := host.GMEvent(); event != nil {
+				if contender, ok := p.(Contender); ok {
+					contender.SetTeam(int8(event.Limit() % 2))
+				}
+			}
 		}}
 	}
 	return h

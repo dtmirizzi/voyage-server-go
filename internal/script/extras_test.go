@@ -99,6 +99,9 @@ func (r *rich) PartySearch() bool           { return r.search }
 func (r *rich) SetPartySearch(on bool)      { r.search = on }
 func (r *rich) DojoPoints() int32           { return r.dojo }
 func (r *rich) SetDojoPoints(n int32)       { r.dojo = n }
+func (r *rich) DojoEnergy() int32           { return 0 }
+func (r *rich) SetDojoEnergy(n int32)       { r.note("dojoEnergy %d", n) }
+func (r *rich) SetTeam(n int8)              { r.note("team %d", n) }
 
 // ItemName knows three looks and a medal.
 func (r *rich) ItemName(id int32) (string, bool) {
