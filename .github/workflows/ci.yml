@@ -14,6 +14,20 @@ jobs:
   quality:
     name: Build, lint, and test
     runs-on: ubuntu-latest
+    # A throwaway database for the tests that need one.
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: "1"
+          MARIADB_DATABASE: voyage
+        ports:
+          - 3399:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      VOYAGE_TEST_DB: root@tcp(127.0.0.1:3399)/voyage?parseTime=true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,11 +44,14 @@ jobs:
         with:
           version: v2.16
 
+      - name: Load the test database
+        run: sh scripts/testdb.sh mysql -h 127.0.0.1 -P 3399 -u root voyage
+
       # `cover` runs the full test suite with coverage; `test-race` adds the race gate.
       - name: Build, race, and coverage
         run: make build test-race cover
 
-      # CI has no game assets or MySQL, so the asset-gated tests skip and
+      # CI has no game assets, so the asset-gated tests skip and
       # coverage lands lower than a full local run (which is ~87%). The floor
       # here is set to the CI-achievable level; `make cover-floor` locally uses
       # the higher default (FLOOR=86).
