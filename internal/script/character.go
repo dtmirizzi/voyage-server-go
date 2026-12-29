@@ -124,6 +124,9 @@ func (i *interaction) playerMethods() methods {
 		}
 	}
 	h["equals"] = []any{func(o charRef) bool { return o.Client != nil && o.Player.ID() == p.ID() }}
+	if host, ok := p.(GagaRescuer); ok {
+		h["getEvents"] = []any{func() methods { return eventsMap(host) }}
+	}
 	if host, ok := p.(MapSetter); ok {
 		h["setMap"] = []any{host.SetMapID}
 	}

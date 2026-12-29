@@ -28,6 +28,8 @@ type MonsterTender interface {
 	SpawnMonsterNoDrops(mobID int32, at Point)
 	// SpawnMonsterWithEffect is MapleMap.java spawnMonsterWithEffect.
 	SpawnMonsterWithEffect(mobID, effect int32, at Point)
+	// SpawnHorntail is MapleMap.java spawnHorntailOnGroundBelow.
+	SpawnHorntail(at Point)
 	// HealMonster is Monster.java heal.
 	HealMonster(oid, hp, mp int32)
 }
@@ -74,6 +76,23 @@ type WorldNumbered interface{ WorldID() int32 }
 // AliveCounter counts those on a map who are alive, when its players cannot say so
 // themselves.
 type AliveCounter interface{ CountAlivePlayers() int32 }
+
+// GagaRescuer keeps the count of server/events/RescueGaga.java.
+type GagaRescuer interface {
+	RescuedGaga() int32
+	RescueGagaAgain()
+}
+
+// eventsMap is what getEvents() of client/Character.java returns: the Map of the events a
+// character has a record of, of which there is one.
+func eventsMap(host GagaRescuer) methods {
+	return methods{"get": {func(name string) any {
+		if name != "rescueGaga" {
+			return nil
+		}
+		return methods{"getCompleted": {host.RescuedGaga}, "complete": {host.RescueGagaAgain}}
+	}}}
+}
 
 // MapSetter is client/Character.java setMap(int).
 type MapSetter interface{ SetMapID(mapID int32) }
@@ -159,6 +178,7 @@ func (m *Manager) tendedMapMethods(where Map, h methods) {
 		h["spawnMonsterWithEffect"] = []any{func(mob mobRef, effect int32, at pointRef) {
 			tender.SpawnMonsterWithEffect(mob.id, effect, at.Point)
 		}}
+		h["spawnHorntailOnGroundBelow"] = []any{func(at pointRef) { tender.SpawnHorntail(at.Point) }}
 	}
 	if dropper, ok := where.(ItemDropper); ok {
 		drop := func(from Point, owner charRef, item itemRef, at pointRef, ffa, playerDrop bool) {

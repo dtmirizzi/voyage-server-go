@@ -613,8 +613,11 @@ func writeMob(w *packet.Writer, m *mob, isNew bool) {
 	w.WritePos(packet.Point{X: m.at.X, Y: m.at.Y})
 	w.WriteByteInt(int(m.at.Stance))
 	w.WriteShort(int(m.at.Foothold))
-	w.WriteShort(0)   // its first foothold, which Java never sets
-	if m.effect > 0 { // encodeParentlessMobSpawnEffect
+	w.WriteShort(0) // its first foothold, which Java never sets
+	if m.parent != nil && m.parent.hp > 0 {
+		w.WriteByteInt(-3)
+		w.WriteInt(m.parent.oid)
+	} else if m.effect > 0 { // encodeParentlessMobSpawnEffect
 		w.WriteByteInt(int(m.effect))
 		w.WriteInt(0)
 	} else if isNew {

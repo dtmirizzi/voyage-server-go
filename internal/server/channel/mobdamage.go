@@ -83,6 +83,7 @@ func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32, delay int1
 	if m.fight != nil {
 		m.fight.partDamaged(m, p, damage)
 	}
+	srv.horntailHurt(f, m, p, damage)
 	switch {
 	case m.hasBossBar():
 		p.member.boss, p.member.bossAt = m, srv.now()
@@ -126,7 +127,7 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 	if hear := srv.eventMonsterGone(f, m, p); hear != nil {
 		rewards = append(rewards, reward{after: hear})
 	}
-	srv.reviveLater(f, m)
+	srv.reviveLater(f, m, p)
 	m.release()
 	w := killMob(m.oid, animation)
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
@@ -238,7 +239,7 @@ func (s *session) countForQuests(mobID int32) {
 
 // reviveLater has the monsters come that take a dead one's place, once it has died. They go
 // to who controlled it. Port of server/life/Monster.java killBy.
-func (srv *Server) reviveLater(f *field, dead *mob) {
+func (srv *Server) reviveLater(f *field, dead *mob, killer *Player) {
 	if len(dead.info.Revives) == 0 {
 		return
 	}
@@ -268,6 +269,7 @@ func (srv *Server) reviveLater(f *field, dead *mob) {
 			if hear != nil {
 				hear()
 			}
+			srv.horntailRevived(f, m, killer)
 		}
 	})
 }

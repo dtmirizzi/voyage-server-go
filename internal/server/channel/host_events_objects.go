@@ -43,6 +43,10 @@ type mobExtra struct {
 	effect     int32 // setSpawnEffect, while it is shown arriving
 	healed     int64 // what it has been healed, which its exp is shared over too
 	fight      *balrogFight
+	// Of Horntail: whole takes what its parts lose, and restores what it is hit for itself.
+	restores bool
+	whole    *mob
+	parent   *mob // it arrives out of this one
 }
 
 // mobShutBit is MOB_SHUT_BIT of tools/PacketCreator.java.
@@ -86,6 +90,101 @@ func (srv *Server) healMob(f *field, m *mob, hp, mp int32) int32 {
 	return healed
 }
 
+// The ids of Horntail in constants/id/MobId.java.
+const (
+	horntailHeadA    = 8810002
+	horntailTail     = 8810009
+	deadHorntailMin  = 8810010
+	deadHorntailMax  = 8810017
+	horntail         = 8810018
+	summonHorntail   = 8810026
+	horntailIntroFor = time.Second // its removeAfter
+)
+
+// SpawnHorntail is MapleMap.java spawnHorntailOnGroundBelow: an animation, out of which
+// come the parts that are fought and the whole that has the HP bar.
+func (l *liveMap) SpawnHorntail(at script.Point) {
+	l.locked(func(srv *Server, f *field) {
+		spawn := func(id int32, set func(*mob)) *mob {
+			m := srv.scriptMob(f, id, packet.Point{X: at.X, Y: at.Y})
+			set(m)
+			if f.add(m) {
+				srv.showNewMob(f, m)
+			}
+			return m
+		}
+		intro := spawn(summonHorntail, func(*mob) {})
+		whole := spawn(horntail, func(m *mob) { m.parent, m.restores = intro, true })
+		for id := int32(horntailHeadA); id <= horntailTail; id++ {
+			spawn(id, func(m *mob) { m.parent, m.whole = intro, whole })
+		}
+		srv.after(horntailIntroFor, func() {
+			var hear func()
+			l.locked(func(srv *Server, f *field) {
+				if f.mob(intro.oid) == intro {
+					hear = srv.takeMob(f, intro)
+				}
+				intro.hp = -1
+			})
+			if hear != nil {
+				hear()
+			}
+		})
+	})
+}
+
+// horntailHurt is what the listeners of Horntail do when one of its monsters is hit.
+// srv.mu must be held.
+func (srv *Server) horntailHurt(f *field, m *mob, from *Player, damage int32) {
+	switch {
+	case m.restores && m.hp > 0:
+		m.hp += damage
+	case m.whole != nil && m.whole.hp > 1:
+		// applyFakeDamage, staying alive
+		m.whole.hp -= min(damage, m.whole.hp-1)
+		m.whole.addHurt(from.Char.ID, int64(damage))
+		srv.showBossHP(f, m.whole)
+	}
+}
+
+// horntailRevived ends Horntail when the last of its parts lies dead: it dies, for who
+// killed that part, and the dead parts go. srv.mu must not be held.
+// Port of isHorntailDefeated and what killBy in server/life/Monster.java does then.
+func (srv *Server) horntailRevived(f *field, m *mob, killer *Player) {
+	if m.id < deadHorntailMin || m.id > deadHorntailMax || killer == nil {
+		return
+	}
+	kill := func(p *Player) {
+		var rewards []reward
+		srv.mu.Lock()
+		parts := map[int32]*mob{}
+		var whole *mob
+		for _, o := range f.mobs {
+			switch {
+			case o.id >= deadHorntailMin && o.id <= deadHorntailMax:
+				parts[o.id] = o
+			case o.id == horntail:
+				whole = o
+			}
+		}
+		if len(parts) == deadHorntailMax-deadHorntailMin+1 {
+			if whole != nil && whole.hp > 0 {
+				rewards = srv.killMobBy(f, whole, p, 1, 0)
+			}
+			for id := int32(deadHorntailMax); id >= deadHorntailMin; id-- {
+				rewards = append(rewards, srv.killMobBy(f, parts[id], p, 1, 0)...)
+			}
+		}
+		srv.mu.Unlock()
+		for _, r := range rewards {
+			r.give()
+		}
+	}
+	if !killer.session.post(kill) {
+		killer.session.log.Warn("could not end Horntail: the player is busy", "map", f.key.mapID)
+	}
+}
+
 // HealMonster is Monster.java heal.
 func (l *liveMap) HealMonster(oid, hp, mp int32) {
 	l.locked(func(srv *Server, f *field) {
@@ -93,6 +192,12 @@ func (l *liveMap) HealMonster(oid, hp, mp int32) {
 			healed := srv.healMob(f, m, hp, mp)
 			if m.fight != nil {
 				m.fight.partHealed(m, healed)
+			}
+			switch {
+			case m.restores:
+				m.hp -= healed
+			case m.whole != nil && m.whole.hp > 0:
+				m.whole.hp += healed
 			}
 		}
 	})

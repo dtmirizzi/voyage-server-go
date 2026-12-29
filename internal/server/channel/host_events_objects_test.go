@@ -321,3 +321,48 @@ func TestPartyQuestData(t *testing.T) {
 		t.Error("there is no such quest")
 	}
 }
+
+// Horntail, as server/maps/MapleMap.java spawnHorntailOnGroundBelow has him.
+func TestHorntailLive(t *testing.T) {
+	const lair, blow = 240060200, 1000
+	ts, ce, logs, later := eventWorld(t, 100000000)
+	em := ce.events.Manager("HorntailBattle")
+	if !em.Start(script.EventStart{Lobby: -1, Player: ce.PlayerByID(200), Difficulty: 1}) {
+		t.Fatalf("did not start:\n%s", logs.String())
+	}
+	in := ce.PlayerByID(200).Player.(script.EventHost).EventInstance()
+	in.Map(lair).(script.MonsterTender).SpawnHorntail(script.Point{X: 71, Y: 260})
+
+	var wholeHP int32
+	ts.instanceField(t, lair, func(f *field) {
+		whole, intro := f.mobOf(horntail), f.mobOf(summonHorntail)
+		if whole == nil || intro == nil || f.mobOf(horntailHeadA) == nil || f.mobOf(horntailTail) == nil {
+			t.Fatalf("%d monsters", len(f.mobs))
+		}
+		if whole.parent != intro || !whole.restores || f.mobOf(horntailTail).whole != whole {
+			t.Errorf("not tied together: %+v", whole.mobExtra)
+		}
+		wholeHP = whole.hp
+	})
+	if n := later.ring(horntailIntroFor); n != 1 {
+		t.Fatalf("%d intros to end", n)
+	}
+	ts.strike(t, lair, horntail, blow) // its own HP comes back
+	ts.strike(t, lair, horntailTail, blow)
+	ts.instanceField(t, lair, func(f *field) {
+		if f.mobOf(summonHorntail) != nil {
+			t.Error("the intro is still there")
+		}
+		if got := f.mobOf(horntail).hp; got != wholeHP-blow {
+			t.Errorf("the whole has %d of %d", got, wholeHP)
+		}
+	})
+	for id := int32(horntailHeadA); id <= horntailTail; id++ {
+		ts.strike(t, lair, id, 1<<30)
+	}
+	waitFor(t, func() (dead bool) {
+		ts.instanceField(t, lair, func(f *field) { dead = len(f.mobs) == 0 })
+		return dead
+	})
+	in.Dispose()
+}
