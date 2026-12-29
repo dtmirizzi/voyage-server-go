@@ -19,6 +19,8 @@ import (
 type marriageStore interface {
 	// CreateRings makes the two rows of a pair of rings and returns their ids.
 	CreateRings(ctx context.Context, itemID, first int32, firstName string, second int32, secondName string) (int32, int32, error)
+	// CreateRelationship makes a row of marriages and returns its id.
+	CreateRelationship(ctx context.Context, groomID, brideID int32) (int32, error)
 	// RemoveRings deletes a pair of rings.
 	RemoveRings(ctx context.Context, ringID, partnerRingID int32) error
 	// EndRelationship deletes a row of marriages.
@@ -71,6 +73,16 @@ func freeCashIDs(ctx context.Context, tx *sql.Tx, n int) (free []int32, err erro
 		free = append(free, next)
 	}
 	return free, rows.Err()
+}
+
+// CreateRelationship is net/server/world/World.java addRelationshipToDb.
+func (d *DB) CreateRelationship(ctx context.Context, groomID, brideID int32) (int32, error) {
+	res, err := d.sql.ExecContext(ctx, "INSERT INTO marriages (husbandid, wifeid) VALUES (?, ?)", groomID, brideID)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	return int32(id), err
 }
 
 // RemoveRings is client/Ring.java removeRing.

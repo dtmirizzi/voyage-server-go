@@ -598,3 +598,5 @@ func TestForwardedMethods(t *testing.T) {
 		}
 	})
 }
+
+func (s *fakeStore) CreateRelationship(_ context.Context, _, _ int32) (int32, error) { return 77, nil }
