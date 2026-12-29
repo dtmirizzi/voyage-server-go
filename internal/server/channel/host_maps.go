@@ -546,3 +546,5 @@ func (l *liveMap) GetReactorsByIDRange(first, last int32) []script.MapObject {
 		return o.ID < first || o.ID > last
 	})
 }
+
+var _ script.Reactor = (*reactorScript)(nil)
