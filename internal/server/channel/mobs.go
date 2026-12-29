@@ -24,7 +24,8 @@ import (
 //
 // What players do to them is in mobdamage.go and mobaggro.go.
 //
-// Not ported yet: their skills, statuses, puppets, and monsters that go away by themselves
+// Not ported yet: their skills, statuses (but those that scripts give, see host_maps_mobs.go),
+// puppets, and monsters that go away by themselves
 // (removeAfter). Neither are events,
 // the Monster Carnival, monsters of the plife table, and the preference for players over bots.
 
@@ -47,6 +48,7 @@ type MobInfo struct {
 	TagColor      byte // of its HP bar, 0 for none
 	TagBackground byte
 	Revives       []int32 // the monsters that take its place when it has died
+	Friendly      bool    // the players protect it
 
 	// Attack and defense, weapon and magic.
 	PADamage, MADamage, PDDamage, MDDamage int32
@@ -81,6 +83,7 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
 		m.Exp, m.Boss = get("exp"), get("boss") > 0
+		m.Friendly = get("damagedByMob") == 1
 		m.Explodes, m.FreeForAll = get("explosiveReward") > 0, get("publicReward") > 0
 		m.PADamage, m.MADamage, m.PDDamage, m.MDDamage = get("PADamage"), get("MADamage"), get("PDDamage"), get("MDDamage")
 		if ban := n.Child("ban"); ban != nil {
@@ -149,6 +152,7 @@ type field struct {
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
 	drops    []*drop       // in the order they fell
+	mapState               // what scripts have changed
 	reactors []*reactor
 	moving   []movingPart // in the order they were last changed
 	land     *gamemap.Map
@@ -163,11 +167,12 @@ type fieldKey struct {
 // spawnPoint is a place where one monster at a time appears.
 // Port of server/life/SpawnPoint.java.
 type spawnPoint struct {
-	life  gamemap.LifeSpawn
-	info  MobInfo
-	at    packet.Point
-	taken bool
-	next  time.Time // not before this
+	life   gamemap.LifeSpawn
+	info   MobInfo
+	at     packet.Point
+	taken  bool
+	next   time.Time // not before this
+	denied bool      // a script has closed it
 }
 
 // mob is a monster on a map. Port of the fields of server/life/Monster.java that something
@@ -181,6 +186,8 @@ type mob struct {
 	controller *member     // nil while nobody is there
 	angry      bool        // it is after its controller
 	point      *spawnPoint // nil for one that does not come back
+	fake       bool        // it cannot be hit yet, see host_maps_mobs.go
+	statuses   []mobStatus // what skills have done to it
 	hurtBy     []hurt      // the players who hit it, in the order they first did
 	anger      []*anger    // at them, the worst first
 }
@@ -244,7 +251,7 @@ func standing(at packet.Point, foothold int) movement.Position {
 
 // Port of server/life/SpawnPoint.java shouldSpawn.
 func (p *spawnPoint) ready(now time.Time) bool {
-	return p.life.MobTime >= 0 && !p.taken && !p.next.After(now)
+	return !p.denied && p.life.MobTime >= 0 && !p.taken && !p.next.After(now)
 }
 
 // mob makes the monster that appears here now. Port of server/life/SpawnPoint.java getMonster.
@@ -319,7 +326,7 @@ func (srv *Server) updateFields(ch *world.Channel) {
 func (srv *Server) respawnMobs(f *field) {
 	players := 0
 	srv.onField(f.key, func(*member, *view) { players++ })
-	if players == 0 {
+	if players == 0 || f.noSummons {
 		return
 	}
 	rate := 0.70 + float64(0.05*float64(min(6, players))) // the conversion rounds it, as Java does
@@ -388,6 +395,10 @@ func (srv *Server) showMobs(p *Player) {
 		return
 	}
 	for _, m := range f.mobs {
+		if m.fake {
+			p.send(spawnFakeMob(m))
+			continue
+		}
 		p.send(spawnMob(m, false))
 		srv.giveMob(f, m)
 	}
@@ -410,6 +421,10 @@ func (srv *Server) showMobsAgain(p *Player) {
 		p.send(killMob(m.oid, 1))
 		if mine {
 			m.release()
+		}
+		if m.fake {
+			p.send(spawnFakeMob(m))
+			continue
 		}
 		p.send(spawnMob(m, false))
 		m.control(p.member, false)
@@ -437,7 +452,7 @@ func (srv *Server) releaseMobs(key fieldKey, m *member) {
 // anyone alive before the dead. A hidden game master controls none.
 // Port of server/life/Monster.java aggroUpdateController and getNextControllerCandidate.
 func (srv *Server) giveMob(f *field, m *mob) {
-	if m.controller != nil {
+	if m.controller != nil || m.fake {
 		return
 	}
 	var next *member
@@ -578,7 +593,7 @@ func writeMob(w *packet.Writer, m *mob, isNew bool) {
 		w.WriteByteInt(1)
 	}
 	w.WriteInt(m.id)
-	w.WriteZeroBytes(16) // no statuses
+	writeMobStatuses(w, m)
 	w.WritePos(packet.Point{X: m.at.X, Y: m.at.Y})
 	w.WriteByteInt(int(m.at.Stance))
 	w.WriteShort(int(m.at.Foothold))

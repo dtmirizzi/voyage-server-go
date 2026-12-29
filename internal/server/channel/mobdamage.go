@@ -70,7 +70,7 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 // Port of server/maps/MapleMap.java damageMonster, and of applyDamage and
 // broadcastMobHpBar in server/life/Monster.java.
 func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32, delay int16) []reward {
-	if damage <= 0 || m.hp <= 0 {
+	if damage <= 0 || m.hp <= 0 || f.shielded(m) {
 		return nil
 	}
 	damage = min(damage, m.hp)
@@ -120,6 +120,10 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 	m.release()
 	w := killMob(m.oid, animation)
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
+	srv.armKilled(f, m)
+	if f.noDrops {
+		return rewards
+	}
 	return append(rewards, reward{killer: p, loot: srv.lootOf(f, m, p, delay)})
 }
 

@@ -179,6 +179,7 @@ func distanceSq(portal *gamemap.Portal, at packet.Point) int64 {
 // Port of server/maps/GenericPortal.java enterPortal.
 func (s *session) enterPortal(portal *gamemap.Portal) error {
 	me := s.player
+	portal = s.srv.scripted(me.field(), portal)
 	target := int32(portal.TargetMap)
 	switch {
 	case portal.Script != "":

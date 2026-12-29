@@ -138,11 +138,7 @@ func spawnNPC(n mapNPC) *packet.Writer {
 
 // npcsHere returns the NPCs on the player's map.
 func (s *session) npcsHere() []mapNPC {
-	guests := s.srv.npcKeepers.guestsOf(s.player.field())
-	if m, ok := s.player.Map.(npcMap); ok {
-		return append(m.npcs(), guests...)
-	}
-	return guests
+	return s.srv.npcsOn(s.player.field(), s.player.Map)
 }
 
 // showNPCs shows the client the NPCs on its map, in the middle of entering it. Who comes first

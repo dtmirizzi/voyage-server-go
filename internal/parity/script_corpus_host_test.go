@@ -160,6 +160,17 @@ func (corpusMap) ForceReactor(int32, int8)                        {}
 func (corpusMap) HitReactor(int32, *script.Client, time.Duration) {}
 func (corpusMap) ShuffleReactors()                                {}
 func (corpusMap) TakeItem(int32)                                  {}
+func (corpusMap) AllowSummonState(bool)                           {}
+func (corpusMap) KillAllMonstersNotFriendly()                     {}
+func (corpusMap) ClearDrops()                                     {}
+func (corpusMap) ResetReactors()                                  {}
+func (corpusMap) InstanceMapRespawn()                             {}
+func (corpusMap) InstanceMapForceRespawn()                        {}
+func (corpusMap) KillMonsters(int32, bool)                        {}
+func (corpusMap) BroadcastShip(bool)                              {}
+func (corpusMap) BroadcastEnemyShip(bool)                         {}
+
+func (corpusMap) GetReactorsByIDRange(int32, int32) []script.MapObject { return nil }
 
 func (corpusMap) ApplyMobSkill(int32, int32, int32) {}
 
