@@ -170,6 +170,11 @@ type Traveler interface {
 	NPCCooldown() int64                  // milliseconds since 1970
 }
 
+// WorldRater provides the world's travel rate for transportation time.
+type WorldRater interface {
+	TransportationTime(travelTime int32) int32
+}
+
 // Contender can be in a monster carnival or an Ariant coliseum.
 type Contender interface {
 	Team() int8 // -1 for none

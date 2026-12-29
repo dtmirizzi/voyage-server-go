@@ -253,6 +253,51 @@ func disableUI(enable bool) *packet.Writer {
 	return w
 }
 
+// Port of tools/PacketCreator.java getDirectionStatus (from UIPacket).
+func getDirectionStatus(enable bool) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_DIRECTION_STATUS)
+	w.WriteBool(enable)
+	return w
+}
+
+// Port of tools/PacketCreator.java getDirectionInfo with type and value (from UIPacket).
+func getDirectionInfo(kind int, value int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_DIRECTION_INFO)
+	w.WriteByteInt(kind)
+	if kind == 9 {
+		w.WriteByteInt(int(value))
+	} else {
+		w.WriteInt(value)
+	}
+	return w
+}
+
+// Port of tools/PacketCreator.java getDirectionInfo with a string effect (from UIPacket).
+func getDirectionStringInfo(data string, value, x, y, a, b int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_DIRECTION_INFO)
+	w.WriteByteInt(2)
+	w.WriteMapleString(data)
+	w.WriteInt(value)
+	w.WriteInt(x)
+	w.WriteInt(y)
+	w.WriteByteInt(int(a))
+	if a > 0 {
+		w.WriteInt(0)
+	}
+	w.WriteByteInt(int(b))
+	if b > 1 {
+		w.WriteInt(0)
+	}
+	return w
+}
+
+// Port of tools/PacketCreator.java getShowQuestCompletion.
+func showQuestCompletion(questID int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_QUEST_CLEAR)
+	w.WriteShort(int(questID))
+	return w
+}
+
 // Port of tools/PacketCreator.java getClock.
 func clock(seconds int32) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_CLOCK)

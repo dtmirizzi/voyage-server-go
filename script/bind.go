@@ -118,7 +118,13 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 		}
 		return object
 	case list:
-		return bind(vm, v.methods())
+		obj := bind(vm, v.methods())
+		// Add stream() method with access to the runtime.
+		items := []any(v)
+		_ = obj.Set("stream", func(goja.FunctionCall) goja.Value {
+			return streamObject(vm, items)
+		})
+		return obj
 	case array:
 		values := make([]any, len(v))
 		for i, item := range v {
@@ -276,4 +282,72 @@ func convertArg(vm *goja.Runtime, t reflect.Type, arg goja.Value) (reflect.Value
 		panic(fmt.Sprintf("script: unsupported parameter type %s", t))
 	}
 	return v, true
+}
+
+// streamObject creates a goja object that implements the Java Stream API over items.
+// It is a chainable shim: filter returns a new stream, toList/count/forEach end it.
+func streamObject(vm *goja.Runtime, items []any) *goja.Object {
+	obj := vm.NewObject()
+	// Copy the items so each filter creates a new snapshot.
+	_ = obj.Set("filter", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 1 {
+			panic(vm.NewTypeError("filter requires a predicate function"))
+		}
+		pred, ok := goja.AssertFunction(call.Arguments[0])
+		if !ok {
+			panic(vm.NewTypeError("filter: argument is not a function"))
+		}
+		var filtered []any
+		for _, item := range items {
+			result, err := pred(goja.Undefined(), toValue(vm, item))
+			if err != nil {
+				panic(vm.NewGoError(err))
+			}
+			if result.ToBoolean() {
+				filtered = append(filtered, item)
+			}
+		}
+		return streamObject(vm, filtered)
+	})
+	_ = obj.Set("anyMatch", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 1 {
+			panic(vm.NewTypeError("anyMatch requires a predicate function"))
+		}
+		pred, ok := goja.AssertFunction(call.Arguments[0])
+		if !ok {
+			panic(vm.NewTypeError("anyMatch: argument is not a function"))
+		}
+		for _, item := range items {
+			result, err := pred(goja.Undefined(), toValue(vm, item))
+			if err != nil {
+				panic(vm.NewGoError(err))
+			}
+			if result.ToBoolean() {
+				return vm.ToValue(true)
+			}
+		}
+		return vm.ToValue(false)
+	})
+	_ = obj.Set("toList", func(goja.FunctionCall) goja.Value {
+		return toValue(vm, list(items))
+	})
+	_ = obj.Set("count", func(goja.FunctionCall) goja.Value {
+		return vm.ToValue(int64(len(items)))
+	})
+	_ = obj.Set("forEach", func(call goja.FunctionCall) goja.Value {
+		if len(call.Arguments) < 1 {
+			panic(vm.NewTypeError("forEach requires a function"))
+		}
+		action, ok := goja.AssertFunction(call.Arguments[0])
+		if !ok {
+			panic(vm.NewTypeError("forEach: argument is not a function"))
+		}
+		for _, item := range items {
+			if _, err := action(goja.Undefined(), toValue(vm, item)); err != nil {
+				panic(vm.NewGoError(err))
+			}
+		}
+		return goja.Undefined()
+	})
+	return obj
 }
