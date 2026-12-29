@@ -1048,7 +1048,7 @@ func TestGoldenDiffLiveJava(t *testing.T) {
 		t.Skipf("assets/scripts unavailable: %v", err)
 	}
 
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 

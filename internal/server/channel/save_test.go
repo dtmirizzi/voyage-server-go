@@ -236,10 +236,10 @@ func TestAutosaveFromEnv(t *testing.T) {
 	}
 }
 
-// openTestDB connects to VOYAGE_DB or, by default, the live database.
+// openTestDB connects to the database of VOYAGE_TEST_DB, and skips without one.
 func openTestDB(t *testing.T) *DB {
 	t.Helper()
-	db, err := OpenDB(t.Context(), database.DSNFromEnv())
+	db, err := OpenDB(t.Context(), database.TestDSN())
 	if err != nil {
 		t.Skipf("no database: %v", err)
 	}

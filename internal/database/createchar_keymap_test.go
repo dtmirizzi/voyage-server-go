@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"os"
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -12,10 +11,7 @@ import (
 // client/Character.java insertNewChar does. Without them the server sends an empty
 // keymap and the client has no keys: the player cannot jump or attack.
 func TestCreateCharacterSeedsDefaultKeymap(t *testing.T) {
-	dsn := os.Getenv("VOYAGE_DB")
-	if dsn == "" {
-		dsn = "root@tcp(127.0.0.1:3307)/voyage"
-	}
+	dsn := TestDSN()
 	ctx := context.Background()
 	db, err := Open(ctx, dsn)
 	if err != nil {

@@ -18,12 +18,12 @@ import (
 // every table that deleting clears. No other row of the database is written to: people
 // play on it.
 func TestViewAllAndDeleteInDatabase(t *testing.T) {
-	db, err := database.Open(t.Context(), database.DSNFromEnv())
+	db, err := database.Open(t.Context(), database.TestDSN())
 	if err != nil {
 		t.Skipf("no database: %v", err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	raw, err := sql.Open("mysql", database.DSNFromEnv())
+	raw, err := sql.Open("mysql", database.TestDSN())
 	if err != nil {
 		t.Fatal(err)
 	}
