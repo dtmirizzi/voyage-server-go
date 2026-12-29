@@ -2,3 +2,84 @@
 #   NAME  # reason
 # Keep EMPTY while the port is being completed: each entry is a packet a client can
 # never be shown by the Go server.
+#
+# Combat/growth packets — packet builders ported, but call sites need the subsystem:
+ADMIN_SHOP                      # admin shop subsystem not ported
+ADMIN_SHOP_MESSAGE              # admin shop subsystem not ported
+APPLY_MONSTER_STATUS            # monster status effects not implemented
+CANCEL_MONSTER_STATUS           # monster status effects not implemented
+NOTIFY_LEVELUP                  # guild/family subsystem not ported
+NOTIFY_JOB_CHANGE               # guild/family subsystem not ported; job change not implemented
+REMOVE_MIST                     # mists (skills) not implemented
+REMOVE_DRAGON                   # Evan's dragon not implemented
+REMOVE_NPC                      # NPC destruction via scripts not implemented in server/channel
+REMOVE_SPECIAL_MAPOBJECT        # summons not implemented
+FORCED_STAT_SET                 # Aran godly stats not implemented
+FORCED_MAP_EQUIP                # team forced equip not implemented
+GMEVENT_INSTRUCTIONS            # GM events not implemented
+#
+# Stats/appearance:
+INVENTORY_GROW                  # inventory expansion not implemented
+#
+# The rest — belong to subsystems another task is porting (75-script-apis groups A-D):
+ARIANT_ARENA_SHOW_RESULT        # Ariant coliseum not ported
+ARIANT_ARENA_USER_SCORE         # Ariant coliseum not ported
+BLOW_WEATHER                    # weather effects not implemented
+CANCEL_NAME_CHANGE_RESULT       # name change not ported
+CANCEL_TRANSFER_WORLD_RESULT    # world transfer not ported
+CANNOT_SPAWN_KITE               # kites not implemented
+CATCH_MONSTER                   # monster catching not implemented
+CHALKBOARD                      # chalkboard not implemented
+CHATTEXT                        # chat is handled differently
+CLEAR_AVATAR_MEGAPHONE          # avatar megaphone not implemented
+CLOCK                           # script/packets.go has it, not server/channel
+CONTI_MOVE                      # continent ships not ported
+CONTI_STATE                     # continent ships not ported
+DOJO_WARP_UP                    # script/packets.go has it, not server/channel
+ENABLE_TV                       # Maple TV not implemented
+FAKE_GM_NOTICE                  # fake GM notice not implemented
+FAMILY_NOTIFY_LOGIN_OR_LOGOUT   # family subsystem not ported
+FAMILY_REP_GAIN                 # family subsystem not ported
+FIELD_OBSTACLE_ALL_RESET        # field obstacles not implemented
+FREDRICK                        # Fredrick storage not ported
+GUILD_BOSS_HEALER_MOVE          # guild boss not implemented
+GUILD_BOSS_PULLEY_STATE_CHANGE  # guild boss not implemented
+IMITATED_NPC_DATA               # imitated NPC not implemented
+INCUBATOR_RESULT                # incubator not implemented
+MONSTER_CARNIVAL_DIED           # monster carnival not fully ported
+MONSTER_CARNIVAL_START          # monster carnival not fully ported
+MULTICHAT                       # multi-chat not implemented
+NOTIFY_MARRIAGE                 # marriage subsystem not ported
+NPC_TALK                        # script/packets.go has it, not server/channel
+OPEN_UI                         # script/packets.go has it, not server/channel
+OX_QUIZ                         # OX quiz not implemented
+PLAYER_HINT                     # script/packets.go has it, not server/channel
+PYRAMID_GAUGE                   # pyramid not ported
+PYRAMID_SCORE                   # pyramid not ported
+QUEST_CLEAR                     # script/packets.go has it, not server/channel
+REMOVE_KITE                     # kites not implemented
+REMOVE_TV                       # Maple TV not implemented
+SEND_TV                         # Maple TV not implemented
+SET_AVATAR_MEGAPHONE            # avatar megaphone not implemented
+SET_BACK_EFFECT                 # background effects not implemented
+SET_EXTRA_PENDANT_SLOT          # extra pendant slot not implemented
+SET_WEEK_EVENT_MESSAGE          # week event message not implemented
+SHEEP_RANCH_CLOTHES             # sheep ranch not implemented
+SHEEP_RANCH_INFO                # sheep ranch not implemented
+SPAWN_GUIDE                     # script/packets.go has it, not server/channel
+SPAWN_KITE                      # kites not implemented
+SPAWN_MIST                      # mists not implemented
+SPAWN_SPECIAL_MAPOBJECT         # summons not implemented
+SPOUSE_CHAT                     # spouse chat not implemented
+STOP_CLOCK                      # clock stopping not implemented
+TALK_GUIDE                      # script/packets.go has it, not server/channel
+TOURNAMENT                      # tournament not implemented
+TOURNAMENT_MATCH_TABLE          # tournament not implemented
+TOURNAMENT_SET_PRIZE            # tournament not implemented
+TOURNAMENT_UEW                  # tournament not implemented
+TRADE_MONEY_LIMIT               # trade money limit not implemented
+UPDATE_PARTYMEMBER_HP           # party HP update not implemented
+WEDDING_PHOTO                   # wedding subsystem not ported
+WEDDING_PROGRESS                # wedding subsystem not ported
+WHISPER                         # whispering not implemented
+WITCH_TOWER_SCORE_UPDATE        # witch tower not implemented

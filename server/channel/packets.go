@@ -704,6 +704,182 @@ func familyPrivileges() *packet.Writer {
 	return w
 }
 
+// ---- combat / growth
+
+// Port of tools/PacketCreator.java levelUpMessage.
+func levelUpMessage(kind int, level int32, charname string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_NOTIFY_LEVELUP)
+	w.WriteByteInt(kind)
+	w.WriteInt(level)
+	w.WriteMapleString(charname)
+	return w
+}
+
+// Port of tools/PacketCreator.java jobMessage.
+func jobMessage(kind int, job int32, charname string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_NOTIFY_JOB_CHANGE)
+	w.WriteByteInt(kind)
+	w.WriteInt(job)
+	w.WriteMapleString("> " + charname)
+	return w
+}
+
+// Port of tools/PacketCreator.java removeSummon.
+func removeSummon(ownerID, summonOID int32, animated bool) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_SPECIAL_MAPOBJECT)
+	w.WriteInt(ownerID)
+	w.WriteInt(summonOID)
+	if animated {
+		w.WriteByteInt(4)
+	} else {
+		w.WriteByteInt(1)
+	}
+	return w
+}
+
+// Port of tools/PacketCreator.java removeMist.
+func removeMist(objID int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_MIST)
+	w.WriteInt(objID)
+	return w
+}
+
+// Port of tools/PacketCreator.java removeDragon.
+func removeDragon(chrID int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_DRAGON)
+	w.WriteInt(chrID)
+	return w
+}
+
+// Port of tools/PacketCreator.java removeNPC.
+func removeNPC(objID int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_NPC)
+	w.WriteInt(objID)
+	return w
+}
+
+// Port of tools/PacketCreator.java showForcedEquip.
+func showForcedEquip(team int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_FORCED_MAP_EQUIP)
+	if team > -1 {
+		w.WriteByteInt(int(team))
+	}
+	return w
+}
+
+// Port of tools/PacketCreator.java aranGodlyStats.
+func aranGodlyStats() *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_FORCED_STAT_SET)
+	w.WriteBytes([]byte{
+		0x1F, 0x0F, 0, 0,
+		0xE7, 3, 0xE7, 3,
+		0xE7, 3, 0xE7, 3,
+		0xFF, 0, 0xE7, 3,
+		0xE7, 3, 0x78, 0x8C,
+	})
+	return w
+}
+
+// Port of tools/PacketCreator.java showEventInstructions.
+func showEventInstructions() *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_GMEVENT_INSTRUCTIONS)
+	w.WriteByteInt(0)
+	return w
+}
+
+// ---- script-originated packets (also defined in script/packets.go)
+
+// Port of tools/PacketCreator.java showIntro.
+func showIntro(path string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_ITEM_GAIN_INCHAT)
+	w.WriteByteInt(0x12)
+	w.WriteMapleString(path)
+	return w
+}
+
+// Port of tools/PacketCreator.java environmentChange.
+func environmentChange(env string, mode int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_FIELD_EFFECT)
+	w.WriteByteInt(int(mode))
+	w.WriteMapleString(env)
+	return w
+}
+
+// Port of tools/PacketCreator.java showInfo.
+func showInfo(path string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_ITEM_GAIN_INCHAT)
+	w.WriteByteInt(0x17)
+	w.WriteMapleString(path)
+	w.WriteInt(1)
+	return w
+}
+
+// Port of tools/PacketCreator.java getShowQuestCompletion.
+func showQuestCompletion(questID int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_QUEST_CLEAR)
+	w.WriteShort(int(questID))
+	return w
+}
+
+// Port of tools/PacketCreator.java getClock.
+func showClock(seconds int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_CLOCK)
+	w.WriteByteInt(2)
+	w.WriteInt(seconds)
+	return w
+}
+
+// Port of tools/PacketCreator.java dojoWarpUp.
+func dojoWarpUp() *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_DOJO_WARP_UP)
+	w.WriteByteInt(0)
+	w.WriteByteInt(6)
+	return w
+}
+
+// Port of tools/PacketCreator.java openUI.
+func openUI(ui int8) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_OPEN_UI)
+	w.WriteByteInt(int(ui))
+	return w
+}
+
+// Port of tools/PacketCreator.java sendHint.
+func sendHint(text string, width, height int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_HINT)
+	w.WriteMapleString(text)
+	w.WriteShort(int(width))
+	w.WriteShort(int(height))
+	w.WriteByteInt(1)
+	return w
+}
+
+// Port of tools/PacketCreator.java spawnGuide.
+func spawnGuide(spawn bool) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_SPAWN_GUIDE)
+	w.WriteBool(spawn)
+	return w
+}
+
+// Port of tools/PacketCreator.java talkGuide.
+func talkGuide(talk string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_TALK_GUIDE)
+	w.WriteByteInt(0)
+	w.WriteMapleString(talk)
+	w.WriteInt(200)
+	w.WriteInt(4000)
+	return w
+}
+
+// Port of tools/PacketCreator.java guideHint.
+func guideHint(hint int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_TALK_GUIDE)
+	w.WriteByteInt(1)
+	w.WriteInt(hint)
+	w.WriteInt(7000)
+	return w
+}
+
 // Port of tools/PacketCreator.java getEmptyFamilyInfo.
 func noFamily() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_FAMILY_INFO_RESULT)
