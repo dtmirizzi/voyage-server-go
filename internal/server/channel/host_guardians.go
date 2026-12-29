@@ -106,8 +106,7 @@ func (s *session) spawnGuardian(c *carnival, team int, num int32, kind guardianK
 	f.reactors = append(f.reactors, r)
 	srv.toField(f, reactorShown(r))
 	// Java hits it at once, which takes it out of the state in which it appears.
-	r.state = 1
-	srv.toField(f, reactorHit(r, 0))
+	srv.advance(f, r, blow{})
 
 	c.buffs[team] = append(c.buffs[team], num)
 	for _, m := range f.mobs {

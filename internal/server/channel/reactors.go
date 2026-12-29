@@ -84,7 +84,8 @@ func (n *NPCs) reactor(id int32) *reactorInfo {
 	return nil
 }
 
-// Port of server/maps/ReactorFactory.java getReactor.
+// Port of server/maps/ReactorFactory.java getReactor, and for the guardians of the Monster
+// Carnival, which no map has and Java spawns with it, of getReactorS.
 func (a *Assets) reactor(id int32) *reactorInfo {
 	info, _ := a.reactors.get(id, func() (*reactorInfo, error) {
 		p, err := a.reactorFiles()
@@ -102,7 +103,11 @@ func (a *Assets) reactor(id int32) *reactorInfo {
 				return nil, nil
 			}
 		}
-		return parseReactor(root, wholeArea), nil
+		parsed := parseReactor(root, wholeArea)
+		if id == reactorGuardianRed || id == reactorGuardianBlue {
+			addBareStates(parsed, root)
+		}
+		return parsed, nil
 	})
 	return info
 }
@@ -150,6 +155,28 @@ func parseReactor(root *data.Node, lastArea bool) *reactorInfo {
 		info.states[i] = s
 	}
 	return info
+}
+
+// addBareStates gives each state that has no event one that only leads on, as
+// ReactorFactory.java getReactorS does: to the next state, or nowhere once a state has had
+// an event of its own.
+func addBareStates(info *reactorInfo, root *data.Node) {
+	found := false
+	for i := int8(0); i >= 0; i++ {
+		n := root.Child(strconv.Itoa(int(i)))
+		if n == nil {
+			break
+		}
+		if n.ChildByPath("event/0") != nil {
+			found = true
+			continue
+		}
+		next := i + 1
+		if found {
+			next = -1
+		}
+		info.states[i] = reactorState{events: []reactorEvent{{kind: reactorNoEvent, next: next}}}
+	}
 }
 
 // reactor is a reactor on a map. Port of server/maps/Reactor.java. Server.mu guards it.
