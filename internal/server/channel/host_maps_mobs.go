@@ -201,7 +201,7 @@ func (l *liveMap) KillMonsters(mobID int32, withDrops bool) {
 		return
 	}
 	if here := l.members(); len(here) > 0 {
-		e := &eventPlayer{s: here[0].session, m: here[0]}
+		e := newEventPlayer(here[0].session, here[0])
 		e.do(func(t *npcTalk) { kill(t.s) })
 	}
 }

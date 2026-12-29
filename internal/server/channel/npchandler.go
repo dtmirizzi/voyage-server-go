@@ -188,9 +188,6 @@ type npcTalk struct {
 	dojoEnergy int32 // dojo energy (Mu Lung Dojo)
 	team       int32 // team (CPQ: 0 or 1)
 
-	// cash caches the account's cash balances for script access.
-	cash *cashInfo
-
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
 }
@@ -391,18 +388,15 @@ func (t *npcTalk) Meso() int32 {
 
 // IsPartyLeader returns whether the player leads their party.
 // Port of client/Character.java isPartyLeader.
-func (t *npcTalk) IsPartyLeader() bool {
-	hub := t.s.srv.social()
+func (t *npcTalk) IsPartyLeader() bool { return t.s.srv.leadsPartyByID(t.p.Char.ID) }
+
+// leadsPartyByID reports whether a character leads its party.
+func (srv *Server) leadsPartyByID(charID int32) bool {
+	hub := srv.social()
 	hub.mu.Lock()
-	pid := hub.partyByChar[t.p.Char.ID]
-	party := hub.parties[pid]
-	if party == nil {
-		hub.mu.Unlock()
-		return false
-	}
-	isLeader := party.leaderID == t.p.Char.ID
-	hub.mu.Unlock()
-	return isLeader
+	defer hub.mu.Unlock()
+	party := hub.parties[hub.partyByChar[charID]]
+	return party != nil && party.leaderID == charID
 }
 
 // QuestExpRate is 1, as in config.yaml.

@@ -2,7 +2,11 @@ package channel
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
@@ -18,6 +22,8 @@ var (
 	_ script.CashHolder    = (*npcTalk)(nil)
 	_ script.StorageHost   = (*npcTalk)(nil)
 	_ script.LeafLogger    = (*npcTalk)(nil)
+	_ script.Jailed        = (*npcTalk)(nil)
+	_ script.NPCTimer      = (*npcTalk)(nil)
 )
 
 // ---- Shopper ----
@@ -43,11 +49,53 @@ func (t *npcTalk) HasMerchantItems() bool {
 	hub := economyOf(t.s.srv)
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	items, _ := hub.store.LoadMerchantItems(ctx, t.p.Char.ID)
-	if len(items) > 0 {
-		return true
+	items, err := hub.store.LoadMerchantItems(ctx, t.p.Char.ID)
+	if err != nil {
+		t.s.log.Error("could not load Fredrick's items", "character", t.p.Char.ID, "err", err)
+		return false
 	}
-	return t.p.Char.MerchantMesos != 0
+	return len(items) > 0 || t.merchantMesos(ctx) != 0
+}
+
+// merchantMesos are what the player's merchant has made. A merchant that sells writes them
+// to the store, not to the character in memory.
+func (t *npcTalk) merchantMesos(ctx context.Context) int32 {
+	mesos, err := economyOf(t.s.srv).store.LoadMerchantMesos(ctx, t.p.Char.ID)
+	if err != nil {
+		t.s.log.Error("could not load merchant mesos", "character", t.p.Char.ID, "err", err)
+		return 0
+	}
+	return mesos
+}
+
+// fredrickDater knows since when Fredrick keeps a character's things.
+type fredrickDater interface {
+	FredrickSince(ctx context.Context, charID int32) (since time.Time, kept bool, err error)
+}
+
+// FredrickSince is the timestamp of fredstorage.
+func (d *mysqlEconomyStore) FredrickSince(ctx context.Context, charID int32) (since time.Time, kept bool, err error) {
+	err = d.db.QueryRowContext(ctx, "SELECT `timestamp` FROM fredstorage WHERE cid = ?", charID).Scan(&since)
+	if errors.Is(err, sql.ErrNoRows) {
+		return since, false, nil
+	}
+	return since, err == nil, err
+}
+
+// netMerchantMesos is the mesos less one percent for each day, up to 100, that Fredrick
+// kept them. Port of client/Character.java getMerchantNetMeso.
+func (t *npcTalk) netMerchantMesos(ctx context.Context) int32 {
+	mesos := int64(t.merchantMesos(ctx))
+	days := int64(0)
+	if store, ok := economyOf(t.s.srv).store.(fredrickDater); ok {
+		since, kept, err := store.FredrickSince(ctx, t.p.Char.ID)
+		if err != nil {
+			t.s.log.Error("could not read Fredrick's storage", "character", t.p.Char.ID, "err", err)
+		} else if kept {
+			days = int64(t.s.srv.now().Sub(since) / (24 * time.Hour))
+		}
+	}
+	return int32(mesos * (100 - min(days, 100)) / 100)
 }
 
 // ShowFredrick opens the Fredrick window for the player.
@@ -56,18 +104,23 @@ func (t *npcTalk) ShowFredrick() {
 	hub := economyOf(t.s.srv)
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	items, _ := hub.store.LoadMerchantItems(ctx, t.p.Char.ID)
+	items, err := hub.store.LoadMerchantItems(ctx, t.p.Char.ID)
+	if err != nil {
+		t.s.log.Error("could not load Fredrick's items", "character", t.p.Char.ID, "err", err)
+	}
 
 	w := packet.NewOpcodeWriter(opcodes.Send_FREDRICK)
 	w.WriteByteInt(0x23)
 	w.WriteInt(9030000) // Fredrick NPC id
 	w.WriteInt(32272)   // id
 	w.WriteZeroBytes(5)
-	w.WriteInt(t.p.Char.MerchantMesos)
+	w.WriteInt(t.netMerchantMesos(ctx))
 	w.WriteByteInt(0)
-	w.WriteByteInt(len(items))
-	for _, row := range items {
-		t.s.srv.addItemDetails(w, t.p, row.Item)
+	if err == nil {
+		w.WriteByteInt(len(items))
+		for _, row := range items {
+			t.s.srv.addItemDetails(w, t.p, row.Item)
+		}
 	}
 	w.WriteZeroBytes(3)
 	t.s.send(w)
@@ -75,49 +128,22 @@ func (t *npcTalk) ShowFredrick() {
 
 // ---- CashHolder ----
 
-// cashInfo caches the account's cash balances, loaded lazily on the npcTalk.
-type cashInfo struct {
-	nxCredit, maplePoint, nxPrepaid int32
-	loaded                          bool
-}
-
-// loadCash ensures the cash balances are loaded from the economy store.
-func (t *npcTalk) loadCash() {
-	if t.cash != nil && t.cash.loaded {
-		return
-	}
-	hub := economyOf(t.s.srv)
+// Cash returns the player's cash balance of a kind. It is read anew, as the cash shop and
+// others change it too. Port of server/CashShop.java getCash.
+func (t *npcTalk) Cash(kind int32) int32 {
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	acct, err := hub.store.AccountEconomy(ctx, t.p.Char.AccountID)
+	acct, err := economyOf(t.s.srv).store.AccountEconomy(ctx, t.p.Char.AccountID)
 	if err != nil {
-		t.s.log.Warn("could not load account economy for cash", "account", t.p.Char.AccountID, "err", err)
-		t.cash = &cashInfo{loaded: true}
-		return
-	}
-	t.cash = &cashInfo{
-		nxCredit:   acct.NXCredit,
-		maplePoint: acct.MaplePoint,
-		nxPrepaid:  acct.NXPrepaid,
-		loaded:     true,
-	}
-}
-
-// Cash returns the player's cash balance of a kind.
-// Port of server/CashShop.java getCash.
-func (t *npcTalk) Cash(kind int32) int32 {
-	t.loadCash()
-	c := t.cash
-	if c == nil {
-		return 0
+		panic(fmt.Sprintf("could not load the cash of account %d: %v", t.p.Char.AccountID, err))
 	}
 	switch kind {
 	case cashNXCredit:
-		return c.nxCredit
+		return acct.NXCredit
 	case cashMaplePoint:
-		return c.maplePoint
+		return acct.MaplePoint
 	case cashNXPrepaid:
-		return c.nxPrepaid
+		return acct.NXPrepaid
 	}
 	return 0
 }
@@ -125,30 +151,18 @@ func (t *npcTalk) Cash(kind int32) int32 {
 // GainCash adds cash of a kind to the player's account.
 // Port of server/CashShop.java gainCash.
 func (t *npcTalk) GainCash(kind, amount int32) {
-	t.loadCash()
-	c := t.cash
-	if c == nil {
+	t.changing()
+	if kind != cashNXCredit && kind != cashMaplePoint && kind != cashNXPrepaid {
 		return
 	}
-	switch kind {
-	case cashNXCredit:
-		c.nxCredit += amount
-	case cashMaplePoint:
-		c.maplePoint += amount
-	case cashNXPrepaid:
-		c.nxPrepaid += amount
-	default:
-		return
-	}
-	hub := economyOf(t.s.srv)
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	if err := hub.store.ModifyCash(ctx, t.p.Char.AccountID, int(kind), amount); err != nil {
-		t.s.log.Warn("could not save cash", "account", t.p.Char.AccountID, "err", err)
+	if err := economyOf(t.s.srv).store.ModifyCash(ctx, t.p.Char.AccountID, int(kind), amount); err != nil {
+		panic(fmt.Sprintf("could not save the cash of account %d: %v", t.p.Char.AccountID, err))
 	}
 }
 
-// ---- Traveler ----
+// ---- Jailed and NPCTimer ----
 
 // JailTimeLeft returns how many milliseconds remain of the player's jail sentence,
 // or a negative number when free.
@@ -158,40 +172,35 @@ func (t *npcTalk) JailTimeLeft() int64 {
 }
 
 // NPCCooldown returns the time of the player's last NPC conversation, in milliseconds
-// since 1970.
-// Port of client/Character.java getNpcCooldown.
+// since 1970, or 0. Port of client/Character.java getNpcCooldown.
 func (t *npcTalk) NPCCooldown() int64 {
+	if t.cooldown.IsZero() {
+		return 0
+	}
 	return t.cooldown.UnixMilli()
 }
 
-// ---- Guest ----
-
-// HasLevel30Character and RunMapScript are in portalhost.go.
-
 // ---- MapHost (MarketPortalID) ----
 
-// MarketPortalID returns the id of a map's market portal, or a spawn point if there is none.
-// Port of AbstractPlayerInteraction.java getMarketPortalId.
+// MarketPortalID returns the id of a map's market portal, or of one of its spawn points if
+// there is none. Port of AbstractPlayerInteraction.java getMarketPortalId.
 func (t *npcTalk) MarketPortalID(mapID int32) int32 {
 	m, err := t.s.srv.maps.Map(mapID)
-	if err != nil || m == nil {
-		return 0
+	if err != nil {
+		panic(fmt.Sprintf("there is no map %d: %v", mapID, err))
 	}
-	// Find a market portal: a portal whose script name contains "market" (case-sensitive,
-	// matching Java's portal.getScriptName().contains("market")).
-	if gm, ok := m.(gameMap); ok {
-		for _, p := range gm.m.Portals {
-			if p.Script != "" && strings.Contains(p.Script, "market") {
-				return int32(p.ID)
-			}
-		}
-		// Fall back to a random spawn point (Java: map.getRandomPlayerSpawnpoint().getId()).
-		// We use the first spawn point since random selection is not critical here.
-		for _, p := range gm.m.Portals {
-			if p.IsSpawnPoint() {
-				return int32(p.ID)
-			}
+	gm, ok := m.(gameMap)
+	if !ok {
+		panic(fmt.Sprintf("map %d has no portals", mapID))
+	}
+	for _, p := range gm.m.Portals {
+		if strings.Contains(p.Script, "market") {
+			return int32(p.ID)
 		}
 	}
-	return 0
+	p := randomSpawnPoint(gm.m)
+	if p == nil {
+		panic(fmt.Sprintf("map %d has no spawn point", mapID))
+	}
+	return int32(p.ID)
 }

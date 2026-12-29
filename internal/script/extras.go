@@ -154,7 +154,9 @@ type Guilded interface {
 
 // GuildMessenger can send a message to its guild.
 type GuildMessenger interface {
-	GuildMessage(message string)
+	// GuildMessage is AbstractPlayerInteraction.java guildMessage, a server notice of that
+	// type to the player's guild.
+	GuildMessage(kind int32, message string)
 }
 
 // Friendly has a buddy list. SetBuddyCapacity also tells the client.
@@ -170,12 +172,24 @@ type Relative interface {
 	// FamilyJuniors is how many juniors the player has, if they are in a family.
 	FamilyJuniors() (n int32, inFamily bool)
 	// UnclaimedGifts are the wedding gifts that wait for the player.
-	UnclaimedGifts() []ItemStack
+	UnclaimedGifts() []*character.Item
 }
 
 // Rider has a mount.
 type Rider interface {
 	MountLevel() (level int32, ok bool)
+}
+
+// EquipGiver can be dressed: scripting/AbstractPlayerInteraction.java gainAndEquip.
+type EquipGiver interface {
+	GainAndEquip(itemID int32, slot int16)
+}
+
+// MasteryStudent has the mastery methods of scripting/npc/NPCConversationManager.java.
+type MasteryStudent interface {
+	// AvailableMasteryBooks is server/ItemInformationProvider.java usableMasteryBooks.
+	AvailableMasteryBooks() []int32
+	MaxMastery()
 }
 
 // Patient can be healed or hurt: client/Character.java updateHp.
@@ -210,6 +224,23 @@ type Merchant interface {
 	ShowFredrick()
 }
 
+// giftRef is one of the wedding gifts that scripts have in a list.
+type giftRef struct{ *character.Item }
+
+// gifts are the wedding gifts of a list that a script has.
+func gifts(all list) []*character.Item {
+	items := make([]*character.Item, len(all))
+	for i, one := range all {
+		h, ok := one.(handle)
+		gift, isGift := h.host.(giftRef)
+		if !ok || !isGift {
+			panic("these are not wedding gifts")
+		}
+		items[i] = gift.Item
+	}
+	return items
+}
+
 // WeddingHost is a player in a marriage ceremony and can do wedding wishlist operations.
 type WeddingHost interface {
 	// SendMarriageWishlist sends the wishlist for the groom or bride.
@@ -220,7 +251,7 @@ type WeddingHost interface {
 	CreateMarriageWishlist() bool
 	// SendMarriageGifts sends a wedding gift result packet with the given gifts.
 	// Port of NPCConversationManager.java sendMarriageGifts.
-	SendMarriageGifts(items []ItemStack)
+	SendMarriageGifts(items []*character.Item)
 }
 
 // CharacterLookup can find characters by ID or name.
@@ -245,8 +276,16 @@ type CashHolder interface {
 // Traveler has more of the places and times that the player remembers.
 type Traveler interface {
 	PeekSavedLocation(kind string) int32 // or -1
-	JailTimeLeft() int64                 // milliseconds, and negative when free
-	NPCCooldown() int64                  // milliseconds since 1970
+}
+
+// Jailed knows the end of its jail sentence.
+type Jailed interface {
+	JailTimeLeft() int64 // milliseconds, and negative when free
+}
+
+// NPCTimer knows when it last talked to an NPC.
+type NPCTimer interface {
+	NPCCooldown() int64 // milliseconds since 1970
 }
 
 // WorldRater provides the world's travel rate for transportation time.
@@ -383,7 +422,10 @@ func (i *interaction) extraMethods() methods {
 		h["getUnclaimedMarriageGifts"] = []any{func() list {
 			var all list
 			for _, gift := range host.UnclaimedGifts() {
-				all = append(all, methods{"getItemId": {func() int32 { return gift.ID }}, "getQuantity": {func() int16 { return gift.Quantity }}})
+				all = append(all, handle{giftRef{gift}, methods{
+					"getItemId":   {func() int32 { return gift.ItemID }},
+					"getQuantity": {func() int16 { return gift.Quantity }},
+				}})
 			}
 			return all
 		}}
@@ -402,8 +444,11 @@ func (i *interaction) extraMethods() methods {
 		h["getGuild"] = []any{func() methods { return host.Guild().methods() }}
 		h["isGuildLeader"] = []any{func() bool { return host.Guild() != nil && host.GuildRank() < 3 }}
 	}
-	if host, ok := p.(Traveler); ok {
+	if host, ok := p.(Jailed); ok {
 		h["getJailTimeLeft"] = []any{host.JailTimeLeft}
+	}
+	if host, ok := p.(EquipGiver); ok {
+		h["gainAndEquip"] = []any{host.GainAndEquip}
 	}
 	if host, ok := p.(DungeonStarter); ok {
 		h["startDungeonInstance"] = []any{host.StartDungeonInstance}
@@ -681,6 +726,8 @@ func (i *interaction) extraPlayerMethods() methods {
 	}
 	if host, ok := p.(Traveler); ok {
 		h["peekSavedLocation"] = []any{host.PeekSavedLocation}
+	}
+	if host, ok := p.(NPCTimer); ok {
 		h["getNpcCooldown"] = []any{host.NPCCooldown}
 		h["setNpcCooldown"] = []any{func(at int64) { p.SetNPCCooldown(time.UnixMilli(at)) }}
 	}
@@ -766,6 +813,16 @@ func (cm *Conversation) extraMethods() methods {
 	if host, ok := p.(Guilded); ok {
 		h["displayGuildRanks"] = []any{func() { cm.send(guildRanks(cm.npc, host.GuildRanks())) }}
 	}
+	if host, ok := p.(MasteryStudent); ok {
+		h["getAvailableMasteryBooks"] = []any{func() array {
+			var all array
+			for _, id := range host.AvailableMasteryBooks() {
+				all = append(all, id)
+			}
+			return all
+		}}
+		h["maxMastery"] = []any{host.MaxMastery}
+	}
 	if host, ok := p.(Merchant); ok {
 		h["hasMerchant"], h["hasMerchantItems"] = []any{host.HasMerchant}, []any{host.HasMerchantItems}
 		h["showFredrick"] = []any{host.ShowFredrick}
@@ -801,7 +858,7 @@ func (cm *Conversation) extraMethods() methods {
 	if host, ok := p.(WeddingHost); ok {
 		h["sendMarriageWishlist"] = []any{host.SendMarriageWishlist}
 		h["createMarriageWishlist"] = []any{host.CreateMarriageWishlist}
-		h["sendMarriageGifts"] = []any{host.SendMarriageGifts}
+		h["sendMarriageGifts"] = []any{func(all list) { host.SendMarriageGifts(gifts(all)) }}
 	}
 	if host, ok := p.(CharacterLookup); ok {
 		h["getChrById"] = []any{func(id int32) handle {

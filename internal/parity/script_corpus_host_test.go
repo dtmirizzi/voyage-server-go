@@ -202,7 +202,10 @@ func (*corpusPlayer) Guild() *script.Guild {
 	return &script.Guild{ID: 1, Capacity: 10, GainGP: func(int32) {}}
 }
 func (*corpusPlayer) EvolvePet(script.Pet, int32, time.Duration) bool { return true }
-func (*corpusPlayer) UnclaimedGifts() []script.ItemStack              { return nil }
+func (*corpusPlayer) UnclaimedGifts() []*character.Item               { return nil }
+func (*corpusPlayer) GainAndEquip(int32, int16)                       {}
+func (*corpusPlayer) AvailableMasteryBooks() []int32                  { return nil }
+func (*corpusPlayer) MaxMastery()                                     {}
 func (*corpusPlayer) AnswerChallenge(bool)                            {}
 func (*corpusPlayer) SetChallenged(bool)                              {}
 func (*corpusPlayer) HasPlayerNPC(int32) bool                         { return false }

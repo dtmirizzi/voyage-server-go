@@ -1,7 +1,7 @@
 package channel
 
 // The methods of an eventPlayer that the owner of the player carries out, one for each of
-// script.Player, script.Sheet and script.ItemUser.
+// script.Player. The rest are those of remoteTalk.
 
 import (
 	"time"
@@ -87,11 +87,6 @@ func (e *eventPlayer) GetAreaInfo(a0 int16) (r0 string) {
 
 func (e *eventPlayer) HaveItemWithID(a0 int32, a1 bool) (r0 bool) {
 	e.do(func(t *npcTalk) { r0 = t.HaveItemWithID(a0, a1) })
-	return r0
-}
-
-func (e *eventPlayer) IsPartyLeader() (r0 bool) {
-	e.do(func(t *npcTalk) { r0 = t.IsPartyLeader() })
 	return r0
 }
 
@@ -208,50 +203,4 @@ func (e *eventPlayer) WarpEveryone(a0 int32) {
 	e.do(func(t *npcTalk) { t.WarpEveryone(a0) })
 }
 
-func (e *eventPlayer) Dex() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.Dex() })
-	return r0
-}
-
-func (e *eventPlayer) Face() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.Face() })
-	return r0
-}
-
-func (e *eventPlayer) GMLevel() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.GMLevel() })
-	return r0
-}
-
-func (e *eventPlayer) HP() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.HP() })
-	return r0
-}
-
-func (e *eventPlayer) Hair() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.Hair() })
-	return r0
-}
-
-func (e *eventPlayer) Int() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.Int() })
-	return r0
-}
-
-func (e *eventPlayer) RemainingSP() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.RemainingSP() })
-	return r0
-}
-
-func (e *eventPlayer) Str() (r0 int32) {
-	e.do(func(t *npcTalk) { r0 = t.Str() })
-	return r0
-}
-
-func (e *eventPlayer) CancelItem(a0 int32) {
-	e.do(func(t *npcTalk) { t.CancelItem(a0) })
-}
-
-func (e *eventPlayer) UseItem(a0 int32) {
-	e.do(func(t *npcTalk) { t.UseItem(a0) })
-}
+func (e *eventPlayer) IsPartyLeader() bool { return e.s.srv.leadsPartyByID(e.m.id) }
