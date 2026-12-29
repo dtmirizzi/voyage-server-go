@@ -665,6 +665,13 @@ func (i *interaction) extraPlayerMethods() methods {
 	}
 	if host, ok := p.(Contender); ok {
 		h["getTeam"], h["setChallenged"] = []any{host.Team}, []any{host.SetChallenged}
+		// An ArenaFighter has the match itself, see pqPlayerMethods, which comes after.
+		h["getAriantColiseum"] = []any{func() methods {
+			if !host.InColiseum() {
+				return nil
+			}
+			return notPorted([]string{"clearAriantRewardTier", "clearAriantScore", "getAriantRewardTier", "getAriantScore"})
+		}}
 	}
 	return h
 }

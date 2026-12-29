@@ -264,10 +264,7 @@ func TestCarnivalDeclinedAndLobbyRunsOut(t *testing.T) {
 func TestCarnivalUnfitParty(t *testing.T) {
 	t.Parallel()
 	p := startMatch(t)
-	hub := p.social()
-	hub.mu.Lock()
-	hub.parties[210].members[0].level = 80
-	hub.mu.Unlock()
+	p.do(t, 210, func(n *npcTalk) { n.p.Char.Level = 80 })
 	p.clients[200].send(answerNPC(12, 1))
 	p.waitMap(t, 210, cpqWait)
 	p.later.ring(11 * time.Second)

@@ -163,3 +163,54 @@ func wantPacket(t *testing.T, got, want, what string) {
 func hexOf(s string) string { return hex.EncodeToString([]byte(s)) }
 
 func clockHex(seconds int32) string { return le16(int(opcodes.Send_CLOCK)) + "02" + le32(seconds) }
+
+// A script reaches the other players of its party, which are not on its own goroutine.
+func TestPartyQuestOtherPlayer(t *testing.T) {
+	t.Parallel()
+	p := newPQServer(t, 1, map[int32]string{1: pqMap("", "")}, nil, nil)
+	onSession(t, p.testServer, 200, func(s *session) bool {
+		m, _ := s.srv.findOnlineByID(0, 210)
+		other := s.clientOf(m).Player
+		fighter, contender := other.(script.DojoFighter), other.(script.Contender)
+		fighter.SetDojoPoints(4)
+		fighter.SetDojoEnergy(20000)
+		contender.SetTeam(1)
+		contender.SetChallenged(true)
+		contender.LeaveLobby()
+		contender.AnswerChallenge(true) // nobody asked
+		if got := fighter.DojoPoints(); got != 4 {
+			t.Errorf("%d points", got)
+		}
+		if got := fighter.DojoEnergy(); got != dojoEnergyFull {
+			t.Errorf("%d energy", got)
+		}
+		if contender.Team() != 1 || contender.InColiseum() || !s.srv.pq.isChallenged(210) {
+			t.Error("the other player is not as it was set")
+		}
+		return true
+	})
+}
+
+func TestGuardianData(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "Skill"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "Skill", "MCGuardian.img.json"),
+		[]byte(`{"0": {"spendCP": 17, "mobSkillID": 150, "level": 1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	skills, err := data.NewProvider(filepath.Join(dir, "Skill"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assets := &Assets{skill: skills, log: discard}
+	game := &NPCs{GameData: assets}
+	if kind, ok := game.guardian(0); !ok || kind != (guardianKind{17, 150, 1}) {
+		t.Errorf("guardian %+v %t", kind, ok)
+	}
+	if _, ok := game.guardian(9); ok {
+		t.Error("there is no guardian 9")
+	}
+}

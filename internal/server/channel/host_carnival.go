@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"context"
 	"slices"
 	"time"
 
@@ -437,7 +438,15 @@ func (srv *Server) cpqPartyFits(where channelKey, lobby int32, members []partyMe
 	}
 	on := srv.membersOn(fieldKey{where.world, where.channel, lobby, 0})
 	for _, p := range members {
-		if p.level < least || p.level > most || !slices.ContainsFunc(on, func(m *member) bool { return m.id == p.id }) {
+		i := slices.IndexFunc(on, func(m *member) bool { return m.id == p.id })
+		if i < 0 {
+			return false
+		}
+		// The party's note of the level is from when the member joined.
+		ctx, cancel := context.WithTimeout(context.Background(), askWait)
+		level, err := ask(ctx, on[i].session, func(pl *Player) int32 { return int32(pl.Char.Level) })
+		cancel()
+		if err != nil || level < least || level > most {
 			return false
 		}
 	}
