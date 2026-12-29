@@ -266,6 +266,8 @@ func TestMorePlayerState(t *testing.T) {
 		`!cm.canSpawnPlayerNpc(4)`, // level 30
 	)
 	r.level = 200
+	r.checks(`!cm.canSpawnPlayerNpc(4)`) // they stand by themselves
+	r.m.Settings.PlayerNPCAutoDeploy = false
 	r.checks(`cm.canSpawnPlayerNpc(4) && !cm.canSpawnPlayerNpc(5)`)
 	r.m.Settings.PlayerNPCAutoDeploy = true
 	r.checks(`!cm.canSpawnPlayerNpc(4)`)

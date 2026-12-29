@@ -20,7 +20,7 @@ const (
 
 // cannotScript is what scripts can ask for and the channel cannot do. See
 // script.Manager.QuestGaps.
-var cannotScript = []string{"saveLocation", "getSavedLocation"}
+var cannotScript []string
 
 // handleQuestAction is what the player does in the quest book or picks from an NPC's quests.
 // The client itself knows which quests an NPC has, and asks for one of them: an NPC_TALK

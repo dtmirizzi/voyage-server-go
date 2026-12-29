@@ -9,9 +9,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/data"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // questBook is the game data of quests and of the items they give and take, each read when
@@ -26,11 +29,18 @@ type questBook struct {
 	canName func(name string) bool
 
 	quests onceMap[int16, *questDef]
-	items  onceMap[int32, itemInfo]
-	uses   onceMap[int32, itemUse]
+	// skillbooks is where each skill book can be had, see skillBooks.
+	skillbooks onceMap[struct{}, map[int32]script.SkillBookSource]
+	items      onceMap[int32, itemInfo]
+	uses       onceMap[int32, itemUse]
 
 	customs string // the customs folder, "" for none
-	custom  onceMap[struct{}, *data.Node]
+	// npcExists reports whether the Npc folder has an NPC of an id.
+	npcExists func(id int32) bool
+
+	// adminShops are the NPC shops of the customs folder, see host_adminshop.go.
+	adminShops adminShops
+	custom     onceMap[struct{}, *data.Node]
 
 	infoNumbers onceMap[struct{}, map[int16]int16]
 }
@@ -104,6 +114,22 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 		}
 		return "MISSINGNO"
 	}
+	// Port of server/life/PlayerNPCFactory.java isExistentScriptid.
+	npcFiles := sync.OnceValue(func() map[string]bool {
+		found := map[string]bool{}
+		for _, folder := range []string{filepath.Join(dir, "Npc"), filepath.Join(dir, "customs", "Npc")} {
+			p, err := data.NewProvider(folder)
+			if err != nil {
+				log.Debug("no NPC data", "folder", folder, "err", err)
+				continue
+			}
+			for _, f := range p.Root().Files() {
+				found[strings.TrimSuffix(f.Name(), ".img")] = true
+			}
+		}
+		return found
+	})
+	b.npcExists = func(id int32) bool { return npcFiles()[strconv.Itoa(int(id))] }
 	return b, nil
 }
 

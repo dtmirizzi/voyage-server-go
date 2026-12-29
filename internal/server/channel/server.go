@@ -78,6 +78,8 @@ type Server struct {
 
 	pq         partyQuests
 	npcKeepers npcKeepers
+	playerNPCs playerNPCs
+	gmEvents   map[channelKey]*gmEvent
 	events     eventState
 	dungeons   map[fieldKey]*miniDungeon
 
@@ -109,6 +111,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
+	srv.registerGMCommands()
 	if book := srv.book(); book != nil {
 		book.canName = srv.scriptCanName
 	}
@@ -140,6 +143,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer srv.startEvents(ch)()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
+	srv.loadPlayerNPCs()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails

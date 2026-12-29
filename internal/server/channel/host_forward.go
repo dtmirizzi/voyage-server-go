@@ -300,3 +300,35 @@ func (r remoteTalk) CreateMarriageWishlist() (ok bool) {
 func (r remoteTalk) SendMarriageGifts(gifts []*character.Item) {
 	r.ask(func(t *npcTalk) { t.SendMarriageGifts(gifts) })
 }
+
+// ---- the last of the script API ----
+
+func (r remoteTalk) CanHoldAllAfterRemoving(add, remove []script.ItemStack) (ok bool) {
+	r.ask(func(t *npcTalk) { ok = t.CanHoldAllAfterRemoving(add, remove) })
+	return ok
+}
+
+func (r remoteTalk) RecordQuest(quest int32) { r.change(func(t *npcTalk) { t.RecordQuest(quest) }) }
+
+func (r remoteTalk) QuestCustomData(quest int32) (data *string) {
+	r.ask(func(t *npcTalk) { data = t.QuestCustomData(quest) })
+	return data
+}
+
+func (r remoteTalk) SetQuestCustomData(quest int32, data *string) {
+	r.change(func(t *npcTalk) { t.SetQuestCustomData(quest, data) })
+}
+
+func (r remoteTalk) HasItemEffect(item int32) (ok bool) {
+	r.ask(func(t *npcTalk) { ok = t.HasItemEffect(item) })
+	return ok
+}
+
+func (r remoteTalk) ApplyItemEffect(item int32) (ok bool) {
+	r.change(func(t *npcTalk) { ok = t.ApplyItemEffect(item) })
+	return ok
+}
+
+func (r remoteTalk) ApplySkillEffect(skill, level int32) {
+	r.change(func(t *npcTalk) { t.ApplySkillEffect(skill, level) })
+}

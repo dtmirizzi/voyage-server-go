@@ -182,11 +182,3 @@ func (s *session) handleOwlWarp(p *packet.Reader) error {
 	}
 	return nil
 }
-
-// handleAdminShop answers the window of an NPC's shop of the customs folder, which is not
-// ported: no such window can be open here. Java answers a trade only when one is, and the
-// client waits for nothing else.
-// Port of net/server/channel/handlers/AdminShopHandler.java.
-func (s *session) handleAdminShop(p *packet.Reader) {
-	s.log.Debug("admin shop without an open window", "character", s.player.Char.ID, "mode", p.ReadSignedByte())
-}

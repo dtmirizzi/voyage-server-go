@@ -10,13 +10,17 @@ var _ script.ItemUser = (*npcTalk)(nil)
 // Port of server/StatEffect.java applyTo, as scripting/AbstractPlayerInteraction.java
 // useItem calls it.
 func (t *npcTalk) UseItem(id int32) {
+	t.ApplyItemEffect(id)
+}
+
+// ApplyItemEffect is UseItem, and reports whether the item could do what it does.
+func (t *npcTalk) ApplyItemEffect(id int32) bool {
 	book := t.s.srv.book()
-	if book == nil {
-		return
+	if book == nil || !t.s.applyItem(book.use(id).effect) {
+		return false
 	}
-	if t.s.applyItem(book.use(id).effect) {
-		t.s.useItemBuff(id)
-	}
+	t.s.useItemBuff(id)
+	return true
 }
 
 // CancelItem ends the buff of an item.

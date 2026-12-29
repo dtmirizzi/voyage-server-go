@@ -496,9 +496,7 @@ func (srv *Server) destroyNPC(key fieldKey, m MapHandle, id int32) {
 		if n.id != id {
 			continue
 		}
-		control := packet.NewOpcodeWriter(opcodes.Send_SPAWN_NPC_REQUEST_CONTROLLER) // removeNPCController
-		control.WriteByteInt(0)
-		control.WriteInt(n.oid)
+		control := removeNPCController(n.oid)
 		remove := ints(opcodes.Send_REMOVE_NPC, n.oid)
 		srv.onField(key, func(o *member, _ *view) { o.send(control); o.send(remove) })
 
