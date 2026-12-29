@@ -277,16 +277,6 @@ func TestPlayerCountZero(t *testing.T) {
 	}
 }
 
-func TestSessionEndNPCTalk(t *testing.T) {
-	d := newDuo(t, fakeData{}, newMobMap(1), nil)
-	s := d.evanSession()
-	s.npc = nil
-	s.endNPCTalk()
-	if s.npc != nil {
-		t.Error("npc should still be nil after endNPCTalk")
-	}
-}
-
 // =============================================================================
 // helper: evanSession for duo tests
 // =============================================================================

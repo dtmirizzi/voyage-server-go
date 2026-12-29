@@ -121,6 +121,7 @@ func TestBuddyChannelReachesTheOwner(t *testing.T) {
 	}
 	for range 3 {
 		spouse, _ := ts.enter(t, 21, 210)
+		waitFor(t, func() bool { return ts.playerCount() == 2 }) // under load it can lag the packets
 		if a, b := channelOf(200, 210), channelOf(210, 200); a != 1 || b != 1 {
 			t.Errorf("online: channels %d and %d", a, b)
 		}
