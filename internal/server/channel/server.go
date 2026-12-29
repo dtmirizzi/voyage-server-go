@@ -68,12 +68,13 @@ type Server struct {
 	commands *chat.Dispatcher // only read
 	started  time.Time
 
-	mu        sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
-	players   []*member      // in the world, in the order they came
-	mutedMaps map[int32]bool // where only game masters may talk
-	fields    map[fieldKey]*field
-	doors     []*door
-	open      map[channelKey]bool // the channels being served
+	mu          sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
+	players     []*member      // in the world, in the order they came
+	mutedMaps   map[int32]bool // where only game masters may talk
+	fields      map[fieldKey]*field
+	doors       []*door
+	expeditions expeditions
+	open        map[channelKey]bool // the channels being served
 
 	pq         partyQuests
 	npcKeepers npcKeepers

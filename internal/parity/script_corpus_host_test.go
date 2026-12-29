@@ -26,6 +26,11 @@ var (
 	reIntProperty = regexp.MustCompile(`getIntProperty\("(\w+)"( \+)?`)
 	reFirstMap    = regexp.MustCompile(` - (\d{9})\) / `)
 	reReactorID   = regexp.MustCompile(`getReactorById\((\d+)\)`)
+	// reactors whose names end in a number that the script adds, as sMob1 to sMob4
+	reReactorSeries = regexp.MustCompile(`getReactorByName\("(\w+)" \+`)
+	// the maps that a script's NPC or portal is on, when it looks itself up by its map:
+	// a taxi's list of where it is, and the rooms of a portal
+	reOwnMaps = regexp.MustCompile(`var inMap = \[(\d{9})|const rooms = \{\s*(\d{9}):`)
 )
 
 // setUp gives the world what the script of that source expects there: the reactors that it
@@ -73,12 +78,29 @@ func (p *corpusPlayer) setUp(src string) {
 	for _, m := range reReactorName.FindAllStringSubmatch(src, -1) {
 		add(0, m[1])
 	}
+	for _, m := range reReactorSeries.FindAllStringSubmatch(src, -1) {
+		for n := range 4 {
+			add(0, m[1]+strconv.Itoa(n+1))
+		}
+	}
+	// A script that only a few maps have is run on one of them.
+	if m := reOwnMaps.FindStringSubmatch(src); m != nil {
+		if id, err := strconv.Atoi(m[1] + m[2]); err == nil {
+			p.mapID = int32(id)
+		}
+	}
 	for _, m := range reReactorID.FindAllStringSubmatch(src, -1) {
 		if id, err := strconv.Atoi(m[1]); err == nil {
 			add(id, "")
 		}
 	}
 }
+
+// A party quest's records have one rank that asks for nothing, and an NPC that starts it.
+func (*corpusPlayer) PartyQuestRanks(int32) []script.PartyQuestRank {
+	return []script.PartyQuestRank{{Name: "F"}}
+}
+func (*corpusPlayer) StartNPC(int32) int32 { return 9010000 }
 
 func (*corpusPlayer) World() int32              { return 0 }
 func (*corpusPlayer) Channel() int32            { return 1 }

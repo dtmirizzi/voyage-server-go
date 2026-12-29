@@ -198,6 +198,7 @@ type mob struct {
 	point      *spawnPoint // nil for one that does not come back
 	fake       bool        // it cannot be hit yet, see host_maps_mobs.go
 	statuses   []mobStatus // what skills have done to it
+	mobExtra               // what only scripts change, see host_events_objects.go
 	hurtBy     []hurt      // the players who hit it, in the order they first did
 	anger      []*anger    // at them, the worst first
 
@@ -617,7 +618,13 @@ func writeMob(w *packet.Writer, m *mob, isNew bool) {
 	w.WriteByteInt(int(m.at.Stance))
 	w.WriteShort(int(m.at.Foothold))
 	w.WriteShort(0) // its first foothold, which Java never sets
-	if isNew {
+	if m.parent != nil && m.parent.hp > 0 {
+		w.WriteByteInt(-3)
+		w.WriteInt(m.parent.oid)
+	} else if m.effect > 0 { // encodeParentlessMobSpawnEffect
+		w.WriteByteInt(int(m.effect))
+		w.WriteInt(0)
+	} else if isNew {
 		w.WriteByteInt(-2)
 	} else {
 		w.WriteByteInt(-1)

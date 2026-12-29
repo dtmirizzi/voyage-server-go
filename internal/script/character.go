@@ -1,5 +1,7 @@
 package script
 
+import "time"
+
 // charRef and clientRef are the parameters of methods that take a Character or a Client.
 // Both stand for a player, as a Client here is a player and their connection.
 type (
@@ -54,7 +56,16 @@ func (i *interaction) playerMethods() methods {
 		"getSavedLocation": {p.SavedLocation},
 		"getClient":        {func() handle { return i.manager.clientHandle(i.client) }},
 		"setCS":            {p.SetCS},
-		"message":          {func(message string) { i.send(serverNotice(5, message)) }},
+		// Port of startMapEffect.
+		"startMapEffect": {
+			func(text string, itemID int32) { i.startMapEffect(text, itemID, 30*time.Second) },
+			func(text string, itemID, duration int32) {
+				i.startMapEffect(text, itemID, time.Duration(duration)*time.Millisecond)
+			},
+		},
+		// Port of client/Job.java getType, of a job that is not custom made.
+		"getJobType": {func() int32 { return p.JobID() / 1000 }},
+		"message":    {func(message string) { i.send(serverNotice(5, message)) }},
 		"dropMessage": {
 			func(message string) { i.send(serverNotice(0, message)) },
 			func(kind int32, message string) { i.send(serverNotice(kind, message)) },
@@ -112,6 +123,13 @@ func (i *interaction) playerMethods() methods {
 				host.Respawn(to)
 			},
 		}
+	}
+	h["equals"] = []any{func(o charRef) bool { return o.Client != nil && o.Player.ID() == p.ID() }}
+	if host, ok := p.(GagaRescuer); ok {
+		h["getEvents"] = []any{func() methods { return eventsMap(host) }}
+	}
+	if host, ok := p.(MapSetter); ok {
+		h["setMap"] = []any{host.SetMapID}
 	}
 	if host, ok := p.(Positioned); ok {
 		h["getPosition"] = []any{func() handle { return pointHandle(host.Position()) }}

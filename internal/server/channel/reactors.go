@@ -167,6 +167,9 @@ type reactor struct {
 	attacked bool // by a blow, the last time
 	hungry   bool // it would take an item
 
+	eventState int8 // setEventState: which item of the state it takes, or anyEventState
+	itemEvent  int8 // with anyEventState, that of the item just taken
+
 	timeout  *time.Timer
 	waiting  int // counts the timeouts, so that one which was stopped too late does nothing
 	respawns int // counts the destructions, so that a forced return is the only one
@@ -179,10 +182,27 @@ func (r *reactor) takes(d *drop) bool {
 	if r.kind() != reactorTakesItem || d.item == nil || d.taken {
 		return false
 	}
-	want := r.info.states[r.state].events[0]
 	x, y := int(d.at.X-r.at.X), int(d.at.Y-r.at.Y)
-	return want.item == d.item.ItemID && want.quantity == int32(d.item.Quantity) &&
-		x >= r.info.lt.X && x < r.info.rb.X && y >= r.info.lt.Y && y < r.info.rb.Y
+	return r.itemEventOf(d) >= 0 && x >= r.info.lt.X && x < r.info.rb.X && y >= r.info.lt.Y && y < r.info.rb.Y
+}
+
+// anyEventState has a reactor take any of the items of its state.
+const anyEventState = -1
+
+// itemEventOf is which of the state's events a drop sets off, or -1.
+// Port of server/maps/Reactor.java getItemEvent.
+func (r *reactor) itemEventOf(d *drop) int {
+	events := r.info.states[r.state].events
+	first, last := int(r.eventState), int(r.eventState)
+	if r.eventState == anyEventState {
+		first, last = 0, len(events)-1
+	}
+	for i := first; i <= last; i++ {
+		if i >= 0 && i < len(events) && events[i].item == d.item.ItemID && events[i].quantity == int32(d.item.Quantity) {
+			return i
+		}
+	}
+	return -1
 }
 
 // movingPart is a part of a map that a reactor has set going, or stopped.
@@ -358,6 +378,9 @@ func (srv *Server) advance(f *field, r *reactor, b blow) (acts, goesOn bool) {
 		return false, false // such as the plants in Kerning's swamp, from the left
 	}
 	for i, e := range r.info.states[r.state].events {
+		if r.eventState == anyEventState && i < int(r.itemEvent) {
+			continue
+		}
 		if e.skills != nil && !slices.Contains(e.skills, b.skill) {
 			continue
 		}
@@ -401,7 +424,11 @@ func (srv *Server) feedReactor(f *field, r *reactor, d *drop) {
 	if r.kind() != reactorTakesItem || !r.hungry || d.taken || f.drop(d.oid) != d {
 		return
 	}
-	r.hungry = false
+	event := r.itemEventOf(d)
+	if event < 0 {
+		return
+	}
+	r.hungry, r.itemEvent = false, int8(event)
 	srv.removeDrop(f, d, dropRemoved(d.oid, 0, 0))
 	owner := srv.player(f.key.world, d.owner)
 	if owner == nil || !owner.session.post(func(p *Player) { srv.hitReactor(f, r, blow{}, p.session) }) {
@@ -763,26 +790,41 @@ func (x *reactorScript) SpawnNPC(id, atX, atY int32) {
 func (x *reactorScript) MoveEnvironment(name string, kind int32) {
 	x.s.srv.mu.Lock()
 	defer x.s.srv.mu.Unlock()
-	x.moveEnvironment(name, kind)
+	x.s.srv.movePart(x.f, name, kind)
 }
 
 // ToggleEnvironment is the port of server/maps/MapleMap.java toggleEnvironment.
 func (x *reactorScript) ToggleEnvironment(name string) {
 	x.s.srv.mu.Lock()
 	defer x.s.srv.mu.Unlock()
-	kind := int32(1)
-	if slices.Contains(x.f.moving, movingPart{name, 1}) {
-		kind = 2
-	}
-	x.moveEnvironment(name, kind)
+	x.s.srv.toggleEnvironment(x.f, name)
 }
 
-func (x *reactorScript) moveEnvironment(name string, kind int32) {
+// toggleEnvironment moves a part that does not, and stops one that does. srv.mu must be
+// held.
+func (srv *Server) toggleEnvironment(f *field, name string) {
+	kind := int32(1)
+	if slices.Contains(f.moving, movingPart{name, 1}) {
+		kind = 2
+	}
+	srv.movePart(f, name, kind)
+}
+
+// movePart moves a part of the map and remembers it, for the obstacles that can then hurt.
+// srv.mu must be held.
+func (srv *Server) movePart(f *field, name string, kind int32) {
 	w := packet.NewOpcodeWriter(opcodes.Send_FIELD_OBSTACLE_ONOFF)
 	w.WriteMapleString(name)
 	w.WriteInt(kind)
-	x.s.srv.toField(x.f, w)
-	x.f.moving = append(slices.DeleteFunc(x.f.moving, func(p movingPart) bool { return p.name == name }), movingPart{name, kind})
+	srv.toField(f, w)
+	hub := misc2Of(srv)
+	hub.mu.Lock()
+	if hub.environment[f.key] == nil {
+		hub.environment[f.key] = map[string]int{}
+	}
+	hub.environment[f.key][name] = int(kind)
+	hub.mu.Unlock()
+	f.moving = append(slices.DeleteFunc(f.moving, func(p movingPart) bool { return p.name == name }), movingPart{name, kind})
 }
 
 // Later runs something in the player's session after a while.
