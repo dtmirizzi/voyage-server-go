@@ -119,7 +119,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		s.srv.othersOnMap(me, func(o *member, _ *view) { o.send(w) })
 	} else {
 		s.srv.othersOnMap(me, func(o *member, _ *view) {
-			if o.gmLevel > 1 {
+			if o.gmLevel.Load() > 1 {
 				o.send(w)
 			}
 		})

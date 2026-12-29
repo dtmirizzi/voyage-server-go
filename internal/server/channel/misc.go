@@ -201,7 +201,7 @@ func (s *session) showOthers(w *packet.Writer) {
 // those are other game masters. srv.mu must be held.
 func (srv *Server) witnesses(p *Player, f func(*member, *view)) {
 	srv.othersOnMap(p, func(o *member, v *view) {
-		if !p.chat.hidden || o.gmLevel > 1 {
+		if !p.chat.hidden || o.gmLevel.Load() > 1 {
 			f(o, v)
 		}
 	})

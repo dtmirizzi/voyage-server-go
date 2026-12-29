@@ -212,7 +212,7 @@ func (s *session) broadcastChangeJob() {
 		now := me.member.now.Load()
 		srv.onMap(me, func(o *member, v *view) {
 			o.send(removePlayer(me.Char.ID))
-			if !me.chat.hidden || o.gmLevel > 1 {
+			if !me.chat.hidden || o.gmLevel.Load() > 1 {
 				o.send(spawnPlayer(v, me.member, now, me.member.look(now), false))
 			}
 		})

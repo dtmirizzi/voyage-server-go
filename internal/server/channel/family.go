@@ -176,7 +176,7 @@ func (s *session) handleAddFamily(ctx context.Context, p *packet.Reader) {
 		s.send(chat.EnableActions())
 		return
 	}
-	if targetView == nil || targetView.mapID != me.Map.ID() || (targetView.hidden && me.Char.GMLevel < target.gmLevel) {
+	if targetView == nil || targetView.mapID != me.Map.ID() || (targetView.hidden && me.Char.GMLevel < target.gmLevel.Load()) {
 		s.send(familyMessagePacket(69, 0))
 		return
 	}

@@ -218,7 +218,7 @@ func (srv *Server) othersOn(p *Player, mapID int32, f func(*member, *view)) {
 // Port of net/server/Server.java broadcastGMMessage.
 func (srv *Server) broadcastGM(world int, w *packet.Writer) {
 	for _, m := range srv.players {
-		if m.world == world && m.gmLevel > 1 {
+		if m.world == world && m.gmLevel.Load() > 1 {
 			m.send(w)
 		}
 	}

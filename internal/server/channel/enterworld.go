@@ -209,7 +209,7 @@ func (srv *Server) enterMap(p *Player) {
 		srv.showDarkSight(p)              // 2448
 	}
 	srv.othersOnMap(p, func(o *member, v *view) {
-		if !v.hidden || me.gmLevel > 1 {
+		if !v.hidden || me.gmLevel.Load() > 1 {
 			p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
 		}
 	})

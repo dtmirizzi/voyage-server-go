@@ -215,7 +215,7 @@ func (a *chatPlayerAdapter) BroadcastMapGM(w *packet.Writer) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	srv.onMap(a.p, func(m *member, _ *view) {
-		if chat.IsGM(int(m.gmLevel)) {
+		if chat.IsGM(int(m.gmLevel.Load())) {
 			m.send(w)
 		}
 	})
@@ -296,7 +296,7 @@ type remotePlayer struct {
 
 func (r remotePlayer) ID() int32                         { return r.id }
 func (r remotePlayer) Name() string                      { return r.name }
-func (r remotePlayer) GMLevel() int                      { return int(r.gmLevel) }
+func (r remotePlayer) GMLevel() int                      { return int(r.gmLevel.Load()) }
 func (r remotePlayer) Channel() int                      { return r.channel }
 func (r remotePlayer) Hidden() bool                      { return r.v.hidden }
 func (r remotePlayer) MapID() int32                      { return r.v.mapID }
@@ -377,7 +377,7 @@ func (w worldOnlineProvider) OnlineChannels() []chat.OnlineChannel {
 		}
 		byChannel[o.channel] = append(byChannel[o.channel], chat.OnlinePlayer{
 			Name:    o.name,
-			GMLevel: int(o.gmLevel),
+			GMLevel: int(o.gmLevel.Load()),
 			MapName: stringMapID(o.now.Load().mapID),
 		})
 	}

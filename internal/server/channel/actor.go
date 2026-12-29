@@ -34,16 +34,15 @@ const inboxSize = 1024
 
 // member is a player in the world as the other sessions know it.
 type member struct {
-	// Set before the member is listed, and only read after that. The game master level is
-	// among them as nothing changes it in the world; a command that does has to move it to
-	// the view.
+	// Set before the member is listed, and only read after that.
 	id, account    int32
 	name           string
-	gmLevel        int32
 	world, channel int
 	session        *session // for send, close and post
 
 	now atomic.Pointer[view] // stored by the owner only
+
+	gmLevel atomic.Int32 // of the character; stored by the owner only
 
 	shown bool // someone has seen it, see look; guarded by Server.mu
 
@@ -76,15 +75,16 @@ type view struct {
 
 // newMember lists nothing yet: it is for a player that is loaded and on its map.
 func newMember(p *Player) *member {
-	return &member{
+	m := &member{
 		id:      p.Char.ID,
 		account: p.Char.AccountID,
 		name:    p.Char.Name,
-		gmLevel: p.Char.GMLevel,
 		world:   p.world,
 		channel: p.channel,
 		session: p.session,
 	}
+	m.gmLevel.Store(p.Char.GMLevel)
+	return m
 }
 
 // publish shows the others the player as it is now. The owner calls it after a change to

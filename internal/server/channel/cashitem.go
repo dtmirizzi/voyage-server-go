@@ -145,7 +145,7 @@ func (s *session) teleportRock(id int32, p *packet.Reader) bool {
 		if o == nil {
 			return refuse("Player could not be found in this channel.")
 		}
-		if o.gmLevel > 1 && o.gmLevel > me.Char.GMLevel {
+		if o.gmLevel.Load() > 1 && o.gmLevel.Load() > me.Char.GMLevel {
 			return refuse(illegal)
 		}
 		v := o.now.Load()
