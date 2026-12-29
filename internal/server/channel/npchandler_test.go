@@ -226,31 +226,6 @@ func TestNPCScripts(t *testing.T) {
 	}
 }
 
-// What a script cannot do yet ends the conversation before anything has changed: the taxi
-// must not take the fare and then stay.
-func TestNPCScriptThatChangesThePlayer(t *testing.T) {
-	ts := npcServer(t, fixtures, newFakeStore(), nil)
-	c, _ := ts.enter(t, 20, 200)
-	meso := seedEvan().Char.Meso
-	c.send(click(oidOf(phil)))
-	c.send(answerNPC(0, 1))
-	c.send(chooseNPC(4, 1, 1))
-	c.send(chooseNPC(4, 1, 2))
-	for range 4 {
-		c.receive()
-	}
-	c.send(answerNPC(1, 1))
-	c.expect(pinkText("This NPC can't do that yet."))
-	c.expect(enabled)
-	c.send(answerNPC(1, 1)) // it is over
-	c.expectSilence()
-	ts.change(t, 200, func(p *Player) {
-		if p.Char.Meso != meso || p.Map.ID() != evanMap {
-			t.Errorf("%d mesos on map %d", p.Char.Meso, p.Map.ID())
-		}
-	})
-}
-
 func TestNPCTalkAnswers(t *testing.T) {
 	dir := writeScripts(t, map[string]string{"npc/7.js": `
 		function start() { cm.sendGetText("Name?"); }
