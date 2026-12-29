@@ -44,6 +44,7 @@ func (r *rich) SetHair(id int32)             { r.note("hair %d", id) }
 func (r *rich) SetFace(id int32)             { r.note("face %d", id) }
 func (r *rich) SetSkin(id int32)             { r.note("skin %d", id) }
 func (r *rich) ChangeJob(id int32)           { r.note("job %d", id) }
+func (r *rich) GainTameness(n int32)         { r.note("tameness %d", n) }
 func (r *rich) ResetStats()                  { r.note("reset stats") }
 func (r *rich) Skill(id int32) (Skill, bool) { s, ok := r.skills[id]; return s, ok }
 func (r *rich) ChangeSkill(id int32, s Skill) {

@@ -90,6 +90,16 @@ type PetOwner interface {
 	EvolvePet(old Pet, id int32, life time.Duration) bool
 }
 
+// TamenessGainer can make its summoned pets tamer.
+type TamenessGainer interface {
+	GainTameness(tameness int32)
+}
+
+// EquipSlotRemover can lose what it wears in a slot.
+type EquipSlotRemover interface {
+	RemoveEquipFromSlot(slot int16)
+}
+
 // Guild is what scripts see of net/server/guild/Guild.java.
 type Guild struct {
 	ID, Capacity, AllianceID int32
@@ -330,6 +340,9 @@ func (i *interaction) extraMethods() methods {
 			h["weakenAreaBoss"] = []any{func(mob int32, message string) { weakenAreaBoss(host.Map(), mob, message) }}
 		}
 	}
+	if host, ok := p.(EquipSlotRemover); ok {
+		h["removeEquipFromSlot"] = []any{host.RemoveEquipFromSlot}
+	}
 	return h
 }
 
@@ -477,6 +490,9 @@ func (i *interaction) extraPlayerMethods() methods {
 			}
 			return handle{}
 		}}
+	}
+	if host, ok := p.(TamenessGainer); ok {
+		h["gainTameness"] = []any{host.GainTameness}
 	}
 	if host, ok := p.(JobChanger); ok {
 		h["resetStats"] = []any{host.ResetStats}
