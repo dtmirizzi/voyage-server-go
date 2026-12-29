@@ -295,3 +295,33 @@ func (s *Server) failClear(m map[string]failRec, key string) {
 	defer s.mu.Unlock()
 	delete(m, key)
 }
+
+// logLine is one entry of GET /api/log. Port of net/server/admin/AdminLog.java's
+// map ("n", "t", "level", "text").
+type logLine struct {
+	N     uint64 `json:"n"`
+	T     int64  `json:"t"`
+	Level string `json:"level"`
+	Text  string `json:"text"`
+}
+
+// appendLog adds a line to the ring, keeping at most 2000 like AdminLog.
+func (s *Server) appendLog(level, text string) logLine {
+	if len(text) > 4000 {
+		text = text[:4000]
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var next uint64
+	if n := len(s.logs); n > 0 {
+		next = s.logs[n-1].N + 1
+	} else {
+		next = 1
+	}
+	l := logLine{N: next, T: time.Now().UnixMilli(), Level: level, Text: text}
+	s.logs = append(s.logs, l)
+	if len(s.logs) > 2000 {
+		s.logs = s.logs[len(s.logs)-2000:]
+	}
+	return l
+}
