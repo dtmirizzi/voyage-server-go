@@ -132,7 +132,7 @@ func TestRealEventInstance(t *testing.T) {
 	door.SetScript("opened")
 	got := onSession(t, ts, 200, func(s *session) string {
 		d := mapData(s.player.Map)
-		return s.srv.rescripted(s.player.field(), d.PortalByName("sp")).Script + "," + d.PortalByName("sp").Script
+		return s.srv.scripted(s.player.field(), d.PortalByName("sp")).Script + "," + d.PortalByName("sp").Script
 	})
 	if got != "opened," {
 		t.Errorf("scripts %q: only this instance's portal has one", got)
@@ -491,7 +491,7 @@ func TestEventPlayer(t *testing.T) {
 	}
 	p := c.Player
 	e := p.(*eventPlayer)
-	if p.ID() != 200 || p.Name() == "" || p.Level() == 0 || p.MapID() != 2 || p.PlayerCount(2) != 1 {
+	if p.ID() != 200 || p.Name() == "" || p.Level() == 0 || p.MapID() != 2 || p.PlayerCount(2) != 0 { // an instance's map is not the channel's
 		t.Errorf("%d %q %d %d", p.ID(), p.Name(), p.Level(), p.MapID())
 	}
 	_, _, _, _ = p.Gender(), p.JobID(), p.IsPartyLeader(), p.QuestExpRate()
@@ -551,7 +551,7 @@ func TestEventPlayer(t *testing.T) {
 }
 
 func TestLiveMapObjects(t *testing.T) {
-	ts, _, logs := eventServer(t)
+	ts, _, _ := eventServer(t)
 	ce := ts.eventsOf(0, 1)
 	where := ce.ChannelMap(2).(*liveMap)
 	if where.Name() != "" || where.Portal("none") != nil {
@@ -570,7 +570,14 @@ func TestLiveMapObjects(t *testing.T) {
 	if m := where.Objects(script.Monsters); len(m) == 0 || m[0].Name != "Snail" {
 		t.Errorf("monsters %v", m)
 	}
-	where.SpawnMonster(unknownMob, script.Point{})
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("spawned a monster that there is none of")
+			}
+		}()
+		where.SpawnMonster(unknownMob, script.Point{})
+	}()
 	where.ForceReactor(1, 1)
 	where.HitReactor(1, nil, 0)
 	where.TakeItem(1)
@@ -587,9 +594,6 @@ func TestLiveMapObjects(t *testing.T) {
 	}
 	if ce.ChannelMap(12345) != nil {
 		t.Error("no such map")
-	}
-	if text := logs.String(); !strings.Contains(text, "no such monster") {
-		t.Error(text)
 	}
 }
 

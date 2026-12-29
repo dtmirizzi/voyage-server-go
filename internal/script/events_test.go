@@ -195,8 +195,6 @@ function start() {
 
 func (f *fakeMap) SpawnNPC(id int32, at Point) { f.g.note("map %d npc %d at %v", f.id, id, at) }
 func (f *fakeMap) SetDocked(on bool)           { f.g.note("map %d docked %v", f.id, on) }
-func (f *fakeMap) BroadcastShip(on bool)       { f.g.note("map %d ship %v", f.id, on) }
-func (f *fakeMap) BroadcastEnemyShip(on bool)  { f.g.note("map %d enemy %v", f.id, on) }
 
 func eventsGame(t *testing.T, files map[string]string) (*game, *eventWorld, *Events) {
 	t.Helper()

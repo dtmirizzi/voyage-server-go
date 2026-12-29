@@ -138,11 +138,7 @@ func spawnNPC(n mapNPC) *packet.Writer {
 
 // npcsHere returns the NPCs on the player's map.
 func (s *session) npcsHere() []mapNPC {
-	var data []mapNPC
-	if m, ok := s.player.Map.(npcMap); ok {
-		data = m.npcs()
-	}
-	return s.srv.npcKeepers.present(s.player.field(), data)
+	return s.srv.npcsOn(s.player.field(), s.player.Map)
 }
 
 // showNPCs shows the client the NPCs on its map, in the middle of entering it. Who comes first
@@ -503,7 +499,7 @@ func (t *npcTalk) PlayerCount(mapID int32) int32 {
 	defer t.s.srv.mu.Unlock()
 	n := int32(0)
 	for _, o := range t.s.srv.players {
-		if o.world == t.p.world && o.channel == t.p.channel && o.now.Load().mapID == mapID {
+		if v := o.now.Load(); o.world == t.p.world && o.channel == t.p.channel && v.mapID == mapID && v.instance == 0 {
 			n++
 		}
 	}

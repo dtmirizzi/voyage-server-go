@@ -341,7 +341,7 @@ var aranSkills = map[int32]bool{
 
 // extraMethods are methods of AbstractPlayerInteraction.java that need more than a Player.
 func (i *interaction) extraMethods() methods {
-	h := methods{}
+	h := methods{"getMonsterLifeFactory": {monsterHandle}}
 	p := i.player()
 	if host, ok := p.(Sheet); ok {
 		h["canGetFirstJob"] = []any{func(jobType int32) bool { return i.canGetFirstJob(host, jobType) }}

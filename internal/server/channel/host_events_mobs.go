@@ -35,14 +35,6 @@ func (srv *Server) attachInstance(key fieldKey) {
 	}
 }
 
-// addMob puts a new monster on a map and shows it, if the map is not full. srv.mu must be
-// held.
-func (srv *Server) addMob(f *field, m *mob) {
-	if f.add(m) {
-		srv.showNewMob(f, m)
-	}
-}
-
 // eventHears returns a function that has the event of a field hear of one of its monsters,
 // to be called without srv.mu, or nil if the field is of no event. srv.mu must be held.
 func (srv *Server) eventHears(f *field, m *mob, hear func(*script.Manager, *script.EventInstance, script.EventMob)) func() {

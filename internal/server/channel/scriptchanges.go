@@ -65,9 +65,6 @@ func (t *npcTalk) warp(mapID int32, choose func(*gamemap.Map) *gamemap.Portal) {
 	}
 }
 
-// WarpEveryone is not ported yet.
-func (t *npcTalk) WarpEveryone(int32) { t.refuse() }
-
 // CanHoldAll is the port of client/inventory/Inventory.java checkSpots.
 func (t *npcTalk) CanHoldAll(items []script.ItemStack) bool {
 	t.changing() // scripts ask it before they give items

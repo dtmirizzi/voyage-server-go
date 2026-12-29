@@ -253,8 +253,11 @@ func (ce *channelEvents) Adopt(c *script.Client) *script.Client {
 	if c == nil {
 		return nil
 	}
-	if t, ok := c.Player.(*npcTalk); ok {
-		return t.p.member.session.eventClient(t.p.member)
+	switch p := c.Player.(type) {
+	case *npcTalk:
+		return p.p.member.session.eventClient(p.p.member)
+	case *otherPlayer:
+		return p.m.session.eventClient(p.m)
 	}
 	return c
 }

@@ -4,12 +4,10 @@ package script
 
 import "time"
 
-// EventShip is a Map that boats, trains and the like stop at: setDocked, broadcastShip and
-// broadcastEnemyShip of server/maps/MapleMap.java.
+// EventShip is a Map that boats, trains and the like stop at: setDocked of
+// server/maps/MapleMap.java. MapChanger has the two broadcasts of their comings and goings.
 type EventShip interface {
 	SetDocked(docked bool)
-	BroadcastShip(state bool)
-	BroadcastEnemyShip(state bool)
 }
 
 // spawnCloser is a Map that can stop its monsters from coming back: MapleMap.java
@@ -34,8 +32,6 @@ func shipMethods(where Map) methods {
 	}
 	if ship, ok := where.(EventShip); ok {
 		h["setDocked"] = []any{ship.SetDocked}
-		h["broadcastShip"] = []any{ship.BroadcastShip}
-		h["broadcastEnemyShip"] = []any{ship.BroadcastEnemyShip}
 	}
 	if change, ok := where.(MapChanger); ok {
 		h["resetFully"] = []any{func() { change.Reset(1, false) }}

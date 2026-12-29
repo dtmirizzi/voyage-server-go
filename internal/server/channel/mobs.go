@@ -25,7 +25,8 @@ import (
 //
 // What players do to them is in mobdamage.go and mobaggro.go.
 //
-// Not ported yet: their skills, statuses, puppets, and monsters that go away by themselves
+// Not ported yet: their skills, statuses (but those that scripts give, see host_maps_mobs.go),
+// puppets, and monsters that go away by themselves
 // (removeAfter). Neither are events,
 // the Monster Carnival, monsters of the plife table, and the preference for players over bots.
 
@@ -154,15 +155,14 @@ type field struct {
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
 	drops    []*drop       // in the order they fell
+	mapState               // what scripts have changed
 	reactors []*reactor
 	moving   []movingPart // in the order they were last changed
 	land     *gamemap.Map
 	lastID   int32
 
-	event                              *script.EventInstance // of an instance's map, or nil
-	events                             *channelEvents
-	noDrops, noSummons, docked, effect bool
-	portals                            map[int]string // the scripts that scripts gave portals, by their id
+	event  *script.EventInstance // of an instance's map, or nil
+	events *channelEvents
 }
 
 type fieldKey struct {
@@ -178,8 +178,8 @@ type spawnPoint struct {
 	info   MobInfo
 	at     packet.Point
 	taken  bool
-	denied bool      // closed by a script, see MapleMap.java closeMapSpawnPoints
 	next   time.Time // not before this
+	denied bool      // closed by a script, see MapleMap.java closeMapSpawnPoints
 }
 
 // mob is a monster on a map. Port of the fields of server/life/Monster.java that something
@@ -193,6 +193,8 @@ type mob struct {
 	controller *member     // nil while nobody is there
 	angry      bool        // it is after its controller
 	point      *spawnPoint // nil for one that does not come back
+	fake       bool        // it cannot be hit yet, see host_maps_mobs.go
+	statuses   []mobStatus // what skills have done to it
 	hurtBy     []hurt      // the players who hit it, in the order they first did
 	anger      []*anger    // at them, the worst first
 
@@ -408,6 +410,10 @@ func (srv *Server) showMobs(p *Player) {
 		return
 	}
 	for _, m := range f.mobs {
+		if m.fake {
+			p.send(spawnFakeMob(m))
+			continue
+		}
 		p.send(spawnMob(m, false))
 		srv.giveMob(f, m)
 	}
@@ -430,6 +436,10 @@ func (srv *Server) showMobsAgain(p *Player) {
 		p.send(killMob(m.oid, 1))
 		if mine {
 			m.release()
+		}
+		if m.fake {
+			p.send(spawnFakeMob(m))
+			continue
 		}
 		p.send(spawnMob(m, false))
 		m.control(p.member, false)
@@ -457,7 +467,7 @@ func (srv *Server) releaseMobs(key fieldKey, m *member) {
 // anyone alive before the dead. A hidden game master controls none.
 // Port of server/life/Monster.java aggroUpdateController and getNextControllerCandidate.
 func (srv *Server) giveMob(f *field, m *mob) {
-	if m.controller != nil {
+	if m.controller != nil || m.fake {
 		return
 	}
 	var next *member
@@ -598,7 +608,7 @@ func writeMob(w *packet.Writer, m *mob, isNew bool) {
 		w.WriteByteInt(1)
 	}
 	w.WriteInt(m.id)
-	w.WriteZeroBytes(16) // no statuses
+	writeMobStatuses(w, m)
 	w.WritePos(packet.Point{X: m.at.X, Y: m.at.Y})
 	w.WriteByteInt(int(m.at.Stance))
 	w.WriteShort(int(m.at.Foothold))

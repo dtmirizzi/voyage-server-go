@@ -179,11 +179,5 @@ func (e *eventPlayer) Map() script.Map {
 	return ce.liveMap(fieldKey{e.s.world, e.s.channel, v.mapID, v.instance})
 }
 
-// WarpMap is the channel's map of that id.
-func (e *eventPlayer) WarpMap(mapID int32) script.Map {
-	ce := e.s.srv.eventsOf(e.s.world, e.s.channel)
-	if ce == nil {
-		return nil
-	}
-	return ce.ChannelMap(mapID)
-}
+// WarpMap is the map of that id for the player.
+func (e *eventPlayer) WarpMap(mapID int32) script.Map { return e.s.warpMap(nil, mapID) }

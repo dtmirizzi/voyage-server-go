@@ -68,6 +68,12 @@ type MapChanger interface {
 	InstanceMapRespawn()
 	// InstanceMapForceRespawn is MapleMap.java instanceMapForceRespawn.
 	InstanceMapForceRespawn()
+	// KillMonsters is MapleMap.java killMonster(int), or killMonsterWithDrops.
+	KillMonsters(mobID int32, withDrops bool)
+	// BroadcastShip and BroadcastEnemyShip are MapleMap.java broadcastShip and
+	// broadcastEnemyShip: a boat, or a Crimson Balrog's, comes to the dock or leaves.
+	BroadcastShip(docked bool)
+	BroadcastEnemyShip(docked bool)
 }
 
 // MobGenController is a Map whose mob spawn can be toggled.
@@ -237,14 +243,17 @@ func (m *Manager) mapHandle(where Map) handle {
 		// dropMessage calls broadcastStringMessage.
 		"dropMessage":            notice,
 		"broadcastStringMessage": notice,
-		"getPortal":              {func(name string) handle { return where.Portal(name).handle() }},
-		"getMonsters":            all(Monsters),
-		"countMonsters":          count(Monsters),
-		"countMonster":           {func(id int32) int32 { return countMonster(id, id) }, countMonster},
-		"getMonsterById":         byID(Monsters),
-		"getNPCById":             byID(NPCs),
-		"getReactors":            all(Reactors),
-		"getReactorById":         byID(Reactors),
+		"getPortal":              portalGetters(where),
+		"containsNPC": {func(id int32) bool {
+			return slices.ContainsFunc(where.Objects(NPCs), func(o MapObject) bool { return o.ID == id })
+		}},
+		"getMonsters":    all(Monsters),
+		"countMonsters":  count(Monsters),
+		"countMonster":   {func(id int32) int32 { return countMonster(id, id) }, countMonster},
+		"getMonsterById": byID(Monsters),
+		"getNPCById":     byID(NPCs),
+		"getReactors":    all(Reactors),
+		"getReactorById": byID(Reactors),
 		"getReactorByName": {func(name string) handle {
 			return object(Reactors, func(o MapObject) bool { return o.Name == name })
 		}},
@@ -288,6 +297,16 @@ func (m *Manager) mapHandle(where Map) handle {
 	}
 	h.extend(shipMethods(where))
 	return handle{mapRef{where}, h}
+}
+
+// portalGetters are the overloads of getPortal: by name, and, on a map that can find one
+// by its id, by id.
+func portalGetters(where Map) []any {
+	overloads := []any{func(name string) handle { return where.Portal(name).handle() }}
+	if host, ok := where.(interface{ PortalByID(id int32) *MapPortal }); ok {
+		overloads = append(overloads, func(id int32) handle { return host.PortalByID(id).handle() })
+	}
+	return overloads
 }
 
 // isCarnivalMap tells whether a map is the room of that number of a monster carnival: 3 for
@@ -387,6 +406,10 @@ func changerMethods(where Map, change MapChanger) methods {
 		}},
 		"instanceMapRespawn":      {change.InstanceMapRespawn},
 		"instanceMapForceRespawn": {change.InstanceMapForceRespawn},
+		"killMonster":             {func(id int32) { change.KillMonsters(id, false) }},
+		"killMonsterWithDrops":    {func(id int32) { change.KillMonsters(id, true) }},
+		"broadcastShip":           {change.BroadcastShip},
+		"broadcastEnemyShip":      {change.BroadcastEnemyShip},
 	}
 }
 
@@ -497,5 +520,7 @@ var mapNotPorted = []string{
 	"setAllowSpawnPointInBox", "spawnHorntailOnGroundBelow", "spawnItemDrop",
 	"killAllMonsters", "makeDisappearItemFromMap", "resetMapObjects",
 	"resetPQ", "setReactorState", "shuffleReactors", "spawnAllMonstersFromMapSpawnList",
-	"toggleDrops",
+	"toggleDrops", "allowSummonState", "killAllMonstersNotFriendly", "clearDrops", "resetReactors",
+	"getReactorsByIdRange", "instanceMapRespawn", "instanceMapForceRespawn", "killMonster",
+	"killMonsterWithDrops", "broadcastShip", "broadcastEnemyShip",
 }
