@@ -171,7 +171,7 @@ func (s *Server) Start(ctx context.Context) error {
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	s.log.Info("admin page on http://" + srv.Addr() + "/")
+	s.log.Info("admin page on http://" + srv.Addr + "/")
 	select {
 	case <-ctx.Done():
 		_ = srv.Close()
