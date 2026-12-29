@@ -177,6 +177,68 @@ func (g *game) IsAutoComplete(int16) bool             { return false }
 func (g *game) IsMedalQuest(int16) bool               { return g.medal }
 func (g *game) RaiseQuestMobCount(mobID int32)        { g.note("raiseMob %d", mobID) }
 
+// ---- Social interface stubs ----
+
+// HasMerchant implements script.Merchant.
+func (g *game) HasMerchant() bool {
+	g.note("hasMerchant")
+	return false
+}
+
+// HasMerchantItems implements script.Merchant.
+func (g *game) HasMerchantItems() bool {
+	g.note("hasMerchantItems")
+	return false
+}
+
+// ShowFredrick implements script.Merchant.
+func (g *game) ShowFredrick() {
+	g.note("showFredrick")
+}
+
+// LogLeaf implements script.LeafLogger.
+func (g *game) LogLeaf(prize string) {
+	g.note("logLeaf %s", prize)
+}
+
+// Alliance implements script.Allianced.
+func (g *game) Alliance() *Alliance {
+	return nil
+}
+
+// CanBeUsedAllianceName implements script.Allianced.
+func (g *game) CanBeUsedAllianceName(name string) bool {
+	g.note("canBeUsedAllianceName %s", name)
+	return true
+}
+
+// CreateAlliance implements script.Allianced.
+func (g *game) CreateAlliance(name string) *Alliance {
+	g.note("createAlliance %s", name)
+	return &Alliance{ID: 1, Name: name, Capacity: 5}
+}
+
+// DisbandAlliance implements script.Allianced.
+func (g *game) DisbandAlliance(allianceID int32) {
+	g.note("disbandAlliance %d", allianceID)
+}
+
+// UpgradeAlliance implements script.Allianced.
+func (g *game) UpgradeAlliance() {
+	g.note("upgradeAlliance")
+}
+
+// SendMarriageWishlist implements script.WeddingHost.
+func (g *game) SendMarriageWishlist(groom bool) {
+	g.note("sendMarriageWishlist %v", groom)
+}
+
+// CreateMarriageWishlist implements script.WeddingHost.
+func (g *game) CreateMarriageWishlist() bool {
+	g.note("createMarriageWishlist")
+	return true
+}
+
 // The packets below are spelled out from tools/PacketCreator.java, without net/packet.
 
 // enable is enableActions: STAT_CHANGED (0x1F), true, no stats.
