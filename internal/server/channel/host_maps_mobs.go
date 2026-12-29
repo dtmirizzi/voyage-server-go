@@ -312,10 +312,21 @@ func (srv *Server) refill(f *field, ready func(*spawnPoint) bool) {
 // that give a status without more are here, and only these two statuses, which scripts use.
 // Port of server/life/MobSkill.java applyEffect, server/life/Monster.java applyMonsterBuff
 // and client/status/MonsterStatus.java.
+// The guardians of the Monster Carnival use the others.
 var mobSkillStatus = map[int32]int32{
+	140: statusWeaponImmunity,
+	141: statusMagicImmunity,
+	150: 0x1,       // PAD gives WATK
+	151: 0x4,       // MAD gives MATK
+	152: 0x2,       // PDR gives WDEF
+	153: 0x8,       // MDR gives MDEF
+	154: 0x10,      // ACC
 	155: 0x20,      // EVA gives AVOID
+	156: 0x40,      // SPEED
 	157: 0x4000000, // SEAL_SKILL
 }
+
+const statusWeaponImmunity, statusMagicImmunity = 0x40000, 0x80000
 
 // mobStatus is a status that a monster has.
 type mobStatus struct {
@@ -380,21 +391,24 @@ func (l *liveMap) ApplyMobSkill(oid, skill, level int32) {
 		if m == nil {
 			return
 		}
-		gen := new(int)
-		status := mobStatus{bit, info.x, skill, level, gen}
-		m.statuses = append(slices.DeleteFunc(m.statuses, func(s mobStatus) bool { return s.bit == bit }), status)
-		slices.SortFunc(m.statuses, func(a, b mobStatus) int { return int(a.bit) - int(b.bit) }) // as the client reads them
-		srv.toField(f, mobStatusApplied(m.oid, status))
-		srv.after(info.duration, func() {
-			srv.mu.Lock()
-			defer srv.mu.Unlock()
-			i := slices.IndexFunc(m.statuses, func(s mobStatus) bool { return s.gen == gen })
-			if i < 0 || f.mob(m.oid) != m {
-				return
-			}
-			m.statuses = slices.Delete(m.statuses, i, i+1)
-			srv.toField(f, mobStatusGone(m.oid, bit))
-		})
+		srv.giveMobStatus(f, m, mobStatus{bit, info.x, skill, level, new(int)}, info.duration)
+	})
+}
+
+// giveMobStatus gives a monster a status for that long. srv.mu must be held.
+func (srv *Server) giveMobStatus(f *field, m *mob, status mobStatus, duration time.Duration) {
+	m.statuses = append(slices.DeleteFunc(m.statuses, func(s mobStatus) bool { return s.bit == status.bit }), status)
+	slices.SortFunc(m.statuses, func(a, b mobStatus) int { return int(a.bit) - int(b.bit) }) // as the client reads them
+	srv.toField(f, mobStatusApplied(m.oid, status))
+	srv.after(duration, func() {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		i := slices.IndexFunc(m.statuses, func(s mobStatus) bool { return s.gen == status.gen })
+		if i < 0 || f.mob(m.oid) != m {
+			return
+		}
+		m.statuses = slices.Delete(m.statuses, i, i+1)
+		srv.toField(f, mobStatusGone(m.oid, status.bit))
 	})
 }
 

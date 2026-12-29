@@ -695,6 +695,7 @@ func (i *interaction) extraPlayerMethods() methods {
 	}
 	if host, ok := p.(Contender); ok {
 		h["getTeam"], h["setChallenged"] = []any{host.Team}, []any{host.SetChallenged}
+		// An ArenaFighter has the match itself, see pqPlayerMethods, which comes after.
 		h["getAriantColiseum"] = []any{func() methods {
 			if !host.InColiseum() {
 				return nil
@@ -862,6 +863,7 @@ func (cm *Conversation) extraMethods() methods {
 			}
 		}}
 	}
+	h.extend(cm.pqMethods())
 	if names, ok := m.quests.(GameNames); ok {
 		h["itemExists"] = []any{func(id int32) bool { return itemExists(names, id) }}
 		h["getCosmeticItem"] = []any{func(id int32) int32 { return cosmeticItem(names, id) }}

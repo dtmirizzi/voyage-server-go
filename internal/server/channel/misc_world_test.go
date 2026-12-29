@@ -411,7 +411,7 @@ func TestCarnival(t *testing.T) {
 	p.change(t, 200, func(p *Player) { p.misc.carnival = &carnivalPlayer{match: match, team: 1, cp: 30, total: 40} })
 	p.says(t, buy(0, 1), refused("01"), nil)
 	p.says(t, buy(0, 9), refused("01"), nil)
-	p.says(t, buy(2, 0), refused("03"), nil)
+	p.says(t, buy(2, 0), refused("01"), nil) // fakeData knows no guardians
 
 	p.evan.send(buy(0, 0))
 	got, _ := p.evan.receiveAll(quietPeriod)

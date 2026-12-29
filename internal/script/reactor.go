@@ -155,7 +155,7 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 		}
 		return h
 	}
-	return i.methods().extend(notPorted(reactorNotPorted)).extend(methods{
+	rm := i.methods().extend(notPorted(reactorNotPorted)).extend(methods{
 		"hitReactor": {r.Hit},
 		"getReactor": {func() methods {
 			return methods{
@@ -225,6 +225,10 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 			}
 		}},
 	})
+	if guardian, ok := r.(GuardianReactor); ok {
+		rm["dispelAllMonsters"] = []any{guardian.DispelAllMonsters}
+	}
+	return rm
 }
 
 func pointAt(x, y int32) handle { return pointHandle(Point{x, y}) }

@@ -223,6 +223,12 @@ func (m *Manager) StartNPC(c *Client, npc, oid int32, script string) bool {
 	return m.startNPC(newConversation(m, c, npc, oid, script, false), "cm")
 }
 
+// StartNPCWithParty is StartNPC for a script whose start takes the members of a party, as
+// cpqchallenge's. Port of NPCScriptManager.java start(String, Client, int, List).
+func (m *Manager) StartNPCWithParty(c *Client, npc int32, script string, party []PartyMember) bool {
+	return m.startNPC(newConversation(m, c, npc, -1, script, false), "cm", m.members(party))
+}
+
 // StartItem opens the conversation of a scripted item, from item/<script>.js.
 // Port of NPCScriptManager.java start(Client, ScriptedItem, Character).
 func (m *Manager) StartItem(c *Client, npc int32, script string) bool {
@@ -230,7 +236,7 @@ func (m *Manager) StartItem(c *Client, npc int32, script string) bool {
 }
 
 // Java retries a missing start function as start(chr), which looks up the same name again.
-func (m *Manager) startNPC(cm *Conversation, global string) bool {
+func (m *Manager) startNPC(cm *Conversation, global string, args ...any) bool {
 	c := cm.client
 	m.DisposeNPC(c)
 	if !m.canClickNPC(c) {
@@ -261,7 +267,7 @@ func (m *Manager) startNPC(cm *Conversation, global string) bool {
 	}
 	m.setNPCSession(c, npcSession{cm: cm, runtime: rt})
 	m.setClickedNPC(c)
-	if _, err := rt.Invoke("start"); errors.Is(err, ErrNoFunction) {
+	if _, err := rt.Invoke("start", args...); errors.Is(err, ErrNoFunction) {
 		m.log.Error("NPC script has no start", "npc", cm.npc) // Java leaves it open as well
 	} else if err != nil {
 		m.failNPC(c, cm.npc, err)

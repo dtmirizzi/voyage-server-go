@@ -185,8 +185,11 @@ type npcTalk struct {
 	// Port of client/Character.java blockedPortals.
 	blockedPortals map[string]time.Time
 
-	dojoEnergy int32 // dojo energy (Mu Lung Dojo)
-	team       int32 // team (CPQ: 0 or 1)
+	dojoEnergy int32            // of the Mu Lung Dojo
+	entered    map[int32]string // the script seen on each map, see ScriptMemory
+	festival   int32            // points of the Monster Carnival
+	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
+	pyramid    *pyramid         // the party quest of Nett's pyramid that was last entered
 
 	// cash caches the account's cash balances for script access.
 	cash *cashInfo

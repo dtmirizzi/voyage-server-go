@@ -125,6 +125,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		})
 	}
 	s.srv.mu.Unlock()
+	s.gainDojoEnergy(dojoEnergyHurt)
 	return nil
 }
 
@@ -185,6 +186,10 @@ func (s *session) onPlayerDead() {
 
 	// Publish dead=true in member.now so mob controller handoff skips this player.
 	me.publishPosition()
+
+	if s.carnivalDeath() { // nothing else is lost there
+		return
+	}
 
 	s.cancelAllBuffs() // debuffs and chairs are not ported
 	if in := s.eventInstance(); in != nil {

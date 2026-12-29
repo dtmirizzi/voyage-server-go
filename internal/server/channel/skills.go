@@ -401,6 +401,13 @@ func (s *session) handleSpecialMove(p *packet.Reader) error {
 	claimed := int32(p.ReadSignedByte())
 	skill, _ := me.Char.Skills.Get(id)
 	level := int32(skill.Level)
+	if kind := id % 10000000; kind >= skillSecretFirst && kind <= skillSecondLast {
+		if s.npcTalk().dojoEnergy < dojoEnergyFull {
+			return nil
+		}
+		level = 1
+		s.useDojoEnergy()
+	}
 	effect, ok := s.srv.data.SkillEffect(id, level)
 	if level == 0 || level != claimed || !ok {
 		return nil // Java answers neither this nor a skill that is cooling

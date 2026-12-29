@@ -604,6 +604,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		return
 	}
 	s.eventLeft(state != database.NotLoggedIn)
+	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
 	s.player = nil
@@ -626,6 +627,17 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		s.srv.leaveDungeon(p, p.field())
 		s.srv.tellBuddies(p, -1)
 	}()
+	if state == database.NotLoggedIn && isDojo(p.Map.ID()) {
+		s.srv.freeDojoIfEmpty(channelKey{p.world, p.channel}, p.Map.ID())
+	}
+	if state == database.NotLoggedIn { // not for a change of channel
+		s.srv.pq.dismiss(p.Char.ID)
+		if in := p.misc.carnival; in != nil && in.match != nil {
+			s.srv.carnivalLeft(in.match, p.Char.ID)
+		}
+	}
+	s.srv.pq.setLobbyTimer(p.Char.ID, nil)
+	s.srv.pq.setChallenged(p.Char.ID, false)
 	s.ch.RemovePlayer()
 	// before the account is logged out: the next login must find what is saved here
 	if err := s.srv.saveLast(ctx, p); err != nil {

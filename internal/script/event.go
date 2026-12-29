@@ -882,7 +882,7 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 	getMap := []any{func(id int32) handle { return m.mapHandle(in.Map(id)) }}
 	return handle{eventRef{in}, notPorted(eventNotPorted).extend(m.eventLiveMethods(in)).extend(methods{
 		"getMonster": {func(id int32) handle {
-			return handle{mobRef{id}, methods{"getId": {func() int32 { return id }}}}
+			return handle{mobRef{id: id}, methods{"getId": {func() int32 { return id }}}}
 		}},
 		"getName":        {in.Name},
 		"getEm":          {func() handle { return m.managerHandle(in.em) }},

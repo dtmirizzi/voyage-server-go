@@ -397,6 +397,7 @@ func (s *session) eventLeft(away bool) {
 // expelled, or breaks it up as its leader.
 // Port of the event calls in net/server/world/Party.java leaveParty and expelFromParty.
 func (s *session) eventPartyLeft(disbanded bool) {
+	s.pqPartyLeft()
 	in := s.eventInstance()
 	if in == nil {
 		return

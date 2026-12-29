@@ -13,9 +13,8 @@ import (
 // The Monster Carnival: two teams earn points (CP) by killing monsters, and spend them on
 // monsters for the other side.
 //
-// This is only what goes on in one. Nothing starts a carnival yet, as that takes parties
-// and the scripts of its lobby: whatever does has to give each player a carnivalPlayer.
-// Neither are there debuffs, which the second tab gives, nor guardians, which are reactors.
+// This is what goes on in one, see host_carnival.go for how one starts and ends. Not ported:
+// the debuffs that the second tab gives, which are diseases.
 //
 // Port of server/partyquest/MonsterCarnival.java and
 // net/server/channel/handlers/MonsterCarnivalHandler.java.
@@ -23,7 +22,25 @@ import (
 // carnival is what a match's players share. Server.mu guards it.
 type carnival struct {
 	teams [2]carnivalTeam // red and blue
+
+	// Of a match that a challenge started, see host_carnival.go.
+	cpq2    bool
+	where   channelKey
+	mapID   int32
+	room    int32
+	rules   *gamemap.Carnival
+	members [2][]int32 // as they were at the start
+	ends    time.Time
+	timeup  [2]int32 // the total points, 10 seconds before the end
+	timers  []*time.Timer
+	over    bool
+
+	// The guardians, see host_guardians.go.
+	buffs [2][]int32   // the numbers of the guardians that stand
+	taken map[int]bool // the places that a guardian has had
 }
+
+func (c *carnival) key() fieldKey { return fieldKey{c.where.world, c.where.channel, c.mapID, 0} }
 
 type carnivalTeam struct {
 	cp, total int32
@@ -76,9 +93,40 @@ func (s *session) handleCarnival(p *packet.Reader) {
 		}
 		s.send(chat.EnableActions())
 		s.gainCP(-int32(wanted.Cost))
-	case carnivalDebuffs, carnivalGuardians:
+	case carnivalDebuffs: // not ported: they give diseases, which nothing has
 		refuse(carnivalNoRoom)
 		return
+	case carnivalGuardians:
+		var kind guardianKind
+		known := false
+		if d, ok := s.srv.data.(guardianData); ok {
+			kind, known = d.guardian(int32(n))
+		}
+		if !known || in.cp < kind.cost {
+			refuse(carnivalTooPoor)
+			return
+		}
+		if in.match.rules != nil {
+			s.srv.mu.Lock()
+			f := s.srv.fields[me.field()]
+			room := f != nil && in.match.hasGuardianRoom(f, in.team)
+			s.srv.mu.Unlock()
+			if !room {
+				refuse(carnivalLimit)
+				return
+			}
+		}
+		switch s.spawnGuardian(in.match, in.team, int32(n), kind) {
+		case guardianStands:
+			refuse(carnivalGuardianThere)
+			return
+		case guardianSpawned:
+		default:
+			refuse(carnivalNoRoom)
+			return
+		}
+		s.send(chat.EnableActions())
+		s.gainCP(-kind.cost)
 	default:
 		return
 	}
@@ -134,6 +182,9 @@ const carnivalRespawn = time.Second
 // Port of client/Character.java gainCP.
 func (s *session) gainCP(n int32) {
 	in := s.player.misc.carnival
+	if in == nil {
+		return // the match is over
+	}
 	in.cp += n
 	in.total = max(in.total+max(n, 0), in.cp)
 	w := packet.NewOpcodeWriter(opcodes.Send_MONSTER_CARNIVAL_OBTAINED_CP)

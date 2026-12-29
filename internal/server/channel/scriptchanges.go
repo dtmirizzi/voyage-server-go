@@ -524,47 +524,6 @@ func (t *npcTalk) partyGuildMasters() []int32 {
 	return guildMasters
 }
 
-// DivideTeams sets the player's team. Port of NPCConversationManager.java divideTeams.
-func (t *npcTalk) DivideTeams() {
-	// Without an event instance, set team 0.
-	t.team = 0
-}
-
-// DojoEnergy sends the dojo energy packet.
-// Port of AbstractPlayerInteraction.java dojoEnergy.
-func (t *npcTalk) DojoEnergy() {
-	t.s.send(dojoEnergyPacket(t.dojoEnergy))
-}
-
-// ResetDojoEnergy sets the player's dojo energy to 0.
-// Port of AbstractPlayerInteraction.java resetDojoEnergy.
-func (t *npcTalk) ResetDojoEnergy() {
-	t.dojoEnergy = 0
-}
-
-// ResetPartyDojoEnergy resets dojo energy for all party members on the same map.
-// Port of AbstractPlayerInteraction.java resetPartyDojoEnergy.
-func (t *npcTalk) ResetPartyDojoEnergy() {
-	t.dojoEnergy = 0
-	t.s.srv.mu.Lock()
-	defer t.s.srv.mu.Unlock()
-	for _, m := range t.s.srv.players {
-		if m.world == t.p.world && m.channel == t.p.channel && m.now.Load().mapID == t.p.Map.ID() {
-			if m.id != t.p.Char.ID {
-				if talk := m.session.npc; talk != nil {
-					talk.dojoEnergy = 0
-				}
-			}
-		}
-	}
-}
-
-// SpawnMonster spawns a monster on the player's map.
-// Port of AbstractPlayerInteraction.java spawnMonster.
-func (t *npcTalk) SpawnMonster(id, x, y int32) {
-	// Monster spawning is not ported yet.
-}
-
 // SpawnNPC spawns an NPC on the player's map.
 // Port of AbstractPlayerInteraction.java spawnNpc.
 func (t *npcTalk) SpawnNPC(id, x, y int32) {

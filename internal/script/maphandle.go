@@ -299,6 +299,9 @@ func (m *Manager) mapHandle(where Map) handle {
 		h.extend(changerMethods(where, change))
 	}
 	h.extend(shipMethods(where))
+	if dojo, ok := where.(DojoArena); ok {
+		h["spawnDojoMonster"] = []any{func(mob mobRef) { dojo.SpawnDojoMonster(mob.id, mob.boss == nil || *mob.boss) }}
+	}
 	return handle{mapRef{where}, h}
 }
 
@@ -515,7 +518,10 @@ func (i *interaction) mapMethods() methods {
 // first two take objects that scripts can only make with Java classes, but for an overload
 // of the second.
 // mobRef is the parameter of methods that take a Monster that is on no map yet.
-type mobRef struct{ id int32 }
+type mobRef struct {
+	id   int32
+	boss *bool // what setBoss said, nil if it said nothing
+}
 
 var mapNotPorted = []string{
 	"broadcastMessage", "spawnMonsterOnGroundBelow",

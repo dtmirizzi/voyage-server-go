@@ -59,7 +59,7 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 		if m == nil {
 			continue // someone else was faster
 		}
-		damage := t.total()
+		damage := dojoDamage(a.skill, m, t)
 		total += int64(damage)
 		srv.provoke(f, m, p.member, damage)
 		hit(m.info.HP, total)
@@ -118,6 +118,9 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 		}
 	})
 	rewards := srv.rewardsFor(f, m, p)
+	if cp := m.info.CP; cp > 0 && isCPQMap(f.key.mapID) {
+		rewards = append(rewards, reward{after: func() { p.session.gainCP(cp) }})
+	}
 	if hear := srv.eventMonsterGone(f, m, p); hear != nil {
 		rewards = append(rewards, reward{after: hear})
 	}
