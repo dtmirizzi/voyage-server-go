@@ -1,10 +1,15 @@
 package channel
 
 import (
-	"sort"
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
+	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
@@ -28,32 +33,38 @@ var (
 // Party returns the player's party, or nil.
 // Port of client/Character.java getParty.
 func (t *npcTalk) Party() *script.Party {
-	hub := t.s.srv.social()
+	return t.s.srv.scriptParty(t.p.Char.ID, t.p.world, t.p.channel, t.s.clientOf)
+}
+
+// scriptParty is the party of a character as a script has it. The members that are on the
+// channel have the client that client gives, on whose goroutine this has to be called.
+// Port of net/server/world/PartyCharacter.java getPlayer.
+func (srv *Server) scriptParty(charID int32, world, channel int, client func(*member) *script.Client) *script.Party {
+	hub := srv.social()
 	hub.mu.Lock()
-	pid := hub.partyByChar[t.p.Char.ID]
-	party := hub.parties[pid]
+	party := hub.parties[hub.partyByChar[charID]]
 	if party == nil {
 		hub.mu.Unlock()
 		return nil
 	}
-	p := &script.Party{
-		ID:       party.id,
-		LeaderID: party.leaderID,
-		Members:  make([]script.PartyMember, len(party.members)),
-	}
+	out := &script.Party{ID: party.id, LeaderID: party.leaderID, Members: make([]script.PartyMember, len(party.members))}
 	for i, m := range party.members {
-		p.Members[i] = script.PartyMember{
-			ID:      m.id,
-			Level:   m.level,
-			JobID:   m.job,
-			MapID:   m.mapID,
-			Channel: int32(m.channel),
-			Name:    m.name,
-			Online:  m.online,
-		}
+		out.Members[i] = script.PartyMember{ID: m.id, Level: m.level, JobID: m.job, MapID: m.mapID,
+			Channel: int32(m.channel), Name: m.name, Online: m.online}
 	}
 	hub.mu.Unlock()
-	return p
+	for i := range out.Members {
+		one := &out.Members[i]
+		online, view := srv.findOnlineByID(world, one.ID)
+		if !one.Online || online == nil {
+			continue
+		}
+		one.MapID = view.mapID // the party hears of maps late
+		if online.channel == channel {
+			one.Client = client(online)
+		}
+	}
+	return out
 }
 
 // ---- Guilded ----
@@ -63,28 +74,46 @@ func (t *npcTalk) Party() *script.Party {
 func (t *npcTalk) Guild() *script.Guild {
 	hub := t.s.srv.social()
 	hub.mu.Lock()
-	gid := hub.guildByChar[t.p.Char.ID]
-	g := hub.guilds[gid]
+	defer hub.mu.Unlock()
+	g := hub.guilds[hub.guildByChar[t.p.Char.ID]]
 	if g == nil {
-		hub.mu.Unlock()
 		return nil
 	}
-	out := &script.Guild{
-		ID:         g.id,
-		Capacity:   g.capacity,
-		AllianceID: g.allianceID,
-		GainGP: func(points int32) {
-			hub2 := t.s.srv.social()
-			hub2.mu.Lock()
-			defer hub2.mu.Unlock()
-			g2 := hub2.guilds[hub2.guildByChar[t.p.Char.ID]]
-			if g2 != nil {
-				g2.gp += points
-			}
-		},
+	id := g.id
+	return &script.Guild{ID: id, Capacity: g.capacity, AllianceID: g.allianceID,
+		GainGP: func(points int32) { t.gainGP(id, points) }}
+}
+
+// gainGP gives a guild points. Port of net/server/guild/Guild.java gainGP.
+func (t *npcTalk) gainGP(guildID, points int32) {
+	t.changing()
+	srv := t.s.srv
+	hub := srv.social()
+	hub.mu.Lock()
+	g := hub.guilds[guildID]
+	if g == nil {
+		hub.mu.Unlock()
+		return
 	}
+	g.gp += points
+	gp, members := g.gp, g.memberIDs()
 	hub.mu.Unlock()
-	return out
+	if db := srv.socialDB(); db != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+		defer cancel()
+		if _, err := db.sql.ExecContext(ctx, "UPDATE guilds SET GP = ? WHERE guildid = ?", gp, guildID); err != nil {
+			t.s.log.Error("could not save guild points", "guild", guildID, "err", err)
+		}
+	}
+	update := packet.NewOpcodeWriter(opcodes.Send_GUILD_OPERATION)
+	update.WriteByteInt(0x48)
+	update.WriteInt(guildID)
+	update.WriteInt(gp)
+	srv.broadcastToIDs(t.p.world, members, 0, update)
+	gained := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO) // getGPMessage
+	gained.WriteByteInt(6)
+	gained.WriteInt(points)
+	srv.broadcastToIDs(t.p.world, members, 0, gained)
 }
 
 // GuildRank returns the player's rank in their guild: 1 for master, 2 for jr master, 3-5 for member.
@@ -93,50 +122,66 @@ func (t *npcTalk) GuildRank() int32 {
 	return t.p.Char.GuildRank
 }
 
+// guildRanking reads the guilds with the most points from the database.
+func (d *DB) guildRanking(ctx context.Context) (all []script.GuildRanking, err error) {
+	rows, err := d.sql.QueryContext(ctx,
+		"SELECT name, GP, logoBG, logoBGColor, logo, logoColor FROM guilds ORDER BY GP DESC LIMIT 50")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var g script.GuildRanking
+		if err := rows.Scan(&g.Name, &g.GP, &g.LogoBG, &g.LogoBGColor, &g.Logo, &g.LogoColor); err != nil {
+			return nil, err
+		}
+		all = append(all, g)
+	}
+	return all, rows.Err()
+}
+
 // GuildRanks returns the 50 guilds with the most points, best first.
-// Port of NPCConversationManager.java displayGuildRanks.
+// Port of net/server/guild/Guild.java displayGuildRanks. Without a database they are those
+// that the server knows of.
 func (t *npcTalk) GuildRanks() []script.GuildRanking {
+	if db := t.s.srv.socialDB(); db != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+		defer cancel()
+		all, err := db.guildRanking(ctx)
+		if err != nil {
+			panic(fmt.Sprintf("could not rank the guilds: %v", err))
+		}
+		return all
+	}
 	hub := t.s.srv.social()
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
-
-	type entry struct {
-		name string
-		gp   int32
-		logo int32
-		c    int32
-		bg   int32
-		bgc  int32
-	}
-	var entries []entry
+	var all []script.GuildRanking
 	for _, g := range hub.guilds {
-		entries = append(entries, entry{
-			name: g.name,
-			gp:   g.gp,
-			logo: int32(g.logo),
-			c:    int32(g.logoColor),
-			bg:   int32(g.logoBG),
-			bgc:  int32(g.logoBGColor),
-		})
+		all = append(all, script.GuildRanking{Name: g.name, GP: g.gp, Logo: int32(g.logo),
+			LogoColor: int32(g.logoColor), LogoBG: int32(g.logoBG), LogoBGColor: int32(g.logoBGColor)})
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].gp > entries[j].gp
+	slices.SortFunc(all, func(a, b script.GuildRanking) int {
+		return cmp.Or(cmp.Compare(b.GP, a.GP), cmp.Compare(a.Name, b.Name))
 	})
-	if len(entries) > 50 {
-		entries = entries[:50]
+	return all[:min(len(all), 50)]
+}
+
+// ---- GuildMessenger ----
+
+// GuildMessage sends a notice to the player's guild.
+// Port of scripting/AbstractPlayerInteraction.java guildMessage.
+func (t *npcTalk) GuildMessage(kind int32, message string) {
+	hub := t.s.srv.social()
+	hub.mu.Lock()
+	g := hub.guilds[hub.guildByChar[t.p.Char.ID]]
+	if g == nil {
+		hub.mu.Unlock()
+		return
 	}
-	out := make([]script.GuildRanking, len(entries))
-	for i, e := range entries {
-		out[i] = script.GuildRanking{
-			Name:        e.name,
-			GP:          e.gp,
-			Logo:        e.logo,
-			LogoColor:   e.c,
-			LogoBG:      e.bg,
-			LogoBGColor: e.bgc,
-		}
-	}
-	return out
+	ids := g.memberIDs()
+	hub.mu.Unlock()
+	t.s.srv.broadcastToIDs(t.p.world, ids, 0, chat.ServerNotice(chat.NoticeType(kind), message))
 }
 
 // ---- Friendly ----
@@ -147,11 +192,17 @@ func (t *npcTalk) BuddyCapacity() int32 {
 	return t.p.Char.BuddyCapacity
 }
 
-// SetBuddyCapacity sets the player's buddy list capacity and marks the player unsaved.
-// Port of client/Character.java setBuddyCapacity.
-func (t *npcTalk) SetBuddyCapacity(cap int32) {
-	t.p.Char.BuddyCapacity = cap
+// SetBuddyCapacity sets the player's buddy list capacity and tells the client.
+// Port of client/Character.java setBuddyCapacity and PacketCreator.java
+// updateBuddyCapacity.
+func (t *npcTalk) SetBuddyCapacity(capacity int32) {
+	t.changing()
+	t.p.Char.BuddyCapacity = capacity
 	t.p.unsaved = true
+	w := packet.NewOpcodeWriter(opcodes.Send_BUDDYLIST)
+	w.WriteByteInt(0x15)
+	w.WriteByteInt(int(capacity))
+	t.s.send(w)
 }
 
 // ---- Relative ----
@@ -159,10 +210,10 @@ func (t *npcTalk) SetBuddyCapacity(cap int32) {
 // Married returns whether the player is married.
 // Port of client/Character.java isMarried.
 func (t *npcTalk) Married() bool {
-	return t.p.Char.MarriageItemID > 0 && t.p.Char.PartnerID > 0
+	return t.p.MarriageRing != nil && t.p.Char.PartnerID > 0
 }
 
-// PartnerID returns the player's spouse's character id, or 0.
+// PartnerID returns the character id of the player's spouse or fiancee, or -1.
 // Port of client/Character.java getPartnerId.
 func (t *npcTalk) PartnerID() int32 {
 	return t.p.Char.PartnerID
@@ -173,118 +224,44 @@ func (t *npcTalk) PartnerID() int32 {
 func (t *npcTalk) FamilyJuniors() (n int32, inFamily bool) {
 	hub := t.s.srv.social()
 	hub.mu.Lock()
+	defer hub.mu.Unlock()
 	entry := hub.familyByChar[t.p.Char.ID]
 	if entry == nil {
-		hub.mu.Unlock()
 		return 0, false
 	}
-	n = int32(entry.juniorCount())
-	hub.mu.Unlock()
-	return n, true
+	return int32(entry.juniorCount()), true
+}
+
+// giftKeeper has the wedding gifts that characters have not collected.
+type giftKeeper interface {
+	MarriageGifts(ctx context.Context, characterID int32) ([]*character.Item, error)
+}
+
+// MarriageGifts is server/life/Marriage.java loadGiftItemsFromDb.
+func (d *DB) MarriageGifts(ctx context.Context, characterID int32) ([]*character.Item, error) {
+	return loadStoreItems(ctx, d.sql, character.StoreMarriageGifts, characterID)
 }
 
 // UnclaimedGifts returns the wedding gifts that wait for the player.
-// Port of the Marriage gifts collection. Gifts are loaded from the database.
-func (t *npcTalk) UnclaimedGifts() []script.ItemStack {
-	return nil
+// Port of scripting/AbstractPlayerInteraction.java getUnclaimedMarriageGifts.
+func (t *npcTalk) UnclaimedGifts() []*character.Item {
+	store, ok := t.s.srv.store.(giftKeeper)
+	if !ok {
+		panic("there is nowhere that wedding gifts are kept")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	gifts, err := store.MarriageGifts(ctx, t.p.Char.ID)
+	if err != nil {
+		panic(fmt.Sprintf("could not load the wedding gifts of %d: %v", t.p.Char.ID, err))
+	}
+	return gifts
 }
 
-// ---- RingBearer ----
-
-// GiveMarriageRings gives marriage rings to both the player and their partner.
-// Port of RingActionHandler.java giveMarriageRings.
-func (t *npcTalk) GiveMarriageRings(partner *script.Client, ringID int32) {
-	book := t.s.srv.book()
-	eq := book.newEquip(ringID)
-	if eq == nil || eq.Equip == nil {
-		return
-	}
-	inv := t.p.Char.Inventory(character.InventoryEquip)
-	if inv != nil {
-		_ = inv.AddItem(eq)
-		t.p.unsaved = true
-	}
-	if partner != nil && partner.Player != nil {
-		if pnpc, ok := partner.Player.(*npcTalk); ok {
-			eq2 := book.newEquip(ringID)
-			if eq2 != nil && eq2.Equip != nil {
-				pnpc.p.Char.Inventory(character.InventoryEquip).AddItem(eq2)
-				pnpc.p.unsaved = true
-			}
-		}
-	}
-}
-
-// BreakMarriageRing breaks a marriage ring or engagement token by item ID.
-// Port of RingActionHandler.java breakMarriageRing.
-func (t *npcTalk) BreakMarriageRing(ringItemID int32) {
-	weddingRing := ringItemID/10 == 111280
-	weddingToken := ringItemID/10000 == 403
-
-	if weddingRing && t.p.Char.PartnerID > 0 {
-		t.breakMarriage()
-	} else if weddingToken && t.p.Char.PartnerID > 0 {
-		t.breakEngagement()
-	}
-}
-
-// breakMarriage ends a marriage. Port of RingActionHandler.breakMarriage.
-func (t *npcTalk) breakMarriage() {
-	partnerID := t.p.Char.PartnerID
-	if partnerID <= 0 {
-		return
-	}
-	partner := t.s.srv.player(t.p.world, partnerID)
-	if partner != nil {
-		partner.send(chat.ServerNotice(chat.NoticePinkText, t.p.Char.Name+" has decided to break up the marriage."))
-		partner.send(partnerMoved(0, 0))
-		if pp := partner.session.player; pp != nil {
-			pp.Char.PartnerID = -1
-			pp.Char.MarriageItemID = -1
-			pp.MarriageRing = nil
-		}
-	}
-	t.tell(chat.NoticePinkText, "You have successfully broken the marriage with "+t.charNameByID(partnerID)+".")
-	t.s.send(partnerMoved(0, 0))
-	t.p.Char.PartnerID = -1
-	t.p.Char.MarriageItemID = -1
-	t.p.MarriageRing = nil
-}
-
-// breakEngagement ends an engagement. Port of RingActionHandler.breakEngagement.
-func (t *npcTalk) breakEngagement() {
-	partnerID := t.p.Char.PartnerID
-	marriageItemID := t.p.Char.MarriageItemID
-	if partnerID <= 0 {
-		return
-	}
-	partner := t.s.srv.player(t.p.world, partnerID)
-	if partner != nil {
-		partner.send(chat.ServerNotice(chat.NoticePinkText, t.p.Char.Name+" has decided to break up the engagement."))
-		partner.send(partnerMoved(0, 0))
-		if pp := partner.session.player; pp != nil {
-			pp.Char.PartnerID = -1
-			pp.Char.MarriageItemID = -1
-		}
-	}
-	if marriageItemID > 0 {
-		inv := t.p.Char.Inventory(character.InventoryEtc)
-		if it := inv.FindByID(marriageItemID); it != nil {
-			_ = inv.RemoveItem(it.Position, 1, false)
-		}
-	}
-	t.tell(chat.NoticePinkText, "You have successfully broken the engagement with "+t.charNameByID(partnerID)+".")
-	t.s.send(partnerMoved(0, 0))
-	t.p.Char.PartnerID = -1
-	t.p.Char.MarriageItemID = -1
-}
-
-// charNameByID returns a character's name by id, or "?" if unknown.
-func (t *npcTalk) charNameByID(id int32) string {
-	if m := t.s.srv.player(t.p.world, id); m != nil {
-		return m.name
-	}
-	return "?"
+// SendMarriageGifts shows the player wedding gifts.
+// Port of NPCConversationManager.java sendMarriageGifts.
+func (t *npcTalk) SendMarriageGifts(gifts []*character.Item) {
+	t.s.send(t.s.srv.weddingResult(t.p, giftsOfWishlist, nil, gifts))
 }
 
 // ---- PartySeeker ----
@@ -305,99 +282,39 @@ func (t *npcTalk) SetPartySearch(on bool) {
 // ---- LetterKeeper ----
 
 // Letters returns the player's data string, used as letters/marks by scripts (e.g. "JB3" for JQ).
-// Port of client/Character.java getDataString / getPartyQuestItem.
+// Port of client/Character.java getDataString.
 func (t *npcTalk) Letters() string {
 	return t.p.Char.DataString
 }
 
 // SetLetters sets the player's data string.
-// Port of client/Character.java setDataString / setPartyQuestItemObtained.
+// Port of client/Character.java setDataString.
 func (t *npcTalk) SetLetters(s string) {
+	t.changing()
 	t.p.Char.DataString = s
 	t.p.unsaved = true
 }
 
-// ---- GuildMessage (script method) ----
+// ---- CharacterLookup ----
 
-// GuildMessage sends a message to the player's guild.
-// Port of AbstractPlayerInteraction.java guildMessage.
-func (t *npcTalk) GuildMessage(message string) {
-	hub := t.s.srv.social()
-	hub.mu.Lock()
-	gid := hub.guildByChar[t.p.Char.ID]
-	g := hub.guilds[gid]
-	if g == nil {
-		hub.mu.Unlock()
-		return
+// onChannel is a player of the script player's channel, as the script has it, or nil.
+func (t *npcTalk) onChannel(m *member) *script.Client {
+	if m == nil || m.channel != t.p.channel {
+		return nil
 	}
-	ids := g.memberIDs()
-	hub.mu.Unlock()
-	// Send a server notice to all online guild members.
-	w := chat.ServerNotice(chat.NoticeBlue, message)
-	t.s.srv.broadcastToIDs(t.p.world, ids, 0, w)
+	return t.s.clientOf(m)
 }
 
-// ---- GetChrById / GetMapleCharacter (script methods) ----
-
-// GetChrById finds an online player by their character ID.
+// GetClientByID returns the character of the channel with that id, or nil.
 // Port of NPCConversationManager.java getChrById.
-func (t *npcTalk) GetChrById(id int32) *Player {
-	m, _ := t.s.srv.findOnlineByID(t.p.world, id)
-	if m != nil && m.session != nil {
-		return m.session.player
-	}
-	return nil
-}
-
-// GetMapleCharacter finds an online player by their name.
-// Port of NPCConversationManager.java getMapleCharacter.
-func (t *npcTalk) GetMapleCharacter(name string) *Player {
-	m, _ := t.s.srv.findOnlineByName(t.p.world, name)
-	if m != nil && m.session != nil {
-		return m.session.player
-	}
-	return nil
-}
-
-// GetClientByID returns a script.Client for a character by ID, for script lookups.
-// Port of NPCConversationManager.java getChrById (script binding).
 func (t *npcTalk) GetClientByID(id int32) *script.Client {
 	m, _ := t.s.srv.findOnlineByID(t.p.world, id)
-	if m != nil {
-		return m.session.npcTalk().client
-	}
-	return nil
+	return t.onChannel(m)
 }
 
-// GetClientByName returns a script.Client for a character by name, for script lookups.
-// Port of NPCConversationManager.java getMapleCharacter (script binding).
+// GetClientByName returns the character of the channel with that name, or nil.
+// Port of NPCConversationManager.java getMapleCharacter.
 func (t *npcTalk) GetClientByName(name string) *script.Client {
 	m, _ := t.s.srv.findOnlineByName(t.p.world, name)
-	if m != nil {
-		return m.session.npcTalk().client
-	}
-	return nil
-}
-
-// SendMarriageGifts sends a wedding gift result packet with the given items.
-// Port of NPCConversationManager.java sendMarriageGifts.
-func (t *npcTalk) SendMarriageGifts(items []script.ItemStack) {
-	hub := misc2Of(t.s.srv)
-	key := channelKey{t.p.world, t.p.channel}
-	hub.mu.Lock()
-	wed := hub.weddings[key]
-	if wed == nil {
-		hub.mu.Unlock()
-		return
-	}
-	gifts := make([]*character.Item, len(items))
-	for i, it := range items {
-		gifts[i] = character.NewItem(it.ID, 0, it.Quantity)
-	}
-	// Clone wishes for the packet display.
-	wishes := make([]string, len(wed.wishes[0]))
-	copy(wishes, wed.wishes[0])
-	hub.mu.Unlock()
-
-	t.s.send(t.s.srv.weddingResult(t.p, 0x0A, wishes, gifts))
+	return t.onChannel(m)
 }

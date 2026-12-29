@@ -1,97 +1,96 @@
 package channel
 
 import (
+	"context"
+	"database/sql"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // Compile-time assertions that npcTalk implements the host interfaces.
 var (
-	_ script.JobChanger    = (*npcTalk)(nil)
-	_ script.Skiller       = (*npcTalk)(nil)
-	_ script.PetOwner      = (*npcTalk)(nil)
-	_ script.Rider         = (*npcTalk)(nil)
-	_ script.Patient       = (*npcTalk)(nil)
-	_ script.BuffHost      = (*npcTalk)(nil)
-	_ script.SlotRemover   = (*npcTalk)(nil)
-	_ script.InventoryHost = (*npcTalk)(nil)
+	_ script.JobChanger     = (*npcTalk)(nil)
+	_ script.Skiller        = (*npcTalk)(nil)
+	_ script.PetOwner       = (*npcTalk)(nil)
+	_ script.Rider          = (*npcTalk)(nil)
+	_ script.Patient        = (*npcTalk)(nil)
+	_ script.BuffHost       = (*npcTalk)(nil)
+	_ script.SlotRemover    = (*npcTalk)(nil)
+	_ script.InventoryHost  = (*npcTalk)(nil)
+	_ script.EquipGiver     = (*npcTalk)(nil)
+	_ script.MasteryStudent = (*npcTalk)(nil)
 )
 
 // ---- JobChanger ----
 
+// jobChangeShow is how long the others wait for the new job's effect.
+const jobChangeShow = 777 * time.Millisecond
+
+// foreignJobChange is the effect of SHOW_FOREIGN_EFFECT for a job change.
+const foreignJobChange = 8
+
 // ChangeJob changes the player's job. Port of client/Character.java changeJob.
+// Not ported with it: canceling a ridden dragon's MONSTER_RIDING buff (Go has no mounts
+// as buffs), and CustomJobs.grantSkills (Go has no custom skills).
 func (t *npcTalk) ChangeJob(id int32) {
 	t.changing()
 	newJob, ok := character.JobByID(id)
 	if !ok {
 		return
 	}
-	c := t.p.Char
+	s, me := t.s, t.p
+	srv, c := s.srv, me.Char
+	hadDragon := c.Job.HasSPTable() && c.Job != evanBeginner
 	c.Job = newJob
 
-	// SP gain. Port of the spGain logic in Character.java changeJob.
 	spGain := int32(1)
-	if newJob.HasSPTable() {
+	if newJob.HasSPTable() || newJob%10 == 2 {
 		spGain += 2
-	} else {
-		if newJob%10 == 2 {
-			spGain += 2
-		}
 	}
-	if spGain > 0 {
-		c.RemainingSP[newJob.SkillBook()] += spGain
-	}
+	c.RemainingSP[newJob.SkillBook()] += spGain
 
-	// AP gain. Port of the AP awards in Character.java changeJob.
 	if newJob%100 >= 1 {
 		if newJob.IsCygnus() {
 			c.RemainingAP += 7
 		} else if newJob%10 >= 1 {
 			c.RemainingAP += 5
 		}
-	} else {
-		if newJob%1000 >= 1 {
-			c.RemainingAP += 4
-		}
 	}
 
-	// HP/MP gain. Port of the addhp/addmp logic in Character.java changeJob.
-	addhp, addmp := int32(0), int32(0)
-	job_ := newJob % 1000
-	if job_ == 100 { // 1st warrior
-		addhp += t.s.srv.random(250-200) + 200
-	} else if job_ == 200 { // 1st mage
-		addmp += t.s.srv.random(150-100) + 100
-	} else if job_%100 == 0 { // 1st others
-		addhp += t.s.srv.random(150-100) + 100
-		addmp += t.s.srv.random(50-25) + 25
-	} else if job_ > 0 && job_ < 200 { // 2nd~4th warrior
-		addhp += t.s.srv.random(350-300) + 300
-	} else if job_ < 300 { // 2nd~4th mage
-		addmp += t.s.srv.random(500-450) + 450
-	} else if job_ > 0 { // 2nd~4th others
-		addhp += t.s.srv.random(350-300) + 300
-		addmp += t.s.srv.random(200-150) + 150
-	}
-
-	// Apply HP/MP changes
-	s := t.s
-	me := s.player
-	c.MaxHP += addhp
-	c.MaxMP += addmp
-	c.HP = min(c.HP+addhp, c.MaxHP)
-	c.MP = min(c.MP+addmp, c.MaxMP)
-	s.changePools(0, 0) // clamps and sends stats
-
-	// Inventory slot gains for non-GMs
 	if !c.IsGM() {
 		for i := character.InventoryType(1); i < 5; i++ {
-			c.GainSlots(i, 4)
+			if c.GainSlots(i, 4) {
+				s.send(inventoryGrow(i, c.Inventory(i).SlotLimit()))
+			}
 		}
 	}
 
+	rand := func(low, high int32) int32 { return low + srv.random(high-low+1) } // Randomizer.rand
+	addhp, addmp := int32(0), int32(0)
+	switch job := newJob % 1000; {
+	case job == 100: // 1st warrior
+		addhp = rand(200, 250)
+	case job == 200: // 1st mage
+		addmp = rand(100, 150)
+	case job%100 == 0: // 1st others
+		addhp, addmp = rand(100, 150), rand(25, 50)
+	case job > 0 && job < 200: // 2nd to 4th warrior
+		addhp = rand(300, 350)
+	case job < 300: // 2nd to 4th mage
+		addmp = rand(450, 500)
+	case job > 0: // 2nd to 4th others
+		addhp, addmp = rand(300, 350), rand(150, 200)
+	}
+	// addMaxMPMaxHP: the pools are kept as shorts, of at least 50 and 5. HP and MP stay.
+	c.MaxHP = max(min(c.MaxHP+addhp, 32767), 50)
+	c.MaxMP = max(min(c.MaxMP+addmp, 32767), 5)
+	me.clampPools()
 	me.unsaved = true
 	s.send(statChanged(me, true,
 		statValue{character.StatHP, c.HP},
@@ -102,9 +101,163 @@ func (t *npcTalk) ChangeJob(id int32) {
 		statValue{character.StatAvailableSP, c.RemainingSP[newJob.SkillBook()]},
 		statValue{character.StatJob, id},
 	))
-
-	// Silent party update - update the party member record and broadcast
 	s.updatePartyMemberAndBroadcast()
+	if hadDragon {
+		srv.broadcastToMap(me, removeDragon(c.ID))
+	}
+	s.announceJob()
+	t.setMasteries(id)
+	s.guildUpdate()
+	s.broadcastChangeJob()
+	if newJob.HasSPTable() && newJob != evanBeginner {
+		s.send(spawnDragon(me))
+	}
+}
+
+// Port of tools/PacketCreator.java updateInventorySlotLimit.
+func inventoryGrow(t character.InventoryType, limit int8) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_INVENTORY_GROW)
+	w.WriteByteInt(int(t))
+	w.WriteByteInt(int(limit))
+	return w
+}
+
+// Port of tools/PacketCreator.java removeDragon.
+func removeDragon(characterID int32) *packet.Writer {
+	return ints(opcodes.Send_REMOVE_DRAGON, characterID)
+}
+
+// Port of tools/PacketCreator.java jobMessage: 0 is for the guild, 1 for the family.
+func jobMessage(kind int, job int32, name string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_NOTIFY_JOB_CHANGE)
+	w.WriteByteInt(kind)
+	w.WriteInt(job)
+	w.WriteMapleString("> " + name)
+	return w
+}
+
+// announceJob tells the guild and the family of a new job.
+func (s *session) announceJob() {
+	srv, me := s.srv, s.player
+	hub := srv.social()
+	var guild, family []int32
+	hub.mu.Lock()
+	if g := hub.guilds[hub.guildByChar[me.Char.ID]]; g != nil {
+		guild = g.memberIDs()
+	}
+	if mine := hub.familyByChar[me.Char.ID]; mine != nil {
+		for id, e := range hub.familyByChar {
+			if e.familyID == mine.familyID {
+				family = append(family, id)
+			}
+		}
+	}
+	hub.mu.Unlock()
+	job := int32(me.Char.Job)
+	srv.broadcastToIDs(me.world, guild, me.Char.ID, jobMessage(0, job, me.Char.Name))
+	srv.broadcastToIDs(me.world, family, me.Char.ID, jobMessage(1, job, me.Char.Name))
+}
+
+// guildUpdate tells the guild and its alliance of the player's level and job.
+// Port of client/Character.java guildUpdate and Guild.java memberLevelJobUpdate.
+func (s *session) guildUpdate() {
+	srv, me := s.srv, s.player
+	id, level, job := me.Char.ID, me.Char.Level, int32(me.Char.Job)
+	hub := srv.social()
+	hub.mu.Lock()
+	g := hub.guilds[hub.guildByChar[id]]
+	if g == nil {
+		hub.mu.Unlock()
+		return
+	}
+	for _, m := range g.members {
+		if m.id == id {
+			m.level, m.job = level, job
+		}
+	}
+	guildID, allianceID, members := g.id, g.allianceID, g.memberIDs()
+	var allied []int32
+	if a := hub.alliances[allianceID]; a != nil {
+		_, _, allied = hub.allianceSnapshotLocked(a)
+	}
+	hub.mu.Unlock()
+
+	w := packet.NewOpcodeWriter(opcodes.Send_GUILD_OPERATION)
+	w.WriteByteInt(0x3C)
+	w.WriteInt(guildID)
+	w.WriteInt(id)
+	w.WriteInt(level)
+	w.WriteInt(job)
+	srv.broadcastToIDs(me.world, members, 0, w)
+	if allianceID > 0 {
+		a := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+		a.WriteByteInt(0x18)
+		a.WriteInt(allianceID)
+		a.WriteInt(guildID)
+		a.WriteInt(id)
+		a.WriteInt(level)
+		a.WriteInt(job)
+		srv.broadcastToIDs(me.world, allied, id, a)
+	}
+}
+
+// broadcastChangeJob has everyone on the map load the player anew.
+// Port of client/Character.java broadcastChangeJob, sendDestroyData and sendSpawnData.
+func (s *session) broadcastChangeJob() {
+	srv, me := s.srv, s.player
+	srv.publish(me)
+	func() {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
+		now := me.member.now.Load()
+		srv.onMap(me, func(o *member, v *view) {
+			o.send(removePlayer(me.Char.ID))
+			if !me.chat.hidden || o.gmLevel > 1 {
+				o.send(spawnPlayer(v, me.member, now, me.member.look(now), false))
+			}
+		})
+		if me.chat.hidden {
+			srv.showDarkSight(me)
+		}
+	}()
+	srv.after(jobChangeShow, func() {
+		s.later(func(p *Player) {
+			w := ints(opcodes.Send_SHOW_FOREIGN_EFFECT, p.Char.ID)
+			w.WriteByteInt(foreignJobChange)
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			srv.othersOnMap(p, func(o *member, _ *view) { o.send(w) })
+		})
+	})
+}
+
+// masteries are the fourth job skills whose master level a job change opens.
+// Port of client/Character.java setMasteries.
+var masteries = map[int32][]int32{
+	112:  {1120004, 1121001, 1121008},
+	122:  {1220005, 1221001, 1221009},
+	132:  {1321007, 1320005, 1321001},
+	212:  {2121001, 2121002, 2121006},
+	222:  {2221001, 2221002, 2221006},
+	232:  {2321001, 2321002, 2321005},
+	312:  {3120005, 3121007, 3121002},
+	322:  {3220004, 3221006, 3221002},
+	412:  {4121006, 4120002, 4120005},
+	422:  {4220002, 4220005, 4221007},
+	512:  {5121007, 5121002, 5121009, 5121001},
+	522:  {5220001, 5220011, 5220002, 5221004},
+	2112: {21120002, 21120001, 21121003},
+	2217: {22171000, 22171002},
+	2218: {22181000, 22181001},
+}
+
+func (t *npcTalk) setMasteries(job int32) {
+	for _, id := range masteries[job] {
+		if have, _ := t.p.Char.Skills.Get(id); have.Level > 0 {
+			continue
+		}
+		t.ChangeSkill(id, script.Skill{Level: 0, MasterLevel: 10, Expiration: -1})
+	}
 }
 
 // ResetStats resets the player's stats as if they just advanced to their current job.
@@ -116,8 +269,7 @@ func (t *npcTalk) ResetStats() {
 	tsp := int32(1)
 	tstr, tdex, tint, tluk := int32(4), int32(4), int32(4), int32(4)
 
-	jobID := c.Job
-	switch jobID {
+	switch c.Job {
 	case 100, 1100, 2100:
 		tstr = 35
 		tsp += (c.Level - 10) * 3
@@ -142,8 +294,7 @@ func (t *npcTalk) ResetStats() {
 	c.RemainingSP[c.Job.SkillBook()] = tsp
 
 	t.p.unsaved = true
-	s := t.s
-	s.send(statChanged(t.p, true,
+	t.s.send(statChanged(t.p, true,
 		statValue{character.StatStr, c.Str},
 		statValue{character.StatDex, c.Dex},
 		statValue{character.StatInt, c.Int},
@@ -162,169 +313,185 @@ func (t *npcTalk) Skill(id int32) (script.Skill, bool) {
 	if !ok {
 		return script.Skill{}, false
 	}
-	return script.Skill{
-		Level:       skill.Level,
-		MasterLevel: skill.MasterLevel,
-		Expiration:  skill.Expiration,
-	}, true
+	return script.Skill{Level: skill.Level, MasterLevel: skill.MasterLevel, Expiration: skill.Expiration}, true
 }
 
-// ChangeSkill teaches or forgets a skill.
+// skillForgetter deletes a skill that a character no longer has. Saving a character only
+// replaces the skills it has, so what it forgets has to be deleted when it does.
+type skillForgetter interface {
+	ForgetSkill(ctx context.Context, characterID, skillID int32) error
+}
+
+// ForgetSkill is the DELETE of client/Character.java changeSkillLevel.
+func (d *DB) ForgetSkill(ctx context.Context, characterID, skillID int32) error {
+	_, err := d.sql.ExecContext(ctx, character.DeleteSkillSQL, skillID, characterID)
+	return err
+}
+
+// ChangeSkill teaches or forgets a skill, at no cost in SP.
 // Port of client/Character.java changeSkillLevel.
 func (t *npcTalk) ChangeSkill(id int32, skill script.Skill) {
+	t.changing()
 	c := t.p.Char
-	old, hadOld := c.Skills.Get(id)
-	c.Skills.Change(id, character.Skill{
-		Level:       skill.Level,
-		MasterLevel: skill.MasterLevel,
-		Expiration:  skill.Expiration,
-	})
+	next := character.Skill{Level: skill.Level, MasterLevel: skill.MasterLevel, Expiration: skill.Expiration}
+	c.Skills.Change(id, next)
 	t.p.unsaved = true
-
-	// Tell the client about the change
-	if skill.Level > -1 && !character.IsHiddenSkill(id) {
-		newSkill, _ := c.Skills.Get(id)
-		t.s.send(updateSkill(id, newSkill))
-	} else if skill.Level == -1 {
-		t.s.send(updateSkill(id, character.Skill{}))
+	if next.Level > -1 {
+		if !character.IsHiddenSkill(id) {
+			t.s.send(updateSkill(id, next))
+		}
+		return
 	}
-
-	// Update remaining SP if the skill was just learned
-	if !hadOld && skill.Level > -1 && old.Level == 0 {
-		book := c.Job.SkillBook()
-		if c.RemainingSP[book] > 0 {
-			c.RemainingSP[book]--
-			t.s.send(statChanged(t.p, true, statValue{character.StatAvailableSP, c.RemainingSP[book]}))
+	t.s.send(updateSkill(id, character.Skill{Level: -1, MasterLevel: next.MasterLevel, Expiration: -1}))
+	if store, ok := t.s.srv.store.(skillForgetter); ok {
+		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+		defer cancel()
+		if err := store.ForgetSkill(ctx, c.ID, id); err != nil {
+			t.s.log.Error("could not delete a skill", "skill", id, "err", err)
 		}
 	}
 }
 
 // ---- PetOwner ----
 
-// Pets returns the summoned pets.
+// scriptPet is what scripts see of a pet whose item is in that slot.
+func scriptPet(pet *Pet, slot int16) *script.Pet {
+	return &script.Pet{ItemID: pet.ItemID, Tameness: pet.Tameness, Fullness: pet.Fullness,
+		Level: pet.Level, Position: slot, Name: pet.Name}
+}
+
+// Pets returns the summoned pets. Port of client/Character.java getPet.
 func (t *npcTalk) Pets() [3]*script.Pet {
 	var pets [3]*script.Pet
 	for i, pet := range t.p.Pets {
-		if pet != nil {
-			pets[i] = &script.Pet{
-				ItemID:   pet.ItemID,
-				Tameness: pet.Tameness,
-				Fullness: pet.Fullness,
-				Level:    pet.Level,
-				Position: int16(pet.ID),
-				Name:     pet.Name,
-			}
+		if pet == nil {
+			continue
+		}
+		if it := t.s.petItem(pet); it != nil {
+			pets[i] = scriptPet(pet, it.Position)
 		}
 	}
 	return pets
 }
 
 // DriedPets returns the pets in the inventory whose life is over.
-// Port of client/Character.java getDriedPets.
+// Port of scripting/AbstractPlayerInteraction.java getDriedPets. As there, a pet item
+// without an expiry (-1) counts too.
 func (t *npcTalk) DriedPets() []script.Pet {
-	dried := make([]script.Pet, 0)
-	for _, pet := range t.p.PetData {
-		if !pet.Summoned {
-			dried = append(dried, script.Pet{
-				ItemID:   pet.ItemID,
-				Tameness: pet.Tameness,
-				Fullness: pet.Fullness,
-				Level:    pet.Level,
-				Position: int16(pet.ID),
-				Name:     pet.Name,
-			})
+	now := t.s.srv.now().UnixMilli()
+	var dried []script.Pet
+	for _, it := range t.p.Char.Inventory(character.InventoryCash).Items() {
+		if it.PetID < 0 || it.Expiration >= now {
+			continue
+		}
+		if pet := t.p.PetData[it.PetID]; pet != nil {
+			dried = append(dried, *scriptPet(pet, it.Position))
 		}
 	}
 	return dried
 }
 
-// EvolvePet gives the player a new pet that is like the old one but for its kind.
-// Port of client/Character.java evolvePet.
+// petCreator makes the row of a new pet.
+type petCreator interface {
+	// CreatePet returns the id of a new pet of that name. Port of client/inventory/Pet.java
+	// createPet.
+	CreatePet(ctx context.Context, name string) (int32, error)
+}
+
+// CreatePet is client/inventory/Pet.java createPet.
+func (d *DB) CreatePet(ctx context.Context, name string) (id int32, err error) {
+	err = inTx(ctx, d.sql, func(tx *sql.Tx) error {
+		ids, err := freeCashIDs(ctx, tx, 1)
+		if err != nil {
+			return err
+		}
+		id = ids[0]
+		_, err = tx.ExecContext(ctx,
+			"INSERT INTO pets (petid, name, level, closeness, fullness, summoned, flag) VALUES (?, ?, 1, 0, 100, 0, 0)",
+			id, name)
+		return err
+	})
+	return id, err
+}
+
+// EvolvePet gives the player a new pet that is like the old one but for its kind, and takes
+// the old one, room for the new one or not. Port of scripting/AbstractPlayerInteraction.java
+// evolvePet and gainItem.
 func (t *npcTalk) EvolvePet(old script.Pet, id int32, life time.Duration) bool {
-	// Find the old pet in the player's pet data
-	var oldPet *Pet
-	for _, pet := range t.p.PetData {
-		if pet.ItemID == old.ItemID {
-			oldPet = pet
-			break
-		}
-	}
-	if oldPet == nil {
-		return false
-	}
-
-	// Remove old pet item from inventory
-	inv := t.p.Char.Inventory(character.InventoryCash)
-	for _, it := range inv.Items() {
-		if it.PetID == oldPet.ID {
-			t.s.take(inv, it, it.Quantity, false)
-			break
-		}
-	}
-
-	// Give new pet item
+	t.changing()
+	creator, canCreate := t.s.srv.store.(petCreator)
 	book := t.s.srv.book()
-	if book == nil {
+	cash := t.p.Char.Inventory(character.InventoryCash)
+	before := cash.Item(old.Position)
+	if !canCreate || book == nil || before == nil || before.PetID < 0 {
+		t.s.log.Error("cannot evolve a pet", "item", old.ItemID)
 		return false
 	}
-	newItem := book.newEquip(id)
-	if newItem == nil {
+	name, _ := book.ItemName(id)
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	petID, err := creator.CreatePet(ctx, name)
+	if err != nil {
+		t.s.log.Error("could not create a pet", "item", id, "err", err)
 		return false
 	}
-
-	return t.addNew(newItem)
+	if oldName, _ := book.ItemName(old.ItemID); old.Name != oldName {
+		name = old.Name
+	}
+	pet := &Pet{ID: petID, ItemID: id, Name: name, Level: old.Level, Tameness: old.Tameness,
+		Fullness: old.Fullness, Summoned: true}
+	t.s.savePet(pet)
+	it := character.NewItem(id, 0, 1)
+	it.PetID, it.Expiration = petID, t.s.srv.now().Add(life).UnixMilli()
+	if t.p.PetData == nil {
+		t.p.PetData = make(map[int32]*Pet)
+	}
+	t.p.PetData[petID] = pet
+	added := t.addNew(it)
+	t.s.take(cash, before, 1, false)
+	t.p.unsaved = true
+	return added
 }
 
 // ---- Rider ----
 
-// MountLevel returns the level of the player's mount, and whether they have one.
-// Port of client/Character.java getMountLevel.
-func (t *npcTalk) MountLevel() (level int32, ok bool) {
-	c := t.p.Char
-	if c.Mount.Level > 1 {
-		return c.Mount.Level, true
-	}
-	for _, it := range c.Inventory(character.InventoryEquipped).Items() {
-		if it.ItemID >= 1902000 && it.ItemID <= 1902007 || it.ItemID == 1912000 || it.ItemID == 1912005 {
-			return c.Mount.Level, true
-		}
-	}
-	return 0, false
-}
+// MountLevel returns the level of the player's mount. A character always has one.
+// Port of client/Character.java getMount and client/Mount.java getLevel.
+func (t *npcTalk) MountLevel() (level int32, ok bool) { return t.p.Char.Mount.Level, true }
 
 // ---- Patient ----
 
 // UpdateHP changes the player's HP. The client is told.
 // Port of client/AbstractCharacterObject.java updateHp.
 func (t *npcTalk) UpdateHP(hp int32) {
+	t.changing()
 	c := t.p.Char
-	c.HP = hp
+	c.HP = max(hp, 0)
 	t.p.clampPools()
 	t.p.publishPosition()
+	t.p.unsaved = true
 	t.s.send(statChanged(t.p, true, statValue{character.StatHP, c.HP}))
 }
 
 // ---- BuffHost ----
 
-// BuffSource returns the source of a buff stat: the skill id or negative item id.
+// BuffSource returns the skill or item whose effect gives a stat, or -1.
 // Port of client/Character.java getBuffSource.
 func (t *npcTalk) BuffSource(stat int64) int32 {
-	for _, b := range t.p.buffs {
-		for _, s := range b.stats {
-			if int64(s.stat.value) == stat {
-				return b.source
-			}
-		}
+	b := t.p.best(buffStat{value: uint64(stat)})
+	if b == nil {
+		return -1
 	}
-	return -1
+	return max(b.source, -b.source) // an item's source is negative here, and not in Java
 }
 
 // ---- SlotRemover ----
 
 // RemoveFromSlot takes items out of a slot.
-// Port of InventoryManipulator.java removeFromSlot.
-func (t *npcTalk) RemoveFromSlot(it character.InventoryType, slot, quantity int16, fromDrop bool) {
-	inv := t.p.Char.Inventory(it)
+// Port of client/inventory/manipulator/InventoryManipulator.java removeFromSlot.
+func (t *npcTalk) RemoveFromSlot(kind character.InventoryType, slot, quantity int16, fromDrop bool) {
+	t.changing()
+	inv := t.p.Char.Inventory(kind)
 	if inv == nil {
 		return
 	}
@@ -332,7 +499,11 @@ func (t *npcTalk) RemoveFromSlot(it character.InventoryType, slot, quantity int1
 	if item == nil {
 		return
 	}
-	t.s.take(inv, item, quantity, false)
+	if kind == character.InventoryEquipped {
+		t.p.wearRing(item, false)
+		defer t.s.srv.publish(t.p)
+	}
+	t.s.take(inv, item, quantity, fromDrop)
 }
 
 // ---- InventoryHost ----
@@ -347,89 +518,35 @@ func (t *npcTalk) Slots(it character.InventoryType) (used, limit int32) {
 	return int32(inv.Len()), int32(inv.SlotLimit())
 }
 
-// ---- Additional script methods ----
+// ---- EquipGiver ----
 
-// GainAndEquip gives an equip item and equips it in the given slot.
+// GainAndEquip puts a new equip into a worn slot, in place of what was there.
 // Port of scripting/AbstractPlayerInteraction.java gainAndEquip.
 func (t *npcTalk) GainAndEquip(itemID int32, slot int16) {
 	t.changing()
 	book := t.s.srv.book()
-	if book == nil {
+	if book == nil || character.ItemInventoryType(itemID) != character.InventoryEquip || !book.itemInfo(itemID).known {
+		t.s.log.Error("cannot wear an item", "item", itemID)
 		return
 	}
-	c := t.p.Char
-
-	// Remove existing equip in the slot
-	worn := c.Inventory(character.InventoryEquipped)
+	worn := t.p.Char.Inventory(character.InventoryEquipped)
 	if old := worn.Item(slot); old != nil {
-		worn.RemoveSlot(slot)
-		t.p.wearRing(old, false)
-		t.changed(inventoryRemove, old)
+		t.RemoveFromSlot(character.InventoryEquipped, slot, old.Quantity, false)
 	}
-
-	// Create and equip the new item
-	newItem := book.newEquip(itemID)
-	newItem.Position = slot
-	worn.AddItemFromDB(newItem)
-	t.p.wearRing(newItem, true)
+	it := book.newEquip(itemID)
+	it.Position = slot
+	worn.AddItemFromDB(it)
+	t.p.wearRing(it, true)
 	t.p.unsaved = true
-	t.changed(inventoryAdd, newItem)
-	t.s.equipChanged()
+	t.s.srv.publish(t.p)
+	t.changed(inventoryAdd, it)
 }
 
-// RemoveHPQItems removes Henesys PQ items from the player and party.
-// Port of AbstractPlayerInteraction.java removeHPQItems.
-func (t *npcTalk) RemoveHPQItems() {
-	items := []int32{
-		4001107, 4001108, 4001109, 4001110, 4001111, 4001112, // Primrose seeds
-		4001106, // Moon Bunny's Rice Cake
-	}
-	for _, item := range items {
-		t.removePartyItems(item)
-	}
-}
+// ---- MasteryStudent ----
 
-// removePartyItems removes an item from the player and their party members.
-// Port of AbstractPlayerInteraction.java removePartyItems.
-func (t *npcTalk) removePartyItems(itemID int32) {
-	hub := t.s.srv.social()
-	hub.mu.Lock()
-	pid := hub.partyByChar[t.p.Char.ID]
-	party := hub.parties[pid]
-	world := t.p.world
-	hub.mu.Unlock()
-
-	if party == nil {
-		inv := t.p.Char.Inventory(character.ItemInventoryType(itemID))
-		if inv != nil {
-			for _, it := range inv.ListByID(itemID) {
-				t.s.take(inv, it, it.Quantity, false)
-			}
-		}
-		return
-	}
-
-	ids := party.memberIDs()
-	for _, m := range t.s.srv.onlineMembersByIDs(world, ids) {
-		m.session.post(func(pl *Player) {
-			if pl != nil {
-				inv := pl.Char.Inventory(character.ItemInventoryType(itemID))
-				if inv != nil {
-					for _, it := range inv.ListByID(itemID) {
-						pl.session.take(inv, it, it.Quantity, false)
-					}
-				}
-			}
-		})
-	}
-}
-
-// GetAvailableMasteryBooks returns the mastery books the player can use.
-// Port of ItemInformationProvider.java usableMasteryBooks.
-// Mastery books are item IDs 2290000-2290139. A book is usable if its skill data
-// matches the player's job, the player has enough skill level, and the player's
-// master level is below what the book gives.
-func (t *npcTalk) GetAvailableMasteryBooks() []int32 {
+// AvailableMasteryBooks returns the mastery books the player can use.
+// Port of server/ItemInformationProvider.java usableMasteryBooks.
+func (t *npcTalk) AvailableMasteryBooks() []int32 {
 	book := t.s.srv.book()
 	if book == nil {
 		return nil
@@ -437,69 +554,41 @@ func (t *npcTalk) GetAvailableMasteryBooks() []int32 {
 	c := t.p.Char
 	var usable []int32
 	for id := int32(2290000); id <= 2290139; id++ {
-		if t.canUseSkillBook(book, c, id) {
+		use := book.use(id)
+		if len(use.skills) == 0 {
+			continue
+		}
+		skillID := use.skillFor(c.Job)
+		if skillID == 0 {
+			continue
+		}
+		skill, _ := c.Skills.Get(skillID)
+		if (use.reqSkillLevel == 0 || int32(skill.Level) >= use.reqSkillLevel) && skill.MasterLevel < use.masterLevel {
 			usable = append(usable, id)
 		}
 	}
 	return usable
 }
 
-// GetAvailableSkillBooks returns skill books the player can use.
-// Port of ItemInformationProvider.java usableSkillBooks.
-// Skill books are item IDs 2280000-2280019.
-func (t *npcTalk) GetAvailableSkillBooks() []int32 {
-	book := t.s.srv.book()
-	if book == nil {
-		return nil
-	}
-	c := t.p.Char
-	var usable []int32
-	for id := int32(2280000); id <= 2280019; id++ {
-		if t.canUseSkillBook(book, c, id) {
-			usable = append(usable, id)
-		}
-	}
-	return usable
-}
-
-// canUseSkillBook checks whether a player can use a skill/mastery book.
-// Port of ItemInformationProvider.java canUseSkillBook.
-func (t *npcTalk) canUseSkillBook(b *questBook, c *character.Character, id int32) bool {
-	use := b.use(id)
-	if len(use.skills) == 0 {
-		return false
-	}
-	skillID := use.skillFor(c.Job)
-	if skillID == 0 {
-		return false
-	}
-	skill, _ := c.Skills.Get(skillID)
-	if use.reqSkillLevel > 0 && int32(skill.Level) < use.reqSkillLevel {
-		return false
-	}
-	return skill.MasterLevel < use.masterLevel
-}
-
-// MaxMastery sets all the player's skills to their max level.
-// Port of NPCConversationManager.java maxMastery.
+// MaxMastery gives every skill that the game names its highest master level, without
+// levels. Port of scripting/npc/NPCConversationManager.java maxMastery.
 func (t *npcTalk) MaxMastery() {
 	t.changing()
-	c := t.p.Char
-	for _, id := range c.Skills.IDs() {
-		skill, _ := c.Skills.Get(id)
-		if skill.MasterLevel > 0 && skill.Level < int8(skill.MasterLevel) {
-			c.Skills.Change(id, character.Skill{
-				Level:       int8(skill.MasterLevel),
-				MasterLevel: skill.MasterLevel,
-				Expiration:  skill.Expiration,
-			})
-			if !character.IsHiddenSkill(id) {
-				updated, _ := c.Skills.Get(id)
-				t.s.send(updateSkill(id, updated))
-			}
-		}
+	book := t.s.srv.book()
+	if book == nil {
+		return
 	}
-	t.p.unsaved = true
+	for _, name := range book.skillNames() {
+		id, err := strconv.ParseInt(name, 10, 32)
+		if err != nil {
+			break
+		}
+		levels := t.s.srv.data.SkillLevels(int32(id))
+		if !t.s.srv.data.SkillExists(int32(id)) {
+			continue
+		}
+		t.ChangeSkill(int32(id), script.Skill{Level: 0, MasterLevel: levels, Expiration: -1})
+	}
 }
 
 // updatePartyMemberAndBroadcast updates the party member record and broadcasts a silent update.
@@ -520,7 +609,7 @@ func (s *session) updatePartyMemberAndBroadcast() {
 		member.level = me.Char.Level
 	}
 	snap := party.clone()
-	ids := party.memberIDs()
+	ids := slices.Clone(party.memberIDs())
 	hub.mu.Unlock()
 
 	for _, m := range srv.onlineMembersByIDs(me.world, ids) {

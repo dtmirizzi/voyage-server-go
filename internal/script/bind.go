@@ -120,6 +120,8 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 		return object
 	case list:
 		obj := bind(vm, v.methods())
+		var host any = v // so that it can be handed to a method that takes a List
+		_ = obj.DefineDataPropertySymbol(hostKey, vm.ToValue(&host), goja.FLAG_FALSE, goja.FLAG_FALSE, goja.FLAG_FALSE)
 		// Add stream() method with access to the runtime.
 		items := []any(v)
 		_ = obj.Set("stream", func(goja.FunctionCall) goja.Value {
@@ -206,6 +208,21 @@ func convertArgs(vm *goja.Runtime, fn reflect.Type, args []goja.Value) ([]reflec
 
 func convertArg(vm *goja.Runtime, t reflect.Type, arg goja.Value) (reflect.Value, bool) {
 	v := reflect.New(t).Elem()
+	if t == reflect.TypeOf(list(nil)) { // a java.util.List that a method returned
+		object, ok := arg.(*goja.Object)
+		if !ok {
+			return v, false
+		}
+		hidden := object.GetSymbol(hostKey)
+		if hidden == nil {
+			return v, false
+		}
+		all, ok := (*hidden.Export().(*any)).(list)
+		if ok {
+			v.Set(reflect.ValueOf(all))
+		}
+		return v, ok
+	}
 	switch t.Kind() {
 	case reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if !goja.IsNumber(arg) {

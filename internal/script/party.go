@@ -110,6 +110,19 @@ func (i *interaction) partyMethods() methods {
 		at := i.player().MapID()
 		warp(mapID, portal, at, at)
 	}
+	// Port of AbstractPlayerInteraction.java removePartyItems.
+	removePartyItems := func(id int32) {
+		party := host.Party()
+		if party == nil {
+			i.removeAll(id)
+			return
+		}
+		for _, one := range party.Members {
+			if one.Online && one.Client != nil {
+				(&interaction{manager: i.manager, client: one.Client}).removeAll(id)
+			}
+		}
+	}
 	h := methods{
 		"getParty": {func() handle { return i.manager.partyHandle(host.Party()) }},
 		"warpParty": {
@@ -118,16 +131,12 @@ func (i *interaction) partyMethods() methods {
 			func(mapID, from, to int32) { warp(mapID, 0, from, to) },
 			warp,
 		},
-		"removePartyItems": {func(id int32) {
-			party := host.Party()
-			if party == nil {
-				i.removeAll(id)
-				return
-			}
-			for _, one := range party.Members {
-				if one.Online && one.Client != nil {
-					(&interaction{manager: i.manager, client: one.Client}).removeAll(id)
-				}
+		"removePartyItems": {removePartyItems},
+		// Port of AbstractPlayerInteraction.java removeHPQItems: the primrose seeds and the
+		// Moon Bunny's rice cakes.
+		"removeHPQItems": {func() {
+			for id := int32(4001095); id <= 4001101; id++ {
+				removePartyItems(id)
 			}
 		}},
 	}
@@ -143,59 +152,61 @@ func (i *interaction) partyMethods() methods {
 		})
 	}
 
-	// giveCharacterExp gives exp to a specific character.
 	// Port of AbstractPlayerInteraction.java giveCharacterExp.
+	giveExp := func(amount int32, chr *Client) {
+		rated, ok := chr.Player.(EventHost)
+		if !ok {
+			panic("this player has no exp rate")
+		}
+		chr.Player.GainExp(amount * rated.ExpRate())
+	}
 	h["giveCharacterExp"] = []any{func(amount int32, chr charRef) {
-		if chr.Client == nil {
-			return
-		}
-		chr.Player.GainExp(amount)
-	}}
-
-	// givePartyExp gives exp to all members of a party.
-	// Port of AbstractPlayerInteraction.java givePartyExp.
-	h["givePartyExp"] = []any{func(amount int32, party partyRef) {
-		if party.Party == nil {
-			return
-		}
-		for _, member := range party.Members {
-			if member.Online && member.Client != nil {
-				member.Client.Player.GainExp(amount)
-			}
+		if chr.Client != nil {
+			giveExp(amount, chr.Client)
 		}
 	}}
-
-	// givePartyItems gives or removes items from all party members.
+	// Port of AbstractPlayerInteraction.java givePartyExp(int, List<Character>).
+	h["givePartyExp"] = []any{func(amount int32, party list) {
+		for _, chr := range characters(party) {
+			giveExp(amount, chr)
+		}
+	}}
 	// Port of AbstractPlayerInteraction.java givePartyItems.
-	h["givePartyItems"] = []any{func(id int32, quantity int16, party partyRef) {
-		if party.Party == nil {
-			return
-		}
-		for _, member := range party.Members {
-			if member.Online && member.Client != nil {
-				if quantity >= 0 {
-					i2 := &interaction{manager: i.manager, client: member.Client}
-					i2.gainItem(id, quantity, false, true, -1)
-				} else {
-					i2 := &interaction{manager: i.manager, client: member.Client}
-					i2.removeAll(id)
+	h["givePartyItems"] = []any{func(id int32, quantity int16, party list) {
+		for _, chr := range characters(party) {
+			if quantity >= 0 {
+				if !chr.Player.AddItem(ItemStack{id, quantity}, false, -1) {
+					continue
 				}
+			} else {
+				chr.Player.RemoveItem(id, -int32(quantity))
+			}
+			(&interaction{manager: i.manager, client: chr}).send(showItemGain(id, quantity))
+		}
+	}}
+	// Port of AbstractPlayerInteraction.java removeFromParty, which takes the items of the
+	// inventory of their type, and not what is worn.
+	h["removeFromParty"] = []any{func(id int32, party list) {
+		for _, chr := range characters(party) {
+			if have := chr.Player.ItemQuantity(id, false); have > 0 {
+				chr.Player.RemoveItem(id, have)
+				(&interaction{manager: i.manager, client: chr}).send(showItemGain(id, int16(-have)))
 			}
 		}
 	}}
-
-	// removeFromParty removes all items of the given ID from all party members.
-	// Port of AbstractPlayerInteraction.java removeFromParty.
-	h["removeFromParty"] = []any{func(id int32, party partyRef) {
-		if party.Party == nil {
-			return
-		}
-		for _, member := range party.Members {
-			if member.Online && member.Client != nil {
-				(&interaction{manager: i.manager, client: member.Client}).removeAll(id)
-			}
-		}
-	}}
-
 	return h
+}
+
+// characters are the players of a List<Character> that a script has.
+func characters(all list) []*Client {
+	clients := make([]*Client, len(all))
+	for i, one := range all {
+		h, ok := one.(handle)
+		chr, isCharacter := h.host.(charRef)
+		if !ok || !isCharacter || chr.Client == nil {
+			panic("this is not a list of characters")
+		}
+		clients[i] = chr.Client
+	}
+	return clients
 }

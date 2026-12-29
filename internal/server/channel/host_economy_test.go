@@ -2,11 +2,12 @@ package channel
 
 import (
 	"context"
+	"encoding/hex"
 	"testing"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
-	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // newTestNPCTalk returns an npcTalk for a fake player on a test server.
@@ -45,12 +46,16 @@ func TestHasMerchantItems(t *testing.T) {
 		t.Error("HasMerchantItems() = true, want false (no items, no mesos)")
 	}
 
-	// Add merchant mesos.
-	talk.p.Char.MerchantMesos = 1000
+	// A merchant that sells writes its mesos to the store, not to the character.
+	if err := mem.SetMerchantMesos(context.Background(), talk.p.Char.ID, 1000); err != nil {
+		t.Fatal(err)
+	}
 	if !talk.HasMerchantItems() {
 		t.Error("HasMerchantItems() = false, want true (has mesos)")
 	}
-	talk.p.Char.MerchantMesos = 0
+	if err := mem.SetMerchantMesos(context.Background(), talk.p.Char.ID, 0); err != nil {
+		t.Fatal(err)
+	}
 
 	// Add merchant items via the economy store.
 	ctx := context.Background()
@@ -63,25 +68,30 @@ func TestHasMerchantItems(t *testing.T) {
 	}
 }
 
+// keptSince is a store where Fredrick has had the things of everyone since a time.
+type keptSince struct {
+	economyStore
+	since time.Time
+}
+
+func (k keptSince) FredrickSince(context.Context, int32) (time.Time, bool, error) {
+	return k.since, true, nil
+}
+
+// Fredrick takes a percent of the mesos for each day, as getMerchantNetMeso does.
 func TestShowFredrick(t *testing.T) {
 	talk, _, mem := newTestNPCTalk(t)
-
-	talk.p.Char.MerchantMesos = 5000
-	ctx := context.Background()
-	it := character.NewItem(2000000, 0, 1)
-	if err := mem.SaveMerchantItems(ctx, talk.p.Char.ID, []merchantItemRow{{Item: it, Bundles: 1}}); err != nil {
+	if err := mem.SetMerchantMesos(context.Background(), talk.p.Char.ID, 5000); err != nil {
 		t.Fatal(err)
 	}
-
-	// ShowFredrick sends a packet; verify it doesn't panic.
-	talk.ShowFredrick()
-
-	// Check that a packet was sent.
-	select {
-	case <-talk.s.out:
-		// Packet was sent.
-	default:
-		t.Error("ShowFredrick did not send a packet")
+	for days, want := range map[int]int32{0: 5000, 10: 4500, 200: 0} {
+		economyOf(talk.s.srv).store = keptSince{mem, talk.s.srv.now().Add(-time.Duration(days) * 24 * time.Hour)}
+		talk.ShowFredrick()
+		// FREDRICK 0x23, Fredrick, 32272, 5 zeroes, mesos, no mesos byte, no items, 3 zeroes
+		wantPacket := "23" + le32(9030000) + le32(32272) + "0000000000" + le32(want) + "0000" + "000000"
+		if got := hex.EncodeToString(<-talk.s.out); got[4:] != wantPacket {
+			t.Errorf("after %d days: %s, want ..%s", days, got, wantPacket)
+		}
 	}
 }
 
@@ -115,6 +125,7 @@ func TestCashAndGainCash(t *testing.T) {
 	}
 
 	// GainCash should add to the balance.
+	talk.reacting = true
 	talk.GainCash(cashNXCredit, 100)
 	if got := talk.Cash(cashNXCredit); got != 1100 {
 		t.Errorf("Cash(NXCredit) after GainCash = %d, want 1100", got)
@@ -151,30 +162,11 @@ func TestNPCCooldown(t *testing.T) {
 
 	// Set a cooldown and verify it's returned.
 	now := testNow
+	if got := talk.NPCCooldown(); got != 0 { // never talked to one
+		t.Errorf("NPCCooldown() = %d, want 0", got)
+	}
 	talk.cooldown = now
 	if got := talk.NPCCooldown(); got != now.UnixMilli() {
 		t.Errorf("NPCCooldown() = %d, want %d", got, now.UnixMilli())
 	}
-}
-
-func TestMarketPortalID(t *testing.T) {
-	talk, _, _ := newTestNPCTalk(t)
-
-	// Non-existent map returns 0.
-	if id := talk.MarketPortalID(999999999); id != 0 {
-		t.Errorf("MarketPortalID(999999999) = %d, want 0", id)
-	}
-}
-
-// TestHostInterfaceAssertions verifies that npcTalk satisfies all the economy interfaces.
-func TestHostInterfaceAssertions(t *testing.T) {
-	var talk *npcTalk
-
-	// These should compile; if they don't, the interface is not satisfied.
-	var _ script.Shopper = talk
-	var _ script.Merchant = talk
-	var _ script.MerchantOwner = talk
-	var _ script.CashHolder = talk
-	var _ script.StorageHost = talk
-	var _ script.LeafLogger = talk
 }

@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/dtmirizzi/voyage-go/internal/character"
 )
 
 // rich is a player who has everything, unlike game.
@@ -91,18 +93,20 @@ func (r *rich) EvolvePet(old Pet, id int32, life time.Duration) bool {
 	r.note("evolve %s to %d for %v", old.Name, id, life)
 	return !r.full
 }
-func (r *rich) UnclaimedGifts() []ItemStack { return []ItemStack{{2000000, 3}} }
-func (r *rich) AnswerChallenge(yes bool)    { r.note("answer %v", yes) }
-func (r *rich) SetChallenged(on bool)       { r.note("challenged %v", on) }
-func (r *rich) HasPlayerNPC(id int32) bool  { return id == 5 }
-func (r *rich) UpdateHP(hp int32)           { r.note("hp %d", hp) }
-func (r *rich) PartySearch() bool           { return r.search }
-func (r *rich) SetPartySearch(on bool)      { r.search = on }
-func (r *rich) DojoPoints() int32           { return r.dojo }
-func (r *rich) SetDojoPoints(n int32)       { r.dojo = n }
-func (r *rich) DojoEnergy() int32           { return 0 }
-func (r *rich) SetDojoEnergy(n int32)       { r.note("dojoEnergy %d", n) }
-func (r *rich) SetTeam(n int8)              { r.note("team %d", n) }
+func (r *rich) UnclaimedGifts() []*character.Item {
+	return []*character.Item{character.NewItem(2000000, 0, 3)}
+}
+func (r *rich) AnswerChallenge(yes bool)   { r.note("answer %v", yes) }
+func (r *rich) SetChallenged(on bool)      { r.note("challenged %v", on) }
+func (r *rich) HasPlayerNPC(id int32) bool { return id == 5 }
+func (r *rich) UpdateHP(hp int32)          { r.note("hp %d", hp) }
+func (r *rich) PartySearch() bool          { return r.search }
+func (r *rich) SetPartySearch(on bool)     { r.search = on }
+func (r *rich) DojoPoints() int32          { return r.dojo }
+func (r *rich) SetDojoPoints(n int32)      { r.dojo = n }
+func (r *rich) DojoEnergy() int32          { return 0 }
+func (r *rich) SetDojoEnergy(n int32)      { r.note("dojoEnergy %d", n) }
+func (r *rich) SetTeam(n int8)             { r.note("team %d", n) }
 
 // ItemName knows three looks and a medal.
 func (r *rich) ItemName(id int32) (string, bool) {

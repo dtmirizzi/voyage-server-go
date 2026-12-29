@@ -214,88 +214,6 @@ func marriageResult(charID int32, partnerName string, married bool) *packet.Writ
 	return w
 }
 
-// breakMarriageRing handles breaking a ring or engagement token.
-// Port of RingActionHandler.breakMarriageRing.
-func breakMarriageRing(s *session, wItemID int32) {
-	chr := s.player
-	weddingRing := wItemID/10 == 111280
-	weddingToken := wItemID/10000 == 403
-
-	if weddingRing && chr.Char.PartnerID > 0 {
-		breakMarriage(s)
-	} else if weddingToken && chr.Char.PartnerID > 0 {
-		breakEngagement(s)
-	}
-}
-
-// breakMarriage ends a marriage. Port of RingActionHandler.breakMarriage.
-func breakMarriage(s *session) {
-	chr := s.player
-	partnerID := chr.Char.PartnerID
-	if partnerID <= 0 {
-		return
-	}
-
-	partner := s.srv.player(s.world, partnerID)
-	if partner != nil {
-		partner.send(chat.ServerNotice(chat.NoticePinkText, chr.Char.Name+" has decided to break up the marriage."))
-		partner.send(partnerMoved(0, 0))
-		pp := partner.session.player
-		if pp != nil {
-			pp.Char.PartnerID = -1
-			pp.Char.MarriageItemID = -1
-			pp.MarriageRing = nil
-		}
-	}
-
-	s.tell(chat.NoticePinkText, "You have successfully broken the marriage with "+characterNameByID(s, partnerID)+".")
-	s.send(partnerMoved(0, 0))
-	chr.Char.PartnerID = -1
-	chr.Char.MarriageItemID = -1
-	chr.MarriageRing = nil
-}
-
-// breakEngagement ends an engagement. Port of RingActionHandler.breakEngagement.
-func breakEngagement(s *session) {
-	chr := s.player
-	partnerID := chr.Char.PartnerID
-	marriageItemID := chr.Char.MarriageItemID
-	if partnerID <= 0 {
-		return
-	}
-
-	partner := s.srv.player(s.world, partnerID)
-	if partner != nil {
-		partner.send(chat.ServerNotice(chat.NoticePinkText, chr.Char.Name+" has decided to break up the engagement."))
-		partner.send(partnerMoved(0, 0))
-		pp := partner.session.player
-		if pp != nil {
-			pp.Char.PartnerID = -1
-			pp.Char.MarriageItemID = -1
-		}
-	}
-
-	if marriageItemID > 0 {
-		inv := chr.Char.Inventory(character.InventoryEtc)
-		it := inv.FindByID(marriageItemID)
-		if it != nil {
-			_ = inv.RemoveItem(it.Position, 1, false)
-		}
-	}
-	s.tell(chat.NoticePinkText, "You have successfully broken the engagement with "+characterNameByID(s, partnerID)+".")
-	s.send(partnerMoved(0, 0))
-	chr.Char.PartnerID = -1
-	chr.Char.MarriageItemID = -1
-}
-
-// characterNameByID returns the name of a character by id, or "?" if unknown.
-func characterNameByID(s *session, id int32) string {
-	if m := s.srv.player(s.world, id); m != nil {
-		return m.name
-	}
-	return "?"
-}
-
 // handleWeddingInvite handles inviting a guest to a wedding (mode 5).
 // Port of RingActionHandler.handlePacket mode 5.
 func (s *session) handleWeddingInvite(ctx context.Context, p *packet.Reader) {
@@ -363,4 +281,12 @@ func (s *session) handleWeddingWishlist(p *packet.Reader) {
 	for range amount {
 		p.ReadLengthPrefixedString() // wishlist item name
 	}
+}
+
+// characterNameByID returns the name of a character by id, or "?" if unknown.
+func characterNameByID(s *session, id int32) string {
+	if m := s.srv.player(s.world, id); m != nil {
+		return m.name
+	}
+	return "?"
 }

@@ -21,6 +21,9 @@ type questBook struct {
 	item  func(itemID int32) *data.Node // the node of an item, nil if there is none
 	name  func(itemID int32) string     // of a piece of equipment
 	skill func(job int32) *data.Node    // a file of the Skill folder
+	text  func(name string) *data.Node  // a file of the String folder, nil if there is none
+	// canName is client/Character.java canCreateChar, which needs the characters there are.
+	canName func(name string) bool
 
 	quests onceMap[int16, *questDef]
 	items  onceMap[int32, itemInfo]
@@ -56,7 +59,12 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 		return n
 	}
 	var roots onceMap[string, *data.Node] // every quest is in the same few files
+	var texts onceMap[string, *data.Node]
 	b := &questBook{
+		text: func(name string) *data.Node {
+			n, _ := texts.get(name, func() (*data.Node, error) { return read("String", name), nil })
+			return n
+		},
 		customs: filepath.Join(dir, "customs"),
 		quest: func(name string) *data.Node {
 			n, _ := roots.get(name, func() (*data.Node, error) { return read("Quest", name), nil })

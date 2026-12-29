@@ -14,34 +14,50 @@ import (
 )
 
 type eventPlayer struct {
+	remoteTalk
 	s *session
 	m *member // for what never changes, and the view
 }
 
-// eventPartyPlayer is an eventPlayer on a server whose players have parties that scripts
-// can see.
-type eventPartyPlayer struct{ *eventPlayer }
+func newEventPlayer(s *session, m *member) *eventPlayer {
+	e := &eventPlayer{s: s, m: m}
+	e.remoteTalk = remoteTalk{func(_ bool, f func(*npcTalk)) { e.do(f) }} // events may change players
+	return e
+}
 
-// Party is the player's party, or nil.
-func (e eventPartyPlayer) Party() (party *script.Party) {
-	e.do(func(t *npcTalk) {
-		if host, ok := any(t).(script.PartyHost); ok {
-			party = host.Party()
-		}
+// Party is the player's party, or nil. Its members are as events have them.
+func (e *eventPlayer) Party() *script.Party {
+	return e.s.srv.scriptParty(e.m.id, e.s.world, e.s.channel, func(m *member) *script.Client {
+		return m.session.eventClient(m)
 	})
-	return party
+}
+
+// onChannel is a player of the same channel, as events have it, or nil.
+func (e *eventPlayer) onChannel(m *member) *script.Client {
+	if m == nil || m.channel != e.s.channel {
+		return nil
+	}
+	return m.session.eventClient(m)
+}
+
+// GetClientByID is the character of the channel with that id, or nil.
+func (e *eventPlayer) GetClientByID(id int32) *script.Client {
+	m, _ := e.s.srv.findOnlineByID(e.s.world, id)
+	return e.onChannel(m)
+}
+
+// GetClientByName is the character of the channel with that name, or nil.
+func (e *eventPlayer) GetClientByName(name string) *script.Client {
+	m, _ := e.s.srv.findOnlineByName(e.s.world, name)
+	return e.onChannel(m)
 }
 
 // eventClient is the Client that the events know the session's player by, always the same
 // one. m is its member.
 func (s *session) eventClient(m *member) *script.Client {
 	s.eventOnce.Do(func() {
-		e := &eventPlayer{s: s, m: m}
-		var p script.Player = e
-		if _, ok := any((*npcTalk)(nil)).(script.PartyHost); ok {
-			p = eventPartyPlayer{e}
-		}
-		s.eventSide = &script.Client{Player: p, Sink: e}
+		e := newEventPlayer(s, m)
+		s.eventSide = &script.Client{Player: e, Sink: e}
 	})
 	return s.eventSide
 }
@@ -183,6 +199,7 @@ func (e *eventPlayer) Map() script.Map {
 func (e *eventPlayer) WarpMap(mapID int32) script.Map { return e.s.warpMap(nil, mapID) }
 
 // MarketPortalID is the portal of a map's way to the market.
-func (e *eventPlayer) MarketPortalID(mapID int32) int32 {
-	return e.s.npcTalk().MarketPortalID(mapID)
+func (e *eventPlayer) MarketPortalID(mapID int32) (id int32) {
+	e.do(func(t *npcTalk) { id = t.MarketPortalID(mapID) })
+	return id
 }

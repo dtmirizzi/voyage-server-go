@@ -17,10 +17,11 @@ const (
 	weddingAltar     = 680000210
 	weddingGiftLimit = 1 // WEDDING_GIFT_LIMIT
 
-	giftSent    = 0x0B
-	giftTooMany = 0x0C
-	giftFailed  = 0x0E
-	giftList    = 0x0F
+	giftsOfWishlist = 0x0A
+	giftSent        = 0x0B
+	giftTooMany     = 0x0C
+	giftFailed      = 0x0E
+	giftList        = 0x0F
 )
 
 // wedding is a ceremony in progress on a channel. NPC scripts would start one through an
@@ -54,7 +55,7 @@ func (srv *Server) weddingResult(p *Player, mode int, wishes []string, items []*
 			w.WriteMapleString(name)
 		}
 	}
-	if mode == giftSent || mode == giftList {
+	if mode == giftsOfWishlist || mode == giftSent || mode == giftList {
 		w.WriteLong(32)
 		w.WriteByteInt(len(items))
 		for _, it := range items {
