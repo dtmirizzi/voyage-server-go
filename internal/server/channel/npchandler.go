@@ -147,6 +147,7 @@ func (s *session) npcsHere() []mapNPC {
 // Port of server/maps/MapleMap.java sendObjectPlacement and server/life/NPC.java
 // sendSpawnData.
 func (s *session) showNPCs() {
+	s.showPlayerNPCs()
 	list := s.npcsHere()
 	if len(list) == 0 {
 		return
@@ -223,10 +224,15 @@ func (s *session) endNPCTalk() {
 	s.npc = nil
 }
 
+// busy reports whether the player is in a conversation.
+func (t *npcTalk) busy(game *NPCs) bool {
+	return game.scripts.NPCConversation(t.client) != nil || game.scripts.QuestConversation(t.client) != nil
+}
+
 // handleNPCTalk starts a conversation with the NPC that was clicked. The NPC must be on
 // the player's map; like Java, it does not check how far away the player is.
 //
-// Not ported: Duey and player NPCs. Java sends nothing
+// Not ported: Duey. Java sends nothing
 // for an NPC with neither a script nor a shop; here the client is always let go on.
 //
 // Port of net/server/channel/handlers/NPCTalkHandler.java.
@@ -245,9 +251,12 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 		}
 	}
 	if id == 0 {
+		if !talk.busy(game) {
+			s.talkToPlayerNPC(game, oid)
+		}
 		return
 	}
-	if id == npcDuey || game.scripts.NPCConversation(talk.client) != nil || game.scripts.QuestConversation(talk.client) != nil {
+	if id == npcDuey || talk.busy(game) {
 		s.send(chat.EnableActions())
 		return
 	}

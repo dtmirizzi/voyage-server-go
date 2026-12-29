@@ -123,6 +123,10 @@ func (t *npcTalk) levelUp() {
 	}
 	c.HP, c.MP = math.MaxInt16, math.MaxInt16
 	t.p.clampPools()
+	// Port of the PLAYERNPC_AUTODEPLOY part of client/Character.java levelUp.
+	if game := t.game(); game != nil && game.scripts.Settings.PlayerNPCAutoDeploy && c.Level == c.Job.MaxLevel(false) && !c.IsGM() {
+		t.s.srv.spawnPlayerNPC(hallOfFameMap(c.Job), t.p.playerNPCSeed())
+	}
 
 	t.s.send(statChanged(t.p, true,
 		statValue{character.StatAvailableAP, c.RemainingAP}, statValue{character.StatAvailableSP, c.RemainingSP[c.Job.SkillBook()]},

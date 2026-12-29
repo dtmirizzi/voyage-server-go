@@ -381,7 +381,7 @@ type Settings struct {
 // defaultSettings is what config.yaml of the Java server has.
 func defaultSettings() Settings {
 	return Settings{
-		UseCPQ: true, WeddingBlessExp: 30000, WeddingBlesserShowFX: true, WeddingInterval: 60,
+		UseCPQ: true, PlayerNPCAutoDeploy: true, WeddingBlessExp: 30000, WeddingBlesserShowFX: true, WeddingInterval: 60,
 		GuildExpandBase: 500000, GuildExpandTier: 1000000, GuildExpandMax: 5000000,
 	}
 }

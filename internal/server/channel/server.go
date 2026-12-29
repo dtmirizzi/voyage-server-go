@@ -78,6 +78,7 @@ type Server struct {
 
 	pq         partyQuests
 	npcKeepers npcKeepers
+	playerNPCs playerNPCs
 	events     eventState
 	dungeons   map[fieldKey]*miniDungeon
 
@@ -140,6 +141,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer srv.startEvents(ch)()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
+	srv.loadPlayerNPCs()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails

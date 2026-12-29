@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/data"
@@ -33,6 +35,9 @@ type questBook struct {
 	uses       onceMap[int32, itemUse]
 
 	customs string // the customs folder, "" for none
+	// npcExists reports whether the Npc folder has an NPC of an id.
+	npcExists func(id int32) bool
+
 	// adminShops are the NPC shops of the customs folder, see host_adminshop.go.
 	adminShops adminShops
 	custom     onceMap[struct{}, *data.Node]
@@ -109,6 +114,22 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 		}
 		return "MISSINGNO"
 	}
+	// Port of server/life/PlayerNPCFactory.java isExistentScriptid.
+	npcFiles := sync.OnceValue(func() map[string]bool {
+		found := map[string]bool{}
+		for _, folder := range []string{filepath.Join(dir, "Npc"), filepath.Join(dir, "customs", "Npc")} {
+			p, err := data.NewProvider(folder)
+			if err != nil {
+				log.Debug("no NPC data", "folder", folder, "err", err)
+				continue
+			}
+			for _, f := range p.Root().Files() {
+				found[strings.TrimSuffix(f.Name(), ".img")] = true
+			}
+		}
+		return found
+	})
+	b.npcExists = func(id int32) bool { return npcFiles()[strconv.Itoa(int(id))] }
 	return b, nil
 }
 
