@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/dtmirizzi/voyage-go/database"
-	"github.com/dtmirizzi/voyage-go/server/channel"
-	"github.com/dtmirizzi/voyage-go/server/login"
+	"github.com/dtmirizzi/voyage-go/internal/database"
+	"github.com/dtmirizzi/voyage-go/internal/server/channel"
+	"github.com/dtmirizzi/voyage-go/internal/server/login"
 )
 
 // A channel lets a client in by the hardware id it gave the login server from the same

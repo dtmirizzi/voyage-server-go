@@ -19,12 +19,12 @@ running as the parity oracle.
 ## Phases
 
 ### Phase 1 — Foundations (parallel, no overlap)
-- `crypto/`: MapleAESOFB + MapleCustomEncryption (Shanda). Java:
+- `internal/crypto/`: MapleAESOFB + MapleCustomEncryption (Shanda). Java:
   `src/main/java/net/encryption/MapleAESOFB.java`, `MapleCustomEncryption.java`.
-- `net/packet/`: little-endian packet reader/writer. Java: `tools/data/output/*`,
+- `internal/net/packet/`: little-endian packet reader/writer. Java: `tools/data/output/*`,
   `tools/data/input/*` (GenericLittleEndianWriter, LittleEndianReader equivalents —
   locate exact classes via usage in `PacketCreator.java`).
-- `net/opcodes/`: Recv/Send opcode value tables. Java: `src/main/java/net/opcodes/`.
+- `internal/net/opcodes/`: Recv/Send opcode value tables. Java: `src/main/java/net/opcodes/`.
 - Quality infra: Makefile, lint, CI, race-clean test scripts.
 
 ### Phase 2 — Golden vectors
@@ -35,7 +35,7 @@ running as the parity oracle.
 
 ### Phase 3 — Login server
 - TCP listener 8484, version handshake, MapleAES session setup (IV exchange), the login
-  packet flow (`net/server/handlers/login/*.java` ~20 handlers), MySQL via database/sql
+  packet flow (`internal/net/server/handlers/login/*.java` ~20 handlers), MySQL via database/sql
   (schema identical to the Java server's — Liquibase already made it).
 
 ### Phase 4 — Channel server skeleton

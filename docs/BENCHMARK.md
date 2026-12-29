@@ -126,7 +126,7 @@ Two benchmark modes were run across **10**, **50**, and **100** concurrent synth
 ## Go microbenchmarks (this repo)
 
 In addition to the end-to-end loadgen suite above, the repository ships three
-`testing.B` benchmarks in `loadgen/bench_test.go` that measure individual
+`testing.B` benchmarks in `internal/loadgen/bench_test.go` that measure individual
 subsystem throughput without the overhead of think-time pacing or ramp-up:
 
 - **`BenchmarkLoginFlow`** — full login→charlist for one synthetic client

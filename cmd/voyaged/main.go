@@ -17,13 +17,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dtmirizzi/voyage-go/admin"
-	"github.com/dtmirizzi/voyage-go/config"
-	"github.com/dtmirizzi/voyage-go/database"
-	"github.com/dtmirizzi/voyage-go/gamemap"
-	"github.com/dtmirizzi/voyage-go/server/channel"
-	"github.com/dtmirizzi/voyage-go/server/login"
-	"github.com/dtmirizzi/voyage-go/world"
+	"github.com/dtmirizzi/voyage-go/internal/admin"
+	"github.com/dtmirizzi/voyage-go/internal/config"
+	"github.com/dtmirizzi/voyage-go/internal/database"
+	"github.com/dtmirizzi/voyage-go/internal/gamemap"
+	"github.com/dtmirizzi/voyage-go/internal/server/channel"
+	"github.com/dtmirizzi/voyage-go/internal/server/login"
+	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
 const (

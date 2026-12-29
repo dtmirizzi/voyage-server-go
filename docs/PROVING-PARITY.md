@@ -7,38 +7,38 @@ every method, opcode and script are.
 
 This is the set we run, and what each one proves.
 
-## 1. Inbound packet handlers — `parity/coverage_test.go`
+## 1. Inbound packet handlers — `internal/parity/coverage_test.go`
 
 Parses the Java `PacketProcessor` per registration method (login vs channel) and requires
 every `RecvOpcode` Java registers to have a Go dispatch case.
 
-- List: generated from Java; committed as `parity/java_login_handlers.txt`,
-  `parity/java_channel_handlers.txt`.
+- List: generated from Java; committed as `internal/parity/java_login_handlers.txt`,
+  `internal/parity/java_channel_handlers.txt`.
 - Proves: no client packet is silently dropped.
 - **Now: 167/167 — passing.**
 
-## 2. Outbound packets — `parity/send_surface_test.go`
+## 2. Outbound packets — `internal/parity/send_surface_test.go`
 
 Every `SendOpcode` the Java server emits is a packet a client can be shown. The test
 requires each to be referenced by the Go source (`opcodes.Send_X`) or allowlisted.
 
-- List: `parity/java_send_opcodes.txt` (252). Allowlist: `parity/send_allowlist.txt`.
+- List: `internal/parity/java_send_opcodes.txt` (252). Allowlist: `internal/parity/send_allowlist.txt`.
 - Proves: the Go server can produce every packet the client expects, so no feature is
   invisible (e.g. `NOTIFY_LEVELUP` — Go never sent it, so a level-up showed nothing).
 - **Now: 75 of 252 never sent.**
 
-## 3. Script API surface — `parity/api_surface_test.go`
+## 3. Script API surface — `internal/parity/api_surface_test.go`
 
 The wrapper classes in the Java server *are* the scripting API: a script calls their
 public methods through `cm` / `qm` / `pi` / `ms` / `rm` / `eim` / `em`, and every public
 method is reachable. The test requires each to be provided by the Go bridge or listed in
-`parity/api_allowlist.txt` with a reason.
+`internal/parity/api_allowlist.txt` with a reason.
 
-- List: `parity/java_script_api.txt` (338 methods). Allowlist: `parity/api_allowlist.txt`.
+- List: `internal/parity/java_script_api.txt` (338 methods). Allowlist: `internal/parity/api_allowlist.txt`.
 - Proves: no script call reaches an `undefined`/not-ported method.
 - **Now: 103 of 338 missing.**
 
-## 4. Whole script corpus — `parity/script_corpus_test.go`
+## 4. Whole script corpus — `internal/parity/script_corpus_test.go`
 
 Executes **all 1,921** Java-era scripts through the goja bridge and classifies each
 failure: `api_gap` (the bridge is missing something), `java_type` (host access) or
@@ -50,7 +50,7 @@ against, and `api_gap` must be 0.
 - Note: this catches gaps that only appear at a *particular branch/dialog step*, which
   the static lists cannot.
 
-## 5. Byte parity against the live Java server — `parity/golden_diff_test.go`
+## 5. Byte parity against the live Java server — `internal/parity/golden_diff_test.go`
 
 Drives identical scripted sessions against the **real Java server** and Go and byte-diffs
 every packet, with volatile fields masked. Divergences become findings.
@@ -88,4 +88,4 @@ allowlisted. Not yet built.
 allowlists exist so an omission is a written, reviewable decision rather than an accident —
 which is the difference between "we think it's done" and "it is provably done".
 
-Regenerate the Java-derived lists with `go generate ./parity` (see `parity/gen.sh`).
+Regenerate the Java-derived lists with `go generate ./parity` (see `internal/parity/gen.sh`).

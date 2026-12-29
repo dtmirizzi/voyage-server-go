@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dtmirizzi/voyage-go/loadgen"
+	"github.com/dtmirizzi/voyage-go/internal/loadgen"
 )
 
 func main() {

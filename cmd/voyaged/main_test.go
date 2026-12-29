@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dtmirizzi/voyage-go/admin"
+	"github.com/dtmirizzi/voyage-go/internal/admin"
 )
 
 func TestLoginConfigFromEnvDefaultPort(t *testing.T) {

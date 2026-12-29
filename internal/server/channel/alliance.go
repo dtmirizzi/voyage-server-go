@@ -1,0 +1,471 @@
+package channel
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/dtmirizzi/voyage-go/internal/chat"
+	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+)
+
+// ============================================================================
+// 3. ALLIANCE (Recv_ALLIANCE_OPERATION 0x8F, Recv_DENY_ALLIANCE_REQUEST 0x90)
+// ============================================================================
+
+type socialAlliance struct {
+	id         int32
+	name       string
+	capacity   int32
+	notice     string
+	rankTitles [5]string
+	guilds     []int32
+}
+
+func (a *socialAlliance) clone() *socialAlliance {
+	cp := *a
+	cp.guilds = append([]int32(nil), a.guilds...)
+	return &cp
+}
+
+func (h *socialHub) allianceSnapshotLocked(a *socialAlliance) (*socialAlliance, []*socialGuild, []int32) {
+	asnap := a.clone()
+	gsnaps := make([]*socialGuild, 0, len(a.guilds))
+	var memberIDs []int32
+	for _, gid := range a.guilds {
+		if g := h.guilds[gid]; g != nil {
+			gsnaps = append(gsnaps, g.clone())
+			memberIDs = append(memberIDs, g.memberIDs()...)
+		}
+	}
+	return asnap, gsnaps, memberIDs
+}
+
+// createAlliance forms an alliance from one or more guilds (used by NPC scripts & tests).
+func (srv *Server) createAlliance(name string, guildIDs ...int32) *socialAlliance {
+	hub := srv.social()
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	hub.nextAllianceID++
+	a := &socialAlliance{
+		id:         hub.nextAllianceID,
+		name:       name,
+		capacity:   allianceDefaultCap,
+		rankTitles: defaultAllianceRanks,
+	}
+	for i, gid := range guildIDs {
+		g := hub.guilds[gid]
+		if g == nil || g.allianceID != 0 {
+			continue
+		}
+		g.allianceID = a.id
+		a.guilds = append(a.guilds, gid)
+		for _, m := range g.members {
+			switch {
+			case i == 0 && m.id == g.leaderID:
+				m.allianceRank = 1
+			case m.id == g.leaderID:
+				m.allianceRank = 2
+			default:
+				m.allianceRank = 5
+			}
+		}
+	}
+	hub.alliances[a.id] = a
+	return a.clone()
+}
+
+// handleAllianceOperation ports net/server/channel/handlers/AllianceOperationHandler.java.
+func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader) error {
+	me := s.player
+	hub := s.srv.social()
+	op := p.ReadUnsignedByte()
+
+	hub.mu.Lock()
+	gid := hub.guildByChar[me.Char.ID]
+	g := hub.guilds[gid]
+	if g == nil {
+		hub.mu.Unlock()
+		s.send(chat.EnableActions())
+		return nil
+	}
+	actor := g.memberByID(me.Char.ID)
+	if actor == nil {
+		hub.mu.Unlock()
+		s.send(chat.EnableActions())
+		return nil
+	}
+	var alliance *socialAlliance
+	if g.allianceID > 0 {
+		alliance = hub.alliances[g.allianceID]
+	}
+	if alliance == nil {
+		if op != 0x04 {
+			hub.mu.Unlock()
+			s.send(chat.EnableActions())
+			return nil
+		}
+	} else {
+		if op == 0x04 {
+			hub.mu.Unlock()
+			s.send(chat.ServerNotice(chat.NoticePinkText, "Your guild is already registered on a guild alliance."))
+			s.send(chat.EnableActions())
+			return nil
+		}
+		if (op != 0x01 && actor.allianceRank > 2) || !slices.Contains(alliance.guilds, gid) {
+			hub.mu.Unlock()
+			s.send(chat.EnableActions())
+			return nil
+		}
+	}
+
+	switch op {
+	case 0x01: // request alliance info
+		asnap, gsnaps, _ := hub.allianceSnapshotLocked(alliance)
+		hub.mu.Unlock()
+		s.send(updateAllianceInfoPacket(asnap, gsnaps))
+		s.send(allianceNoticePacket(asnap.id, asnap.notice))
+
+	case 0x02: // leave alliance
+		if actor.guildRank != 1 {
+			hub.mu.Unlock()
+			return nil
+		}
+		aid := alliance.id
+		leavingSnap := g.clone()
+		leavingIDs := g.memberIDs()
+		alliance.guilds = slices.DeleteFunc(alliance.guilds, func(id int32) bool { return id == gid })
+		g.allianceID = 0
+		for _, m := range g.members {
+			m.allianceRank = 5
+		}
+		disband := len(alliance.guilds) < 2
+		var remIDs []int32
+		var asnap *socialAlliance
+		var gsnaps []*socialGuild
+		if disband {
+			for _, ogid := range alliance.guilds {
+				if og := hub.guilds[ogid]; og != nil {
+					og.allianceID = 0
+					for _, m := range og.members {
+						m.allianceRank = 5
+					}
+					remIDs = append(remIDs, og.memberIDs()...)
+				}
+			}
+			delete(hub.alliances, aid)
+		} else {
+			asnap, gsnaps, remIDs = hub.allianceSnapshotLocked(alliance)
+		}
+		hub.mu.Unlock()
+
+		if disband {
+			s.srv.broadcastToIDs(me.world, append(remIDs, leavingIDs...), 0, disbandAlliancePacket(aid))
+		} else {
+			remPkt := removeGuildFromAlliancePacket(asnap, leavingSnap, false)
+			s.srv.broadcastToIDs(me.world, remIDs, 0, remPkt)
+			s.srv.broadcastToIDs(me.world, remIDs, 0, getGuildAlliancesPacket(gsnaps))
+			s.srv.broadcastToIDs(me.world, leavingIDs, 0, disbandAlliancePacket(aid))
+		}
+		if db := s.srv.socialDB(); db != nil {
+			_, _ = db.sql.ExecContext(ctx, "UPDATE guilds SET allianceId = 0 WHERE guildid = ?", gid)
+		}
+
+	case 0x03: // invite guild
+		guildName := p.ReadLengthPrefixedString()
+		if int32(len(alliance.guilds)) >= alliance.capacity {
+			hub.mu.Unlock()
+			s.send(chat.ServerNotice(chat.NoticePinkText, "Your alliance cannot comport any more guilds at the moment."))
+			return nil
+		}
+		tgid := hub.guildByName[strings.ToLower(guildName)]
+		tg := hub.guilds[tgid]
+		if tg == nil || tg.allianceID != 0 {
+			hub.mu.Unlock()
+			return nil
+		}
+		targetLeaderID := tg.leaderID
+		aid := alliance.id
+		hub.allianceInvites[targetLeaderID] = socialInvite{
+			groupID:   aid,
+			fromID:    me.Char.ID,
+			fromName:  me.Char.Name,
+			guildName: tg.name,
+		}
+		hub.mu.Unlock()
+
+		if tm, _ := s.srv.findOnlineByID(me.world, targetLeaderID); tm != nil {
+			tm.send(allianceInvitePacket(aid, me.Char.Name))
+		}
+
+	case 0x04: // accept invite
+		allianceID := p.ReadInt()
+		if actor.guildRank != 1 {
+			hub.mu.Unlock()
+			return nil
+		}
+		inv, ok := hub.allianceInvites[me.Char.ID]
+		if !ok || inv.groupID != allianceID {
+			hub.mu.Unlock()
+			return nil
+		}
+		delete(hub.allianceInvites, me.Char.ID)
+		a := hub.alliances[allianceID]
+		if a == nil || int32(len(a.guilds)) >= a.capacity {
+			hub.mu.Unlock()
+			s.send(chat.ServerNotice(chat.NoticePinkText, "Your alliance cannot comport any more guilds at the moment."))
+			return nil
+		}
+		a.guilds = append(a.guilds, gid)
+		g.allianceID = a.id
+		for _, m := range g.members {
+			if m.id == g.leaderID {
+				m.allianceRank = 2
+			} else {
+				m.allianceRank = 5
+			}
+		}
+		newGuildSnap := g.clone()
+		newGuildIDs := g.memberIDs()
+		asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
+		hub.mu.Unlock()
+
+		s.srv.broadcastToIDs(me.world, allIDs, 0, addGuildToAlliancePacket(asnap, newGuildSnap))
+		s.srv.broadcastToIDs(me.world, allIDs, 0, updateAllianceInfoPacket(asnap, gsnaps))
+		s.srv.broadcastToIDs(me.world, allIDs, 0, allianceNoticePacket(asnap.id, asnap.notice))
+		s.srv.broadcastToIDs(me.world, newGuildIDs, 0, chat.ServerNotice(chat.NoticePinkText, "Your guild has joined the ["+asnap.name+"] union."))
+		if db := s.srv.socialDB(); db != nil {
+			_, _ = db.sql.ExecContext(ctx, "UPDATE guilds SET allianceId = ? WHERE guildid = ?", asnap.id, gid)
+		}
+
+	case 0x06: // expel guild
+		expelGID := p.ReadInt()
+		allianceID := p.ReadInt()
+		if alliance.id != allianceID || !slices.Contains(alliance.guilds, expelGID) || expelGID == gid {
+			hub.mu.Unlock()
+			return nil
+		}
+		eg := hub.guilds[expelGID]
+		if eg == nil {
+			hub.mu.Unlock()
+			return nil
+		}
+		egSnap := eg.clone()
+		egIDs := eg.memberIDs()
+		alliance.guilds = slices.DeleteFunc(alliance.guilds, func(id int32) bool { return id == expelGID })
+		eg.allianceID = 0
+		for _, m := range eg.members {
+			m.allianceRank = 5
+		}
+		asnap, gsnaps, remIDs := hub.allianceSnapshotLocked(alliance)
+		hub.mu.Unlock()
+
+		s.srv.broadcastToIDs(me.world, remIDs, 0, removeGuildFromAlliancePacket(asnap, egSnap, true))
+		s.srv.broadcastToIDs(me.world, remIDs, 0, getGuildAlliancesPacket(gsnaps))
+		s.srv.broadcastToIDs(me.world, remIDs, 0, allianceNoticePacket(asnap.id, asnap.notice))
+		s.srv.broadcastToIDs(me.world, egIDs, 0, disbandAlliancePacket(allianceID))
+		if db := s.srv.socialDB(); db != nil {
+			_, _ = db.sql.ExecContext(ctx, "UPDATE guilds SET allianceId = 0 WHERE guildid = ?", expelGID)
+		}
+
+	case 0x07: // change alliance leader
+		victimID := p.ReadInt()
+		var oldLeader, newLeader *guildMember
+		for _, ogid := range alliance.guilds {
+			if og := hub.guilds[ogid]; og != nil {
+				for _, m := range og.members {
+					if m.allianceRank == 1 {
+						oldLeader = m
+					}
+					if m.id == victimID {
+						newLeader = m
+					}
+				}
+			}
+		}
+		if newLeader == nil || newLeader.allianceRank != 2 {
+			hub.mu.Unlock()
+			return nil
+		}
+		if oldLeader != nil {
+			oldLeader.allianceRank = 2
+		}
+		newLeader.allianceRank = 1
+		_, gsnaps, allIDs := hub.allianceSnapshotLocked(alliance)
+		hub.mu.Unlock()
+
+		s.srv.broadcastToIDs(me.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
+
+	case 0x08: // change rank titles
+		var titles [5]string
+		for i := range 5 {
+			titles[i] = p.ReadLengthPrefixedString()
+		}
+		alliance.rankTitles = titles
+		aid := alliance.id
+		_, _, allIDs := hub.allianceSnapshotLocked(alliance)
+		hub.mu.Unlock()
+
+		s.srv.broadcastToIDs(me.world, allIDs, 0, changeAllianceRankTitlePacket(aid, titles))
+
+	case 0x09: // change member alliance rank
+		targetID := p.ReadInt()
+		raise := p.ReadUnsignedByte() > 0
+		var target *guildMember
+		for _, ogid := range alliance.guilds {
+			if og := hub.guilds[ogid]; og != nil {
+				if m := og.memberByID(targetID); m != nil {
+					target = m
+					break
+				}
+			}
+		}
+		if target == nil {
+			hub.mu.Unlock()
+			return nil
+		}
+		nextRank := target.allianceRank + 1
+		if raise {
+			nextRank = target.allianceRank - 1
+		}
+		if nextRank < 3 || nextRank > 5 {
+			hub.mu.Unlock()
+			return nil
+		}
+		target.allianceRank = nextRank
+		_, gsnaps, allIDs := hub.allianceSnapshotLocked(alliance)
+		hub.mu.Unlock()
+
+		s.srv.broadcastToIDs(me.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
+
+	case 0x0A: // change notice
+		notice := p.ReadLengthPrefixedString()
+		alliance.notice = notice
+		aid := alliance.id
+		_, _, allIDs := hub.allianceSnapshotLocked(alliance)
+		hub.mu.Unlock()
+
+		s.srv.broadcastToIDs(me.world, allIDs, 0, allianceNoticePacket(aid, notice))
+		s.srv.broadcastToIDs(me.world, allIDs, 0, chat.ServerNotice(chat.NoticePinkText, "* Alliance Notice : "+notice))
+
+	default:
+		hub.mu.Unlock()
+	}
+	return nil
+}
+
+// handleDenyAllianceRequest ports net/server/channel/handlers/DenyAllianceRequestHandler.java.
+func (s *session) handleDenyAllianceRequest(p *packet.Reader) error {
+	_ = p.ReadUnsignedByte()
+	inviterName := p.ReadLengthPrefixedString()
+	guildName := p.ReadLengthPrefixedString()
+
+	me := s.player
+	inviter, _ := s.srv.findOnlineByName(me.world, inviterName)
+	if inviter == nil {
+		return nil
+	}
+	hub := s.srv.social()
+	hub.mu.Lock()
+	inv, ok := hub.allianceInvites[me.Char.ID]
+	matched := ok && inv.fromID == inviter.id
+	if matched {
+		delete(hub.allianceInvites, me.Char.ID)
+	}
+	hub.mu.Unlock()
+
+	if matched {
+		inviter.send(chat.ServerNotice(chat.NoticePinkText, "["+guildName+"] has declined the Alliance invitation."))
+	}
+	return nil
+}
+
+// Alliance packets — ported from net/server/guild/GuildPackets.java:385-512.
+
+func writeAllianceHeader(w *packet.Writer, a *socialAlliance) {
+	w.WriteInt(a.id)
+	w.WriteMapleString(a.name)
+	for _, t := range a.rankTitles {
+		w.WriteMapleString(t)
+	}
+	w.WriteByteInt(len(a.guilds))
+	for _, gid := range a.guilds {
+		w.WriteInt(gid)
+	}
+	w.WriteInt(a.capacity)
+	w.WriteMapleString(a.notice)
+}
+
+func updateAllianceInfoPacket(a *socialAlliance, guilds []*socialGuild) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x0F)
+	writeAllianceHeader(w, a)
+	for _, g := range guilds {
+		writeGuildInfoBody(w, g)
+	}
+	return w
+}
+
+func getGuildAlliancesPacket(guilds []*socialGuild) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x0D)
+	w.WriteInt(int32(len(guilds)))
+	for _, g := range guilds {
+		writeGuildInfoBody(w, g)
+	}
+	return w
+}
+
+func addGuildToAlliancePacket(a *socialAlliance, newGuild *socialGuild) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x12)
+	writeAllianceHeader(w, a)
+	w.WriteInt(newGuild.id)
+	writeGuildInfoBody(w, newGuild)
+	return w
+}
+
+func removeGuildFromAlliancePacket(a *socialAlliance, removed *socialGuild, expelled bool) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x10)
+	writeAllianceHeader(w, a)
+	w.WriteInt(removed.id)
+	writeGuildInfoBody(w, removed)
+	w.WriteBool(expelled)
+	return w
+}
+
+func disbandAlliancePacket(allianceID int32) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x1D)
+	w.WriteInt(allianceID)
+	return w
+}
+
+func allianceInvitePacket(allianceID int32, inviterName string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x03)
+	w.WriteInt(allianceID)
+	w.WriteMapleString(inviterName)
+	w.WriteShort(0)
+	return w
+}
+
+func allianceNoticePacket(allianceID int32, notice string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x1C)
+	w.WriteInt(allianceID)
+	w.WriteMapleString(notice)
+	return w
+}
+
+func changeAllianceRankTitlePacket(allianceID int32, titles [5]string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
+	w.WriteByteInt(0x1A)
+	w.WriteInt(allianceID)
+	for _, t := range titles {
+		w.WriteMapleString(t)
+	}
+	return w
+}

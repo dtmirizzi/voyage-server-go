@@ -14,7 +14,7 @@ import (
 
 const modulePrefix = "github.com/dtmirizzi/voyage-go/"
 
-var infraPrefixes = []string{"cmd/", "testclient/", "loadgen/", "parity/", "script/corpus.go"}
+var infraPrefixes = []string{"cmd/", "internal/testclient/", "internal/loadgen/", "internal/parity/", "internal/script/corpus.go"}
 
 func isInfra(file string) bool {
 	f := strings.TrimPrefix(file, modulePrefix)

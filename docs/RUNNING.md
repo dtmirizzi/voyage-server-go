@@ -85,7 +85,7 @@ installs `ClientKeyHandler` on **both** login and channel pipelines:
 - When `AUTHENTICATED_CLIENT` is `false`, hello is sent immediately and any
   unsolicited `VOYAGEKEY` preamble is stripped before the first encrypted packet.
 
-Both `server/login/clientkey.go` and `server/channel/clientkey.go` + `session.go`
+Both `internal/server/login/clientkey.go` and `internal/server/channel/clientkey.go` + `session.go`
 implement this exact behavior.
 
 ---
@@ -165,9 +165,9 @@ bridge host.docker.internal:8485:8484 getaddrinfo ENOTFOUND host.docker.internal
    - `apps/Voyage-Client/server.js:40` enforces `const portAllowed = (p) => p === 8484 || (p >= 7575 && p <= 7699)`, closing `port=8485` with `1008 ("port not allowed")`.
    - *Fix needed in Voyage-Client*: parse optional `:loginPort` in `serverconfigs.mjs` (mapping `port === 8484` to the server's configured login port inside `server.js` when connecting) so the browser keeps requesting `port=8484` while the relay dials `host.docker.internal:8485`.
 2. **Go login server's `SERVER_IP` packet hardcodes channel base port `7575`**:
-   - `server/login/config.go:137` (`channelAddr`) computes `basePort + channel - 1 + world*100` with unexported `const basePort = 7575`.
-   - Even though the relay **does** allow port `7585` (`7575–7699`) — verified above by `ws://127.0.0.1:3000/ws?server=gameserver&port=7585` receiving Go's exact 16-byte v83 hello packet (`0e00 5300 0100 31 46727ad9 52307897 08`) — the login server sends `7575` in `Send_SERVER_IP` unless `server/login.Config` gains a configurable channel port / base port.
-   - *Fix needed in `server/login`*: add a `ChannelBasePort` (or per-channel port override) field on `login.Config` so `cmd/voyaged -all` can advertise `7585` when running on dev ports.
+   - `internal/server/login/config.go:137` (`channelAddr`) computes `basePort + channel - 1 + world*100` with unexported `const basePort = 7575`.
+   - Even though the relay **does** allow port `7585` (`7575–7699`) — verified above by `ws://127.0.0.1:3000/ws?server=gameserver&port=7585` receiving Go's exact 16-byte v83 hello packet (`0e00 5300 0100 31 46727ad9 52307897 08`) — the login server sends `7575` in `Send_SERVER_IP` unless `internal/server/login.Config` gains a configurable channel port / base port.
+   - *Fix needed in `internal/server/login`*: add a `ChannelBasePort` (or per-channel port override) field on `login.Config` so `cmd/voyaged -all` can advertise `7585` when running on dev ports.
 
 ### 4. Direct Go stack verification (bypassing the relay's 8484 lock)
 
@@ -175,7 +175,7 @@ bridge host.docker.internal:8485:8484 getaddrinfo ENOTFOUND host.docker.internal
 - **Relay → live `voyaged -all` channel port (`host.docker.internal:7585`)**: `ws://127.0.0.1:3000/ws?server=gameserver&port=7585` connected from the `voyage-client` Docker container to the host Go channel server and received the exact 16-byte Maple v83 hello packet.
 - **Full end-to-end session against live MySQL + real assets**:
   ```sh
-  go test -v -count=1 -run TestEndToEndGoSession ./testclient/...
+  go test -v -count=1 -run TestEndToEndGoSession ./internal/testclient/...
   # PASS (0.60s): login -> serverlist -> charlist -> char_select -> server_ip ->
   #   channel migrate -> SET_FIELD -> movement broadcast -> map chat -> disconnect save
   ```
@@ -193,7 +193,7 @@ bridge host.docker.internal:8485:8484 getaddrinfo ENOTFOUND host.docker.internal
 - **Movement**: client movement path parsing, position/foothold/stance updates, `MOVE_PLAYER` broadcast to map neighbors.
 - **Chat**: general map chat, whispers, group chat (buddy/party/guild/alliance), GM0 commands, chat logging.
 - **Persistence**: dirty-tracked character state saves on disconnect and periodic autosave (`VOYAGE_AUTOSAVE_INTERVAL`) against the Java MySQL schema.
-- **Data**: JSON asset provider (`data/`) and direct-from-`.wz` provider (`data/wzsrc/`, parity-verified across 364,681 nodes).
+- **Data**: JSON asset provider (`internal/data/`) and direct-from-`.wz` provider (`internal/data/wzsrc/`, parity-verified across 364,681 nodes).
 
 ### Not Yet Implemented
 

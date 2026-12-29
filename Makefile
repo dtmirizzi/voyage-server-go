@@ -39,7 +39,7 @@ cover-floor: ## fail if product coverage drops below the floor (scripts/coverflo
 	sh scripts/coverfloor.sh $(FLOOR)
 
 invariants: ## run invariant property-based tests
-	$(GO) test -v -count=1 -run 'TestMovement|TestPacket|TestExp|TestInventory|TestWZ|TestMonitor|TestStringCodec' ./invariants/
+	$(GO) test -v -count=1 -run 'TestMovement|TestPacket|TestExp|TestInventory|TestWZ|TestMonitor|TestStringCodec' ./internal/invariants/
 
 bench: ## run all benchmarks with allocation stats
 	$(GO) test -run=^$$ -bench=. -benchmem ./...

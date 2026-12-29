@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/dtmirizzi/voyage-server-go/actions/workflows/ci.yml/badge.svg)](https://github.com/dtmirizzi/voyage-server-go/actions/workflows/ci.yml)
 [![coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fdtmirizzi%2Fvoyage-server-go%2Fmain%2Fdocs%2Fassets%2Fcoverage.json)](docs/assets/coverage.json)
-[![handlers](https://img.shields.io/badge/handlers-167%2F167-brightgreen)](parity/coverage_test.go)
+[![handlers](https://img.shields.io/badge/handlers-167%2F167-brightgreen)](internal/parity/coverage_test.go)
 [![race](https://img.shields.io/badge/race-clean-informational)](Makefile)
 [![Go](https://img.shields.io/badge/go-1.26-00ADD8?logo=go)](go.mod)
 [![license](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -139,11 +139,11 @@ need the Java reference or the extracted assets run locally and skip cleanly els
 
 | Gate | What it proves | Runs in CI? |
 |---|---|---|
-| **Handler coverage** — [`parity/coverage_test.go`](parity/coverage_test.go) | every Java-registered opcode has a Go dispatch case (167/167) | **yes** — compares against the committed [`parity/java_handlers.txt`](parity/java_handlers.txt) |
+| **Handler coverage** — [`internal/parity/coverage_test.go`](internal/parity/coverage_test.go) | every Java-registered opcode has a Go dispatch case (167/167) | **yes** — compares against the committed [`internal/parity/java_handlers.txt`](internal/parity/java_handlers.txt) |
 | **Coverage floor** — `make cover-floor` | product coverage never drops below the floor | **yes** |
-| **Invariants** — [`invariants/`](invariants) | property round-trips, conservation, temporal `always`/`eventually` | **yes** |
-| **Golden-packet differential** — [`parity/golden_diff_test.go`](parity/golden_diff_test.go) | byte-identical output vs the **live Java server** | no — needs the Java server on `127.0.0.1:8484`; skips without it |
-| **Script corpus** — [`parity/script_corpus_test.go`](parity/script_corpus_test.go) | all 1,916 Java-era JS scripts run through the goja bridge | no — needs the Java `scripts/` folder; skips without it |
+| **Invariants** — [`internal/invariants/`](internal/invariants) | property round-trips, conservation, temporal `always`/`eventually` | **yes** |
+| **Golden-packet differential** — [`internal/parity/golden_diff_test.go`](internal/parity/golden_diff_test.go) | byte-identical output vs the **live Java server** | no — needs the Java server on `127.0.0.1:8484`; skips without it |
+| **Script corpus** — [`internal/parity/script_corpus_test.go`](internal/parity/script_corpus_test.go) | all 1,916 Java-era JS scripts run through the goja bridge | no — needs the Java `scripts/` folder; skips without it |
 | **Java-drift check** — `TestJavaHandlerListMatchesSource` | the committed handler list still matches the Java source | local-only — needs `VOYAGE_JAVA_SRC` |
 
 Details:
@@ -165,21 +165,21 @@ Run the local-only gates with the Java reference present:
 
 ```sh
 VOYAGE_JAVA_SRC=~/voyage-monorepo/apps/Voyage-Server \
-  go test ./parity/ ./invariants/
+  go test ./internal/parity/ ./internal/invariants/
 ```
 
 ## Coverage
 
 Measured with `go test -coverprofile`; product code excludes the test/wiring packages
-(`cmd/`, `testclient/`, `loadgen/`, `parity/`, `script/corpus.go`).
+(`cmd/`, `internal/testclient/`, `internal/loadgen/`, `internal/parity/`, `internal/script/corpus.go`).
 
 | Package | Coverage | | Package | Coverage |
 |---|---:|---|---|---:|
 | `movement` | 100% | | `data` | 86% |
 | `crypto` | 99% | | `script` | 86% |
 | `character` | 99% | | `gamemap` | 82% |
-| `net/packet` | 99% | | `world` | 79% |
-| `server/login` | 91% | | `server/channel` | 79% |
+| `internal/net/packet` | 99% | | `world` | 79% |
+| `internal/server/login` | 91% | | `internal/server/channel` | 79% |
 | `chat` | 90% | | `wz` | 76% |
 
 Regenerate the badge with `make badge`; view the full profile with `make cover`.
@@ -187,7 +187,7 @@ Regenerate the badge with `make badge`; view the full profile with `make cover`.
 ## Benchmarks
 
 Go-level microbenchmarks live beside the code (`*_bench_test.go`) and run with `make bench`.
-Server-level throughput benchmarks live in [`loadgen`](loadgen).
+Server-level throughput benchmarks live in [`loadgen`](internal/loadgen).
 
 <!-- BENCH:START -->
 Hot paths on an Apple M4 Pro (Go 1.26, `-benchtime=200ms -benchmem`):
@@ -248,13 +248,13 @@ self-hosting; it is not a raw-speed win.
 
 | Path | Contents |
 |---|---|
-| `crypto/` | MapleAES-OFB + Shanda ciphers and `crypto/golden/` Java parity vectors |
-| `net/packet/` `net/opcodes/` | Little-endian codec and the full Recv/Send opcode tables |
-| `world/` `config/` `database/` | World/channel topology, config loader, MySQL access |
-| `character/` `data/` `data/wzsrc/` `wz/` | Player model; JSON asset provider; raw `.wz` provider; PKG1 reader/writer |
-| `gamemap/` `movement/` `chat/` `script/` | Maps & footholds; movement; chat & commands; goja scripting bridge |
-| `server/login/` `server/channel/` | The two TCP servers and all packet handling |
-| `testclient/` `loadgen/` `invariants/` `parity/` | Synthetic client, load generator, invariants, and the validation gates |
+| `internal/crypto/` | MapleAES-OFB + Shanda ciphers and `internal/crypto/golden/` Java parity vectors |
+| `internal/net/packet/` `internal/net/opcodes/` | Little-endian codec and the full Recv/Send opcode tables |
+| `internal/world/` `internal/config/` `internal/database/` | World/channel topology, config loader, MySQL access |
+| `internal/character/` `internal/data/` `internal/data/wzsrc/` `internal/wz/` | Player model; JSON asset provider; raw `.wz` provider; PKG1 reader/writer |
+| `internal/gamemap/` `internal/movement/` `internal/chat/` `internal/script/` | Maps & footholds; movement; chat & commands; goja scripting bridge |
+| `internal/server/login/` `internal/server/channel/` | The two TCP servers and all packet handling |
+| `internal/testclient/` `internal/loadgen/` `internal/invariants/` `internal/parity/` | Synthetic client, load generator, invariants, and the validation gates |
 | `docs/` | Plan, quality discipline, findings, benchmark, roadmap, **side-by-side** and **Railway** deployment guides |
 
 ## Conventions

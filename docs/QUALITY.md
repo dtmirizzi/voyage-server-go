@@ -30,8 +30,8 @@ Use a short, lowercase area prefix followed by an imperative summary:
 Examples:
 - `crypto: port MapleAESOFB`
 - `crypto: port Shanda`
-- `net/packet: port codec`
-- `net/opcodes: port tables`
+- `internal/net/packet: port codec`
+- `internal/net/opcodes: port tables`
 - `quality: add Makefile`
 - `quality: add CI`
 
@@ -59,7 +59,7 @@ Every commit landing on `master` (or opened in a PR) must satisfy all of the fol
 
 ## 4. Code Review Checklist
 
-Use this checklist when reviewing commits landed in `crypto/`, `net/`, and subsequent
+Use this checklist when reviewing commits landed in `internal/crypto/`, `internal/net/`, and subsequent
 packages (`git log -p -- <pkg>/`):
 
 - [ ] **Java semantic parity:** Spot-check at least 3 functions per package line-by-line
@@ -82,40 +82,40 @@ packages (`git log -p -- <pkg>/`):
 Review passes are recorded below chronologically. The quality owner files findings here
 (and optionally via `git notes`) without directly modifying other packages.
 
-### Pass 1 — Phase 1 (`crypto/`, `net/opcodes/`, `net/packet/`)
+### Pass 1 — Phase 1 (`internal/crypto/`, `internal/net/opcodes/`, `internal/net/packet/`)
 
 - **Reviewed commits:**
   - `8128e6c` `crypto: port Shanda`
   - `d5ba110` `crypto: port MapleAESOFB`
-  - `e596fb1` `net/opcodes: port tables`
-  - `fe20ed3` `net/packet: port codec`
+  - `e596fb1` `internal/net/opcodes: port tables`
+  - `fe20ed3` `internal/net/packet: port codec`
 - **Toolchain verification:** `make build test test-race lint cover fmt clean` and
   `go vet ./...` all pass green (`golangci-lint`: 0 issues; `-race`: clean;
-  statement coverage: `crypto` 99.5%, `net/packet` 98.5%, `net/opcodes` 83.3%,
+  statement coverage: `crypto` 99.5%, `internal/net/packet` 98.5%, `internal/net/opcodes` 83.3%,
   total 98.5%).
 - **Dependencies & hygiene:** `go.mod` has zero external dependencies (stdlib only).
-  No `TODO`/`FIXME`/`XXX` comments in `crypto/` or `net/`. Commit messages follow
+  No `TODO`/`FIXME`/`XXX` comments in `internal/crypto/` or `internal/net/`. Commit messages follow
   the `<area>: <imperative summary>` convention. All ported symbols cite their Java
   source files and methods.
 
-#### `crypto/` (`8128e6c`, `d5ba110`)
+#### `internal/crypto/` (`8128e6c`, `d5ba110`)
 
 - **Java parity spot-checks (line-by-line):**
-  1. `ShandaEncrypt` / `ShandaDecrypt` ([`crypto/shanda.go`](../crypto/shanda.go)) vs
-     `net/encryption/MapleCustomEncryption.java:encryptData` / `decryptData`:
+  1. `ShandaEncrypt` / `ShandaDecrypt` ([`internal/crypto/shanda.go`](../internal/crypto/shanda.go)) vs
+     `internal/net/encryption/MapleCustomEncryption.java:encryptData` / `decryptData`:
      6 alternating rounds, `dataLength` byte wrap, forward/reverse pass order, bit
      rotations (`rollLeft`/`rollRight`), `0x48` / `0x13` constants, and in-place
      mutation all match Java byte-for-byte.
-  2. `MapleAESOFB.cryptLocked` ([`crypto/aes.go`](../crypto/aes.go)) vs
-     `net/encryption/MapleAESOFB.java:crypt`:
+  2. `MapleAESOFB.cryptLocked` ([`internal/crypto/aes.go`](../internal/crypto/aes.go)) vs
+     `internal/net/encryption/MapleAESOFB.java:crypt`:
      32-byte `aesKey`, first chunk `0x5B0` (1456), subsequent chunks `0x5B4` (1460),
      OFB state restart from `multiplyIV(c.iv)` at every chunk boundary, single-block
      AES-256 ECB chaining, and trailing `NextIV` advancement (even on empty slice)
      match Java exactly. Netty pipeline order (`ShandaEncrypt` before `Crypt` on
      send; `Crypt` before `ShandaDecrypt` on receive) matches
-     `net/encryption/PacketEncoder.java:encode` and `PacketDecoder.java:decode`.
+     `internal/net/encryption/PacketEncoder.java:encode` and `PacketDecoder.java:decode`.
   3. `MapleAESOFB.headerLocked` / `checkPacketLocked` / `morphIV`
-     ([`crypto/aes.go`](../crypto/aes.go)) vs
+     ([`internal/crypto/aes.go`](../internal/crypto/aes.go)) vs
      `MapleAESOFB.java:getPacketHeader`, `checkPacket`, `funnyShit`:
      version byte-swap (`0xFFFF - version` for server send, `version` for recv per
      `ClientCyphers.java:of`), header XOR masking, 256-byte `funnyBytes` S-box
@@ -137,21 +137,21 @@ Review passes are recorded below chronologically. The quality owner files findin
     ignores trailing bytes if `len(frame) > 4+n`. Fine for callers that slice frames
     beforehand, though TCP stream framing in Phase 3 should use `ParseHeader` + exact
     length read + `Decrypt` (or document trailing-byte behavior).
-  - *Minor (parity note):* `randomIVByte()` uses `crypto/rand` (`0..255`) rather than
+  - *Minor (parity note):* `randomIVByte()` uses `internal/crypto/rand` (`0..255`) rather than
     Java's `(byte)(Math.random() * 255)` (`0..254`). Intentionally documented in
     `aes.go`; strictly better entropy and wire-compatible.
   - *Phase 2 follow-up:* Current vectors in `aes_test.go` and `shanda_test.go` are
     hand-traced; Phase 2 will add JVM-executed golden vectors from the Java classes.
 
-#### `net/opcodes/` (`e596fb1`)
+#### `internal/net/opcodes/` (`e596fb1`)
 
 - **Java parity spot-checks:**
-  1. `RecvOpcode` table ([`net/opcodes/recv.go`](../net/opcodes/recv.go)) vs
-     `net/opcodes/RecvOpcode.java`: 180 constants in declaration order; spot-checked
+  1. `RecvOpcode` table ([`internal/net/opcodes/recv.go`](../internal/net/opcodes/recv.go)) vs
+     `internal/net/opcodes/RecvOpcode.java`: 180 constants in declaration order; spot-checked
      `Recv_CUSTOM_PACKET (0x3713)`, `Recv_LOGIN_PASSWORD (0x01)`, `Recv_WHISPER (0x78)`,
      `Recv_MAPLETV (0xFFFE)`, `Recv_USE_HAMMER (0x104)` — exact match.
-  2. `SendOpcode` table ([`net/opcodes/send.go`](../net/opcodes/send.go)) vs
-     `net/opcodes/SendOpcode.java`: 308 constants in declaration order; spot-checked
+  2. `SendOpcode` table ([`internal/net/opcodes/send.go`](../internal/net/opcodes/send.go)) vs
+     `internal/net/opcodes/SendOpcode.java`: 308 constants in declaration order; spot-checked
      `Send_LOGIN_STATUS (0x00)`, `Send_PING (0x11)`, `Send_SET_FIELD (0x7D)`,
      `Send_SPAWN_NPC (0x101)`, `Send_VEGA_SCROLL (0x166)` — exact match.
   3. `RecvOpcode.String` / `SendOpcode.String` vs `constants/net/OpcodeConstants.java`:
@@ -165,21 +165,21 @@ Review passes are recorded below chronologically. The quality owner files findin
 - **Findings / non-blocking observations:**
   - *Minor (test gap):* `TestOpcodeString` exercises the unknown-opcode fallback for
     `SendOpcode(0xABC).String()` but not for `RecvOpcode` (`recv.go:String` at 66.7%).
-    Adding an unknown `RecvOpcode` case brings `net/opcodes` to 100%.
+    Adding an unknown `RecvOpcode` case brings `internal/net/opcodes` to 100%.
 
-#### `net/packet/` (`fe20ed3`)
+#### `internal/net/packet/` (`fe20ed3`)
 
 - **Java parity spot-checks (line-by-line):**
   1. `Writer.WriteMapleString` / `WriteASCIIString` / `encodeASCII`
-     ([`net/packet/writer.go`](../net/packet/writer.go)) vs
-     `net/packet/ByteBufOutPacket.java:writeString` / `writeFixedString` and
+     ([`internal/net/packet/writer.go`](../internal/net/packet/writer.go)) vs
+     `internal/net/packet/ByteBufOutPacket.java:writeString` / `writeFixedString` and
      `constants/string/CharsetConstants.java`: little-endian 2-byte length prefix
      (no null terminator), US-ASCII encoding mapping non-ASCII runes (including
      supplementary code points) to `'?'` (`0x3F`) — verified against live Java output
      in `TestGoldenPackets`.
   2. `Reader.ReadLengthPrefixedString` / `decodeASCII`
-     ([`net/packet/reader.go`](../net/packet/reader.go)) vs
-     `net/packet/ByteBufInPacket.java:readString`: reads signed `int16` length
+     ([`internal/net/packet/reader.go`](../internal/net/packet/reader.go)) vs
+     `internal/net/packet/ByteBufInPacket.java:readString`: reads signed `int16` length
      (advancing `pos` by 2 even when length is negative or exceeds remaining bytes),
      then panics with `*BoundsError` on invalid length and maps bytes `> 0x7F` to
      `U+FFFD` matching `new String(bytes, US_ASCII)`.
@@ -205,18 +205,18 @@ Review passes are recorded below chronologically. The quality owner files findin
     adding a brief concurrency/aliasing note on `Reader` matching `Writer`'s doc
     comment.
   - *Minor (test gap):* `BoundsError.Error()` is at 0.0% coverage; asserting
-    `err.Error()` in `TestReaderBounds` would bring `net/packet` to 100%.
+    `err.Error()` in `TestReaderBounds` would bring `internal/net/packet` to 100%.
 
 **Pass 1 verdict:** Approved — no blocking parity, safety, or lint defects found across
-`crypto/`, `net/opcodes/`, or `net/packet/`.
+`internal/crypto/`, `internal/net/opcodes/`, or `internal/net/packet/`.
 
-### Pass 2 — Wave 2 (`character/`, `data/`, `database/`, `server/login/`, `config/`, `world/`, `testclient/`, `wz/`, `script/`)
+### Pass 2 — Wave 2 (`internal/character/`, `internal/data/`, `internal/database/`, `internal/server/login/`, `internal/config/`, `internal/world/`, `internal/testclient/`, `internal/wz/`, `internal/script/`)
 
 **Reviewed at `dd0998d`:** `21632ac`, `3745cbf`, `d4c94cf`, `ef83408`, `c45894e`, `4a1a1e8`,
 `6135642`, `f737bc9`, `14cc03d`, `c04d236`, `d222411`, the merge `b6e81aa`, and the code inside the
 docs commits `fc16316` and `9a8f4ad`.
 
-**Independence:** the reviewer wrote `script/`, so that section is a self-review. Someone else
+**Independence:** the reviewer wrote `internal/script/`, so that section is a self-review. Someone else
 should still review it.
 
 **Method:** Java was compared by reading, since there is no Java runtime on this machine. Tables,
@@ -229,10 +229,10 @@ throwaway tests, which are not committed.
 |---|---|
 | `make build`, `make test`, `make cover`, `go vet ./...` | pass |
 | `make test-race` | pass, no races |
-| `make lint` | **fail**: `config/config.go:113` is not formatted (gci) |
-| `make fmt` | **changes `config/config.go`**; `go mod tidy -diff` is clean |
+| `make lint` | **fail**: `internal/config/config.go:113` is not formatted (gci) |
+| `make fmt` | **changes `internal/config/config.go`**; `go mod tidy -diff` is clean |
 
-Coverage is 84.9% in total: `character` 99.4, `script` 92.5, `server/login` 90.0, `config` 86.8,
+Coverage is 84.9% in total: `character` 99.4, `script` 92.5, `internal/server/login` 90.0, `config` 86.8,
 `data` 85.3, `world` 79.1, `database` 78.8, `testclient` 75.7, `wz` 75.0, `cmd/voyaged` 0.0.
 
 **Not run:** `TestBinaryLogin` and `TestLiveJavaCapture` (they log in to the live admin account and
@@ -243,13 +243,13 @@ need its password), `TestJavaParityOnRealDatabase` and `TestRecordJava` (they ne
 goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
 
 **Commit conventions:**
-- `fc16316` and `9a8f4ad` are titled `docs:` but carry most of `data/`, `database/` and
-  `server/login/`. The data provider has no `data:` commit apart from 18 lines of tests.
+- `fc16316` and `9a8f4ad` are titled `docs:` but carry most of `internal/data/`, `internal/database/` and
+  `internal/server/login/`. The data provider has no `data:` commit apart from 18 lines of tests.
 - `c04d236` has no `<area>:` prefix.
 - `3745cbf` (`config:`) includes goja's `go.sum` lines, a side effect of the `script` author
   working in the shared checkout. Agents should each use their own worktree.
 
-#### `character/` (`6135642`)
+#### `internal/character/` (`6135642`)
 
 - **Java parity spot-checks:**
   1. `GainExp` and `LevelUp*` vs `client/Character.java:gainExpInternal` and `levelUp`: the same
@@ -267,7 +267,7 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
   - *Minor (doc):* `GainExp` does not say that the `allowExpGain` check is left to the caller.
   - *Correction:* this entry first said that `TestJobProperties` has no case for `Evan` (2001). It has one.
 
-#### `data/` (`fc16316`, `9a8f4ad`, `21632ac`)
+#### `internal/data/` (`fc16316`, `9a8f4ad`, `21632ac`)
 
 - **Java parity spot-checks:**
   1. `decodeObject`, `reorderChildren` and `assignNumber` vs `provider/json/JsonData.java:Reader`: the
@@ -284,7 +284,7 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
   - *Minor (parity):* `ChildByPath` accepts `a/../b` and `a//b`, for which Java returns null.
     `GetIntDefault` returns the default for a bad string, where Java throws.
 
-#### `database/` and `server/login/` (`ef83408`, `c45894e`, `4a1a1e8`)
+#### `internal/database/` and `internal/server/login/` (`ef83408`, `c45894e`, `4a1a1e8`)
 
 - **Java parity spot-checks:**
   1. `session.login` and `handleLoginPassword` vs `client/Client.java:login` and
@@ -303,13 +303,13 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
 - **Findings:**
   - **Major (parity): F-1**, the character list is misaligned for job 2001.
   - *Minor (parity, documented):* `addCharEquips` shows items the character can no longer wear.
-    The item data it was waiting for can now be read with `data/`.
+    The item data it was waiting for can now be read with `internal/data/`.
   - *Minor (operations, documented):* accounts are not logged out at startup. After a crash an account
     stays "already logged in" until its row is reset. This needs an option before Go runs alone.
-  - *Minor (test gap):* the nine write queries in `database/accounts.go` are at 0%, as are
+  - *Minor (test gap):* the nine write queries in `internal/database/accounts.go` are at 0%, as are
     `ListenAndServe` and `cmd/voyaged`. Only the skipped throwaway-database test reaches the queries.
 
-#### `config/` (`3745cbf`)
+#### `internal/config/` (`3745cbf`)
 
 - **Java parity spot-checks:**
   1. `Default` vs `config.yaml` and `ServerConfig.java`, by program: every setting that both have is
@@ -318,19 +318,19 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
   3. `DSN` and `parseJDBCURL` vs `tools/DatabaseConnection.java:getDbUrl`: the same.
   - The real `config.yaml` loads (21 worlds, 1 active, 3 channels).
 - **Findings:**
-  - **Blocking (lint):** `config/config.go` is not formatted, so `make lint` fails for the whole
+  - **Blocking (lint):** `internal/config/config.go` is not formatted, so `make lint` fails for the whole
     repo. `make fmt` fixes it.
   - *Minor (doc):* `DB_USER`, `DB_PASS`, `DB_NAME` and `DB_PORT` are not read from the environment in
     Java, though `applyEnv` says it mirrors Java.
   - *Minor (usage):* loading the real `config.yaml` outside the container gives `localhost:3306`, not
     3307. Set `DB_PORT` or `VOYAGE_DB`.
-  - *Minor (integration):* nothing but `world/` uses the package, and `voyaged -login` ignores
-    `config.yaml`. `server/login` has its own config, world names, base port and capacity rule.
+  - *Minor (integration):* nothing but `internal/world/` uses the package, and `voyaged -login` ignores
+    `config.yaml`. `internal/server/login` has its own config, world names, base port and capacity rule.
 
-#### `world/` (`d4c94cf`)
+#### `internal/world/` (`d4c94cf`)
 
 - **Java parity spot-checks:**
-  1. `ChannelPort` and `Channel.Capacity` vs `net/server/channel/Channel.java`: the same.
+  1. `ChannelPort` and `Channel.Capacity` vs `internal/net/server/channel/Channel.java`: the same.
   2. `CapacityStatus` vs `World.java:getWorldCapacityStatus`: the same thresholds, but another count.
   3. `New` and `AddChannel` vs `Server.java:initWorld` and `addChannel`: one difference.
 - **Race-safety:** every field that changes is behind a mutex, and the lock order is always world,
@@ -343,7 +343,7 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
   - *Minor (doc):* `New` limits channels to `CHANNEL_SIZE` and raises rates below 1 to 1. Java does
     neither, and the comments do not say so.
 
-#### `testclient/` (`c04d236`)
+#### `internal/testclient/` (`c04d236`)
 
 - **Parity spot-checks:**
   1. `handshake` and `EncodeClientKey` vs `ClientKeyHandler.java` and `ServerChannelInitializer.java`: the same.
@@ -359,7 +359,7 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
     `CHAR_SELECT_WITH_PIC`, `REGISTER_PIC`, `AFTER_LOGIN` and `REGISTER_PIN` are stored as they are.
     The committed capture has none of these; fix it before capturing past the character list.
 
-#### `wz/` (`d222411`)
+#### `internal/wz/` (`d222411`)
 
 - **Parity spot-checks** (the reference is `Voyage-Wz-Extractor/wz-extract.mjs`):
   1. `VersionHash`, `decodeOffset` and `readDir` vs `versionHash`, `_offset` and `readDir`: the same.
@@ -378,9 +378,9 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
     `TamingMob.wz` is byte-identical, but `Base.wz` (6,540 to 6,523 bytes) and `Etc.wz` are only
     equal as trees. No test checks bytes.
   - *Minor (test gap):* the check that the extractor reads Go's output is skipped unless
-    `WZ_NODE_INTEGRATION` is set. `ToJSONMap` leaves out `_order`, which `data/` needs.
+    `WZ_NODE_INTEGRATION` is set. `ToJSONMap` leaves out `_order`, which `internal/data/` needs.
 
-#### `script/` (`f737bc9`, `14cc03d`) — self-review
+#### `internal/script/` (`f737bc9`, `14cc03d`) — self-review
 
 - **Java parity spot-checks:**
   1. `startNPC`, `NPCAction` and `disposeNPC` vs `scripting/npc/NPCScriptManager.java`: the same order
@@ -399,23 +399,23 @@ goja, `yaml.v3`). `character`, `data`, `world`, `testclient` and `wz` add none.
 
 | Package | Verdict |
 |---|---|
-| `character/`, `database/`, `world/` | approved, with minor findings |
-| `server/login/` | fix F-1 |
-| `data/` | fix F-2, which `gamemap/` (`0883396`) now depends on |
-| `config/` | format the file; `make lint` fails until then |
-| `testclient/` | approved; redact PICs and PINs before longer captures |
-| `wz/` | approved for trusted files; fix the recursion before reading others |
-| `script/` | needs an independent review |
+| `internal/character/`, `internal/database/`, `internal/world/` | approved, with minor findings |
+| `internal/server/login/` | fix F-1 |
+| `internal/data/` | fix F-2, which `internal/gamemap/` (`0883396`) now depends on |
+| `internal/config/` | format the file; `make lint` fails until then |
+| `internal/testclient/` | approved; redact PICs and PINs before longer captures |
+| `internal/wz/` | approved for trusted files; fix the recursion before reading others |
+| `internal/script/` | needs an independent review |
 
-### Pass 3 — Wave 3 (`movement/`, `gamemap/`, `chat/`, `data/wzsrc/`, `server/channel/`, `cmd/voyaged/`) & Concurrency Audit
+### Pass 3 — Wave 3 (`internal/movement/`, `internal/gamemap/`, `internal/chat/`, `internal/data/wzsrc/`, `internal/server/channel/`, `cmd/voyaged/`) & Concurrency Audit
 
 **Reviewed at `c9eef33`:**
 - Wave 3 commits: `ba7be91` (`movement`), `0883396` (`gamemap`), `deeaea5` (`chat`),
-  `4b0893d` (`data/wzsrc`), `8506df5` (`server/channel` + `cmd/voyaged`).
+  `4b0893d` (`internal/data/wzsrc`), `8506df5` (`internal/server/channel` + `cmd/voyaged`).
 - Wave 4 wiring included in the concurrency audit and race tests: `2ed1003` (`channel: wire movement`),
   `a78699c` (`channel: wire chat` + `save.go`), `c9eef33` (`testclient: end-to-end Go session`).
 
-**Independence:** the reviewer wrote `wz/` in Wave 2 (already independently reviewed in Pass 2) and
+**Independence:** the reviewer wrote `internal/wz/` in Wave 2 (already independently reviewed in Pass 2) and
 did not author any of the five Wave 3 packages reviewed below.
 
 **Toolchain:**
@@ -425,78 +425,78 @@ did not author any of the five Wave 3 packages reviewed below.
 | `go build ./...` | pass |
 | `go test -race -count=1 ./...` | pass — **0 data races** across all 19 packages (including `testclient.TestEndToEndGoSession` and `channel.TestStressTenConcurrentSessionsMoveAndChat` run `-count=3`) |
 | `go vet ./...` | pass (0 issues) |
-| `golangci-lint run ./...` | **fail (pre-existing from Pass 2)**: `config/config.go:113` (gci); **0 issues** across all Wave 3 packages and `server/channel/stress_test.go` |
+| `golangci-lint run ./...` | **fail (pre-existing from Pass 2)**: `internal/config/config.go:113` (gci); **0 issues** across all Wave 3 packages and `internal/server/channel/stress_test.go` |
 | `go mod tidy -diff` | clean (no unauthorized dependencies added in Wave 3) |
 
 **Statement coverage (Wave 3 packages):**
-`movement` **100.0%**, `chat` **89.6%**, `data/wzsrc` **89.1%**, `gamemap` **81.7%**,
-`server/channel` **71.6%**, `cmd/voyaged` **14.7%**.
+`movement` **100.0%**, `chat` **89.6%**, `internal/data/wzsrc` **89.1%**, `gamemap` **81.7%**,
+`internal/server/channel` **71.6%**, `cmd/voyaged` **14.7%**.
 
 **Commit conventions & hygiene:**
 - All five Wave 3 commits follow `<area>: <imperative summary>` (`movement:`, `gamemap:`, `chat:`,
-  `data/wzsrc:`, `channel:`).
+  `internal/data/wzsrc:`, `channel:`).
 - Zero `TODO`/`FIXME`/`XXX` comments in Wave 3 code.
 - Note: Wave 4 commit `a78699c` (`channel: wire chat`) also bundled `save.go`/`save_test.go` (Task 20
   persistence) from the shared checkout — reinforces Pass 2's recommendation for separate worktrees.
 
-#### `movement/` (`ba7be91`)
+#### `internal/movement/` (`ba7be91`)
 
 - **Java parity spot-checks (line-by-line):**
-  1. `Parse` / `parseCommand` ([`movement/parse.go`](../movement/parse.go)) vs
-     `net/server/channel/handlers/AbstractMovementPacketHandler.java:46-156` (`parseMovement`):
+  1. `Parse` / `parseCommand` ([`internal/movement/parse.go`](../internal/movement/parse.go)) vs
+     `internal/net/server/channel/handlers/AbstractMovementPacketHandler.java:46-156` (`parseMovement`):
      all 23 command IDs (`0..22`), signed-byte command count (`< 1` → `ErrEmpty`), all 7 wire layouts,
      and partial-command return on malformed paths match Java byte-for-byte.
-  2. `Apply` / `ApplyOffset` / `ApplyPet` ([`movement/apply.go`](../movement/apply.go)) vs
+  2. `Apply` / `ApplyOffset` / `ApplyPet` ([`internal/movement/apply.go`](../internal/movement/apply.go)) vs
      `AbstractMovementPacketHandler.java:160-260` (`updatePosition`), `MoveLifeHandler.java:160`
      (`MonsterYOffset = -2`), and `client/inventory/Pet.java:318`: `AbsoluteMove` sets position,
      foothold, and stance; `RelativeMove`/`TeleportMove`/`JumpDownMove` update stance only; `ApplyPet`
      updates position on `TeleportMove` too, ignores foothold, and rejects skip-only (`14`/`21`) paths.
-  3. `Encode` ([`movement/encode.go`](../movement/encode.go)) vs
-     `tools/PacketCreator.java:2270` (`serializeMovementList`) and `server/movement/*.java`:
+  3. `Encode` ([`internal/movement/encode.go`](../internal/movement/encode.go)) vs
+     `tools/PacketCreator.java:2270` (`serializeMovementList`) and `internal/server/movement/*.java`:
      exact inverse of `Parse`; validates non-empty, `<= 127` count, and `(type, id)` layout before
      writing.
 - **Coverage & race-safety:** 100.0% statement coverage; pure value types and stateless functions.
 - **Findings:** none.
 
-#### `gamemap/` (`0883396`)
+#### `internal/gamemap/` (`0883396`)
 
 - **Java parity spot-checks (line-by-line):**
   1. `Foothold.CalculateFooting`, `FootholdTree.Insert`, `FindBelow`, `FindWall`
-     ([`gamemap/foothold.go`](../gamemap/foothold.go)) vs `server/maps/Foothold.java` and
+     ([`internal/gamemap/foothold.go`](../internal/gamemap/foothold.go)) vs `internal/server/maps/Foothold.java` and
      `FootholdTree.java`: exact quadtree `center = (p2 - p1)/2` quirk, `atan`/`cos` slope calculation,
      `compareFoothold` + stable sort, and `ErrMismatchedWallY` check.
   2. `buildMap`, `computeDropBounds`, `bsearchDropPos`, `CalcDropPos`
-     ([`gamemap/map.go`](../gamemap/map.go)) vs `server/maps/MapFactory.java:128-338` and
+     ([`internal/gamemap/map.go`](../internal/gamemap/map.go)) vs `internal/server/maps/MapFactory.java:128-338` and
      `MapleMap.java:516-581, 3034-3040`: `VRTop == VRBottom` minimap fallback (`Bounds` matches
      `setMapPointBoundings`'s swapped `(h, w)` → `(w, h)` parameters), drop-range binary search, and
      portal/foothold/area/seat/life/reactor loading all match Java.
   3. `MapPath`, `MapStringPath`, `Registry.Get`, `Registry.Reset`
-     ([`gamemap/registry.go`](../gamemap/registry.go)) vs `MapFactory.java:368-420` and
+     ([`internal/gamemap/registry.go`](../internal/gamemap/registry.go)) vs `MapFactory.java:368-420` and
      `MapManager.java`: every region range in `MapStringPath` matches Java exactly.
 - **Race-safety:** `Map` and `FootholdTree` are immutable after build; `Registry` uses double-checked
   locking with strict lock order `loadMu` → `mu`.
 - **Findings:**
-  - *Carried over (F-2):* `gamemap/map.go:244,255` calls `data.GetFloatPathDefault` for `mobRate` and
-    `recovery`, which still awaits the F-2 truncation fix in `data/`.
+  - *Carried over (F-2):* `internal/gamemap/map.go:244,255` calls `data.GetFloatPathDefault` for `mobRate` and
+    `recovery`, which still awaits the F-2 truncation fix in `internal/data/`.
   - *Minor (parity):* `parseLifeNode` omits `MapFactory.java:62-68`'s CPQ2 team assignment (CPQ not yet
     ported), and `ReactorSpawn.ReactorTime` stores raw seconds where Java converts to milliseconds via
     `SECONDS.toMillis`.
   - *Minor (robustness):* `Registry.mapStringNode` uses `sync.Once`, so a transient failure reading
     `String/Map.img` permanently caches `nil`.
 
-#### `chat/` (`deeaea5`)
+#### `internal/chat/` (`deeaea5`)
 
 - **Java parity spot-checks (line-by-line):**
-  1. `HandleGeneralChat` ([`chat/chat.go`](../chat/chat.go)) vs
-     `net/server/channel/handlers/GeneralChatHandler.java`: exact check ordering (200 ms spam cooldown
+  1. `HandleGeneralChat` ([`internal/chat/chat.go`](../internal/chat/chat.go)) vs
+     `internal/net/server/channel/handlers/GeneralChatHandler.java`: exact check ordering (200 ms spam cooldown
      → `EnableActions`, `> 127` non-GM packet-edit disconnect, `@`/`!` command dispatch, `/` ignore,
      `show` byte, map mute notice, hidden GM visibility split, `RecordChatSpam`).
   2. `HandleWhisper` / `handleFind` / `handleWhisperSend` and `HandleMultiChat` / `HandleSpouseChat`
-     ([`chat/whisper.go`](../chat/whisper.go)) vs `WhisperHandler.java`, `MultiChatHandler.java`,
+     ([`internal/chat/whisper.go`](../internal/chat/whisper.go)) vs `WhisperHandler.java`, `MultiChatHandler.java`,
      `SpouseChatHandler.java`: exact flag bitmasks, GM-level find hiding, spam-before-length ordering
      in `handleWhisperSend`, and hidden-GM whisper masking.
-  3. `Dispatcher.Execute` / `ParseCommand` / packet encoders ([`chat/commands.go`](../chat/commands.go),
-     [`chat/packets.go`](../chat/packets.go)) vs `client/command/CommandsExecutor.java`,
+  3. `Dispatcher.Execute` / `ParseCommand` / packet encoders ([`internal/chat/commands.go`](../internal/chat/commands.go),
+     [`internal/chat/packets.go`](../internal/chat/packets.go)) vs `client/command/CommandsExecutor.java`,
      `TimeCommand.java`, `StatStrCommand.java`, `AdminChatHandler.java`, and `PacketCreator.java`
      (`getChatText`, `getFindResult`, `getWhisperResult`, `multiChat`, `OnCoupleMessage`,
      `serverMessage`, `sendYellowTip`, `sendHint`, `useChalkboard`): wire layouts and command rules match.
@@ -507,16 +507,16 @@ did not author any of the five Wave 3 packages reviewed below.
   - *Minor (parity):* `HandleMultiChat` reads `numRecipients` as unsigned byte (`0..255`) rather than
     Java's signed byte (safer in practice; max buddy list is 100).
 
-#### `data/wzsrc/` (`4b0893d`)
+#### `internal/data/wzsrc/` (`4b0893d`)
 
-- **Parity spot-checks (line-by-line against `data/` and `wz-extract.mjs`):**
-  1. `ConvertImage` / `encodePropertyChildren` / `encodeNode` ([`data/wzsrc/adapter.go`](../data/wzsrc/adapter.go)):
+- **Parity spot-checks (line-by-line against `internal/data/` and `wz-extract.mjs`):**
+  1. `ConvertImage` / `encodePropertyChildren` / `encodeNode` ([`internal/data/wzsrc/adapter.go`](../internal/data/wzsrc/adapter.go)):
      preserves native WZ child order directly in emitted JSON, matches JS duplicate-key semantics
      (last value wins at first-seen position), formats floats per ECMAScript `JSON.stringify`, and
      matches `_w`/`_h`/`_canvas`/`_uol`/`_sound`/`_ms` shapes.
-  2. `WzProvider.Open` / `New` / `indexDir` ([`data/wzsrc/provider.go`](../data/wzsrc/provider.go)):
+  2. `WzProvider.Open` / `New` / `indexDir` ([`internal/data/wzsrc/provider.go`](../internal/data/wzsrc/provider.go)):
      builds sorted `Directory` / `FileEntry` trees mirroring `data.Provider` with defensive copies.
-  3. `WzProvider.GetData` / `normalizeImgPath` ([`data/wzsrc/provider.go`](../data/wzsrc/provider.go)):
+  3. `WzProvider.GetData` / `normalizeImgPath` ([`internal/data/wzsrc/provider.go`](../internal/data/wzsrc/provider.go)):
      strips leading `/`, cleans `..`, accepts optional `.json` suffix, increments `atomic.Int64`
      `loads`, and wraps `os.ErrNotExist` identically to `data.Provider`.
 - **Race-safety:** immutable index after construction, atomic `loads`, fresh buffer per `ConvertImage`.
@@ -525,21 +525,21 @@ did not author any of the five Wave 3 packages reviewed below.
     `wz.Open`, which is fine for small archives (`Base`, `Etc`, `String`, `Quest`) but will load
     hundreds of MB eagerly for `Map.wz` (635 MB) or `Mob.wz` (480 MB) until `wz` supports lazy
     offset-indexed `.img` reads.
-  - *Minor (hygiene):* dead branch `else if i < 0` at `data/wzsrc/adapter.go:62`.
+  - *Minor (hygiene):* dead branch `else if i < 0` at `internal/data/wzsrc/adapter.go:62`.
 
-#### `server/channel/` & `cmd/voyaged/` (`8506df5`, audited through `c9eef33`)
+#### `internal/server/channel/` & `cmd/voyaged/` (`8506df5`, audited through `c9eef33`)
 
 - **Java parity spot-checks (line-by-line):**
-  1. `handleLoggedIn` / `loginState` ([`server/channel/migrate.go`](../server/channel/migrate.go)) vs
+  1. `handleLoggedIn` / `loginState` ([`internal/server/channel/migrate.go`](../internal/server/channel/migrate.go)) vs
      `PlayerLoggedinHandler.java:109-227` and `Client.java:getLoginState`: exact check order, HWID
      handoff, `attempting` deduplication (reason 10), 30 s transition window cleared on read (reason 7),
      and `sendExclusions` quirk (`Character.java:7050`).
-  2. `enterWorld` / `enterMap` / `charInfo` ([`server/channel/enterworld.go`](../server/channel/enterworld.go),
-     [`server/channel/packets.go`](../server/channel/packets.go)) vs `PlayerLoggedinHandler.java:228-460`
+  2. `enterWorld` / `enterMap` / `charInfo` ([`internal/server/channel/enterworld.go`](../internal/server/channel/enterworld.go),
+     [`internal/server/channel/packets.go`](../internal/server/channel/packets.go)) vs `PlayerLoggedinHandler.java:228-460`
      and `PacketCreator.java`: packet order and byte-for-byte golden replay (`testdata/enterworld.golden`)
      match Java, **except** `spawnPlayer` for `entering == false` (see **F-3**).
-  3. `handleMovePlayer` / `saveCharacter` / `SavePoint` ([`server/channel/moveplayer.go`](../server/channel/moveplayer.go),
-     [`server/channel/save.go`](../server/channel/save.go)) vs `MovePlayerHandler.java`,
+  3. `handleMovePlayer` / `saveCharacter` / `SavePoint` ([`internal/server/channel/moveplayer.go`](../internal/server/channel/moveplayer.go),
+     [`internal/server/channel/save.go`](../internal/server/channel/save.go)) vs `MovePlayerHandler.java`,
      `Character.java:saveCharToDB`, and `MapleMap.java:findClosestPlayerSpawnpoint`: movement parsing,
      raw-byte rebroadcast, forced-return/dead-return map selection, and closest spawnpoint tie-breaking
      match Java.
@@ -550,7 +550,7 @@ did not author any of the five Wave 3 packages reviewed below.
 
 ---
 
-### Concurrency Audit (`server/channel/` & `cmd/voyaged/`)
+### Concurrency Audit (`internal/server/channel/` & `cmd/voyaged/`)
 
 #### 1. Goroutine Inventory
 
@@ -569,7 +569,7 @@ did not author any of the five Wave 3 packages reviewed below.
 | Surface | Goroutines Touching It | Guard | Invariant & Audit Result |
 |---|---|---|---|
 | `Server.players` (`[]*Player`) | All `session.run` goroutines (login, move, chat, whisper, leave); `Server.autosave` | `Server.mu` | **Guarded; invariant violated by F-4** — `enterWorld` calls `Assets.Equip`/`Assets.Quest` disk I/O while holding `Server.mu`. |
-| `Player` & `Player.Char` (`Position`, `Stance`, `Foothold`, `Buddies`, `equipsChecked`, `Char.*`) | Owning `session.run`; other `session.run`s (spawn, buddies, whisper, `@online`); `Server.autosave` | `Server.mu` (intended) | **Resolved in `d3ef895` (F-5):** only the owning `session.run` touches a `Player`; the others use an immutable view, the packet queue and the session's inbox (`server/channel/actor.go`), and an autosave asks the owner for its statement. *Was:* cross-goroutine mutations in `tellBuddies` (`Buddy.Channel`) and `wornEquips` (`equipsChecked`, `Equip.Wearing`); unguarded `p.Char.GMLevel` read at `chathandler.go:128`; torn `MapID()`/`Position()` reads in `/find`. `save.go` shallow-copies `*p.Char` under `Server.mu` (safe today because `UpdateCharacterSQL` runs inside `Server.mu`, fragile if moved out). |
+| `Player` & `Player.Char` (`Position`, `Stance`, `Foothold`, `Buddies`, `equipsChecked`, `Char.*`) | Owning `session.run`; other `session.run`s (spawn, buddies, whisper, `@online`); `Server.autosave` | `Server.mu` (intended) | **Resolved in `d3ef895` (F-5):** only the owning `session.run` touches a `Player`; the others use an immutable view, the packet queue and the session's inbox (`internal/server/channel/actor.go`), and an autosave asks the owner for its statement. *Was:* cross-goroutine mutations in `tellBuddies` (`Buddy.Channel`) and `wornEquips` (`equipsChecked`, `Equip.Wearing`); unguarded `p.Char.GMLevel` read at `chathandler.go:128`; torn `MapID()`/`Position()` reads in `/find`. `save.go` shallow-copies `*p.Char` under `Server.mu` (safe today because `UpdateCharacterSQL` runs inside `Server.mu`, fragile if moved out). |
 | `Player.save` (`saveState`) | Owning `session.run` (`leaveWorld`); `Server.autosave` | `p.save.mu` | **Sound.** Strict lock order `p.save.mu` → `Server.mu`; `left` flag prevents a delayed autosave from overwriting post-logout state. |
 | Broadcast path (`session.send` / `s.out`) | Any `session.run` (under `Server.mu` or via `worldPlayerLookup`); owning `session` writer | Buffered chan `s.out` (cap 4096), never closed | **Sound & non-blocking.** `select` with `default: s.close()` drops slow consumers without blocking `Server.mu`; never panics on disconnect because `s.out` is never closed. Minor: `w.Bytes()` copies the packet buffer once per recipient inside broadcast loops. |
 | Session teardown (`leaveWorld`, `quit`, `s.conn`) | Owning `session.run`, `reader`, `writer`, `context.AfterFunc`, any slow-client `s.send` | `net.Conn.Close` thread-safety + `quit`/`readerDone`/`writerDone` channels | **Sound.** `leaveWorld` removes `p` from `srv.players` under `Server.mu`, runs final `saveCharacter` before setting `NotLoggedIn`, then closes `quit`/`conn` and joins `readerDone` & `writerDone`. |
@@ -596,7 +596,7 @@ calls are race-free because `login.Server` keeps per-call state local. However, 
 
 #### 4. Race & Stress Testing
 
-- Added [`server/channel/stress_test.go`](../server/channel/stress_test.go):
+- Added [`internal/server/channel/stress_test.go`](../internal/server/channel/stress_test.go):
   - `TestStressTenConcurrentSessionsMoveAndChat`: 10 real TCP sessions on map `130020000`
     concurrently sending `Recv_MOVE_PLAYER`, `Recv_GENERAL_CHAT`, `@online`, `@str 1`,
     `Recv_WHISPER` (direct + `/find`), `Recv_MULTI_CHAT` (buddy), and `Recv_SPOUSE_CHAT` with 15 ms
@@ -608,14 +608,14 @@ calls are race-free because `login.Server` keeps per-call state local. However, 
 - Ran `go test -race -count=1 ./...` including Task 21's `testclient.TestEndToEndGoSession`: **all
   19 packages pass with 0 data races**.
 
-**Pass 3 verdict:** changes requested on `server/channel/` (`F-3`–`F-6`); Wave 3 libraries approved.
+**Pass 3 verdict:** changes requested on `internal/server/channel/` (`F-3`–`F-6`); Wave 3 libraries approved.
 
 | Package | Verdict |
 |---|---|
-| `movement/` | approved (100% coverage, exact Java parity) |
-| `gamemap/` | approved (pending F-2 fix in `data/`) |
-| `chat/` | approved, with minor doc/parity notes |
-| `data/wzsrc/` | approved, with scalability note for large WZ files |
-| `server/channel/` | fix F-3, F-4, F-5, and F-6 (race-clean today, blocking I/O & actor-model violations documented) |
+| `internal/movement/` | approved (100% coverage, exact Java parity) |
+| `internal/gamemap/` | approved (pending F-2 fix in `internal/data/`) |
+| `internal/chat/` | approved, with minor doc/parity notes |
+| `internal/data/wzsrc/` | approved, with scalability note for large WZ files |
+| `internal/server/channel/` | fix F-3, F-4, F-5, and F-6 (race-clean today, blocking I/O & actor-model violations documented) |
 | `cmd/voyaged/` | approved (`handoff.go` verified race-free) |
 

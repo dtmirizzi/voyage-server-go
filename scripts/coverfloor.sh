@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fails when PRODUCT code coverage drops below the floor. Product code excludes
-# the test/wiring packages: cmd/, testclient/, loadgen/, parity/, script/corpus.go.
+# the test/wiring packages: cmd/, internal/{testclient,loadgen,parity}/, internal/script/corpus.go.
 #
 # Reuses ./coverage.out when it exists (CI runs `make cover` first), so it does
 # not repeat the test run. FORCE=1 regenerates it.
