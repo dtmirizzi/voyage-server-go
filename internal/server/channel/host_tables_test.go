@@ -124,18 +124,17 @@ func TestGMCommands(t *testing.T) {
 func TestDoGachaponLive(t *testing.T) {
 	q := newQuester(t, nil)
 	q.game().random = func(int32) int32 { return 0 }
-	g := changingGate{q}
-	g.allow()
+	q.reacting = true
 
-	itemID, tier, ok := g.RollGachapon(9100100)
+	itemID, tier, ok := q.RollGachapon(9100100)
 	if !ok || tier != 0 || itemID != gachaponTables["HENESYS"].commonItems[0] {
 		t.Fatalf("rolled %d of tier %d, %v", itemID, tier, ok)
 	}
-	if _, _, ok := g.RollGachapon(1); ok {
+	if _, _, ok := q.RollGachapon(1); ok {
 		t.Error("an NPC without a machine gave something")
 	}
 	q.game().random = func(n int32) int32 { return n - 1 }
-	if last, tier, _ := g.RollGachapon(9100100); tier != 2 || last != gachaponTables["GLOBAL"].rareItems[len(gachaponTables["GLOBAL"].rareItems)-1] {
+	if last, tier, _ := q.RollGachapon(9100100); tier != 2 || last != gachaponTables["GLOBAL"].rareItems[len(gachaponTables["GLOBAL"].rareItems)-1] {
 		t.Errorf("rolled %d of tier %d", last, tier)
 	}
 }
