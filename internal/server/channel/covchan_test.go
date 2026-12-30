@@ -267,13 +267,10 @@ func TestMerchantMesosOperations(t *testing.T) {
 
 func TestPlayerCountZero(t *testing.T) {
 	d := newDuo(t, fakeData{}, newMobMap(1), nil)
-	nt := d.evanSession().npc
-	if nt == nil {
-		t.Skip("no npcTalk")
-	}
-	n := nt.PlayerCount(999999999)
-	if n != 0 {
-		t.Errorf("PlayerCount on empty map = %d, want 0", n)
+	session := d.evanSession() // whose goroutine the question is for
+	n, err := ask(t.Context(), session, func(*Player) int32 { return session.npcTalk().PlayerCount(999999999) })
+	if err != nil || n != 0 {
+		t.Errorf("PlayerCount on empty map = %d, %v, want 0", n, err)
 	}
 }
 
