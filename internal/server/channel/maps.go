@@ -136,6 +136,13 @@ type onceMap[K comparable, V any] struct {
 	m  map[K]V
 }
 
+// reset forgets the values, so that they are computed again.
+func (o *onceMap[K, V]) reset() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	clear(o.m)
+}
+
 func (o *onceMap[K, V]) get(k K, compute func() (V, error)) (V, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()

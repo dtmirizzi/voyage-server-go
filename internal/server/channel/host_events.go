@@ -160,10 +160,21 @@ func (srv *Server) startEvents(ch *world.Channel) (stop func()) {
 	}
 	srv.events.channels[key] = ce
 	srv.events.mu.Unlock()
-	return func() {
-		events.Close()
-		srv.events.mu.Lock()
-		defer srv.events.mu.Unlock()
+	return func() { srv.stopEvents(key) }
+}
+
+// stopEvents ends the events that a channel runs now.
+func (srv *Server) stopEvents(key channelKey) {
+	srv.events.mu.Lock()
+	ce := srv.events.channels[key]
+	srv.events.mu.Unlock()
+	if ce == nil {
+		return
+	}
+	ce.events.Close()
+	srv.events.mu.Lock()
+	defer srv.events.mu.Unlock()
+	if srv.events.channels[key] == ce {
 		delete(srv.events.channels, key)
 	}
 }

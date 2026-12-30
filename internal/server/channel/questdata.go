@@ -217,6 +217,7 @@ type questDef struct {
 	mobCounts                  map[int32]int      // how many of them complete it
 	itemCounts                 [2]map[int32]int32 // that it asks for
 	requirements               [2][]questRequirement
+	npcs                       [2]int32 // whom they ask for, 0 for none
 	actions                    [2][]questAction
 	scripted                   [2]bool
 	infoNumber                 [2]int16

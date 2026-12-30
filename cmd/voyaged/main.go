@@ -127,7 +127,7 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 			slog.Warn("the channel lets in only clients of a login server in the same process: run it with -login or -all")
 		}
 		attach := func(srv *channel.Server) {
-			srv.SetLoginBypass(bypass)
+			srv.SetLoginServer(bypass)
 			if page != nil {
 				page.SetRuntime(srv.AdminRuntime(stop, placeName))
 			}
@@ -358,7 +358,20 @@ func serveChannel(ctx context.Context, handoff *channel.Handoff, attach func(*ch
 // server starts beside it, not after it.
 type lateBypass struct{ list atomic.Pointer[login.Bypass] }
 
-// Forget implements channel.BypassForgetter.
+// CanFly implements channel.LoginServer.
+func (l *lateBypass) CanFly(accountID int32) bool {
+	b := l.list.Load()
+	return b != nil && b.CanFly(accountID)
+}
+
+// SetFly implements channel.LoginServer.
+func (l *lateBypass) SetFly(accountID int32, on bool) {
+	if b := l.list.Load(); b != nil {
+		b.SetFly(accountID, on)
+	}
+}
+
+// Forget implements channel.LoginServer.
 func (l *lateBypass) Forget(hwid string, accountID int32) {
 	if b := l.list.Load(); b != nil {
 		b.Forget(hwid, accountID)

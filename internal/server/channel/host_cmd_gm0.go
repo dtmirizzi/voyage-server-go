@@ -291,7 +291,7 @@ func (c *cmdCall) ranks() {
 // Port of EnableAuthCommand.java. The bypass list is the login server's; where the two
 // do not run together there is none here to take from.
 func (c *cmdCall) enableAuth() {
-	if b := c.srv.cmds.bypass.Load(); b != nil {
+	if b := c.srv.cmds.login.Load(); b != nil {
 		(*b).Forget(c.s.hwid, c.p.Char.AccountID)
 	}
 }

@@ -380,7 +380,30 @@ func (s *session) sendAuthSuccess(ctx context.Context) {
 	if s.pinRequired() {
 		pinMode = 0
 	}
-	s.send(authSuccess(s.accountID, s.gender, s.accountName, pinMode, s.picMode()))
+	s.send(authSuccess(s.accountID, s.gender, s.accountName, s.flies(ctx), pinMode, s.picMode()))
+}
+
+// flies says whether the client is told that it is a game master's, which lets it fly. Java
+// does so for those who turned !fly on and have a game master among their characters;
+// USE_ENFORCE_ADMIN_ACCOUNT is off in config.yaml.
+// Port of tools/PacketCreator.java getAuthSuccess.
+func (s *session) flies(ctx context.Context) bool {
+	if !s.srv.bypass.CanFly(s.accountID) {
+		return false
+	}
+	for _, world := range s.characterWorlds {
+		chars, err := s.srv.store.Characters(ctx, s.accountID, int(world))
+		if err != nil {
+			s.log.Error("could not load characters", "account", s.accountID, "err", err)
+			continue
+		}
+		for _, c := range chars {
+			if c.GM > 1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *session) pinRequired() bool {

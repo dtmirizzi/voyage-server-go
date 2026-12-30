@@ -59,8 +59,25 @@ type bypassEntry struct {
 // ignored, and dropped when next looked at.
 // Port of net/server/coordinator/login/LoginBypassCoordinator.java.
 type Bypass struct {
+	fly     sync.Map // the accounts that may fly, which the channel's !fly says
 	mu      sync.Mutex
 	entries map[bypassKey]bypassEntry
+}
+
+// CanFly and SetFly keep who has turned !fly on, until the server stops.
+// Port of net/server/Server.java canFly and changeFly.
+func (l *Bypass) CanFly(accountID int32) bool {
+	_, on := l.fly.Load(accountID)
+	return on
+}
+
+// SetFly turns it on or off for an account.
+func (l *Bypass) SetFly(accountID int32, on bool) {
+	if on {
+		l.fly.Store(accountID, true)
+	} else {
+		l.fly.Delete(accountID)
+	}
 }
 
 // LoginBypass is the server's list of who need not give a PIN or PIC again.

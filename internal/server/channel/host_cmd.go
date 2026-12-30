@@ -4,6 +4,7 @@ import (
 	"maps"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/dtmirizzi/voyage-go/internal/chat"
@@ -29,18 +30,26 @@ type cmdFunc func(*cmdCall)
 // cmdState is what the commands keep on the server.
 type cmdState struct {
 	ranking ranking
-	bypass  atomic.Pointer[BypassForgetter]
+	login   atomic.Pointer[LoginServer]
+
+	mu sync.Mutex // guards the two below
+	// Port of client/autoban/AutobanFactory.java toggleIgnored and
+	// net/packet/logging/MonitoredChrLogger.java toggleMonitored: the names by character id.
+	ignored, monitored map[int32]string
 }
 
-// BypassForgetter is the login server's memory of who need not give the PIC again.
-// Port of net/server/coordinator/login/LoginBypassCoordinator.java
-// unregisterLoginBypassEntry.
-type BypassForgetter interface {
+// LoginServer is what the commands tell the login server that runs beside this one.
+type LoginServer interface {
+	// Forget drops who need not give the PIC again. Port of
+	// net/server/coordinator/login/LoginBypassCoordinator.java unregisterLoginBypassEntry.
 	Forget(hwid string, accountID int32)
+	// CanFly and SetFly are net/server/Server.java canFly and changeFly.
+	CanFly(accountID int32) bool
+	SetFly(accountID int32, on bool)
 }
 
-// SetLoginBypass gives @enableauth the login server that runs beside this one.
-func (srv *Server) SetLoginBypass(b BypassForgetter) { srv.cmds.bypass.Store(&b) }
+// SetLoginServer gives @enableauth and !fly the login server.
+func (srv *Server) SetLoginServer(l LoginServer) { srv.cmds.login.Store(&l) }
 
 // cmdCall is one use of a command.
 type cmdCall struct {

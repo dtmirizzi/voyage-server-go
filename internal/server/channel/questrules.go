@@ -78,6 +78,7 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 			return true
 		})
 	case "npc":
+		q.npcs[part] = number
 		add(7, func(_ *npcTalk, npc int32) bool { return npc == number })
 	case "fieldEnter":
 		field := intOf(n, "0", -1)
