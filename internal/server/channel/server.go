@@ -75,6 +75,7 @@ type Server struct {
 	seeds   func() [3]int32                         // for the client's damage calculation
 
 	commands *chat.Dispatcher // only read
+	cmds     cmdState
 	started  time.Time
 
 	mu          sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
@@ -82,6 +83,7 @@ type Server struct {
 	mutedMaps   map[int32]bool // where only game masters may talk
 	fields      map[fieldKey]*field
 	doors       []*door
+	keptBuffs   map[buffKey][]keptBuff // of those on their way to another channel
 	expeditions expeditions
 	open        map[channelKey]bool // the channels being served
 
@@ -122,7 +124,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
-	srv.registerGMCommands()
+	srv.registerCommands()
 	if book := srv.book(); book != nil {
 		book.canName = srv.scriptCanName
 	}

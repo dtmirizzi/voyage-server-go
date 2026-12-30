@@ -392,7 +392,30 @@ func (s *session) sendAuthSuccess(ctx context.Context) {
 	if s.pinRequired() {
 		pinMode = 0
 	}
-	s.send(authSuccess(s.accountID, s.gender, s.accountName, pinMode, s.picMode(), s.adminAccount(ctx)))
+	s.send(authSuccess(s.accountID, s.gender, s.accountName, s.flies(ctx), pinMode, s.picMode()))
+}
+
+// flies says whether the client is told that it is a game master's, which lets it fly. Java
+// does so for an account with such a character that turned !fly on, or for every such
+// account with USE_ENFORCE_ADMIN_ACCOUNT.
+// Port of tools/PacketCreator.java getAuthSuccess.
+func (s *session) flies(ctx context.Context) bool {
+	if !s.srv.cfg.EnforceAdminAccount && !s.srv.bypass.CanFly(s.accountID) {
+		return false
+	}
+	for _, world := range s.characterWorlds {
+		chars, err := s.srv.store.Characters(ctx, s.accountID, int(world))
+		if err != nil {
+			s.log.Error("could not load characters", "account", s.accountID, "err", err)
+			continue
+		}
+		for _, c := range chars {
+			if c.GM > 1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *session) pinRequired() bool {
@@ -478,26 +501,4 @@ func (s *session) accountCharacters(ctx context.Context) int {
 		s.log.Error("could not count the account's characters", "account", s.accountID, "err", err)
 	}
 	return len(all)
-}
-
-// adminAccount reports whether the client is told it is a game master's, which
-// USE_ENFORCE_ADMIN_ACCOUNT does to an account with such a character. Port of the GM
-// bytes of tools/PacketCreator.java getAuthSuccess. Java also does it for an account
-// that may fly, which the !fly command sets: there is no such command here.
-func (s *session) adminAccount(ctx context.Context) bool {
-	if !s.srv.cfg.EnforceAdminAccount {
-		return false
-	}
-	for world := range s.srv.cfg.Worlds {
-		chars, err := s.srv.store.Characters(ctx, s.accountID, world)
-		if err != nil {
-			s.log.Error("could not load characters", "account", s.accountID, "err", err)
-		}
-		for _, c := range chars {
-			if c.GM > 1 {
-				return true
-			}
-		}
-	}
-	return false
 }

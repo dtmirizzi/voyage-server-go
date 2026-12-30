@@ -112,6 +112,7 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 		boot.handoff = new(channel.Handoff)
 	}
 	adminTokens := admin.NewTokens()
+	bypass := new(lateBypass) // the login server's, for the channel's @enableauth
 	// The admin page's Restart and Shutdown end the servers as a signal does.
 	var asked, restart atomic.Bool
 	stop := func(again bool) {
@@ -150,7 +151,9 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 	go coord.Run(ctx)
 	var servers []func(context.Context) error
 	if runLogin {
-		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, defaultLoginPort, boot, adminTokens) })
+		servers = append(servers, func(ctx context.Context) error {
+			return serveLogin(ctx, defaultLoginPort, boot, adminTokens, bypass)
+		})
 		servers = append(servers, func(ctx context.Context) error { return serveAdmin(ctx, page) })
 	}
 	if runChannel {
@@ -158,6 +161,8 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 			slog.Warn("the channel lets in only clients of a login server in the same process: run it with -login or -all")
 		}
 		attach := func(srv *channel.Server) {
+			srv.SetLoginServer(bypass)
+			srv.SetShutdown(func() { stop(false) })
 			if page != nil {
 				page.SetRuntime(srv.AdminRuntime(stop, placeName))
 			}
@@ -241,7 +246,7 @@ func isDir(p string) bool {
 	return err == nil && info.IsDir()
 }
 
-func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admin.Tokens) error {
+func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admin.Tokens, bypass *lateBypass) error {
 	cfg, err := loginConfig(boot.game, defaultPort)
 	if err != nil {
 		return err
@@ -260,7 +265,7 @@ func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admi
 				srv.DisconnectAccount(accountID)
 			}
 		}
-		return serveLoginWithHandoff(ctx, cfg, db, boot.handoff)
+		return serveLoginWithHandoff(ctx, cfg, db, boot.handoff, bypass)
 	}
 	srv, err := login.New(cfg, db, slog.Default())
 	if err != nil {
@@ -386,4 +391,28 @@ func serveChannel(ctx context.Context, boot *shared, attach func(*channel.Server
 	boot.channels.set(srv)
 	attach(srv)
 	return serveChannels(ctx, srv, boot.worlds, base)
+}
+
+// lateBypass is the login server's bypass list, once that server is made. The channel
+// server starts beside it, not after it.
+type lateBypass struct{ list atomic.Pointer[login.Bypass] }
+
+// CanFly implements channel.LoginServer.
+func (l *lateBypass) CanFly(accountID int32) bool {
+	b := l.list.Load()
+	return b != nil && b.CanFly(accountID)
+}
+
+// SetFly implements channel.LoginServer.
+func (l *lateBypass) SetFly(accountID int32, on bool) {
+	if b := l.list.Load(); b != nil {
+		b.SetFly(accountID, on)
+	}
+}
+
+// Forget implements channel.LoginServer.
+func (l *lateBypass) Forget(hwid string, accountID int32) {
+	if b := l.list.Load(); b != nil {
+		b.Forget(hwid, accountID)
+	}
 }

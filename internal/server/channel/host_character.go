@@ -40,6 +40,11 @@ const foreignJobChange = 8
 // as buffs), and CustomJobs.grantSkills (Go has no custom skills).
 func (t *npcTalk) ChangeJob(id int32) {
 	t.changing()
+	t.changeJob(id)
+}
+
+// changeJob is ChangeJob for what is not a script.
+func (t *npcTalk) changeJob(id int32) {
 	newJob, ok := character.JobByID(id)
 	if !ok {
 		return

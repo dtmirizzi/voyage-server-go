@@ -2,11 +2,12 @@ package channel
 
 import (
 	"errors"
+	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -143,9 +144,13 @@ func (s *session) handleCloseChalkboard() {
 func (s *session) newCommandContext(p *Player, adapter *chatPlayerAdapter) *chat.CommandContext {
 	return &chat.CommandContext{
 		Player:        adapter,
-		GameStub:      adapter,
+		NPCs:          adapter,
+		Disposer:      adapter,
 		ExpToggle:     adapter,
 		Stats:         adapter,
+		Points:        adapter,
+		Rates:         adapter,
+		Drops:         adapter,
 		Online:        worldOnlineProvider{srv: s.srv, world: p.world},
 		ServerStarted: s.srv.started,
 		Now:           s.srv.now,
@@ -278,14 +283,29 @@ func (a *chatPlayerAdapter) StatValue(kind chat.StatKind) int {
 	return 0
 }
 
+// AssignStat is client/AbstractCharacterObject.java assignStrDexIntLuk for one stat.
 func (a *chatPlayerAdapter) AssignStat(kind chat.StatKind, amount int) bool {
-	stat := a.stat(kind)
-	if stat == nil || amount <= 0 || int(a.p.Char.RemainingAP) < amount || int(*stat)+amount > chat.DefaultMaxAP {
+	stat, c := a.stat(kind), a.p.Char
+	if stat == nil || amount > int(c.RemainingAP) {
 		return false
 	}
-	*stat += int32(amount)
-	a.p.Char.RemainingAP -= int32(amount)
+	changed := int(*stat) + amount
+	for _, k := range []chat.StatKind{chat.StatStr, chat.StatDex, chat.StatInt, chat.StatLuk} {
+		v := int(*a.stat(k))
+		if k == kind {
+			v = changed
+		}
+		if v < 4 || v > chat.DefaultMaxAP {
+			return false
+		}
+	}
+	*stat = int32(changed)
+	c.RemainingAP -= int32(amount)
 	a.s.srv.publish(a.p) // it may now be able to wear more
+	a.s.send(statChanged(a.p, true,
+		statValue{character.StatStr, c.Str}, statValue{character.StatDex, c.Dex},
+		statValue{character.StatInt, c.Int}, statValue{character.StatLuk, c.Luk},
+		statValue{character.StatAvailableAP, c.RemainingAP}))
 	return true
 }
 
@@ -359,34 +379,49 @@ type worldOnlineProvider struct {
 	world int
 }
 
+// OnlineChannels lists every open channel of the world, with its players and the names of
+// their maps. Port of client/command/commands/gm0/OnlineCommand.java.
 func (w worldOnlineProvider) OnlineChannels() []chat.OnlineChannel {
-	w.srv.mu.Lock()
-	defer w.srv.mu.Unlock()
-
-	byChannel := make(map[int][]chat.OnlinePlayer)
-	var channelIDs []int
-	for _, o := range w.srv.players {
-		if o.world != w.world {
-			continue
-		}
-		if _, exists := byChannel[o.channel]; !exists {
-			channelIDs = append(channelIDs, o.channel)
-		}
-		byChannel[o.channel] = append(byChannel[o.channel], chat.OnlinePlayer{
-			Name:    o.name,
-			GMLevel: int(o.gmLevel.Load()),
-			MapName: stringMapID(o.now.Load().mapID),
-		})
+	type here struct {
+		chat.OnlinePlayer
+		channel int
+		mapID   int32
 	}
-	slices.Sort(channelIDs)
-	out := make([]chat.OnlineChannel, 0, len(channelIDs))
-	for _, chID := range channelIDs {
-		out = append(out, chat.OnlineChannel{ChannelID: chID, Players: byChannel[chID]})
+	var players []here
+	byChannel := map[int][]chat.OnlinePlayer{}
+	func() {
+		w.srv.mu.Lock()
+		defer w.srv.mu.Unlock()
+		for key, open := range w.srv.open {
+			if open && key.world == w.world {
+				byChannel[key.channel] = nil
+			}
+		}
+		for _, o := range w.srv.players {
+			if o.world == w.world {
+				players = append(players, here{chat.OnlinePlayer{Name: o.name, GMLevel: int(o.gmLevel.Load())}, o.channel, o.now.Load().mapID})
+			}
+		}
+	}()
+	for _, p := range players {
+		p.MapName = w.srv.mapName(p.mapID)
+		byChannel[p.channel] = append(byChannel[p.channel], p.OnlinePlayer)
+	}
+	out := make([]chat.OnlineChannel, 0, len(byChannel))
+	for _, id := range slices.Sorted(maps.Keys(byChannel)) {
+		out = append(out, chat.OnlineChannel{ChannelID: id, Players: byChannel[id]})
 	}
 	return out
 }
 
-func stringMapID(id int32) string {
-	// Map names live in String/Map.img (not exposed by MapHandle yet); fall back to map ID.
-	return "Map " + strconv.Itoa(int(id))
+// mapName is MapleMap.getMapName, "" where the map is not known.
+func (srv *Server) mapName(id int32) string {
+	handle, err := srv.maps.Map(id)
+	if err != nil || handle == nil {
+		return ""
+	}
+	if m := mapData(handle); m != nil {
+		return m.Name
+	}
+	return ""
 }

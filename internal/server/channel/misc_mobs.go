@@ -210,10 +210,18 @@ func damageMob(oid int32, kind int, damage, hp, maxHP int32) *packet.Writer {
 // summonMobs puts monsters on the ground below the player.
 // Port of server/maps/MapleMap.java spawnMonsterOnGroundBelow.
 func (s *session) summonMobs(id int32, n int) error {
+	return s.summonChanged(id, n, nil)
+}
+
+// summonChanged is summonMobs, with a change to what each of them is.
+func (s *session) summonChanged(id int32, n int, change func(*MobInfo)) error {
 	me := s.player
 	info, ok := s.srv.data.Mob(id)
 	if !ok {
 		return fmt.Errorf("channel: no monster %d to summon", id)
+	}
+	if change != nil {
+		change(&info)
 	}
 	at := standing(me.Position, 0)
 	if m := mapData(me.Map); m != nil {

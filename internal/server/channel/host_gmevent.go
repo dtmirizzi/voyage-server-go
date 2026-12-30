@@ -1,13 +1,8 @@
 package channel
 
 import (
-	"fmt"
-	"strconv"
-
 	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
-	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
-	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
@@ -73,64 +68,6 @@ func (srv *Server) setGMEvent(p *Player, e *gmEvent) {
 		return
 	}
 	srv.gmEvents[channelKey{p.world, p.channel}] = e
-}
-
-// registerGMCommands adds the commands of game masters that open and close events.
-func (srv *Server) registerGMCommands() {
-	// Port of client/command/commands/gm3/StartEventCommand.java. As there, the number of
-	// players counts only when something follows it.
-	srv.commands.Register(3, "Start an event on current map.", func(ctx *chat.CommandContext, args []string) {
-		a, ok := ctx.Player.(*chatPlayerAdapter)
-		if !ok {
-			return
-		}
-		players := eventDefaultPlayers
-		if len(args) > 1 {
-			n, err := strconv.ParseInt(args[0], 10, 32)
-			if err != nil {
-				return // Java fails
-			}
-			players = int(n)
-		}
-		p := a.p
-		srv.setGMEvent(p, &gmEvent{srv: srv, mapID: p.Map.ID(), limit: int32(players)})
-		name := ""
-		if m := mapData(p.Map); m != nil {
-			name = m.Name
-		}
-		text := fmt.Sprintf("[Event] An event has started on %s and will allow %d players to join. Type @joinevent to participate.", name, players)
-		// Port of tools/PacketCreator.java earnTitleMessage.
-		title := packet.NewOpcodeWriter(opcodes.Send_SCRIPT_PROGRESS_MESSAGE)
-		title.WriteMapleString(text)
-		srv.toWorld(p.world, title)
-		srv.toWorld(p.world, chat.ServerNotice(chat.NoticeLightBlue, text))
-	}, "startevent")
-
-	// Port of client/command/commands/gm3/EndEventCommand.java.
-	srv.commands.Register(3, "Close entry for ongoing event.", func(ctx *chat.CommandContext, _ []string) {
-		a, ok := ctx.Player.(*chatPlayerAdapter)
-		if !ok {
-			return
-		}
-		srv.setGMEvent(a.p, nil)
-		a.s.tell(chat.NoticePinkText, "You have ended the event. No more players may join.")
-	}, "endevent")
-}
-
-// HandleGameCommand runs the commands of players that the chat package leaves to the
-// server.
-func (a *chatPlayerAdapter) HandleGameCommand(name string, _ *chat.CommandContext, _ []string) bool {
-	switch name {
-	case "joinevent":
-		a.joinEvent()
-	case "leaveevent":
-		a.leaveEvent()
-	case "ranks": // Port of client/command/commands/gm0/RanksCommand.java.
-		a.s.send(a.s.srv.playerRanks(a.p.world))
-	default:
-		return false
-	}
-	return true
 }
 
 // Port of client/command/commands/gm0/JoinEventCommand.java.

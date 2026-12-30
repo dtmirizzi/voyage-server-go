@@ -79,7 +79,8 @@ type attack struct {
 	rangedDirection          byte
 	charge                   int32
 	targets                  []attackTarget
-	strike                   *strike // what it does to monsters besides damage
+	bomb                     *packet.Point // where a Poison Bomb fell
+	strike                   *strike       // what it does to monsters besides damage
 }
 
 // attackTarget is a monster and the damage of each blow. A critical one is less than 0: it
@@ -187,6 +188,11 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 			a.targets = append(a.targets, t)
 		}
 	}
+	if a.skill == skillPoisonBomb {
+		p.Skip(4)
+		at := p.ReadPos()
+		a.bomb = &at
+	}
 	return a, nil // of Meso Explosion the mesos follow, but there are no drops yet
 }
 
@@ -244,6 +250,16 @@ func (s *session) fightingStats() (str, dex, luk, watk int32) {
 	}
 	buffed, _ := s.player.buffValue(buffWAtk)
 	watk += buffed
+	if _, ok := s.player.buffValue(buffAranCombo); ok {
+		watk += s.player.misc.comboWatk
+	}
+	if id, level := s.player.energySkill(); level > 0 && s.player.misc.energy == energyCharged {
+		effect, _ := s.srv.data.SkillEffect(id, level)
+		watk += effect.WAtk
+	}
+	if percent, ok := s.player.buffValue(buffMapleWarrior); ok {
+		str, dex, luk = str+c.Str*percent/100, dex+c.Dex*percent/100, luk+c.Luk*percent/100
+	}
 	blessing, _ := c.Skills.Get(c.Job.Type()*10000000 + 12)
 	watk += int32(blessing.Level)
 	if game := s.npcTalk().game(); game != nil {
@@ -378,7 +394,7 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 		hp := int64(a.targets[0].blows[0]) * int64(a.effect.X) / 100
 		s.changePools(-int32(min(hp, int64(s.player.Char.HP)-1)), 0)
 	}
-	if isFinisher(a.skill) {
+	if kind == attackClose && !s.afterMelee(a) {
 		return nil
 	}
 	if bamboo && kind == attackClose {
@@ -387,6 +403,9 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 		return nil
 	}
 	s.applyAttack(a)
+	if kind == attackMagic {
+		s.eatMP(a)
+	}
 	return nil
 }
 
@@ -419,9 +438,15 @@ func (s *session) shoot(a *attack) {
 			used = int16(e.BulletConsume)
 		}
 	}
+	// Shadow Partner throws twice as many. Soul Arrow and Shadow Stars take none.
+	if _, ok := s.player.buffValue(buffShadowpartner); ok {
+		bullets, used = bullets*2, used*2
+	}
+	_, arrows := s.player.buffValue(buffSoulArrow)
+	_, stars := s.player.buffValue(buffShadowClaw)
 	ammo := findAmmo(c, weapon.ItemID, bullets)
 	free := slices.Contains([]int32{skillSoulBlade, skillSharkWave, skillVampire}, a.skill)
-	if ammo == nil && !free && a.skill != skillShadowMeso && a.skill != skillStormBreak {
+	if ammo == nil && !arrows && !free && a.skill != skillShadowMeso && a.skill != skillStormBreak {
 		return
 	}
 	shown := int32(0)
@@ -433,16 +458,24 @@ func (s *session) shoot(a *attack) {
 					break
 				}
 			}
-		} else if free || slices.Contains([]int32{3111004, 3211004, skillStormBreak}, a.skill) {
+		} else if arrows || free || slices.Contains([]int32{3111004, 3211004, skillStormBreak}, a.skill) {
 			shown = 0
 		}
-		if !free {
+		if !free && !arrows && !stars {
 			s.useUp(ammo, used)
 		}
 	}
 	s.showAttack(a, shown)
 	if s.startCooldown(a) {
 		s.applyAttack(a)
+	}
+	if a.reached > 0 {
+		if b := s.player.best(buffDarkSight); b != nil && b.source != 9101004 {
+			s.revealed([]int32{14100005}, buffDarkSight)
+		}
+		if _, ok := s.player.buffValue(buffWindWalk); ok {
+			s.revealed([]int32{13101006}, buffWindWalk)
+		}
 	}
 }
 
@@ -534,6 +567,7 @@ func (s *session) applyAttack(a *attack) {
 			most = 15
 		default:
 			s.payFor(a.effect)
+			s.attackSkill(a)
 			if slices.Contains(finalAttacks, a.skill) {
 				most = 15
 			} else if slices.Contains(hiddenAranSkills, a.skill) {
@@ -562,6 +596,11 @@ func (s *session) applyAttack(a *attack) {
 	if healed > 0 {
 		s.changePools(healed, 0)
 	}
+	total := int64(0)
+	for _, t := range a.targets {
+		total += int64(max(t.total(), 0))
+	}
+	s.comboDrain(total)
 }
 
 // payFor takes what using a skill costs, if the player can pay. A game master always can.
@@ -582,17 +621,7 @@ func (s *session) payFor(e *SkillEffect) {
 			}
 		}
 	}
-	mp := e.MPCon
-	for job, amplifier := range map[character.Job]int32{
-		character.FPMage: 2110001, character.ILMage: 2210001, character.BlazeWizard2: 12110001, character.Evan7: 22150000,
-	} {
-		if !c.Job.IsA(job) {
-			continue
-		}
-		if x := s.skillEffect(amplifier).X; x > 0 {
-			mp = int32(float64(mp) * (float64(x) / 100))
-		}
-	}
+	mp := s.mpCost(e.MPCon)
 	if (e.HPCon != 0 && c.HP <= e.HPCon || c.MP < mp) && !c.IsGM() {
 		s.send(chat.EnableActions())
 		return

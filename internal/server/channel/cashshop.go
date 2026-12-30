@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -211,6 +212,11 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 		entry, ok := cat.items[sn]
 		if !ok || !entry.OnSale || entry.Price < 0 {
 			s.send(showCashShopMessagePacket(0x00))
+			sendCash()
+			return nil
+		}
+		if isRateCoupon(entry.ItemID) && s.srv.cmds.noRateCoupons.Load() {
+			s.tell(chat.NoticePopup, "Rate coupons are currently unavailable to purchase.")
 			sendCash()
 			return nil
 		}

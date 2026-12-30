@@ -108,12 +108,17 @@ func (x *reactorScript) SpawnFakeMonster(id, atX, atY int32) {
 	srv := x.s.srv
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	m := srv.scriptMob(x.f, id, packet.Point{X: atX, Y: atY})
+	srv.addFakeMob(x.f, id, packet.Point{X: atX, Y: atY})
+}
+
+// addFakeMob puts a monster that cannot be hit on the map. srv.mu must be held.
+func (srv *Server) addFakeMob(f *field, id int32, at packet.Point) {
+	m := srv.scriptMob(f, id, at)
 	m.fake = true
-	x.f.lastID++
-	m.oid, m.hp, m.mp = x.f.lastID, m.info.HP, m.info.MP
-	x.f.mobs = append(x.f.mobs, m)
-	srv.toField(x.f, spawnFakeMob(m))
+	f.lastID++
+	m.oid, m.hp, m.mp = f.lastID, m.info.HP, m.info.MP
+	f.mobs = append(f.mobs, m)
+	srv.toField(f, spawnFakeMob(m))
 }
 
 // DestroyNPC is scripting/reactor/ReactorActionManager.java destroyNpc.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
+	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
@@ -388,13 +389,18 @@ type playerNPCSeed struct {
 	equips                   map[int16]int32
 }
 
+// wornInLook reports whether what is worn in a slot shows in a look.
+func wornInLook(slot int16) bool {
+	position := max(slot, -slot)
+	return position < 12 && position > 0 || position > 100 && position < 112
+}
+
 func (p *Player) playerNPCSeed() playerNPCSeed {
 	c := p.Char
 	seed := playerNPCSeed{name: c.Name, hair: c.Hair, face: c.Face, skin: int32(c.Skin), gender: int32(c.Gender),
 		world: int32(p.world), job: c.Job, equips: map[int16]int32{}}
 	for _, it := range c.Inventory(character.InventoryEquipped).Items() {
-		position := max(it.Position, -it.Position)
-		if position < 12 && position > 0 || position > 100 && position < 112 {
+		if wornInLook(it.Position) {
 			seed.equips[it.Position] = it.ItemID
 		}
 	}
@@ -404,6 +410,12 @@ func (p *Player) playerNPCSeed() playerNPCSeed {
 // spawnPlayerNPC makes a player NPC on a map, and reports whether it could.
 // Port of PlayerNPC.java spawnPlayerNPC and createPlayerNPCInternal.
 func (srv *Server) spawnPlayerNPC(mapID int32, seed playerNPCSeed) bool {
+	return srv.spawnPlayerNPCAt(mapID, seed, nil)
+}
+
+// spawnPlayerNPCAt puts it where !playernpc says, or without a place where the positioner
+// does.
+func (srv *Server) spawnPlayerNPCAt(mapID int32, seed playerNPCSeed, where *data.Point) bool {
 	store, ok := srv.store.(PlayerNPCStore)
 	book := srv.book()
 	if !ok || book == nil {
@@ -427,13 +439,16 @@ func (srv *Server) spawnPlayerNPC(mapID int32, seed playerNPCSeed) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	at, ok, err := srv.nextPlayerNPCPosition(ctx, store, seed.world, mapData(handle))
-	if err != nil {
-		srv.log.Error("could not place a player NPC", "map", mapID, "err", err)
-		return false
-	}
-	if !ok {
-		return false
+	var at data.Point
+	if where != nil {
+		at = *where
+	} else {
+		if at, ok, err = srv.nextPlayerNPCPosition(ctx, store, seed.world, mapData(handle)); err != nil {
+			srv.log.Error("could not place a player NPC", "map", mapID, "err", err)
+			return false
+		} else if !ok {
+			return false
+		}
 	}
 	taken := false
 	srv.everyPlayerNPC(func(n playerNPC) { taken = taken || n.ScriptID == scriptID })

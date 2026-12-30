@@ -281,6 +281,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		return
 	}
 	op := opcodes.RecvOpcode(p.ReadShort())
+	s.logPacket(op, payload)
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Error("panic in packet handler", "opcode", op, "panic", r, "stack", string(debug.Stack()))
@@ -364,9 +365,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 				return s.handleAttack(p, attackMagic)
 			}
 		case opcodes.Recv_TOUCH_MONSTER_ATTACK:
-			// Java's TouchMonsterDamageHandler.java hits only with a full energy bar or Body
-			// Pressure, and nobody can have either yet.
-			s.log.Debug("ignored an attack by touch")
+			return s.handleTouchAttack(p)
 		case opcodes.Recv_SPECIAL_MOVE:
 			if s.player != nil {
 				return s.handleSpecialMove(p)
@@ -624,6 +623,9 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
+	if state == database.ServerTransition {
+		s.srv.keepBuffs(p)
+	}
 	if state == database.NotLoggedIn { // not for a change of channel
 		s.groupsLeft()
 	}

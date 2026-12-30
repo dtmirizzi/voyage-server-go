@@ -167,7 +167,8 @@ type field struct {
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
 	drops    []*drop       // in the order they fell
-	mapState               // what scripts have changed
+	mists    []*mist
+	mapState // what scripts have changed
 	reactors []*reactor
 	moving   []movingPart // in the order they were last changed
 	land     *gamemap.Map
@@ -257,10 +258,16 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 	}
 
 	srv.addReactors(f, d)
+	npcs := srv.addMapLife(f, now)
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if srv.fields[key] == nil { // someone may have been faster
+		defer func() {
+			for _, n := range npcs {
+				srv.placeNPC(f, n)
+			}
+		}()
 		srv.fields[key] = f
 		for _, r := range f.reactors {
 			srv.enterState(f, r)
@@ -581,6 +588,10 @@ func (s *session) handleMoveMob(p *packet.Reader) error {
 	var next *MobSkill
 	if !isSkill && flags == 0 {
 		next = m.nextMobSkill()
+	}
+	if s.srv.cmds.showMoveLife.Load() { // Port of the log of MoveLifeHandler.java
+		s.log.Debug("moved a monster", "monster", m.id, "rawAct", act, "opt", option, "skill", target[0],
+			"level", target[1], "allowSkill", !isSkill && flags == 0, "mobMp", m.mp)
 	}
 	s.send(mobMoveAnswer(m, moveID, next))
 

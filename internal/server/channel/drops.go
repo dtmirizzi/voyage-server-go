@@ -326,11 +326,16 @@ func (s *session) handlePickup(p *packet.Reader) {
 	defer s.enableActions()
 	p.Skip(4 + 1 + 4)
 	oid := p.ReadInt()
+	if s.srv.book() != nil {
+		s.pickUpDrop(oid, true)
+	}
+}
+
+// pickUpDrop takes a drop off the player's map, if it may have it. reach says whether it
+// must be near, as for a player's own hands.
+func (s *session) pickUpDrop(oid int32, reach bool) {
 	srv, me := s.srv, s.player
 	key := me.field()
-	if srv.book() == nil {
-		return
-	}
 	var d *drop
 	unavailable := false
 	func() {
@@ -344,7 +349,7 @@ func (s *session) handlePickup(p *packet.Reader) {
 		if found == nil {
 			return
 		}
-		if dx, dy := me.Position.X-found.at.X, me.Position.Y-found.at.Y; max(dx, -dx) > pickupReachX || max(dy, -dy) > pickupReachY {
+		if dx, dy := me.Position.X-found.at.X, me.Position.Y-found.at.Y; reach && (max(dx, -dx) > pickupReachX || max(dy, -dy) > pickupReachY) {
 			s.log.Warn("tried to pick up something too far away", "character", me.Char.ID, "map", key.mapID, "at", me.Position, "drop", found.at)
 			return
 		}
@@ -790,6 +795,20 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 // more than once is in it that often. The customs folder comes before the database.
 // Port of server/life/MonsterInformationProvider.java retrieveEffectiveDrop and retrieveDrop.
 func (srv *Server) mobDrops(id int32) []MobDrop {
+	table := srv.mobDropTable(id)
+	all := slices.Clone(table)
+	for _, d := range table {
+		if character.ItemInventoryType(d.ItemID) == character.InventoryEquip && d.Max > 1 {
+			for range srv.random(d.Max-d.Min+1) + d.Min - 1 {
+				all = append(all, d)
+			}
+		}
+	}
+	return all
+}
+
+// mobDropTable is MonsterInformationProvider.java retrieveDrop. It is not to be changed.
+func (srv *Server) mobDropTable(id int32) []MobDrop {
 	table, err := srv.loot.mobs.get(id, func() ([]MobDrop, error) {
 		if custom, ok := srv.book().customDrops(id); ok {
 			return custom, nil
@@ -805,15 +824,7 @@ func (srv *Server) mobDrops(id int32) []MobDrop {
 	if err != nil {
 		srv.log.Error("could not load what a monster drops", "monster", id, "err", err)
 	}
-	all := slices.Clone(table)
-	for _, d := range table {
-		if character.ItemInventoryType(d.ItemID) == character.InventoryEquip && d.Max > 1 {
-			for range srv.random(d.Max-d.Min+1) + d.Min - 1 {
-				all = append(all, d)
-			}
-		}
-	}
-	return all
+	return table
 }
 
 // globalDrops returns what every monster on a map can drop, in a list of its own.

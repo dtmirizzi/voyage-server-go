@@ -13,8 +13,6 @@ import (
 // The skills of monsters. Port of server/life/MobSkill.java and of the skill parts of
 // server/life/Monster.java and net/server/channel/handlers/MoveLifeHandler.java.
 // Server.mu guards all of it.
-//
-// Not ported: the mist of AREA_POISON, as there are no mists.
 
 // mobFight is what fighting changes of a monster.
 type mobFight struct {
@@ -28,6 +26,7 @@ type mobFight struct {
 // The kinds of monster skills. Port of server/life/MobSkillType.java.
 const (
 	mobSkillHeal            = 114
+	mobSkillAreaPoison      = 131
 	mobSkillDispel          = 127
 	mobSkillSeduce          = 128
 	mobSkillBanish          = 129
@@ -175,6 +174,8 @@ func (srv *Server) applyMobSkill(f *field, m *mob, k *MobSkill, player *member, 
 		return
 	}
 	switch k.ID {
+	case mobSkillAreaPoison:
+		srv.mobMist(f, m, k)
 	case mobSkillDispel:
 		onSessions(func(s *session) { s.dispelSkillBuffs() })
 	case mobSkillBanish:

@@ -70,20 +70,20 @@ func banned(reason int8, until int64) *packet.Writer {
 	return w
 }
 
-// authSuccess tells the client it is a game master's when admin is set; see adminAccount.
+// authSuccess tells the client it is a game master's when fly is set; see flies.
 // Port of tools/PacketCreator.java getAuthSuccess.
-func authSuccess(accountID int32, gender int8, accountName string, pinMode, picMode int, admin bool) *packet.Writer {
+func authSuccess(accountID int32, gender int8, accountName string, fly bool, pinMode, picMode int) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_LOGIN_STATUS)
 	w.WriteInt(0)
 	w.WriteShort(0)
 	w.WriteInt(accountID)
 	w.WriteByteInt(int(gender))
-	w.WriteBool(admin) // GM account
-	if admin {
-		w.WriteByteInt(0x80) // admin byte
-	} else {
-		w.WriteByteInt(0)
+	w.WriteBool(fly) // GM account
+	admin := 0
+	if fly {
+		admin = 0x80
 	}
+	w.WriteByteInt(admin)
 	w.WriteByteInt(0) // country code
 	w.WriteMapleString(accountName)
 	w.WriteByteInt(0)

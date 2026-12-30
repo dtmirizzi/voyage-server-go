@@ -50,53 +50,20 @@ func main() {
 // parseRegisterBody extracts command registrations from a registerLv*Commands body.
 func parseRegisterBody(body, commandsDir string) commandLevel {
 	var cl commandLevel
-	// Match: addCommand("name", rank, ClassName.class) or addCommand(new String[]{"a","b"}, ...)
-	// Also: addCommand("name", ClassName.class) (rank 0)
-
-	// Pattern 1: addCommand("name", rank, ClassName.class)
-	re1 := regexp.MustCompile(`addCommand\("(\w+)",\s*(\d+),\s*(\w+)\.class\)`)
-	for _, m := range re1.FindAllStringSubmatch(body, -1) {
-		name := m[1]
-		className := m[3]
-		desc := findDescription(commandsDir, className)
-		cl.names = append(cl.names, name)
-		cl.descs = append(cl.descs, desc)
-	}
-
-	// Pattern 2: addCommand("name", ClassName.class) (rank 0)
-	re2 := regexp.MustCompile(`addCommand\("(\w+)",\s*(\w+)\.class\)`)
-	for _, m := range re2.FindAllStringSubmatch(body, -1) {
-		name := m[1]
-		className := m[2]
-		desc := findDescription(commandsDir, className)
-		cl.names = append(cl.names, name)
-		cl.descs = append(cl.descs, desc)
-	}
-
-	// Pattern 3: addCommand(new String[]{"a","b"}, rank, ClassName.class)
-	re3 := regexp.MustCompile(`addCommand\(new String\[\]\{([^}]+)\},\s*(\d+),\s*(\w+)\.class\)`)
-	for _, m := range re3.FindAllStringSubmatch(body, -1) {
-		namesStr := m[1]
-		className := m[3]
-		desc := findDescription(commandsDir, className)
-		for _, name := range parseStringArray(namesStr) {
+	// One pass, so that the commands come in the order Java registers them:
+	// addCommand("name" or new String[]{"a", "b"}, [rank,] ClassName.class)
+	re := regexp.MustCompile(`addCommand\((?:"(\w+)"|new String\[\]\{([^}]+)\}),\s*(?:\d+,\s*)?(\w+)\.class\)`)
+	for _, m := range re.FindAllStringSubmatch(body, -1) {
+		names := []string{m[1]}
+		if m[1] == "" {
+			names = parseStringArray(m[2])
+		}
+		desc := findDescription(commandsDir, m[3])
+		for _, name := range names {
 			cl.names = append(cl.names, name)
 			cl.descs = append(cl.descs, desc)
 		}
 	}
-
-	// Pattern 4: addCommand(new String[]{"a","b"}, ClassName.class) (rank 0)
-	re4 := regexp.MustCompile(`addCommand\(new String\[\]\{([^}]+)\},\s*(\w+)\.class\)`)
-	for _, m := range re4.FindAllStringSubmatch(body, -1) {
-		namesStr := m[1]
-		className := m[2]
-		desc := findDescription(commandsDir, className)
-		for _, name := range parseStringArray(namesStr) {
-			cl.names = append(cl.names, name)
-			cl.descs = append(cl.descs, desc)
-		}
-	}
-
 	return cl
 }
 

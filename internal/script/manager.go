@@ -520,6 +520,17 @@ func (m *Manager) portalRuntime(name string) *Runtime {
 	return rt
 }
 
+// Devtest runs run(player) of devtest.js, which a developer writes to try things out.
+// Port of client/command/commands/gm6/DevtestCommand.java.
+func (m *Manager) Devtest(c *Client) error {
+	rt, err := m.loader.load("devtest.js", m)
+	if err != nil {
+		return err
+	}
+	_, err = rt.Invoke("run", m.character(c))
+	return err
+}
+
 // ReloadPortals makes portals read their scripts again.
 // Port of PortalScriptManager.java reloadPortalScripts.
 func (m *Manager) ReloadPortals() {
