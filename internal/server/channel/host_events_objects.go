@@ -92,17 +92,17 @@ func (srv *Server) healMob(f *field, m *mob, hp, mp int32) int32 {
 
 // The ids of Horntail in constants/id/MobId.java.
 const (
-	horntailHeadA    = 8810002
-	horntailTail     = 8810009
-	deadHorntailMin  = 8810010
-	deadHorntailMax  = 8810017
-	horntail         = 8810018
-	summonHorntail   = 8810026
-	horntailIntroFor = time.Second // its removeAfter
+	horntailHeadA   = 8810002
+	horntailTail    = 8810009
+	deadHorntailMin = 8810010
+	deadHorntailMax = 8810017
+	horntail        = 8810018
+	summonHorntail  = 8810026
 )
 
 // SpawnHorntail is MapleMap.java spawnHorntailOnGroundBelow: an animation, out of which
-// come the parts that are fought and the whole that has the HP bar.
+// come the parts that are fought and the whole that has the HP bar. The animation goes away
+// by its removeAfter.
 func (l *liveMap) SpawnHorntail(at script.Point) {
 	l.locked(func(srv *Server, f *field) {
 		spawn := func(id int32, set func(*mob)) *mob {
@@ -118,18 +118,6 @@ func (l *liveMap) SpawnHorntail(at script.Point) {
 		for id := int32(horntailHeadA); id <= horntailTail; id++ {
 			spawn(id, func(m *mob) { m.parent, m.whole = intro, whole })
 		}
-		srv.after(horntailIntroFor, func() {
-			var hear func()
-			l.locked(func(srv *Server, f *field) {
-				if f.mob(intro.oid) == intro {
-					hear = srv.takeMob(f, intro)
-				}
-				intro.hp = -1
-			})
-			if hear != nil {
-				hear()
-			}
-		})
 	})
 }
 

@@ -344,7 +344,7 @@ func TestHorntailLive(t *testing.T) {
 		}
 		wholeHP = whole.hp
 	})
-	if n := later.ring(horntailIntroFor); n != 1 {
+	if n := later.ring(time.Second); n != 1 {
 		t.Fatalf("%d intros to end", n)
 	}
 	ts.strike(t, lair, horntail, blow) // its own HP comes back

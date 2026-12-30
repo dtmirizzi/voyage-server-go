@@ -60,8 +60,8 @@ func (s *session) prepare(p *Player) error {
 // playing, in Java's order. The numbers are the lines of the calls in
 // PlayerLoggedinHandler.java; the order is what enterworld_test.go checks.
 //
-// Not ported, each with nothing to send for a player who has none of it: buffs and
-// diseases kept from another channel, hiding game masters, map scripts, the rest of a
+// Not ported, each with nothing to send for a player who has none of it: buffs kept from
+// another channel, hiding game masters, map scripts, the rest of a
 // map's objects, clocks and boats, messengers, events, and the timers that end items. Families, guilds and parties go through Groups.
 //
 // Port of net/server/channel/handlers/PlayerLoggedinHandler.java handlePacket from line
@@ -85,6 +85,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	}
 	timers := srv.questTimers(p, now)
 	s.watchCooldowns(now)
+	s.resumeDiseases()
 
 	p.placePets()
 	p.member = newMember(p)
@@ -159,6 +160,9 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 		}
 		srv.broadcastGM(p.world, titleMessage(title+c.Name+" has logged in")) // 387
 	}
+	for _, a := range p.diseases {
+		s.send(giveDebuff(a)) // 395
+	}
 	if c.Job.HasSPTable() && c.Job != evanBeginner {
 		s.send(spawnDragon(p)) // 408
 	}
@@ -213,6 +217,7 @@ func (srv *Server) enterMap(p *Player) {
 			p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
 		}
 	})
+	srv.showDiseases(p)  // 2535
 	p.session.showNPCs() // 2453
 	srv.showMobs(p)      // 2453
 	srv.showDrops(p)

@@ -29,9 +29,9 @@ const (
 // receiving STAT_CHANGED(HP=0) and sends Recv_CHANGE_MAP, which
 // changemap.go:respawn handles (warp to ReturnMap + restore HP to 50).
 //
-// Magic Guard is applied. The other buff-state hooks (Power Guard, Body Pressure,
-// Combo Barrier, Achilles, High Defense, Meso Guard, Mana Reflection, mob diseases, battleship)
-// are logged as stubs until the buff subsystem is ported.
+// Magic Guard is applied, and what a monster's attack does besides damage (diseases, MP
+// burn, deadly attacks). Not ported: Power Guard, Body Pressure, Combo Barrier, Achilles, High
+// Defense, Meso Guard, Mana Reflection and the battleship, which are buffs.
 //
 // Port of net/server/channel/handlers/TakeDamageHandler.java:handlePacket.
 func (s *session) handleTakeDamage(p *packet.Reader) error {
@@ -55,9 +55,8 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		oid = p.ReadInt()
 
 		var (
-			found      bool
-			mobAttack  bool
-			attackCost int32
+			found     bool
+			mobAttack bool
 		)
 		s.srv.mu.Lock()
 		if f := s.srv.fields[me.field()]; f != nil {
@@ -66,8 +65,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 				if damageFrom >= 0 {
 					mobAttack = true
 					if idx := int(damageFrom); idx < len(m.info.AttackMP) && m.info.AttackMP[idx] > 0 {
-						attackCost = m.info.AttackMP[idx]
-						m.mp = max(0, m.mp-attackCost)
+						m.mp = max(0, m.mp-m.info.AttackMP[idx])
 					}
 				}
 			}
@@ -82,9 +80,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		direction = p.ReadSignedByte()
 
 		if mobAttack {
-			// Stub for MobAttackInfo (deadlyAttack, mpBurn, diseaseSkill/level, Mana Reflection).
-			s.log.Debug("mob attack buff/disease hooks not yet ported",
-				"character", me.Char.ID, "mob", monsterID, "attack", damageFrom, "mpCon", attackCost)
+			mpAttack = s.mobHits(oid, int(damageFrom), damage)
 		}
 	} else {
 		// Map/obstacle/environment damage (-2, -3, -4): no monster fields follow.
@@ -191,7 +187,8 @@ func (s *session) onPlayerDead() {
 		return
 	}
 
-	s.cancelAllBuffs() // debuffs and chairs are not ported
+	s.cancelAllBuffs() // chairs are not ported
+	s.dispelDebuffs()
 	if in := s.eventInstance(); in != nil {
 		in.PlayerKilled(s.npcTalk().client)
 	}
@@ -242,4 +239,30 @@ func damagePlayer(skill int8, monsterID, charID, damage, fake int32, direction i
 		w.WriteInt(damage)
 	}
 	return w
+}
+
+// mobHits is what a monster's attack does besides damage: it may give a disease, burn MP or
+// take all of it. It returns the MP to take.
+// Port of the MobAttackInfo part of TakeDamageHandler.java. USE_DEADLY_DOJO is on in
+// config.yaml, so deadly attacks count in the dojo too.
+func (s *session) mobHits(oid int32, attack int, damage int32) (mp int32) {
+	s.srv.mu.Lock()
+	defer s.srv.mu.Unlock()
+	f := s.srv.fields[s.player.field()]
+	if f == nil {
+		return 0
+	}
+	m := f.mob(oid)
+	if m == nil || attack >= len(m.info.Hits) {
+		return 0
+	}
+	hit := m.info.Hits[attack]
+	if hit.Deadly {
+		mp = s.player.Char.MP - 1
+	}
+	mp += hit.MPBurn
+	if hit.Skill != nil && damage > 0 {
+		s.srv.applyMobSkill(f, m, hit.Skill, s.player.member, false)
+	}
+	return mp
 }
