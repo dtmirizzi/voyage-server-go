@@ -79,6 +79,7 @@ func (srv *Server) groupsEntering(p *Player) loginGroups {
 	hub.mu.Lock()
 	if e := hub.familyByChar[id]; e != nil {
 		if f := hub.families[e.familyID]; f != nil {
+			e.seen(p.Char)
 			in.family = familyInfoPacket(f, e)
 			// Port of client/FamilyEntry.java announceToSenior, with the senior's senior.
 			if senior := f.entries[e.seniorID]; senior != nil {
@@ -137,6 +138,7 @@ func (srv *Server) partyOnline(p *Player, party *socialParty) {
 	if party == nil {
 		return
 	}
+	p.member.party.Store(party.id)
 	for _, id := range party.memberIDs() {
 		if m := srv.player(p.world, id); m != nil {
 			m.send(updatePartyPacket(m.channel, party, partyOpSilentUpdate, partyMember{}))

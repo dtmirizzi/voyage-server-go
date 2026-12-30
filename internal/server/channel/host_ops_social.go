@@ -4,25 +4,18 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
 	"strings"
-	"time"
 )
 
-// Guilds, alliances and families as they are kept between restarts, and what a player
-// entering the world is told of them. Port of net/server/guild/Guild.java (the
-// constructor), Alliance.java loadAlliance, client/Family.java loadAllFamilies, and of
-// the guild, alliance and family parts of PlayerLoggedinHandler.java.
+// Guilds and alliances as they are kept between restarts. Port of net/server/guild/Guild.java (the
+// constructor) and Alliance.java loadAlliance.
 //
 // Java reads a guild and its alliance when a member first logs in. Everything is read
 // here when the server starts to serve, which this single process can do.
 
-// socialRecords is a store that keeps guilds, alliances and families.
+// socialRecords is a store that keeps guilds and alliances.
 type socialRecords interface {
 	LoadSocial(ctx context.Context) (socialData, error)
-	// SaveFamilyEntries writes members' places in their families; a familyID of 0 takes
-	// the member out of any.
-	SaveFamilyEntries(ctx context.Context, entries []familyRecord) error
 	// SaveRanks writes the guild and alliance ranks of characters.
 	SaveRanks(ctx context.Context, members []rankRecord) error
 }
@@ -30,15 +23,6 @@ type socialRecords interface {
 type socialData struct {
 	Guilds    []*socialGuild
 	Alliances []*socialAlliance
-	Families  []*socialFamily
-}
-
-type familyRecord struct {
-	CharID, FamilyID, SeniorID     int32
-	Reputation, TodayRep, TotalRep int32
-	RepsToSenior                   int32
-	Precepts                       *string // only of a family's leader
-	Used                           [11]bool
 }
 
 type rankRecord struct {
@@ -49,10 +33,6 @@ type rankRecord struct {
 // LoadSocial implements socialRecords.
 func (d *DB) LoadSocial(ctx context.Context) (socialData, error) {
 	var out socialData
-	// FamilyDailyResetTask.java, which the Java server also runs when a world starts.
-	if err := resetFamilyUse(ctx, d.sql, time.Now()); err != nil {
-		return out, err
-	}
 	guilds := make(map[int32]*socialGuild)
 	err := d.opsRows(ctx, "SELECT guildid, leader, name, GP, COALESCE(logo, 0), logoColor, COALESCE(logoBG, 0), logoBGColor, "+
 		"capacity, rank1title, rank2title, rank3title, rank4title, rank5title, COALESCE(notice, ''), signature, allianceId "+
@@ -121,8 +101,7 @@ func (d *DB) LoadSocial(ctx context.Context) (socialData, error) {
 			g.allianceID = 0
 		}
 	}
-	out.Families, err = d.loadFamilies(ctx)
-	return out, err
+	return out, nil
 }
 
 // opsRows calls scan for every row of a query.
@@ -140,110 +119,6 @@ func (d *DB) opsRows(ctx context.Context, query string, scan func(*sql.Rows) err
 	return rows.Err()
 }
 
-// loadFamilies is client/Family.java loadAllFamilies.
-func (d *DB) loadFamilies(ctx context.Context) ([]*socialFamily, error) {
-	var list []*socialFamily
-	families := make(map[int32]*socialFamily)
-	entries := make(map[int32]*socialFamilyEntry)
-	err := d.opsRows(ctx, "SELECT f.cid, f.familyid, f.seniorid, f.reputation, f.todaysrep, f.totalreputation, f.reptosenior, "+
-		"COALESCE(f.precepts, ''), c.world, c.name, c.level, c.job "+
-		"FROM family_character AS f JOIN characters AS c ON c.id = f.cid ORDER BY f.cid", func(rows *sql.Rows) error {
-		e := &socialFamilyEntry{}
-		var precepts string
-		var world int
-		if err := rows.Scan(&e.charID, &e.familyID, &e.seniorID, &e.reputation, &e.todayRep, &e.totalRep, &e.repsToSenior,
-			&precepts, &world, &e.name, &e.level, &e.job); err != nil {
-			return err
-		}
-		f := families[e.familyID]
-		if f == nil {
-			f = &socialFamily{id: e.familyID, world: world, entries: make(map[int32]*socialFamilyEntry)}
-			families[f.id] = f
-			list = append(list, f)
-		}
-		if e.seniorID <= 0 {
-			f.leaderID, f.name, f.message = e.charID, e.name, precepts
-		}
-		f.entries[e.charID], entries[e.charID] = e, e
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	// The juniors are linked once every entry is read; a senior may come after its junior.
-	for _, f := range list {
-		ids := f.memberIDs()
-		slices.Sort(ids)
-		for _, id := range ids {
-			if senior := f.entries[f.entries[id].seniorID]; senior != nil {
-				senior.addJunior(id)
-			}
-		}
-	}
-	err = d.opsRows(ctx, "SELECT charid, entitlementid FROM family_entitlement", func(rows *sql.Rows) error {
-		var char, used int
-		if err := rows.Scan(&char, &used); err != nil {
-			return err
-		}
-		if e := entries[int32(char)]; e != nil && used >= 0 && used < len(e.used) {
-			e.used[used] = true
-		}
-		return nil
-	})
-	return list, err
-}
-
-// SaveFamilyEntries implements socialRecords.
-func (d *DB) SaveFamilyEntries(ctx context.Context, entries []familyRecord) error {
-	return inTx(ctx, d.sql, func(tx *sql.Tx) error {
-		for _, e := range entries {
-			if e.FamilyID <= 0 {
-				for _, q := range []string{
-					"DELETE FROM family_character WHERE cid = ?",
-					"DELETE FROM family_entitlement WHERE charid = ?",
-					"UPDATE characters SET familyid = -1 WHERE id = ?",
-				} {
-					if _, err := tx.ExecContext(ctx, q, e.CharID); err != nil {
-						return err
-					}
-				}
-				continue
-			}
-			if _, err := tx.ExecContext(ctx,
-				"INSERT INTO family_character (cid, familyid, seniorid, reputation, todaysrep, totalreputation, reptosenior) "+
-					"VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE familyid = VALUES(familyid), seniorid = VALUES(seniorid), "+
-					"reputation = VALUES(reputation), todaysrep = VALUES(todaysrep), totalreputation = VALUES(totalreputation), "+
-					"reptosenior = VALUES(reptosenior)",
-				e.CharID, e.FamilyID, e.SeniorID, e.Reputation, e.TodayRep, e.TotalRep, e.RepsToSenior); err != nil {
-				return err
-			}
-			if e.Precepts != nil {
-				if _, err := tx.ExecContext(ctx, "UPDATE family_character SET precepts = ? WHERE cid = ?", *e.Precepts, e.CharID); err != nil {
-					return err
-				}
-			}
-			if _, err := tx.ExecContext(ctx, "UPDATE characters SET familyid = ? WHERE id = ?", e.FamilyID, e.CharID); err != nil {
-				return err
-			}
-			for id, used := range e.Used {
-				var err error
-				if used { // FamilyEntry.java useEntitlement
-					_, err = tx.ExecContext(ctx,
-						"INSERT INTO family_entitlement (entitlementid, charid, timestamp) SELECT ?, ?, ? FROM DUAL "+
-							"WHERE NOT EXISTS (SELECT 1 FROM family_entitlement WHERE entitlementid = ? AND charid = ?)",
-						id, e.CharID, time.Now().UnixMilli(), id, e.CharID)
-				} else { // refundEntitlement
-					_, err = tx.ExecContext(ctx, "DELETE FROM family_entitlement WHERE entitlementid = ? AND charid = ?", id, e.CharID)
-				}
-				if err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	})
-}
-
 // SaveRanks implements socialRecords. It is client/Character.java saveGuildStatus.
 func (d *DB) SaveRanks(ctx context.Context, members []rankRecord) error {
 	return inTx(ctx, d.sql, func(tx *sql.Tx) error {
@@ -257,7 +132,7 @@ func (d *DB) SaveRanks(ctx context.Context, members []rankRecord) error {
 	})
 }
 
-// socialStore returns where guilds and families are kept, or nil if the store keeps none.
+// socialStore returns where guilds are kept, or nil if the store keeps none.
 func (srv *Server) socialStore() socialRecords {
 	if db, ok := srv.store.(*DB); ok {
 		if db == nil || db.sql == nil {
@@ -269,7 +144,7 @@ func (srv *Server) socialStore() socialRecords {
 	return records
 }
 
-// loadSocial reads the guilds, alliances and families, once.
+// loadSocial reads the guilds and alliances, once. family_store.go reads the families.
 func (srv *Server) loadSocial() {
 	records := srv.socialStore()
 	if records == nil {
@@ -285,7 +160,7 @@ func (srv *Server) loadSocial() {
 	defer cancel()
 	data, err := records.LoadSocial(ctx)
 	if err != nil {
-		srv.log.Error("could not load the guilds, alliances and families", "err", err)
+		srv.log.Error("could not load the guilds and alliances", "err", err)
 		return
 	}
 	hub.mu.Lock()
@@ -302,66 +177,9 @@ func (srv *Server) loadSocial() {
 		hub.alliances[a.id] = a
 		hub.nextAllianceID = max(hub.nextAllianceID, a.id)
 	}
-	for _, f := range data.Families {
-		hub.families[f.id] = f
-		for id, e := range f.entries {
-			hub.familyByChar[id] = e
-		}
-		hub.nextFamilyID = max(hub.nextFamilyID, f.id)
-	}
 	hub.loaded = true
-	srv.log.Info("loaded guilds, alliances and families",
-		"guilds", len(data.Guilds), "alliances", len(data.Alliances), "families", len(data.Families))
-}
-
-// familyRecordLocked is what is kept of a member of a family. hub.mu must be held.
-func familyRecordLocked(f *socialFamily, e *socialFamilyEntry) familyRecord {
-	r := familyRecord{CharID: e.charID, FamilyID: e.familyID, SeniorID: e.seniorID, Reputation: e.reputation,
-		TodayRep: e.todayRep, TotalRep: e.totalRep, RepsToSenior: e.repsToSenior, Used: e.used}
-	if f != nil && f.leaderID == e.charID {
-		message := f.message
-		r.Precepts = &message
-	}
-	return r
-}
-
-// saveFamily writes members of families as they are now: one that is in none is taken out
-// of the tables. Their sessions learn the family's id, which the character's save writes.
-func (srv *Server) saveFamily(ids ...int32) {
-	hub := srv.social()
-	records := make([]familyRecord, 0, len(ids))
-	hub.mu.Lock()
-	for _, id := range ids {
-		r := familyRecord{CharID: id}
-		if e := hub.familyByChar[id]; e != nil {
-			r = familyRecordLocked(hub.families[e.familyID], e)
-		}
-		records = append(records, r)
-	}
-	hub.mu.Unlock()
-
-	srv.mu.Lock()
-	for _, r := range records {
-		for _, m := range srv.players {
-			if m.id != r.CharID {
-				continue
-			}
-			family := r.FamilyID
-			if family <= 0 {
-				family = -1
-			}
-			m.session.post(func(p *Player) { p.Char.FamilyID = family })
-		}
-	}
-	srv.mu.Unlock()
-
-	if store := srv.socialStore(); store != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
-		defer cancel()
-		if err := store.SaveFamilyEntries(ctx, records); err != nil {
-			srv.log.Error("could not save a family", "err", err)
-		}
-	}
+	srv.log.Info("loaded guilds and alliances",
+		"guilds", len(data.Guilds), "alliances", len(data.Alliances))
 }
 
 // saveRanks writes the ranks the members of guilds have now, and tells their sessions,

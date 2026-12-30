@@ -792,7 +792,7 @@ func TestSocialFamilyLifecycle(t *testing.T) {
 	// 5. Bob separates from Alice (junior separation 0x95).
 	bob.client.send(request(opcodes.Recv_SEPARATE_FAMILY_BY_JUNIOR))
 	waitPacket(t, bob, opcodes.Send_FAMILY_INFO_RESULT)
-	waitPacket(t, alice, opcodes.Send_FAMILY_INFO_RESULT)
+	waitPacket(t, alice, opcodes.Send_FAMILY_REP_GAIN)
 
 	// 6. Re-join and have Alice separate Bob (senior separation 0x94).
 	w = request(opcodes.Recv_ADD_FAMILY)
@@ -811,6 +811,6 @@ func TestSocialFamilyLifecycle(t *testing.T) {
 	w = request(opcodes.Recv_SEPARATE_FAMILY_BY_SENIOR)
 	w.WriteInt(552)
 	alice.client.send(w)
-	waitPacket(t, bob, opcodes.Send_FAMILY_INFO_RESULT)
+	waitPacket(t, alice, opcodes.Send_FAMILY_INFO_RESULT)
 	waitPacket(t, alice, opcodes.Send_FAMILY_RESULT)
 }

@@ -21,8 +21,9 @@ import (
 //
 // Everyone on a map sees all of it, but for quest items, which only those see who need them.
 //
-// Not ported, as there is none of it yet: parties, which share what their members' monsters
-// drop; pets that pick up; buffs that raise what drops; and the
+// Parties are in partydrops.go, what raises drops in droprates.go.
+//
+// Not ported: the cards' buffs that raise what drops, as nothing gives them yet, and the
 // scripts of items that run when they are picked up.
 
 const (
@@ -46,6 +47,7 @@ const (
 // The kinds of drops, by who may take them.
 const (
 	dropOwned     = 0 // at first only the owner
+	dropParty     = 1 // at first only the owner's party; the number of dropGone
 	dropGone      = 1 // nobody: it vanishes as it falls
 	dropFree      = 2
 	dropExploding = 3 // free, and spread further
@@ -70,6 +72,7 @@ type drop struct {
 	at       packet.Point
 	dropper  int32 // the object it comes from
 	owner    int32
+	party    int32 // of the owner, 0 or less for none
 	kind     int
 	byPlayer bool
 	quest    int32 // only for those who need it for this one; 0 or less for none
@@ -78,8 +81,11 @@ type drop struct {
 }
 
 func (d *drop) free(now time.Time) bool {
-	return d.kind >= dropFree || now.Sub(d.since) >= ownedFor
+	return d.kind >= dropFree || d.freeAfterTime(now)
 }
+
+// freeAfterTime is MapItem.java hasExpiredOwnershipTime.
+func (d *drop) freeAfterTime(now time.Time) bool { return now.Sub(d.since) >= ownedFor }
 
 // newDrop makes a drop that is on no map yet. Port of the constructors of
 // server/maps/MapItem.java.
@@ -114,6 +120,9 @@ func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
 	f.lastID++
 	d.oid = f.lastID
 	f.drops = append(f.drops, d)
+	if owner := srv.player(f.key.world, d.owner); owner != nil && d.party <= 0 {
+		d.party = owner.party.Load()
+	}
 	srv.onField(f.key, func(o *member, _ *view) { srv.showDrop(o, f, d, dropFalls, from, delay) })
 	srv.feedReactors(f, d)
 }
@@ -123,7 +132,7 @@ func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
 // Whether a quest needs it is for the player's own session to say, and takes game data.
 func (srv *Server) showDrop(o *member, f *field, d *drop, how int, from packet.Point, delay int16) {
 	if d.quest <= 0 {
-		o.send(dropShown(d, o.id, how, from, delay, srv.now()))
+		o.send(dropShown(d, o, how, from, delay, srv.now()))
 		return
 	}
 	o.session.post(func(p *Player) {
@@ -133,7 +142,7 @@ func (srv *Server) showDrop(o *member, f *field, d *drop, how int, from packet.P
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
 		if p.field() == f.key && f.drop(d.oid) == d { // both may be gone by now
-			p.send(dropShown(d, o.id, how, from, delay, srv.now()))
+			p.send(dropShown(d, o, how, from, delay, srv.now()))
 		}
 	})
 }
@@ -176,9 +185,10 @@ func (f *field) landing(at, or packet.Point) packet.Point {
 }
 
 // Port of tools/PacketCreator.java dropItemFromMapObject.
-func dropShown(d *drop, viewer int32, how int, from packet.Point, delay int16, now time.Time) *packet.Writer {
+func dropShown(d *drop, viewer *member, how int, from packet.Point, delay int16, now time.Time) *packet.Writer {
 	kind := d.kind
-	if kind < dropExploding && (d.owner == viewer || now.Sub(d.since) >= ownedFor) {
+	// MapItem.java hasClientsideOwnership.
+	if kind < dropExploding && (d.owner == viewer.id || d.party > 0 && d.party == viewer.party.Load() || d.freeAfterTime(now)) {
 		kind = dropFree
 	}
 	w := packet.NewOpcodeWriter(opcodes.Send_DROP_ITEM_FROM_MAPOBJECT)
@@ -186,7 +196,7 @@ func dropShown(d *drop, viewer int32, how int, from packet.Point, delay int16, n
 	w.WriteInt(d.oid)
 	w.WriteBool(d.item == nil)
 	w.WriteInt(d.id)
-	w.WriteInt(d.owner)
+	w.WriteInt(d.clientOwner())
 	w.WriteByteInt(kind)
 	w.WritePos(d.at)
 	w.WriteInt(d.dropper)
@@ -303,13 +313,13 @@ func (s *session) throw(d *drop, vanishes bool) {
 		d.kind = dropGone
 		f.lastID++
 		d.oid = f.lastID
-		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o.id, dropVanishes, me.Position, 0, srv.now())) })
+		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o, dropVanishes, me.Position, 0, srv.now())) })
 		return
 	}
 	d.kind, d.byPlayer = dropFree, true
 	srv.addDrop(f, d, me.Position, 0)
 	if d.item != nil {
-		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o.id, dropMoves, me.Position, 0, srv.now())) })
+		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o, dropMoves, me.Position, 0, srv.now())) })
 	}
 }
 
@@ -336,6 +346,8 @@ func (s *session) handlePickup(p *packet.Reader) {
 func (s *session) pickUpDrop(oid int32, reach bool) {
 	srv, me := s.srv, s.player
 	key := me.field()
+	members := srv.party(me.Char.ID)
+	party := srv.partyOf(me.Char.ID)
 	var d *drop
 	unavailable := false
 	func() {
@@ -353,7 +365,7 @@ func (s *session) pickUpDrop(oid int32, reach bool) {
 			s.log.Warn("tried to pick up something too far away", "character", me.Char.ID, "map", key.mapID, "at", me.Position, "drop", found.at)
 			return
 		}
-		if now.Sub(found.since) < pickupAfter || found.owner != me.Char.ID && !found.free(now) {
+		if now.Sub(found.since) < pickupAfter || !found.claim(me.Char.ID, party, members, found.free(now)) {
 			return
 		}
 		if unavailable = found.taken; !unavailable {
@@ -387,7 +399,7 @@ func (s *session) pickUp(d *drop) bool {
 		if !s.mayHave(d) {
 			return false
 		}
-		s.addMeso(d.id, true, true)
+		s.takeMeso(d.id)
 		return true
 	case d.id == itemNXCard100, d.id == itemNXCard250:
 		return s.mayHave(d) && s.takeNX(d.id)
@@ -624,13 +636,19 @@ type loot struct {
 	owner  int32
 	hurtBy []*member // those still on its map
 	delay  int16
+
+	looter   *member // the owner
+	showdown int32   // the monster's, in percent
+	baseRate bool    // no rate applies, as for what friendly monsters are given
+	stolen   bool    // it is one thing taken from a living monster, see attackmesos.go
 }
 
 // lootOf returns the loot of a monster that a player has killed. It belongs to who did the
 // most damage and is still there. srv.mu must be held.
 // Port of the end of killBy in server/life/Monster.java and of its getHighestDamagerId.
 func (srv *Server) lootOf(f *field, m *mob, p *Player, delay int16) *loot {
-	l := &loot{srv: srv, field: f, mob: m, at: packet.Point{X: m.at.X, Y: m.at.Y}, owner: p.Char.ID, delay: delay}
+	l := &loot{srv: srv, field: f, mob: m, at: packet.Point{X: m.at.X, Y: m.at.Y}, owner: p.Char.ID, delay: delay,
+		looter: p.member, showdown: m.showdown()}
 	most, best := int64(0), int32(0)
 	for _, h := range m.hurtBy {
 		if h.damage > most {
@@ -642,7 +660,7 @@ func (srv *Server) lootOf(f *field, m *mob, p *Player, delay int16) *loot {
 			if o.id == h.character {
 				l.hurtBy = append(l.hurtBy, o)
 				if o.id == best {
-					l.owner = o.id
+					l.owner, l.looter = o.id, o
 				}
 			}
 		})
@@ -667,8 +685,12 @@ func (l *loot) drop(p *Player) {
 	if len(table) == 0 {
 		return
 	}
-	type answer struct{ lacks, needs []bool } // by row
+	type answer struct {
+		lacks, needs []bool // by row
+		mesoUp       int32  // Meso Up, 0 for none
+	}
 	answerOf := func(p *Player) (a answer) {
+		a.mesoUp, _ = p.buffValue(buffMesoup)
 		for _, d := range table {
 			a.lacks = append(a.lacks, d.Quest <= 0 || p.session.lacks(d.Quest, d.ItemID))
 			a.needs = append(a.needs, p.session.needs(d.Quest, d.ItemID))
@@ -696,12 +718,19 @@ func (l *loot) drop(p *Player) {
 			}
 		}
 		if len(rows)+len(visible)+len(hidden) > 0 {
-			l.fall(rows, visible, hidden)
+			mesoUp := int32(0)
+			for o, a := range answers {
+				if o == l.looter {
+					mesoUp = a.mesoUp
+				}
+			}
+			l.fall(rows, visible, hidden, mesoUp)
 		}
 	}
 	quests := slices.ContainsFunc(table, func(d MobDrop) bool { return d.Quest > 0 })
 	answers := map[*member]answer{p.member: answerOf(p)}
-	if !quests || !slices.ContainsFunc(l.hurtBy, func(o *member) bool { return o != p.member }) {
+	others := quests && slices.ContainsFunc(l.hurtBy, func(o *member) bool { return o != p.member })
+	if !others && l.looter == p.member {
 		fall(answers)
 		return
 	}
@@ -709,7 +738,7 @@ func (l *loot) drop(p *Player) {
 		ctx, cancel := context.WithTimeout(context.Background(), askForQuests)
 		defer cancel()
 		for _, o := range l.hurtBy {
-			if o == p.member {
+			if o == p.member || !quests && o != l.looter {
 				continue
 			}
 			if a, err := ask(ctx, o.session, answerOf); err == nil { // else it has just left
@@ -724,15 +753,22 @@ func (l *loot) drop(p *Player) {
 // and the others to its right and left in turn.
 // Port of server/maps/MapleMap.java dropItemsFromMonsterOnMap and
 // dropGlobalItemsFromMonsterOnMap.
-func (l *loot) fall(rows, visible, hidden []MobDrop) {
+func (l *loot) fall(rows, visible, hidden []MobDrop, mesoUp int32) {
 	srv, book, info := l.srv, l.srv.book(), l.mob.info
 	kind, step := dropOwned, int32(25)
 	switch {
+	case !info.Explodes && !info.FreeForAll && l.looter.party.Load() > 0:
+		kind = dropParty
+	case l.stolen: // MapleMap.java dropItemsFromMonster
+		if l.looter.party.Load() > 0 {
+			kind = dropParty
+		}
 	case info.Explodes:
 		kind, step = dropExploding, 40
 	case info.FreeForAll:
 		kind = dropFree
 	}
+	rate := l.dropRate()
 	now := srv.now()
 	between := func(d MobDrop) int32 { return srv.random(d.Max-d.Min) + d.Min }
 	var drops []*drop
@@ -743,7 +779,11 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 			table[i], table[j] = table[j], table[i]
 		}
 		for _, d := range table {
-			if srv.random(999999) >= d.Chance || global && d.ItemID == 0 {
+			chance := d.Chance // what all drop anywhere has no rate
+			if !global {
+				chance = dropChance(d.Chance, rate)
+			}
+			if srv.random(999999) >= chance || global && d.ItemID == 0 {
 				continue
 			}
 			right := step * ((index + 1) / 2)
@@ -763,6 +803,7 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 				if mesos <= 0 {
 					continue
 				}
+				mesos = l.mesoDropped(mesos, mesoUp)
 				made = newDrop(nil, mesos, l.owner, now)
 			} else {
 				it := character.NewItem(d.ItemID, 0, 1)
@@ -780,7 +821,9 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 		}
 	}
 	roll(rows, false)
-	roll(srv.globalDrops(l.field.key.mapID), true)
+	if !l.stolen {
+		roll(srv.globalDrops(l.field.key.mapID), true)
+	}
 	roll(visible, false)
 	roll(hidden, false)
 

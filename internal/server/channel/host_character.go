@@ -36,8 +36,7 @@ const jobChangeShow = 777 * time.Millisecond
 const foreignJobChange = 8
 
 // ChangeJob changes the player's job. Port of client/Character.java changeJob.
-// Not ported with it: canceling a ridden dragon's MONSTER_RIDING buff (Go has no mounts
-// as buffs), and CustomJobs.grantSkills (Go has no custom skills).
+// Not ported with it: CustomJobs.grantSkills, as there are no custom jobs or skills.
 func (t *npcTalk) ChangeJob(id int32) {
 	t.changing()
 	t.changeJob(id)
@@ -115,6 +114,7 @@ func (t *npcTalk) changeJob(id int32) {
 	s.guildUpdate()
 	s.broadcastChangeJob()
 	if newJob.HasSPTable() && newJob != evanBeginner {
+		s.cancelStat(buffMonsterRiding)
 		s.send(spawnDragon(me))
 	}
 }
@@ -159,6 +159,7 @@ func (s *session) announceJob() {
 	}
 	hub.mu.Unlock()
 	job := int32(me.Char.Job)
+	srv.familySeen(me.Char)
 	srv.broadcastToIDs(me.world, guild, me.Char.ID, jobMessage(0, job, me.Char.Name))
 	srv.broadcastToIDs(me.world, family, me.Char.ID, jobMessage(1, job, me.Char.Name))
 }

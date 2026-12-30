@@ -222,6 +222,10 @@ func (s *session) buyFriendshipRing(ctx context.Context, r *packet.Reader, cat *
 	if !ok {
 		return errors.New("channel: this store keeps no rings")
 	}
+	_, partnerAccount, partnerJob, found, err := hub.store.CharInfoByName(ctx, partner.name)
+	if err != nil || !found {
+		return err
+	}
 	paid, err := hub.store.SpendCash(ctx, p.Char.AccountID, payment, entry.Price)
 	if err != nil {
 		return err
@@ -240,6 +244,14 @@ func (s *session) buyFriendshipRing(ctx context.Context, r *packet.Reader, cat *
 		return err
 	}
 	s.send(showBoughtCashRingPacket(it, partner.name, p.Char.AccountID, 0x91))
+	// Java adds the partner's ring when it next enters the shop (CashShop.loadGifts). Here,
+	// as for every gift, it goes into the locker now and the gift only tells of it.
+	other := makeCashShopItem(entry, s.srv.now(), p.Char.Name)
+	other.Equip.RingID = theirs
+	giver := &cashShopper{session: s, ctx: ctx}
+	if err := giver.hand(partnerJob, partnerAccount, other); err != nil {
+		return err
+	}
 	if err := hub.store.InsertGift(ctx, partner.id, p.Char.Name, text, sn, theirs); err != nil {
 		return err
 	}

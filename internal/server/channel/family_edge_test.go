@@ -51,8 +51,9 @@ func TestSocialFamilySeniorSeparate(t *testing.T) {
 	w.WriteInt(902)
 	alice.client.send(w)
 
+	// the one who asked is shown the family of the one who left
+	waitPacket(t, alice, opcodes.Send_FAMILY_INFO_RESULT)
 	waitPacket(t, alice, opcodes.Send_FAMILY_RESULT)
-	waitPacket(t, bob, opcodes.Send_FAMILY_INFO_RESULT)
 }
 
 // =============================================================================

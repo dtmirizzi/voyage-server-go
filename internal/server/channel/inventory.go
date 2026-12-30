@@ -601,6 +601,8 @@ func (s *session) handleUseItem(p *packet.Reader) {
 		s.enableActions()
 	case id >= itemFirstTownScroll:
 		if s.applyItem(use) {
+			s.useItemBuff(id)
+			s.cureByData(id)
 			s.take(inv, it, 1, false)
 		}
 		s.enableActions()

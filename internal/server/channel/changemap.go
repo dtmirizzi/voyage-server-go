@@ -50,9 +50,8 @@ func mapData(m MapHandle) *gamemap.Map {
 // handleMapLoaded. Every refusal is answered, as the client waits. That goes for failures
 // too, where Java only prints the exception.
 //
-// Not ported, as there is none of it yet: trades, events and their timers, the cash shop,
-// and the Wheel of Fortune, which revives where one died. Who asks to use one goes to town
-// and keeps it.
+// Not ported, as there is none of it yet: trades, events and their timers and the cash
+// shop.
 //
 // Port of net/server/channel/handlers/ChangeMapHandler.java handlePacket.
 func (s *session) handleChangeMap(p *packet.Reader) error {
@@ -67,16 +66,28 @@ func (s *session) handleChangeMap(p *packet.Reader) error {
 		s.close()
 		return nil
 	}
-	p.Skip(1) // 1 after dying
+	from := me.field() // of the portal
+	p.Skip(1)          // 1 after dying
 	target := p.ReadInt()
 	portal := mapData(me.Map).PortalByName(p.ReadLengthPrefixedString())
-	p.Skip(2) // the second one: use a Wheel of Fortune
+	p.Skip(1)
+	wheel := p.ReadSignedByte() > 0
 	if p.ReadSignedByte() == 1 && me.Char.GMLevel > 1 && p.Available() == 8 {
 		me.chasing = true
 		me.Position = packet.Point{X: p.ReadInt(), Y: p.ReadInt()}
 		me.publishPosition()
 	}
 
+	if target != -1 && wheel && me.Char.HP < 1 {
+		used, err := s.useWheel()
+		if err != nil {
+			s.send(chat.EnableActions())
+			return err
+		}
+		if used {
+			target = -1 // revived where it was
+		}
+	}
 	if target != -1 {
 		if err := s.changeMapTo(target); err != nil {
 			s.send(chat.EnableActions())
@@ -84,11 +95,14 @@ func (s *session) handleChangeMap(p *packet.Reader) error {
 		}
 	}
 	// Java goes on after that, with the portal of the map the player was on.
+	if portal != nil && !s.srv.portalOpen(from, portal) {
+		s.send(blockedMap(1))
+		s.send(chat.EnableActions())
+		return nil
+	}
+	s.finishEventRun()
 	switch {
 	case portal == nil:
-		s.send(chat.EnableActions())
-	case !portal.Status:
-		s.send(blockedMap(1))
 		s.send(chat.EnableActions())
 	case distanceSq(portal, me.Position) > portalReach:
 		s.send(chat.EnableActions())
@@ -151,8 +165,12 @@ func (s *session) respawn() error {
 	if err := s.changeMap(town, randomSpawnPoint); err != nil {
 		return err
 	}
-	me.Char.HP = revivedHP
-	s.send(hpChanged(revivedHP))
+	if me.safetyCharm {
+		s.healByCharm()
+	} else {
+		me.Char.HP = revivedHP
+		s.send(hpChanged(revivedHP))
+	}
 	me.Stance = 0
 	me.publishPosition()
 	return nil

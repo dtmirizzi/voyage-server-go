@@ -79,7 +79,7 @@ func TestFamilyJoining(t *testing.T) {
 	delete(hub.familyByChar, carol)
 	hub.mu.Unlock()
 	got = adopt(t, s, s.alice, s.carol, alice, "Carol", 1)
-	expect("no room", got, familyMsg(0, 0))
+	expect("no room", got)
 	expect("no room, told", said(s.alice), familyMsg(1, 0))
 }
 
@@ -148,10 +148,9 @@ func TestFamilyMessagesSummonsAndSeparation(t *testing.T) {
 		t.Errorf("answering twice: %v", got)
 	}
 
-	// a rate buff is used once
+	// Java does nothing for the rate buffs, and takes nothing for them
 	use(2, "")
-	use(2, "")
-	if e, _ := familyEntry(s, alice); !e.used[2] || e.reputation != 100_000-familyEntitlements[2].cost {
+	if e, _ := familyEntry(s, alice); e.used[2] || e.reputation != 100_000 {
 		t.Errorf("buff: %+v", e)
 	}
 
@@ -174,9 +173,11 @@ func TestFamilyMessagesSummonsAndSeparation(t *testing.T) {
 		t.Errorf("Alice is no junior of Bob: %v", got)
 	}
 	s.change(t, carol, func(p *Player) { p.Char.Meso = 100_000 })
+	// whoever leaves heads a family of their own
 	separate(s.carol)
-	if _, ok := familyEntry(s, carol); ok {
-		t.Error("Carol is still family")
+	alices, _ := familyEntry(s, alice)
+	if e, _ := familyEntry(s, carol); e.familyID == alices.familyID || e.seniorID != 0 {
+		t.Errorf("Carol is still of the family: %+v", e)
 	}
 	if got := read(t, s.testServer, carol, func(p *Player) int32 { return p.Char.Meso }); got != 100_000-cost {
 		t.Errorf("carol has %d", got)
@@ -184,13 +185,11 @@ func TestFamilyMessagesSummonsAndSeparation(t *testing.T) {
 	if got := said(s.bob); !slices.Contains(got, pinkText("Carol has left the family.")) {
 		t.Errorf("bob was not told: %v", got)
 	}
+	// Alice gave half of the 660 Carol cost Bob, as his senior, and pays (25/20+10)*25*2 for Bob
 	separate(s.alice, int32(bob))
-	if b, ok := familyEntry(s, bob); ok {
-		t.Errorf("Bob is still family: %+v", b)
-	}
-	said(s.bob)
-	none := noFamily()
-	if got := sends(s.bob, request(opcodes.Recv_OPEN_FAMILY)); !slices.Equal(got, []string{wire(none)}) {
-		t.Errorf("bob's family: %v", got)
+	a, _ = familyEntry(s, alice)
+	b, _ := familyEntry(s, bob)
+	if b.familyID == a.familyID || a.juniorCount() != 0 || a.reputation != 100_000-330-550 {
+		t.Errorf("bob %+v alice %+v", b, a)
 	}
 }

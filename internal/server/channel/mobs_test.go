@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
 	"time"
 
@@ -270,10 +270,16 @@ func TestMobRespawn(t *testing.T) {
 	unknown := snail(0, 0)
 	unknown.ID = unknownMob
 	maps := mobMaps{1: newMobMap(1, once, snail(10, 0), snail(20, 30), unknown)}
-	var later atomic.Int64 // past testNow; sessions ask the time too
+	var clock sync.Mutex
+	var now time.Time
 	store := storeOn(1, nil)
 	ts := startServer(t, store, maps, fakeData{}, func(srv *Server) {
-		srv.now = func() time.Time { return testNow.Add(time.Duration(later.Load())) }
+		now = testNow
+		srv.now = func() time.Time {
+			clock.Lock()
+			defer clock.Unlock()
+			return now
+		}
 		srv.timing.respawn = time.Hour
 	})
 	c, packets := ts.enter(t, 20, 200)
@@ -290,7 +296,9 @@ func TestMobRespawn(t *testing.T) {
 	}
 	// after returns what a respawn after d more brings.
 	after := func(d time.Duration) []string {
-		later.Add(int64(d))
+		clock.Lock()
+		now = now.Add(d)
+		clock.Unlock()
 		ts.updateFields(ts.ch)
 		got, _ := c.receiveAll(quietPeriod)
 		return mobPackets(got)
@@ -324,7 +332,9 @@ func TestMobRespawn(t *testing.T) {
 	kill()
 	_ = c.conn.Close()
 	waitFor(t, func() bool { return store.state(20) == database.NotLoggedIn })
-	later.Add(int64(time.Hour))
+	clock.Lock()
+	now = now.Add(time.Hour)
+	clock.Unlock()
 	ts.updateFields(ts.ch)
 	ts.fieldOf(t, 1, func(f *field) {
 		if len(f.mobs) != 0 {

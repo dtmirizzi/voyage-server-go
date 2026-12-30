@@ -79,6 +79,9 @@ func TestCashShopFriendshipRing(t *testing.T) {
 	if gifts != 1 || rings == 0 {
 		t.Errorf("gifts %d, rings %d", gifts, rings)
 	}
+	if got := s.locker(7770); !slices.Equal(got, []int32{1112800}) {
+		t.Errorf("the partner's locker: %v", got)
+	}
 	said(pal)
 }
 

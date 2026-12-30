@@ -66,6 +66,11 @@ func (srv *Server) unlistDoor(member, owner int32) {
 // party window keeps the place the door was first opened to, and only the way out of the
 // area moves to the portal of the owner's new slot.
 func (srv *Server) partyDoorsChanged(world int, members []int32, leaver int32, disbanded bool) {
+	changed := slices.Clone(members)
+	if leaver != 0 {
+		changed = append(changed, leaver)
+	}
+	srv.partyChanged(world, changed)
 	party := members // whose party the clients think they are in
 	if disbanded {
 		party = nil

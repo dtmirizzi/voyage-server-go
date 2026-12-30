@@ -855,8 +855,7 @@ func (c *cmdCall) resetQuest() {
 
 // ---- Events ----
 
-// Port of StartMapEventCommand.java and server/maps/MapleMap.java startEvent. Only the
-// coconut harvest and the snowball are ported.
+// Port of StartMapEventCommand.java and server/maps/MapleMap.java startEvent.
 func (c *cmdCall) startMapEvent() {
 	const coconutHarvest, snowballMap = 109080000, 109060000
 	key, hub := c.p.field(), misc2Of(c.srv)
@@ -866,14 +865,20 @@ func (c *cmdCall) startMapEvent() {
 	switch {
 	case key.mapID == coconutHarvest && !coconuts:
 		c.srv.startCoconut(key)
+	case key.mapID == eventFitness:
+		c.s.startFitness()
+	case key.mapID >= eventOlaOla1 && key.mapID <= eventOlaOla4 && key.mapID%100 == 1:
+		c.s.startOla()
+	case key.mapID == eventOxQuiz:
+		c.srv.startOxQuiz(key)
 	case key.mapID == snowballMap && !snowballs:
 		c.srv.startSnowball(key)
 	}
 }
 
-// Port of StopMapEventCommand.java: it clears a flag that only the physical fitness and Ola
-// Ola events read, which are not ported, so there is nothing to see.
-func (c *cmdCall) stopMapEvent() {}
+// Port of StopMapEventCommand.java: the portal of a starting map closes again for who
+// enters.
+func (c *cmdCall) stopMapEvent() { c.srv.setEventStarted(c.p.field(), false) }
 
 // ---- The world ----
 

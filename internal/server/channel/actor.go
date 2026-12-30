@@ -36,6 +36,7 @@ const inboxSize = 1024
 type member struct {
 	// Set before the member is listed, and only read after that.
 	id, account    int32
+	since          time.Time // when it came into the world
 	name           string
 	world, channel int
 	session        *session // for send, close and post
@@ -58,6 +59,9 @@ type member struct {
 	boss   *mob
 	bossAt time.Time
 
+	// party is the id of its party, 0 or less for none, see partydrops.go.
+	party atomic.Int32
+
 	// The scrolling message is away, for so many runs of the task that brings it back.
 	// Guarded by Server.mu.
 	quiet    bool
@@ -68,6 +72,7 @@ type member struct {
 // published.
 type view struct {
 	mapID      int32
+	level      int32
 	instance   int32 // of the event whose maps it is on, 0 for the channel's own
 	position   packet.Point
 	stance     int8
@@ -91,6 +96,7 @@ func newMember(p *Player) *member {
 		world:   p.world,
 		channel: p.channel,
 		session: p.session,
+		since:   time.Now(),
 	}
 	m.gmLevel.Store(p.Char.GMLevel)
 	return m
@@ -129,6 +135,7 @@ func (p *Player) publishPosition() {
 func (p *Player) place(v *view) {
 	v.mapID, v.position, v.stance, v.foothold = p.Map.ID(), p.Position, p.Stance, p.Foothold
 	v.instance = p.instance
+	v.level = p.Char.Level
 	v.dead = p.Char.HP <= 0
 	v.dragon = p.dragonNow()
 }
@@ -188,6 +195,7 @@ type looks struct {
 	pets         []byte // from after the foothold up to the room sign
 	rest         []byte // from after the room sign up to the marriage ring
 	ring         *Ring  // the marriage ring if it is worn
+	char         []byte // the look alone, as on Maple TV
 	end          []byte
 }
 
@@ -195,6 +203,7 @@ func (srv *Server) newLooks(p *Player) *looks {
 	l := new(looks)
 	checked, all := srv.wornEquips(p)
 	l.head = spawnHead(p)
+	l.char = charLookBytes(p)
 	l.first = spawnStart(p, checked)
 	l.later = spawnStart(p, all)
 	l.pets = spawnPets(p)

@@ -214,6 +214,7 @@ type mob struct {
 	hurtBy   []hurt   // the players who hit it, in the order they first did
 	anger    []*anger // at them, the worst first
 
+	stolen    bool          // something has been stolen from it
 	dropEvery time.Duration // see dropsForFriends, 0 unless a blow makes it start over
 	nextDrop  time.Time
 }

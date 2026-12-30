@@ -72,6 +72,9 @@ type Player struct {
 
 	lastItemMove, lastPetFood, lastCatch, lastCashItem time.Time
 
+	nextWarning time.Time // of exp it can't get, see showUnderleveledInfo
+	safetyCharm bool      // it has used one since it came, see death.go
+
 	shop *Shop // the one it is in, or nil
 
 	buffs []*buff // those in effect, the newest last
@@ -83,6 +86,8 @@ type Player struct {
 	adminShop *adminVisit // the NPC shop of the customs folder it was last at, or nil
 
 	savedLocations map[string]savedLocation // by the name of its kind, see host_locations.go
+
+	fitness, ola *eventRun // the clocks of the GM events it takes part in
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.

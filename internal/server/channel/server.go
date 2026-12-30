@@ -63,6 +63,8 @@ type timing struct {
 // Port of net/netty/ChannelServer.java and ChannelServerInitializer.java, and of the
 // player storages of net/server/world/World.java and net/server/channel/Channel.java.
 type Server struct {
+	tvOn map[int]bool // the worlds whose Maple TV is on; mu guards it
+
 	cfg     Config
 	store   Store
 	maps    Maps
@@ -160,6 +162,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer sessions.Wait()
 	srv.loadPlayerNPCs()
 	srv.loadSocial()
+	srv.loadFamilies()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
 	// the connections end after the merchants have closed

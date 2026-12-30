@@ -25,6 +25,7 @@ type questBook struct {
 	name  func(itemID int32) string     // of a piece of equipment
 	skill func(job int32) *data.Node    // a file of the Skill folder
 	text  func(name string) *data.Node  // a file of the String folder, nil if there is none
+	etc   func(name string) *data.Node  // a file of the Etc folder, nil if there is none
 	// canName is client/Character.java canCreateChar, which needs the characters there are.
 	canName func(name string) bool
 
@@ -81,6 +82,18 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 			return n
 		},
 		skill: func(job int32) *data.Node { return read("Skill", fmt.Sprintf("%03d.img", job)) },
+	}
+	b.etc = func(name string) *data.Node { // few need it, so a server may lack it
+		p, err := data.NewProvider(filepath.Join(dir, "Etc"))
+		if err != nil {
+			log.Error("could not read game data", "folder", "Etc", "err", err)
+			return nil
+		}
+		n, err := p.GetData(name)
+		if err != nil {
+			log.Error("could not read game data", "folder", "Etc", "file", name, "err", err)
+		}
+		return n
 	}
 	// Port of server/ItemInformationProvider.java getItemData.
 	b.item = func(itemID int32) *data.Node {
@@ -149,6 +162,7 @@ type itemInfo struct {
 	quest       bool // isQuestItem
 	untradeable bool // isUntradeableRestricted
 	spikes      bool
+	partyQuest  bool // isPartyQuestItem
 	slots       int8
 	stats       character.Equip
 }
@@ -172,6 +186,7 @@ func (b *questBook) itemInfo(itemID int32) itemInfo {
 			quest:       get("quest") == 1,
 			untradeable: get("tradeBlock") == 1,
 			spikes:      get("fs") > 0,
+			partyQuest:  get("pquest") == 1,
 			slots:       int8(get("tuc")),
 			stats: character.Equip{
 				Str: stat("STR"), Dex: stat("DEX"), Int: stat("INT"), Luk: stat("LUK"),
