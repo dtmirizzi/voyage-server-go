@@ -26,6 +26,7 @@ type economyHub struct {
 
 	trades             map[int32]*tradeSession  // charID -> active trade
 	pendingTradeInvite map[int32]*tradeInvite   // invited charID -> invite
+	owed               map[int32][]tradeOwed    // charID -> what trades left for it
 	playerShops        map[int32]*playerShop    // objectID -> shop
 	playerShopByChar   map[int32]*playerShop    // charID (owner or visitor) -> shop
 	hiredMerchants     map[int32]*hiredMerchant // objectID -> merchant
@@ -59,6 +60,7 @@ func economyOf(srv *Server) *economyHub {
 	h := &economyHub{
 		trades:             make(map[int32]*tradeSession),
 		pendingTradeInvite: make(map[int32]*tradeInvite),
+		owed:               make(map[int32][]tradeOwed),
 		playerShops:        make(map[int32]*playerShop),
 		playerShopByChar:   make(map[int32]*playerShop),
 		hiredMerchants:     make(map[int32]*hiredMerchant),
@@ -302,51 +304,44 @@ func (s *session) playerGainMeso(delta int32, showInChat bool) int32 {
 	return actual
 }
 
-// givePlayerItem adds an item to p's inventory on p's goroutine and notifies the client.
+// givePlayerItem adds a copy of an item to p's inventory on p's goroutine and notifies the
+// client: on the stacks of its kind, owner and flag first. Port of
+// client/inventory/manipulator/InventoryManipulator.java addFromDrop.
 func (s *session) givePlayerItem(it *character.Item) bool {
-	invType := it.InventoryType()
-	inv := s.player.Char.Inventory(invType)
-	if inv == nil {
+	inv := s.player.Char.Inventory(it.InventoryType())
+	if inv == nil || s.srv.book().itemInfo(it.ItemID).only && s.has(it.ItemID) {
 		return false
 	}
-	if it.Equip == nil && !character.IsRechargeable(it.ItemID) && !s.srv.isCash(it.ItemID) && it.Owner == "" {
-		// Stack onto existing non-full stacks (slotMax default 100 for standard stackables).
-		const defaultSlotMax = int16(100)
-		left := it.Quantity
-		for _, have := range inv.ListByID(it.ItemID) {
-			if have.Owner != "" || have.Quantity >= defaultSlotMax {
-				continue
-			}
-			add := min(left, defaultSlotMax-have.Quantity)
-			if add > 0 {
-				_ = have.SetQuantity(have.Quantity + add)
-				s.player.unsaved = true
-				s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryQuantity, Item: have}))
-				left -= add
-				if left <= 0 {
-					return true
-				}
-			}
+	add := func(more *character.Item) bool {
+		if inv.AddItem(more) == -1 {
+			return false
 		}
-		if left <= 0 {
-			return true
+		s.player.unsaved = true
+		s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryAdd, Item: more}))
+		return true
+	}
+	if it.Equip != nil || character.IsRechargeable(it.ItemID) || it.PetID > -1 {
+		return add(cloneItem(it))
+	}
+	left, slotMax := it.Quantity, s.slotMax(it.ItemID)
+	for _, have := range inv.ListByID(it.ItemID) {
+		n := min(left, slotMax-have.Quantity)
+		if n <= 0 || have.Owner != it.Owner || have.Flag != it.Flag {
+			continue
 		}
-		cp := cloneItem(it)
-		_ = cp.SetQuantity(left)
-		it = cp
-	} else {
-		it = cloneItem(it)
+		left -= n
+		_ = have.SetQuantity(have.Quantity + n)
+		s.player.unsaved = true
+		s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryQuantity, Item: have}))
 	}
-	slot := inv.NextFreeSlot()
-	if slot == -1 {
-		return false
+	for left > 0 {
+		more := cloneItem(it)
+		_ = more.SetQuantity(min(left, slotMax))
+		if !add(more) {
+			return false
+		}
+		left -= more.Quantity
 	}
-	it.Position = slot
-	if inv.AddItem(it) == -1 {
-		return false
-	}
-	s.player.unsaved = true
-	s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryAdd, Item: it}))
 	return true
 }
 

@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
@@ -64,7 +63,7 @@ func loadCashCatalogFromEtc(cat *cashCatalog, etc *data.Provider) {
 				ItemID: int32(data.GetIntPathDefault("ItemId", c, 0)),
 				Count:  int16(max(1, data.GetIntPathDefault("Count", c, 1))),
 				Price:  int32(data.GetIntPathDefault("Price", c, 0)),
-				Period: int32(data.GetIntPathDefault("Period", c, 0)),
+				Period: int32(data.GetIntPathDefault("Period", c, 1)),
 				OnSale: data.GetIntPathDefault("OnSale", c, 0) == 1,
 			}
 		}
@@ -90,36 +89,28 @@ func loadCashCatalogFromEtc(cat *cashCatalog, etc *data.Provider) {
 	}
 }
 
-func makeCashShopItem(entry cashCatalogEntry, now time.Time, giftFrom string) *character.Item {
-	var it *character.Item
-	if character.ItemInventoryType(entry.ItemID) == character.InventoryEquip {
-		it = character.NewEquip(entry.ItemID, 0, 0)
-	} else {
-		it = character.NewItem(entry.ItemID, 0, max(1, entry.Count))
-	}
-	it.SN = entry.SN
-	it.GiftFrom = giftFrom
-	_ = it.CashID()
-	if entry.Period > 0 && !character.IsPermanentItem(entry.ItemID) {
-		it.SetExpiration(now.UnixMilli() + int64(entry.Period)*24*60*60*1000)
-	} else {
-		it.SetExpiration(-1)
-	}
-	return it
-}
-
 // handleEnterCashShop handles Recv_ENTER_CASHSHOP (0x28).
 // Port of net/server/channel/handlers/EnterCashShopHandler.java.
 func (s *session) handleEnterCashShop(ctx context.Context) error {
 	p := s.player
 	hub := economyOf(s.srv)
 
-	s.cancelAllDebuffs()
-	p.chat.inCashShop = true
-	s.srv.publish(p)
-	s.srv.mu.Lock()
-	s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
-	s.srv.mu.Unlock()
+	switch {
+	case p.cashShopBlocked:
+		s.send(chat.EnableActions())
+		return nil
+	case s.eventInstance() != nil:
+		s.refuseShop(eventForbids, chat.EnableActions())
+		return nil
+	case s.inDungeon():
+		s.refuseShop(dungeonForbids, chat.EnableActions())
+		return nil
+	case p.chat.inCashShop:
+		return nil
+	}
+	if err := s.leaveForShop(ctx); err != nil {
+		return err
+	}
 
 	acct, err := hub.store.AccountEconomy(ctx, p.Char.AccountID)
 	if err != nil {
@@ -135,9 +126,17 @@ func (s *session) handleEnterCashShop(ctx context.Context) error {
 		return err
 	}
 	cat := hub.getCatalog(s.srv)
+	shown := map[*character.Item]bool{}
 	for i := range gifts {
-		if entry, ok := cat.items[gifts[i].SN]; ok {
-			gifts[i].Item = makeCashShopItem(entry, s.srv.now(), gifts[i].FromName)
+		// a gift went into the locker when it was made
+		at := slices.IndexFunc(locker, func(it *character.Item) bool {
+			return !shown[it] && it.SN == gifts[i].SN && it.GiftFrom == gifts[i].FromName
+		})
+		if at >= 0 {
+			shown[locker[at]] = true
+			gifts[i].Item = cloneItem(locker[at])
+		} else if entry, ok := cat.items[gifts[i].SN]; ok {
+			gifts[i].Item = s.srv.buildCashItem(entry, gifts[i].FromName)
 		} else {
 			it := character.NewItem(5000000, 0, 1)
 			it.SN = gifts[i].SN
@@ -167,7 +166,8 @@ func (s *session) handleEnterCashShop(ctx context.Context) error {
 	s.send(showGiftsPacket(gifts))
 	s.send(showWishListPacket(wishlist, false))
 	s.send(showCashPacket(acct.NXCredit, acct.MaplePoint, acct.NXPrepaid))
-	return nil
+	s.leaveFieldForShop()
+	return s.srv.saveLast(ctx, p)
 }
 
 // handleCheckCash handles Recv_CHECK_CASH (0xE4).
@@ -189,6 +189,15 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 	hub := economyOf(s.srv)
 	cat := hub.getCatalog(s.srv)
 	action := r.ReadUnsignedByte()
+
+	if !p.chat.inCashShop { // the shop waits for an answer
+		acct, err := hub.store.AccountEconomy(ctx, p.Char.AccountID)
+		if err != nil {
+			return err
+		}
+		s.send(showCashPacket(acct.NXCredit, acct.MaplePoint, acct.NXPrepaid))
+		return nil
+	}
 
 	hub.mu.Lock()
 	st := hub.cashShop[p.Char.ID]
@@ -220,6 +229,10 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 			sendCash()
 			return nil
 		}
+		if isCashStore(entry.ItemID) && p.Char.Level < 16 || isMapleLife(entry.ItemID) && p.Char.Level < 30 {
+			sendCash()
+			return nil
+		}
 		paid, err := hub.store.SpendCash(ctx, p.Char.AccountID, cashType, entry.Price)
 		if err != nil {
 			return err
@@ -229,7 +242,7 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 			sendCash()
 			return nil
 		}
-		it := makeCashShopItem(entry, s.srv.now(), "")
+		it := s.srv.newCashItem(ctx, entry, "")
 		hub.mu.Lock()
 		st.locker = append(st.locker, it)
 		snapshot := slices.Clone(st.locker)
@@ -265,14 +278,13 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 			sendCash()
 			return nil
 		}
-		now := s.srv.now()
 		bought := make([]*character.Item, 0, len(partSNs))
 		for _, psn := range partSNs {
 			pe, ok := cat.items[psn]
 			if !ok {
 				continue
 			}
-			bought = append(bought, makeCashShopItem(pe, now, ""))
+			bought = append(bought, s.srv.newCashItem(ctx, pe, ""))
 		}
 		hub.mu.Lock()
 		st.locker = append(st.locker, bought...)
@@ -293,6 +305,10 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 		acct, err := hub.store.AccountEconomy(ctx, p.Char.AccountID)
 		if err != nil {
 			return err
+		}
+		if message == "" || len(message) > maxGiftMessage {
+			sendCash()
+			return nil
 		}
 		if parseBirthdayYYYYMMDD(acct.Birthday) != bday {
 			s.send(showGiftFailedPacket(csErrBadBirthday))
@@ -324,7 +340,7 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 			sendCash()
 			return nil
 		}
-		giftItem := makeCashShopItem(entry, s.srv.now(), p.Char.Name)
+		giftItem := s.srv.newCashItem(ctx, entry, p.Char.Name)
 		recStore := cashStoreForJob(recJob)
 		recLocker, _ := hub.store.LoadCashLocker(ctx, recStore, recAccID)
 		recLocker = append(recLocker, giftItem)
@@ -442,6 +458,7 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 		snapshot := slices.Clone(st.locker)
 		hub.mu.Unlock()
 
+		s.takePet(ctx, it)
 		inv := p.Char.Inventory(it.InventoryType())
 		slot := inv.NextFreeSlot()
 		it.Position = slot
@@ -474,6 +491,16 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 			}
 		}
 		if found == nil {
+			sendCash()
+			return nil
+		}
+		if found.PetID > -1 && p.petIndex(found.PetID) >= 0 {
+			s.popup("You cannot put the pet you currently equip into the Cash Shop inventory.")
+			sendCash()
+			return nil
+		}
+		if slices.Contains(weddingRings, found.ItemID) || isWeddingToken(found.ItemID) {
+			s.popup("You cannot put relationship items into the Cash Shop inventory.")
 			sendCash()
 			return nil
 		}
@@ -586,14 +613,9 @@ func (s *session) handleCouponCode(ctx context.Context, r *packet.Reader) error 
 	if err != nil {
 		return err
 	}
-	// Pre-check inventory space for regular items.
-	var regularCheck []*character.Item
-	for _, rw := range rewards {
-		if rw.Type >= 5 && !s.srv.isCash(rw.ItemID) {
-			regularCheck = append(regularCheck, character.NewItem(rw.ItemID, 0, int16(min(rw.Quantity, math.MaxInt16))))
-		}
-	}
-	if !s.canPlayerHoldItems(regularCheck) {
+	// What is given of one item counts together, and must fit before the code is used up.
+	items := s.couponItems(rewards)
+	if !s.canReceive(items.check) {
 		s.send(showCashShopMessagePacket(csErrInvFull))
 		sendCash()
 		return nil
@@ -625,56 +647,58 @@ func (s *session) handleCouponCode(ctx context.Context, r *packet.Reader) error 
 		cashItems   []*character.Item
 		regItems    [][2]int32 // [qty, itemID]
 	)
+	cash := func(kind int, quantity int32) {
+		if err := hub.store.ModifyCash(ctx, p.Char.AccountID, kind, quantity); err != nil {
+			s.log.Error("could not give the cash of a coupon", "character", p.Char.ID, "kind", kind, "quantity", quantity, "err", err)
+		}
+	}
 	for _, rw := range rewards {
 		switch rw.Type {
 		case 0: // mesos
 			s.playerGainMeso(rw.Quantity, false)
 			mesos += rw.Quantity
 		case 1: // maplePoint
-			_ = hub.store.ModifyCash(ctx, p.Char.AccountID, cashMaplePoint, rw.Quantity)
+			cash(cashMaplePoint, rw.Quantity)
 			maplePoints += rw.Quantity
 		case 2: // nxPrepaid
-			_ = hub.store.ModifyCash(ctx, p.Char.AccountID, cashNXPrepaid, rw.Quantity)
+			cash(cashNXPrepaid, rw.Quantity)
 			nxPrepaid += rw.Quantity
 		case 3: // nxCredit + nxPrepaid/5000
-			_ = hub.store.ModifyCash(ctx, p.Char.AccountID, cashNXCredit, rw.Quantity)
+			cash(cashNXCredit, rw.Quantity)
 			nxCredit += rw.Quantity
 			if bonus := rw.Quantity / 5000; bonus > 0 {
-				_ = hub.store.ModifyCash(ctx, p.Char.AccountID, cashNXPrepaid, bonus)
+				cash(cashNXPrepaid, bonus)
 				nxPrepaid += bonus
 			}
 		case 4: // nxCredit
-			_ = hub.store.ModifyCash(ctx, p.Char.AccountID, cashNXCredit, rw.Quantity)
+			cash(cashNXCredit, rw.Quantity)
 			nxCredit += rw.Quantity
-		default: // item
-			qty := int16(min(max(1, rw.Quantity), math.MaxInt16))
-			if s.srv.isCash(rw.ItemID) {
-				var it *character.Item
-				if character.ItemInventoryType(rw.ItemID) == character.InventoryEquip {
-					it = character.NewEquip(rw.ItemID, 0, 0)
-				} else {
-					it = character.NewItem(rw.ItemID, 0, qty)
-				}
-				_ = it.CashID()
-				cashItems = append(cashItems, it)
-			} else {
-				var it *character.Item
-				if character.ItemInventoryType(rw.ItemID) == character.InventoryEquip {
-					it = character.NewEquip(rw.ItemID, 0, 0)
-				} else {
-					it = character.NewItem(rw.ItemID, 0, qty)
-				}
-				s.givePlayerItem(it)
-				regItems = append(regItems, [2]int32{int32(qty), rw.ItemID})
-			}
 		}
+	}
+	for _, it := range items.check {
+		if s.srv.isCash(it.ItemID) {
+			e := cashCatalogEntry{SN: couponItemSN, ItemID: it.ItemID, Count: it.Quantity}
+			if character.IsPet(it.ItemID) {
+				e.Period = 30
+			}
+			cashItems = append(cashItems, s.srv.newCashItem(ctx, e, ""))
+			continue
+		}
+		if book := s.srv.book(); book != nil && it.InventoryType() == character.InventoryEquip {
+			s.givePlayerItem(book.newEquip(it.ItemID))
+		} else {
+			s.givePlayerItem(it)
+		}
+		regItems = append(regItems, [2]int32{int32(it.Quantity), it.ItemID})
 	}
 	if len(cashItems) > 0 {
 		hub.mu.Lock()
 		st.locker = append(st.locker, cashItems...)
 		snapshot := slices.Clone(st.locker)
 		hub.mu.Unlock()
-		_ = hub.store.SaveCashLocker(ctx, st.store, p.Char.AccountID, snapshot)
+		if err := hub.store.SaveCashLocker(ctx, st.store, p.Char.AccountID, snapshot); err != nil {
+			return err
+		}
 	}
 	if nxCredit > 0 || nxPrepaid > 0 {
 		s.send(showBoughtQuestItemPacket(5021013))
@@ -684,4 +708,34 @@ func (s *session) handleCouponCode(ctx context.Context, r *packet.Reader) error 
 	}
 	sendCash()
 	return nil
+}
+
+// couponItemList is what a coupon gives in items.
+type couponItemList struct{ check []*character.Item }
+
+// couponItems adds up the items of a coupon's rewards. One that the data does not name
+// becomes a Blue Snail shell.
+// Port of net/server/channel/handlers/CouponCodeHandler.java getNXCodeItems.
+func (s *session) couponItems(rewards []couponReward) (list couponItemList) {
+	book := s.srv.book()
+	for _, rw := range rewards {
+		if rw.Type < 5 {
+			continue
+		}
+		id, quantity := rw.ItemID, rw.Quantity
+		if book != nil {
+			if _, named := book.ItemName(id); !named {
+				s.log.Warn("a coupon gives an item that does not exist", "item", id)
+				id, quantity = 4000000, 1
+			}
+		}
+		q := int16(min(max(1, quantity), math.MaxInt16))
+		if i := slices.IndexFunc(list.check, func(it *character.Item) bool { return it.ItemID == id }); i >= 0 {
+			list.check[i].Quantity = int16(min(int(list.check[i].Quantity)+int(q), math.MaxInt16))
+			continue
+		}
+		it := character.NewItem(id, 0, q)
+		list.check = append(list.check, it)
+	}
+	return list
 }

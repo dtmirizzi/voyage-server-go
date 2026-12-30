@@ -63,7 +63,7 @@ func (s *session) storageError(code int) {
 	s.send(w)
 }
 
-func isWeddingToken(id int32) bool { return id == 4031357 || id == 4031358 }
+func isWeddingToken(id int32) bool { return id >= 4031357 && id <= 4031364 }
 
 // handleStorage moves things into and out of the storage whose window is open. Every
 // request has exactly one answer.

@@ -159,6 +159,7 @@ type ServerConfig struct {
 	UseCharacterAccountCheck   bool  `yaml:"USE_CHARACTER_ACCOUNT_CHECK"`
 	UseEnforceAdminAccount     bool  `yaml:"USE_ENFORCE_ADMIN_ACCOUNT"`
 	UseDuey                    bool  `yaml:"USE_DUEY"`
+	MinimumGMLevelToTrade      int   `yaml:"MINIMUM_GM_LEVEL_TO_TRADE"`
 	UseMTS                     bool  `yaml:"USE_MTS"`
 	UseItemSort                bool  `yaml:"USE_ITEM_SORT"`
 	UseItemSortByName          bool  `yaml:"USE_ITEM_SORT_BY_NAME"`
@@ -250,6 +251,7 @@ func Default() *Config {
 			UseCharacterAccountCheck:   false,
 			UseEnforceAdminAccount:     false,
 			UseDuey:                    true,
+			MinimumGMLevelToTrade:      4,
 			UseMTS:                     true,
 			UseItemSort:                true,
 			UseItemSortByName:          false,

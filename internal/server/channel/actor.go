@@ -135,6 +135,9 @@ func (p *Player) publishPosition() {
 func (p *Player) place(v *view) {
 	v.mapID, v.position, v.stance, v.foothold = p.Map.ID(), p.Position, p.Stance, p.Foothold
 	v.instance = p.instance
+	if p.chat.inCashShop {
+		v.instance = awayInstance
+	}
 	v.level = p.Char.Level
 	v.dead = p.Char.HP <= 0
 	v.dragon = p.dragonNow()

@@ -168,6 +168,9 @@ type itemInfo struct {
 }
 
 func (b *questBook) itemInfo(itemID int32) itemInfo {
+	if b == nil { // no item data
+		return itemInfo{}
+	}
 	info, _ := b.items.get(itemID, func() (itemInfo, error) {
 		n := b.item(itemID)
 		if n == nil {

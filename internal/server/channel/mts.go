@@ -5,6 +5,7 @@ import (
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
+	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -19,18 +20,35 @@ func (s *session) handleEnterMTS(ctx context.Context) error {
 	p := s.player
 	hub := economyOf(s.srv)
 
-	if p.Char.Level < 10 {
-		s.send(chat.ServerNotice(1, "You must be at least level 10 to enter the Maple Trade System."))
+	// BLOCKED_SERVER frees the client's transfer lock. USE_MTS is seen to in
+	// host_ops_config.go.
+	m := mapData(p.Map)
+	switch {
+	case s.eventInstance() != nil:
+		s.refuseShop(eventForbids, blockedServer(3))
+		return nil
+	case s.inDungeon():
+		s.refuseShop(dungeonForbids, blockedServer(3))
+		return nil
+	case m != nil && m.HasFieldLimit(gamemap.FieldLimitCannotMigrate):
+		s.popup("You can't do it here in this map.")
+		s.send(blockedServer(3))
+		return nil
+	case p.Char.HP <= 0:
+		s.send(blockedServer(3))
+		return nil
+	case p.Char.Level < 10:
+		s.send(blockedServer(5))
 		s.send(chat.EnableActions())
 		return nil
 	}
-
-	s.cancelAllDebuffs()
-	p.chat.inCashShop = true
-	s.srv.publish(p)
-	s.srv.mu.Lock()
-	s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
-	s.srv.mu.Unlock()
+	if err := s.leaveForShop(ctx); err != nil {
+		return err
+	}
+	if err := s.srv.saveLast(ctx, p); err != nil {
+		return err
+	}
+	s.leaveFieldForShop()
 
 	hub.mtsMu.Lock()
 	defer hub.mtsMu.Unlock()

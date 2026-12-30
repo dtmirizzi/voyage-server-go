@@ -848,21 +848,7 @@ func (c *cmdCall) recharge() {
 		if !star && !bullet && !arrow && use != 2000 && use != 2010 && use != 2020 && use != 2022 {
 			continue
 		}
-		full := book.itemInfo(it.ItemID).slotMax
-		// ItemInformationProvider.getExtraSlotMaxFromPlayer: Claw and Gun Mastery.
-		mastery := int32(0)
-		switch {
-		case star && c.p.Char.Job.IsA(character.NightWalker1):
-			mastery = 14100000
-		case star:
-			mastery = 4100000
-		case bullet:
-			mastery = 5200000
-		}
-		if have, ok := c.p.Char.Skills.Get(mastery); ok {
-			full += int16(have.Level) * 10
-		}
-		it.Quantity, c.p.unsaved = full, true
+		it.Quantity, c.p.unsaved = c.s.slotMax(it.ItemID), true
 		c.s.refresh(it)
 	}
 	c.message("USE Recharged.")
