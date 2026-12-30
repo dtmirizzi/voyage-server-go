@@ -76,7 +76,7 @@ func TestAranCombo(t *testing.T) {
 	p.says(t, req(opcodes.Recv_ARAN_COMBO_COUNTER), nil, nil) // an Evan
 	p.change(t, 200, func(p *Player) {
 		p.Char.Job = 2110
-		p.Char.Skills.Change(skillComboAbility, character.Skill{Level: 1})
+		p.Char.Skills.Change(skillComboAbility, character.Skill{Level: 1, Expiration: -1})
 	})
 	combo := func(n int32) []string { return []string{pkt(opcodes.Send_SHOW_COMBO, le32(n))} }
 	p.says(t, req(opcodes.Recv_ARAN_COMBO_COUNTER), combo(1), nil)

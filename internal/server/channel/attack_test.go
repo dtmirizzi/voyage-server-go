@@ -91,7 +91,7 @@ func TestCloseRangeAttack(t *testing.T) {
 	ts := startServer(t, storeOn(1, func(p *Player) {
 		if p.Char.ID == 200 {
 			p.Char.Level, p.Char.Exp = 20, 100
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 		}
 	}), maps, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
@@ -205,7 +205,7 @@ func TestSharedExp(t *testing.T) {
 func TestSkillAttack(t *testing.T) {
 	ts := startServer(t, storeOn(1, func(p *Player) {
 		p.Char.HP, p.Char.MP = 50, 20
-		p.Char.Skills.Change(1001005, character.Skill{Level: 1})
+		p.Char.Skills.Change(1001005, character.Skill{Level: 1, Expiration: -1})
 	}), mobMaps{1: newMobMap(1, snail(10, 0), snail(20, 0))}, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
 	spouse, _ := ts.enter(t, 21, 210)
@@ -248,7 +248,7 @@ func TestRangedAttack(t *testing.T) {
 		c := p.Char
 		c.Job, c.MP = character.Bowman, 100
 		c.Str, c.Dex = 10, 100
-		c.Skills.Change(3001005, character.Skill{Level: 1})
+		c.Skills.Change(3001005, character.Skill{Level: 1, Expiration: -1})
 		worn, use := c.Inventory(character.InventoryEquipped), c.Inventory(character.InventoryUse)
 		for _, it := range worn.Items() {
 			worn.RemoveSlot(it.Position)
@@ -305,7 +305,7 @@ func TestRangedAttack(t *testing.T) {
 }
 
 func TestMagicAttack(t *testing.T) {
-	ts := startServer(t, storeOn(1, func(p *Player) { p.Char.Skills.Change(2001004, character.Skill{Level: 1}) }),
+	ts := startServer(t, storeOn(1, func(p *Player) { p.Char.Skills.Change(2001004, character.Skill{Level: 1, Expiration: -1}) }),
 		mobMaps{1: newMobMap(1, snail(10, 0))}, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
 	spouse, _ := ts.enter(t, 21, 210)
@@ -324,7 +324,7 @@ func TestParseAttack(t *testing.T) {
 	data := anySkill{}
 	s := &session{srv: New(DefaultConfig(), nil, nil, data, nil, discard), player: NewPlayer(c)}
 	for _, id := range []int32{skillMesoExplosion, 3121004, 2121001, skillSnipe} {
-		c.Skills.Change(id, character.Skill{Level: 2})
+		c.Skills.Change(id, character.Skill{Level: 2, Expiration: -1})
 	}
 	parse := func(kind attackKind, op opcodes.RecvOpcode, skill int32, targets ...blows) *attack {
 		t.Helper()

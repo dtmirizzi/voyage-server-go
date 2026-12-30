@@ -693,7 +693,7 @@ func TestQuestRewards(t *testing.T) {
 func TestQuestExpOfAJob(t *testing.T) {
 	q := newQuester(t, func(p *Player) {
 		p.Char.Job, p.Char.Level, p.Char.Str = character.Warrior, 11, 35
-		p.Char.Skills.Change(1000001, character.Skill{Level: 3})
+		p.Char.Skills.Change(1000001, character.Skill{Level: 3, Expiration: -1})
 	})
 	q.game().book.skill = func(job int32) *data.Node {
 		n, err := data.Parse([]byte(`{"skill": {"1000001": {"level": {"3": {"x": 12}}}}}`), "100.img")

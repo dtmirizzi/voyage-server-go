@@ -182,7 +182,7 @@ func TestCov3UseUpItem(t *testing.T) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 20
 			p.Char.Job = 310
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 			bow := character.NewEquip(1452000, weaponSlot, 7)
 			p.Char.Inventory(character.InventoryEquipped).AddItemFromDB(bow)
 			p.Char.Inventory(character.InventoryUse).AddItemFromDB(character.NewItem(2060000, 1, 100))

@@ -21,7 +21,7 @@ func TestMakerCrystal(t *testing.T) {
 	p := misc2Duo(t, func(p *Player) {
 		if p.Char.ID == 200 {
 			p.Char.ID = id
-			p.Char.Skills.Change(20001007, character.Skill{Level: 1})
+			p.Char.Skills.Change(20001007, character.Skill{Level: 1, Expiration: -1})
 			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(item(4000000, 1, 100))
 		}
 	})
@@ -98,7 +98,7 @@ func TestMakeBoosted(t *testing.T) {
 	p := misc2Duo(t, func(p *Player) {
 		if p.Char.ID == 200 {
 			// Add Maker skill and materials.
-			p.Char.Skills.Change(20001007, character.Skill{Level: 1})
+			p.Char.Skills.Change(20001007, character.Skill{Level: 1, Expiration: -1})
 			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(item(4000000, 1, 10))
 			// Add reagent (4250000 series) to etc inventory.
 			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(item(4250000, 2, 5))
