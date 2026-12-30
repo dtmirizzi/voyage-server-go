@@ -168,6 +168,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer stopTimers()
 	sessions.Go(func() { srv.autosave(timers, ch) })
 	sessions.Go(func() { srv.respawnLoop(timers, ch) })
+	sessions.Go(func() { srv.remindNewYearCards(timers, channelKey{ch.WorldID(), ch.ID()}) })
 	for {
 		conn, err := ln.Accept()
 		if ctx.Err() != nil {

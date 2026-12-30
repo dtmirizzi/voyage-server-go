@@ -9,6 +9,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"log"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -75,7 +77,7 @@ func main() {
 	defer stop()
 	err := run(ctx, wantLogin, wantChannel, defaultLoginPort)
 	if errors.Is(err, errRestart) {
-		os.Exit(restartCode)
+		restartProcess()
 	}
 	if err != nil {
 		slog.Error("voyaged stopped", "err", err)
@@ -83,13 +85,31 @@ func main() {
 	}
 }
 
+// restartProcess starts the server again in this process's place, so that the admin
+// page's Restart works whatever started it: in a container the image has no shell to
+// loop in, as Java's launch.sh does. Should that fail it exits with the code that asks
+// for a restart.
+func restartProcess() {
+	exe, err := os.Executable()
+	if err == nil {
+		slog.Info("restarting")
+		err = syscall.Exec(exe, os.Args, os.Environ())
+	}
+	slog.Error("could not restart in place", "err", err)
+	os.Exit(restartCode)
+}
+
 // run runs the chosen servers until ctx is done or one of them fails, which ends both.
 func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var handoff *channel.Handoff // nil when no channel here waits for the login's clients
+	game, err := loadGame()
+	if err != nil {
+		return err
+	}
+	boot := &shared{game: game, worlds: world.FromConfig(game)}
 	if runChannel {
-		handoff = new(channel.Handoff)
+		boot.handoff = new(channel.Handoff)
 	}
 	adminTokens := admin.NewTokens()
 	// The admin page's Restart and Shutdown end the servers as a signal does.
@@ -99,24 +119,38 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 		asked.Store(true)
 		cancel()
 	}
-	assets := resolveAssetsPath(config.Default().Server.AssetsPath)
+	assets := resolveAssetsPath(game.Server.AssetsPath)
 	placeName := channel.PlaceNames(assets, slog.Default()) // reads them when first asked
 	var page *admin.Server                                  // nil if it is off
 	if runLogin {
 		var closeDB func()
-		var err error
-		if page, closeDB, err = newAdmin(ctx, adminTokens, runChannel, assets); err != nil {
+		if page, closeDB, err = newAdmin(ctx, game, adminTokens, runChannel, assets); err != nil {
 			return err
 		}
 		if page != nil {
+			// the Log tab shows what the process logs from here on
+			log.SetOutput(io.MultiWriter(os.Stderr, page.LogWriter()))
+			defer log.SetOutput(os.Stderr)
 			page.SetStop(stop)
 			page.SetPlaceNames(placeName)
 		}
 		defer closeDB()
 	}
+	coord, closeCoordinator, err := newCoordinator(ctx, game)
+	if err != nil {
+		return err
+	}
+	defer closeCoordinator()
+	boot.coordinator = coord
+	if runLogin && runChannel {
+		if err := startupTasks(ctx, game); err != nil {
+			return err
+		}
+	}
+	go coord.Run(ctx)
 	var servers []func(context.Context) error
 	if runLogin {
-		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, defaultLoginPort, handoff, adminTokens) })
+		servers = append(servers, func(ctx context.Context) error { return serveLogin(ctx, defaultLoginPort, boot, adminTokens) })
 		servers = append(servers, func(ctx context.Context) error { return serveAdmin(ctx, page) })
 	}
 	if runChannel {
@@ -128,7 +162,7 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 				page.SetRuntime(srv.AdminRuntime(stop, placeName))
 			}
 		}
-		servers = append(servers, func(ctx context.Context) error { return serveChannel(ctx, handoff, attach) })
+		servers = append(servers, func(ctx context.Context) error { return serveChannel(ctx, boot, attach) })
 	}
 	results := make(chan error, len(servers))
 	for _, serve := range servers {
@@ -143,37 +177,20 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 		errs = append(errs, err)
 		cancel()
 	}
-	err := errors.Join(errs...)
+	err = errors.Join(errs...)
 	if err == nil && restart.Load() {
 		return errRestart
 	}
 	return err
 }
 
+// loginConfigFromEnv is loginConfig without a config file.
 func loginConfigFromEnv(defaultPort int) (login.Config, error) {
-	cfg, err := login.ConfigFromEnv()
+	game, err := config.Load("")
 	if err != nil {
-		return cfg, err
+		return login.Config{}, err
 	}
-	if os.Getenv("VOYAGE_LOGIN_PORT") == "" {
-		cfg.Port = defaultPort
-	}
-	// Tell clients where the channel is when it is not the 7575 formula: the
-	// dev port (VOYAGE_CHANNEL_PORT), or, behind a proxy, the advertised port
-	// (VOYAGE_CHANNEL_ADVERTISE_PORT) which can differ from the port we listen on.
-	if v := os.Getenv("VOYAGE_CHANNEL_ADVERTISE_PORT"); v != "" {
-		port, perr := strconv.ParseUint(v, 10, 16)
-		if perr != nil {
-			return cfg, fmt.Errorf("voyaged: bad VOYAGE_CHANNEL_ADVERTISE_PORT %q", v)
-		}
-		cfg.ChannelPortOverride = int(port)
-	} else if os.Getenv("VOYAGE_CHANNEL_PORT") != "" {
-		cfg.ChannelPortOverride, err = channelPortFromEnv(devChannelPort)
-		if err != nil {
-			return cfg, err
-		}
-	}
-	return cfg, nil
+	return loginConfig(game, defaultPort)
 }
 
 func channelPortFromEnv(defaultPort int) (int, error) {
@@ -224,19 +241,26 @@ func isDir(p string) bool {
 	return err == nil && info.IsDir()
 }
 
-func serveLogin(ctx context.Context, defaultPort int, handoff *channel.Handoff, tokens *admin.Tokens) error {
-	cfg, err := loginConfigFromEnv(defaultPort)
+func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admin.Tokens) error {
+	cfg, err := loginConfig(boot.game, defaultPort)
 	if err != nil {
 		return err
 	}
 	cfg.BotTokens = tokens
-	db, err := database.Open(ctx, database.DSNFromEnv())
+	cfg.Coordinator = boot.coordinator
+	db, err := database.Open(ctx, boot.game.DSN())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	if handoff != nil {
-		return serveLoginWithHandoff(ctx, cfg, db, handoff)
+	if boot.handoff != nil {
+		cfg.ChannelPlayers = boot.players
+		cfg.KickAccount = func(accountID int32) {
+			if srv := boot.channels.get(); srv != nil {
+				srv.DisconnectAccount(accountID)
+			}
+		}
+		return serveLoginWithHandoff(ctx, cfg, db, boot.handoff)
 	}
 	srv, err := login.New(cfg, db, slog.Default())
 	if err != nil {
@@ -245,13 +269,26 @@ func serveLogin(ctx context.Context, defaultPort int, handoff *channel.Handoff, 
 	return srv.ListenAndServe(ctx)
 }
 
-// adminConfigFromEnv builds an admin.Config from the environment, with dev-mode defaults
-// for -all mode (port 8586, Java admin uses 8585).
+// adminConfigFromEnv is adminConfig without a config file.
 func adminConfigFromEnv(allMode bool) admin.Config {
+	return adminConfig(config.Default(), allMode)
+}
+
+// adminConfig builds an admin.Config from config.yaml and the environment, with dev-mode
+// defaults for -all mode (port 8586, Java admin uses 8585).
+func adminConfig(game *config.Config, allMode bool) admin.Config {
 	cfg := admin.DefaultConfig() // Port = 8585
 	if allMode {
 		cfg.Port = 8586
 	}
+	file := game.Server
+	if file.AdminPort != 0 {
+		cfg.Port = file.AdminPort
+	}
+	if file.AdminHost != "" {
+		cfg.Host = file.AdminHost
+	}
+	cfg.Password, cfg.BotKey = file.AdminPassword, file.BotAPIKey
 	cfg = admin.ConfigFromEnv(cfg) // applies ADMIN_HOST, ADMIN_PORT, ADMIN_PASSWORD, BOT_API_KEY
 	// VOYAGE_ADMIN_PORT overrides ADMIN_PORT (our existing scripts use this).
 	if v := os.Getenv("VOYAGE_ADMIN_PORT"); v != "" {
@@ -267,13 +304,14 @@ func adminConfigFromEnv(allMode bool) admin.Config {
 }
 
 // newAdmin builds the admin page, or nil if it has no password. closeDB is never nil.
-func newAdmin(ctx context.Context, tokens *admin.Tokens, allMode bool, assets string) (page *admin.Server, closeDB func(), err error) {
-	acfg := adminConfigFromEnv(allMode)
+func newAdmin(ctx context.Context, game *config.Config, tokens *admin.Tokens, allMode bool, assets string) (page *admin.Server, closeDB func(), err error) {
+	acfg := adminConfig(game, allMode)
+	acfg.ConfigPath = configFile()
 	if acfg.Password == "" {
 		slog.Warn("the admin server is off: no ADMIN_PASSWORD or VOYAGE_ADMIN_PASSWORD set")
 		return nil, func() {}, nil
 	}
-	db, err := sql.Open("mysql", database.DSNFromEnv())
+	db, err := sql.Open("mysql", game.DSN())
 	if err != nil {
 		return nil, func() {}, fmt.Errorf("admin: open db: %w", err)
 	}
@@ -298,54 +336,54 @@ func serveAdmin(ctx context.Context, page *admin.Server) error {
 	return page.Start(ctx)
 }
 
-func serveChannel(ctx context.Context, handoff *channel.Handoff, attach func(*channel.Server)) error {
-	port, err := channelPortFromEnv(devChannelPort)
-	if err != nil {
-		return err
+func serveChannel(ctx context.Context, boot *shared, attach func(*channel.Server)) error {
+	base := world.BaseChannelPort
+	if os.Getenv("VOYAGE_CHANNEL_PORT") != "" {
+		port, err := channelPortFromEnv(devChannelPort)
+		if err != nil {
+			return err
+		}
+		base = port
 	}
-	game := config.Default()
-	game.Server.AssetsPath = resolveAssetsPath(game.Server.AssetsPath)
-	maps, err := gamemap.NewRegistryFromAssets(game.Server.AssetsPath)
+	game := boot.game
+	assetsPath := resolveAssetsPath(game.Server.AssetsPath)
+	maps, err := gamemap.NewRegistryFromAssets(assetsPath)
 	if err != nil {
 		return fmt.Errorf("game data (is VOYAGE_ASSETS / ASSETS_PATH right?): %w", err)
 	}
-	assets, err := channel.OpenAssets(game.Server.AssetsPath, slog.Default())
+	assets, err := channel.OpenAssets(assetsPath, slog.Default())
 	if err != nil {
 		return err
 	}
-	db, err := channel.OpenDB(ctx, database.DSNFromEnv())
+	db, err := channel.OpenDB(ctx, game.DSN())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
 
 	cfg := channel.DefaultConfig()
-	if key := os.Getenv("VOYAGE_CLIENT_KEY"); key != "" {
-		cfg.AuthenticatedClient, cfg.ClientKey = true, key
-	}
+	cfg.Game, cfg.Worlds, cfg.Coordinator = &game.Server, boot.worlds, boot.coordinator
+	cfg.AuthenticatedClient, cfg.ClientKey = game.Server.AuthenticatedClient, game.Server.ClientKey
 	if cfg.Autosave, err = channel.AutosaveFromEnv(); err != nil {
 		return err
 	}
 	if !game.Server.UseAutosave {
 		cfg.Autosave = 0
 	}
-	loginCfg, err := loginConfigFromEnv(0)
+	loginCfg, err := loginConfig(game, 0)
 	if err != nil {
 		return err
 	}
 	cfg.ChannelAddr = loginCfg.ChannelAddr
-	ch := world.FromConfig(game)[0].Channel(1)
-	if port != ch.Port() {
-		slog.Warn("the login server sends clients to another port than the channel's", "sent to", ch.Port(), "channel", port)
-	}
 	var gameData channel.GameData = assets
-	npcs, err := channel.WithNPCs(assets, game.Server.AssetsPath, scriptsPath(game.Server.AssetsPath), slog.Default())
+	npcs, err := channel.WithNPCs(assets, assetsPath, scriptsPath(assetsPath), slog.Default())
 	if err != nil {
 		slog.Warn("NPCs will not talk (is VOYAGE_SCRIPTS right?)", "err", err)
 	} else {
 		gameData = npcs
 	}
-	srv := channel.New(cfg, db, channel.GameMaps{Registry: maps}, gameData, handoff, slog.Default())
+	srv := channel.New(cfg, db, channel.GameMaps{Registry: maps}, gameData, boot.handoff, slog.Default())
+	boot.channels.set(srv)
 	attach(srv)
-	return srv.ListenAndServe(ctx, ch, port)
+	return serveChannels(ctx, srv, boot.worlds, base)
 }

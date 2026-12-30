@@ -43,6 +43,7 @@ func startProcess(t *testing.T, withChannel bool) (call func(method, path, body 
 	}
 	port := freePort(t)
 	t.Setenv("VOYAGE_DB", database.TestDSN())
+	t.Setenv("VOYAGE_SHARED_DB", "1") // other packages' tests use it at the same time
 	t.Setenv("VOYAGE_ADMIN_PORT", strconv.Itoa(port))
 	t.Setenv("ADMIN_HOST", "127.0.0.1")
 	t.Setenv("ADMIN_PASSWORD", "pw-for-test")

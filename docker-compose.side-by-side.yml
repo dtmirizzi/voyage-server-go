@@ -12,7 +12,7 @@
 #      restart it, and both servers appear on the login screen.
 #
 # Ports do not collide with the Java stack: the Go login is 8485 (Java 8484) and
-# its channel is 7585 (Java 7575-7577). The MySQL the Java container publishes on
+# its channels are 7585-7587 (Java 7575-7577). The MySQL the Java container publishes on
 # 127.0.0.1:3307 is reached from this container as host.docker.internal:3307.
 
 services:
@@ -20,17 +20,21 @@ services:
     build: .
     image: voyage-go
     container_name: voyage-go
-    restart: unless-stopped
+    # the admin page's Restart starts the server again by itself; this brings it back
+    # after a crash, and leaves it stopped after the page's Shutdown
+    restart: on-failure
     command: ["-all"]
     ports:
       - "8485:8485" # login
-      - "7585:7585" # channel 1 of world 0
+      - "7585-7587:7585-7587" # channels 1-3 of world 0
     extra_hosts:
       # Reach the Java container's published MySQL through the Docker host.
       - "host.docker.internal:host-gateway"
     environment:
       # The Java container's MySQL, published on the host at 3307.
       VOYAGE_DB: "root@tcp(host.docker.internal:3307)/voyage"
+      # The Java server is using this database: leave the database as it is at start.
+      VOYAGE_SHARED_DB: "1"
       # Enables the admin account (created on first start) and, if you want, the page.
       VOYAGE_ADMIN_PASSWORD: ${VOYAGE_ADMIN_PASSWORD:-}
       # Where the extracted assets are, inside this container.

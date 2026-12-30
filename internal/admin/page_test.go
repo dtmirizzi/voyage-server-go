@@ -475,13 +475,8 @@ func TestLog(t *testing.T) {
 		t.Errorf("GET /api/log: got %d, want 200", res.StatusCode)
 	}
 
-	var logResp map[string]any
-	mustDecode(t, res.Body, &logResp)
-
-	lines, ok := logResp["lines"].([]any)
-	if !ok {
-		t.Fatalf("log response missing 'lines' array, got %T", logResp["lines"])
-	}
+	var lines []map[string]any
+	mustDecode(t, res.Body, &lines)
 	if len(lines) < 3 {
 		t.Errorf("expected at least 3 log lines, got %d", len(lines))
 	}
@@ -493,8 +488,8 @@ func TestLog(t *testing.T) {
 	}
 	defer res.Body.Close()
 
-	mustDecode(t, res.Body, &logResp)
-	lines, _ = logResp["lines"].([]any)
+	lines = nil
+	mustDecode(t, res.Body, &lines)
 	if len(lines) != 2 {
 		t.Errorf("expected 2 lines after n=1, got %d", len(lines))
 	}

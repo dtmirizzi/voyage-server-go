@@ -63,6 +63,15 @@ VOYAGE_CHANNEL_PORT=7575 \
 With `conf/client.conf` pointing `Relay.Servers = "goserver=host.docker.internal"`,
 the browser connects cleanly to `8484` and migrates to `7575`.
 
+### What starting does to the database
+
+As the Java server does before it lets anyone in, `voyaged -all` logs every account out,
+marks every hired merchant closed, deletes coupon codes that expired more than 14 days
+ago (`USE_CLEAR_OUTDATED_COUPONS`), and makes the name changes and world transfers that
+wait. **Running it beside a Java server on one database, set `VOYAGE_SHARED_DB=1`.**
+
+The admin page's Restart replaces the running process with a new one.
+
 ### Environment Variables
 
 | Variable | Default | Purpose |
@@ -72,7 +81,9 @@ the browser connects cleanly to `8484` and migrates to `7575`.
 | `ASSETS_PATH` | `../voyage-assets` | Java-compatible fallback for assets path |
 | `VOYAGE_SCRIPTS` | `../apps/Voyage-Server/scripts`, seen from the assets folder | The Java server's scripts; without them NPCs do not talk |
 | `VOYAGE_LOGIN_PORT` | `8485` with `-all` (`8484` with `-login`) | Login TCP listen port |
-| `VOYAGE_CHANNEL_PORT` | `7585` | Channel 1 TCP listen port |
+| `VOYAGE_CHANNEL_PORT` | `7585` with `-all`, else `7575` | Port of world 0's channel 1; channel C of world W listens on this + (C-1) + 100*W |
+| `VOYAGE_CONFIG` | `./config.yaml` if there is one | The settings file, in the Java server's format; the environment overrides it |
+| `VOYAGE_SHARED_DB` | *(empty)* | Set it when a Java server uses the same database: the startup changes to the database, below, are then left out |
 | `VOYAGE_CLIENT_KEY` | *(empty = off)* | Enables `VOYAGEKEY` relay authentication on both login and channel |
 | `VOYAGE_AUTOSAVE_INTERVAL` | `1h` (`0` disables) | Periodic character autosave interval |
 

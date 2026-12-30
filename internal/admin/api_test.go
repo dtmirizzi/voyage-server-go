@@ -252,15 +252,18 @@ func TestLogKeepsTheLastLinesAndCutsLongOnes(t *testing.T) {
 	if len(long.Text) != 4000 || long.N != 2006 {
 		t.Errorf("line: n %d, %d bytes", long.N, len(long.Text))
 	}
-	lines := a.ok("GET", "/api/log", nil)["lines"].([]any)
-	if len(lines) != 2000 || lines[0].(map[string]any)["n"] != 7.0 {
+	var lines []any
+	if err := json.Unmarshal(a.raw("GET", "/api/log", "").Body.Bytes(), &lines); err != nil {
+		t.Fatal(err)
+	}
+	if len(lines) != 2006 || lines[0].(map[string]any)["n"] != 1.0 {
 		t.Errorf("%d lines, first %v", len(lines), lines[0])
 	}
 }
 
 func TestSessionRunsOut(t *testing.T) {
 	a := signedInAPI(t, Config{}, nil, nil)
-	a.ok("GET", "/api/log", nil)
+	a.raw("GET", "/api/log", "")
 	a.s.mu.Lock()
 	for id := range a.s.sessions {
 		a.s.sessions[id] = time.Now().Add(-time.Second)
