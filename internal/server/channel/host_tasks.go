@@ -76,6 +76,9 @@ func (srv *Server) timedTasks(now time.Time) []timedTask {
 		{"mount tiredness", hungerEvery, hungerEvery, plain(srv.tireMounts)},
 		{"pet hunger", hungerEvery, hungerEvery, plain(srv.starvePets)},
 	}
+	if srv.cfg.game().UseDailyExpeditions {
+		tasks = append(tasks, timedTask{"boss log", untilNextDay(now), 24 * time.Hour, srv.resetBossLog})
+	}
 	if srv.cfg.game().UseMapOwnership {
 		tasks = append(tasks, timedTask{"map ownership", lawnCheckEvery, lawnCheckEvery, srv.expireLawns})
 	}
@@ -108,6 +111,9 @@ func (srv *Server) startTasks() func() {
 		// the coupons in force are known before anyone is served, as after Server.java init
 		load, done := context.WithTimeout(ctx, workTimeout)
 		srv.loadCoupons(load)
+		if srv.cfg.game().UseDailyExpeditions {
+			srv.resetBossLog(load) // Server.java init
+		}
 		done()
 		for _, task := range srv.timedTasks(srv.now()) {
 			t.done.Go(func() { srv.repeat(ctx, task) })

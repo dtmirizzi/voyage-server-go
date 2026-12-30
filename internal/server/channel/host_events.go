@@ -404,6 +404,7 @@ func (s *session) eventLeft(away bool) {
 			c = ce.Adopt(c)
 		}
 		in.PlayerDisconnected(c)
+		s.storeRecall(in)
 	}
 }
 

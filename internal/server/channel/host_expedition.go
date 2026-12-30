@@ -3,9 +3,7 @@ package channel
 // Expeditions: the groups that register with an NPC to fight a boss.
 // Port of server/expeditions/Expedition.java, and of the expeditions of
 // net/server/channel/Channel.java.
-//
-// ExpeditionBossLog.java is not ported: USE_ENABLE_DAILY_EXPEDITIONS is off in config.yaml,
-// so nobody runs out of attempts.
+// The daily entry limits are in bosslog.go.
 
 import (
 	"fmt"
@@ -178,8 +176,8 @@ func (e *expedition) start() {
 	e.tellGMs("[Expedition] " + e.key.kind + " Expedition started with leader: " + e.leaderName)
 }
 
-// add is addMemberInt: 0 if the player is registered now.
-func (e *expedition) add(id int32, name string) int32 {
+// refusal is why a player may not register now, 0 if it may.
+func (e *expedition) refusal(id int32) int32 {
 	switch {
 	case !e.registering:
 		return 1
@@ -187,6 +185,14 @@ func (e *expedition) add(id int32, name string) int32 {
 		return 2
 	case len(e.members) >= int(e.maxSize):
 		return 3
+	}
+	return 0
+}
+
+// add is addMemberInt: 0 if the player is registered now.
+func (e *expedition) add(id int32, name string) int32 {
+	if code := e.refusal(id); code != 0 {
+		return code
 	}
 	if !e.has(id) {
 		e.members = append(e.members, script.ExpeditionMember{ID: id, Name: name})
@@ -243,8 +249,17 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 		},
 		Add: func(c *script.Client) (told string) {
 			id, name := c.Player.ID(), c.Player.Name()
+			allowed := e.srv.attemptBoss(id, e.key.kind, false)
 			locked(func() {
-				switch e.add(id, name) {
+				code := e.refusal(id)
+				if code == 0 && !allowed {
+					told = "Sorry, you've already reached the quota of attempts for this expedition! Try again another day..."
+					return
+				}
+				if code == 0 {
+					code = e.add(id, name)
+				}
+				switch code {
 				case 1:
 					told = "Sorry, this expedition is already underway. Registration is closed!"
 				case 2:
@@ -263,7 +278,22 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 			return code
 		},
 		Ban:   func(id int32) { locked(func() { e.ban(id) }) },
-		Start: func() { locked(e.start) },
+		Start: func() {
+			var active []int32
+			locked(func() {
+				e.start()
+				e.srv.mu.Lock()
+				defer e.srv.mu.Unlock()
+				for _, one := range e.members {
+					if e.online(one.ID) != nil {
+						active = append(active, one.ID)
+					}
+				}
+			})
+			for _, id := range active { // registerExpeditionAttempt
+				e.srv.attemptBoss(id, e.key.kind, true)
+			}
+		},
 		Property: func(key string) (value string, ok bool) {
 			locked(func() { value, ok = e.props[key] })
 			return value, ok
@@ -307,8 +337,8 @@ func (t *npcTalk) Expedition(kind string) *script.Expedition {
 	return nil
 }
 
-// CreateExpedition has the player lead a new one, and returns 0, or -1 if there is one
-// already. Port of scripting/AbstractPlayerInteraction.java createExpedition.
+// CreateExpedition has the player lead a new one, and returns 0, 1 if it has no attempt
+// left today, or -1 if there is one already. Port of scripting/AbstractPlayerInteraction.java createExpedition.
 func (t *npcTalk) CreateExpedition(kind string, silent bool, minPlayers, maxPlayers int32) int32 {
 	me := t.s.player
 	all, key := &t.s.srv.expeditions, t.expeditionKey(kind)
@@ -331,6 +361,9 @@ func (t *npcTalk) CreateExpedition(kind string, silent bool, minPlayers, maxPlay
 		maxPlayers = sizes[1]
 	}
 	name := me.Char.Name
+	if !t.s.srv.attemptBoss(me.Char.ID, kind, false) {
+		return 1
+	}
 	all.mu.Lock()
 	defer all.mu.Unlock()
 	if all.all[key] != nil {

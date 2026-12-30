@@ -104,6 +104,7 @@ type Server struct {
 	ranking rankingList
 	expLog  expLog
 	fishers fishers
+	recalls recalls
 
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
