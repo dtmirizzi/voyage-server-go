@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"math"
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -66,4 +67,22 @@ func TestClearKarma(t *testing.T) {
 	if it.Flag&character.FlagUntradeable == 0 {
 		t.Error("untradeable should be set")
 	}
+}
+
+// Taking out more mesos than the player has room for takes what fits.
+func TestStorageMesosClamped(t *testing.T) {
+	t.Parallel()
+	p := misc2Duo(t, func(p *Player) {
+		if p.Char.ID == 200 {
+			p.Char.Level = 15
+			p.Char.Meso = math.MaxInt32 - 40
+		}
+	})
+	p.change(t, 200, func(p *Player) { p.session.storage().SetMeso(100) })
+	ask2(p, req(opcodes.Recv_STORAGE, int8(7), int32(100)))
+	p.change(t, 200, func(p *Player) {
+		if got := p.session.storage().Meso(); got != 60 || p.Char.Meso != math.MaxInt32 {
+			t.Error("storage", got, "player", p.Char.Meso)
+		}
+	})
 }

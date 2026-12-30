@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
@@ -26,25 +27,39 @@ func (s *session) storage() *script.Storage {
 	if me.misc2.storage != nil {
 		return me.misc2.storage
 	}
-	data := script.StorageData{
+	items := script.StorageData{
 		WriteItem: func(w *packet.Writer, it *character.Item) { s.srv.addItemDetails(w, me, it) },
-		// TODO: info/trunkPut and info/trunkGet of the NPC; these are what Java takes for one without.
-		Fees: func(int32) (int32, int32) { return 100, 0 },
+		Fees:      s.srv.trunkFees,
 	}
 	db := misc2Of(s.srv).db
 	if db == nil {
-		me.misc2.storage = script.NewStorage(0, 4, 0, nil, data)
+		me.misc2.storage = script.NewStorage(0, 4, 0, nil, items)
 		return me.misc2.storage
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	storage, err := script.LoadStorage(ctx, db, me.Char.AccountID, int32(me.world), data)
+	storage, err := script.LoadStorage(ctx, db, me.Char.AccountID, int32(me.world), items)
 	if err != nil {
 		s.log.Error("could not load a storage", "account", me.Char.AccountID, "err", err)
 		return nil
 	}
 	me.misc2.storage = storage
 	return storage
+}
+
+// trunkFees is what a storage keeper asks for each item put in and taken out.
+// Port of server/Storage.java getStoreFee and getTakeOutFee.
+func (srv *Server) trunkFees(npc int32) (put, get int32) {
+	put = 100
+	book := srv.book()
+	if book == nil || book.npc == nil {
+		return put, get
+	}
+	n := book.npc(npc)
+	if n == nil {
+		return put, get
+	}
+	return int32(data.GetIntConvertPath("info/trunkPut", n, int(put))), int32(data.GetIntConvertPath("info/trunkGet", n, int(get)))
 }
 
 const (
@@ -115,7 +130,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 				s.addMeso(-fee, false, false)
 			}
 			clearKarma(it)
-			s.addFromDrop(it.Copy())
+			s.putFromDrop(it.Copy())
 			storage.SendTakenOut(t.client, kind)
 		}
 	case 5: // put in
@@ -145,7 +160,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 			clearKarma(stored)
 			s.take(inv, it, quantity, false)
 			if fee != 0 {
-				s.addMeso(-fee, false, false)
+				s.addMeso(-fee, false, true)
 			}
 			storage.Store(stored)
 			me.unsaved = true
@@ -169,13 +184,19 @@ func (s *session) handleStorage(p *packet.Reader) {
 			}
 			return
 		}
-		if have-meso > math.MaxInt32 || held+meso > math.MaxInt32 {
+		if have-meso > math.MaxInt32 {
 			s.storageError(storageRefused)
 			return
 		}
+		if held+meso > math.MaxInt32 { // only what there is room for
+			if meso = math.MaxInt32 - held; meso > have {
+				s.storageError(storageRefused)
+				return
+			}
+		}
 		storage.SetMeso(int32(have - meso))
 		me.unsaved = true
-		s.addMeso(int32(meso), false, false)
+		s.addMeso(int32(meso), false, true)
 		storage.SendMeso(t.client)
 	case 8:
 		storage.Close()

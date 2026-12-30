@@ -36,6 +36,8 @@ type questBook struct {
 	uses       onceMap[int32, itemUse]
 
 	customs string // the customs folder, "" for none
+	// npc is the data of an NPC in the Npc folder, nil if it has none.
+	npc func(id int32) *data.Node
 	// npcExists reports whether the Npc folder has an NPC of an id.
 	npcExists func(id int32) bool
 
@@ -142,6 +144,19 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 		}
 		return found
 	})
+	npcs := sync.OnceValues(func() (*data.Provider, error) { return data.NewProvider(filepath.Join(dir, "Npc")) })
+	b.npc = func(id int32) *data.Node {
+		p, err := npcs()
+		if err != nil {
+			log.Error("could not read game data", "folder", "Npc", "err", err)
+			return nil
+		}
+		n, err := p.GetData(strconv.Itoa(int(id)) + ".img")
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Error("could not read game data", "folder", "Npc", "npc", id, "err", err)
+		}
+		return n
+	}
 	b.npcExists = func(id int32) bool { return npcFiles()[strconv.Itoa(int(id))] }
 	return b, nil
 }
