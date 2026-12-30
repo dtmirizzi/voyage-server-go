@@ -217,7 +217,7 @@ func TestCommandsOnPlayers(t *testing.T) {
 	// The value is what the player has with what it wears, which gives it 100 HP and 60 MP.
 	g.say("!maxhpmp evan 500")
 	var maxHP, maxMP int32
-	onPlayer(t, g.testServer, 200, func(p *Player) { maxHP, maxMP = p.localMaxPools() })
+	onPlayer(t, g.testServer, 200, func(p *Player) { maxHP, maxMP = p.maxPools() })
 	if maxHP != 500 || maxMP != 500 {
 		t.Errorf("maxhpmp: %d %d", maxHP, maxMP)
 	}

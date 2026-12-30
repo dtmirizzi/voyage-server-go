@@ -130,7 +130,7 @@ func (c *cmdCall) mapPlayers() {
 	}
 	for i, m := range there {
 		say := func(p *Player) {
-			maxHP, _ := p.localMaxPools()
+			maxHP, _ := p.maxPools()
 			answer(i, p.Char.Name+": "+decimal(p.Char.HP)+"/"+decimal(maxHP))
 		}
 		if m == c.p.member {

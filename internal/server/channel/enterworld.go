@@ -88,11 +88,21 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.resumeDiseases()
 
 	p.placePets()
+	s.giveBackBuffs()
+	for _, c := range p.misc.summons { // where their owner is
+		c.at.X, c.at.Y = p.Position.X, p.Position.Y
+	}
 	p.placeDragon()
 	p.member = newMember(p)
 	p.member.hp.Store(p.hpBar())
 	srv.publish(p)
 	srv.loadField(p.field(), p.Map)
+	for _, c := range p.misc.summons {
+		c.oid = s.newObjectID()
+	}
+	if len(p.misc.summons) > 0 {
+		srv.publish(p)
+	}
 	groups := srv.groupsEntering(p)
 
 	// Java's expirationTask first runs at once. It is deferred before the lock is, so
@@ -246,7 +256,9 @@ func (srv *Server) enterMap(p *Player) {
 	srv.showDoors(p)
 	srv.showBoxes(p)   // 2453
 	srv.showKites(p)   // 2453
+	srv.showMists(p)   // 2453
 	showForcedEquip(p) // 2464
+	srv.showSummons(p) // 2490
 	srv.showMapEffect(p)
 	p.send(resetForcedStats()) // 2497
 	if isGodlyStatMap(p.Map.ID()) {

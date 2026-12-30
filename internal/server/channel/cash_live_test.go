@@ -104,7 +104,7 @@ func newCashRig(t *testing.T) *cashRig {
 	items := cashNodes(t, `{
 		"5120000": {"info": {"stateChangeItem": 2000000}}, "5120001": {"info": {}},
 		"2000000": {"spec": {"hp": 50}},
-		"5300000": {"spec": {"time": 60000, "speed": 10}},
+		"5300000": {"spec": {"hp": 50, "time": 600000, "morph": 1}},
 		"1002869": {"info": {"tuc": 7, "incPDD": 3}}
 	}`)
 	texts := cashNodes(t, `{"5120000": {"msg": "%s says %s"}, "5120001": {"msg": "%s: %s"}}`)
@@ -487,7 +487,7 @@ func TestSmallCashItems(t *testing.T) {
 	r.store.pending = false
 	tells(t, r.use(c, 4, worlds, int8(0), int32(0)), bytesOf(opcodes.Send_CANCEL_TRANSFER_WORLD_RESULT, int8(2), int8(0)))
 	if r.has(payer, names) || r.has(payer, worlds) || !slices.Equal(r.store.canceled, []string{"name", "world"}) {
-		t.Error("cancelling", r.store.canceled)
+		t.Error("canceling", r.store.canceled)
 	}
 	r.use(c, 5, extend)
 	if !r.has(payer, extend) {
@@ -498,8 +498,12 @@ func TestSmallCashItems(t *testing.T) {
 		t.Error("Java uses up a heart megaphone")
 	}
 	r.use(c, 7, morph)
-	if r.has(payer, morph) || charOf(r, payer, func(p *Player) int { return len(p.buffs) }) != 1 {
-		t.Error("an item with a buff")
+	got := charOf(r, payer, func(p *Player) int32 {
+		v, _ := p.buffValue(buffMorph)
+		return v
+	})
+	if r.has(payer, morph) || got != 1 {
+		t.Error("a morph card gave", got)
 	}
 }
 
@@ -620,12 +624,6 @@ const bday = int32(19980315)
 
 func shopDo(c *testClient, op byte, parts ...any) []string {
 	return sends(c, req(opcodes.Recv_CASHSHOP_OPERATION, append([]any{int8(op)}, parts...)...))
-}
-
-func (r *cashRig) account(id int32) accountEconomyInfo {
-	r.mem.mu.Lock()
-	defer r.mem.mu.Unlock()
-	return *r.mem.accounts[id]
 }
 
 func (r *cashRig) lockerOf(account int32) []*character.Item {
