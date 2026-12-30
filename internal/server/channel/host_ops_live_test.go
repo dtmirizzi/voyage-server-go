@@ -2,6 +2,7 @@ package channel
 
 import (
 	"context"
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -217,3 +218,49 @@ func TestRemindOfNewYearCards(t *testing.T) {
 type fixedCards []NewYearCard
 
 func (c fixedCards) PendingNewYearCards(context.Context) ([]NewYearCard, error) { return c, nil }
+
+// A player changes to another channel that the same server serves, and arrives there.
+func TestChangeChannelBetweenServedChannels(t *testing.T) {
+	t.Parallel()
+	ts := startServer(t, newFakeStore(), testMaps, fakeData{}, func(srv *Server) {
+		srv.cfg.ChannelAddr = func(string, int, int) (net.IP, int, error) { return net.IPv4(127, 0, 0, 1), 7576, nil }
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := world.FromConfig(config.Default())[0].Channel(2)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- ts.Serve(ctx, second, ln) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Serve: %v", err)
+		}
+	})
+	waitFor(t, func() bool {
+		ts.mu.Lock()
+		defer ts.mu.Unlock()
+		return ts.open[channelKey{0, 2}]
+	})
+
+	c, _ := ts.enter(t, 20, 200)
+	c.send(req(opcodes.Recv_CHANGE_CHANNEL, int8(1), int32(0)))
+	got, _ := c.receiveAll(quietPeriod)
+	if findPacket(got, opcodes.Send_CHANGE_CHANNEL) == nil {
+		t.Fatalf("not told where channel 2 is: %v", hexes(got))
+	}
+	_ = c.conn.Close()
+	waitFor(t, func() bool { return ts.playerCount() == 0 })
+
+	there := dial(t, ln.Addr().String())
+	there.send(loggedInRequest(200))
+	got, closed := there.receiveAll(quietPeriod)
+	if closed || findPacket(got, opcodes.Send_SET_FIELD) == nil {
+		t.Fatalf("not in the world on channel 2: closed %v, %v", closed, hexes(got))
+	}
+	if m := ts.memberOf(t, 200); m.channel != 2 || second.PlayerCount() != 1 {
+		t.Errorf("on channel %d, %d counted", m.channel, second.PlayerCount())
+	}
+}
