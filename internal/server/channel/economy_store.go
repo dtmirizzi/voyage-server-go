@@ -51,22 +51,23 @@ type merchantItemRow struct {
 // mtsItem mirrors a row of mts_items (including 025-mts-auctions-wanted.sql columns).
 type mtsItem struct {
 	ID         int32
-	Tab        int32 // 1=for sale, 2=auction, 3=wanted
+	Tab        int32 // 1=for sale, 2=wanted, 3=auction, 5=offered to a wanted request
 	Type       int32 // 1=equip, 2=use, 3=setup, 4=etc
 	Seller     int32
 	SellerName string
 	Price      int32
 	BidIncre   int32
 	BuyNow     int32
-	Transfer   int32 // 0=active, 1=transfer inv, 2=offer on wanted
+	Transfer   int32 // 1: in the seller's Transfer Inventory
 	Ends       int64 // Unix ms
 	Bid        int32
 	Bidder     int32
 	Bids       int32
 	Held       int32
 	Comment    string
-	Wanted     int32 // wanted listing ID if transfer==2
+	Wanted     int32 // the request an offered item belongs to
 	Status     int16 // MY PAGE status display code
+	Fee        int32 // what a buyer pays on top, as shown; not stored
 	Item       *character.Item
 }
 
@@ -79,6 +80,22 @@ type mtsHistoryRow struct {
 	Fee      int32
 	Status   int32
 	Time     int64
+}
+
+// mtsQuery picks listings. A field left zero does not narrow the choice, except Transfer.
+type mtsQuery struct {
+	Tabs           []int32
+	Transfer       int32
+	Seller         int32
+	SellerOrBidder int32
+	Wanted         int32
+	Type           int32
+	SellerLike     string  // a part of the seller's name
+	ItemIDs        []int32 // used if ByItem; none match an empty list
+	ByItem         bool
+	CartOf         int32 // only what is in this character's cart
+	EndedBy        int64 // only what ran out by then
+	Page           int   // of mtsPageSize; negative for all
 }
 
 type economyStore interface {
@@ -113,21 +130,16 @@ type economyStore interface {
 	ClearMerchantStorage(ctx context.Context, charID int32) error
 
 	// MTS
-	MTSSettle(ctx context.Context, nowMs int64) error
-	MTSPopNotice(ctx context.Context, charID int32) (listings, nx int32, ok bool, err error)
-	MTSCountActive(ctx context.Context, charID int32) (int, error)
+	MTSFind(ctx context.Context, q mtsQuery) (items []*mtsItem, total int, err error) // newest first; a request's offers oldest first
 	MTSInsert(ctx context.Context, it *mtsItem) (int32, error)
 	MTSGet(ctx context.Context, id int32) (*mtsItem, error)
 	MTSUpdate(ctx context.Context, it *mtsItem) error
 	MTSDelete(ctx context.Context, id int32) error
-	MTSList(ctx context.Context, tab, itemType, page int, search string, charID int32, subMode int) (items []*mtsItem, total int, err error)
-	MTSNotYetSold(ctx context.Context, charID int32) ([]*mtsItem, error)
-	MTSTransferInv(ctx context.Context, charID int32) ([]*mtsItem, error)
 	MTSCartAdd(ctx context.Context, charID, mtsID int32) (bool, error)
 	MTSCartRemove(ctx context.Context, charID, mtsID int32) error
 	MTSCartClearItem(ctx context.Context, mtsID int32) error
-	MTSWantedOffers(ctx context.Context, wantedID int32) ([]*mtsItem, error)
-	MTSReturnOtherOffers(ctx context.Context, wantedID, exceptID int32) error
+	MTSAddNotice(ctx context.Context, charID, nx int32) error
+	MTSPopNotice(ctx context.Context, charID int32) (listings, nx int32, err error)
 	MTSInsertHistory(ctx context.Context, row mtsHistoryRow) error
 	MTSListHistory(ctx context.Context, charID int32) ([]mtsHistoryRow, error)
 }

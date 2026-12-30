@@ -441,13 +441,26 @@ func (s *session) mayHave(d *drop) bool {
 // stays in it.
 // Port of client/inventory/manipulator/InventoryManipulator.java addFromDrop.
 func (s *session) addFromDrop(it *character.Item) bool {
+	quantity := it.Quantity
+	if !s.putFromDrop(it) {
+		return false
+	}
+	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO) // getShowItemGain, not in the chat
+	w.WriteShort(0)
+	w.WriteInt(it.ItemID)
+	w.WriteInt(int32(quantity))
+	s.send(w)
+	return true
+}
+
+// putFromDrop is addFromDrop with show false: the gain is not shown.
+func (s *session) putFromDrop(it *character.Item) bool {
 	info, t := s.srv.book().itemInfo(it.ItemID), s.npcTalk()
 	if info.only && s.has(it.ItemID) || it.Equip != nil && it.Quantity != 1 {
 		s.send(s.srv.inventoryChange(s.player, true, nil))
 		s.send(inventoryStatus(0xFE))
 		return false
 	}
-	quantity := it.Quantity
 	switch {
 	case it.InventoryType() == character.InventoryEquip:
 		if !t.addNew(it) {
@@ -477,11 +490,6 @@ func (s *session) addFromDrop(it *character.Item) bool {
 			it.Quantity -= more.Quantity
 		}
 	}
-	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO) // getShowItemGain, not in the chat
-	w.WriteShort(0)
-	w.WriteInt(it.ItemID)
-	w.WriteInt(int32(quantity))
-	s.send(w)
 	return true
 }
 

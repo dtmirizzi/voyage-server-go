@@ -145,7 +145,8 @@ func (srv *Server) everyone() []*member {
 // settleMTS ends the auctions, requests and listings whose time is up.
 // Port of net/server/channel/handlers/MTSHandler.java settle.
 func (srv *Server) settleMTS(ctx context.Context) {
-	if err := economyOf(srv).store.MTSSettle(ctx, srv.now().UnixMilli()); err != nil {
-		srv.log.Error("could not settle the MTS", "err", err)
-	}
+	mtsLock.Lock()
+	defer mtsLock.Unlock()
+	c := &mtsCall{ctx: ctx, store: economyOf(srv).store, now: srv.now().UnixMilli()}
+	c.settle(srv.log)
 }

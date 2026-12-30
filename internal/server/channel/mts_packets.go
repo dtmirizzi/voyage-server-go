@@ -11,7 +11,7 @@ func (srv *Server) addMTSItemInfo(w *packet.Writer, p *Player, it *mtsItem) {
 	srv.addItemDetails(w, p, it.Item)
 	w.WriteInt(it.ID)
 	w.WriteInt(it.Price)
-	w.WriteInt(mtsFee(it.Price))
+	w.WriteInt(it.Fee)
 	w.WriteShort(0)
 	w.WriteShort(0)
 	w.WriteLong(fileTime(it.Ends))

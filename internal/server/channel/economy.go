@@ -36,7 +36,7 @@ type economyHub struct {
 
 	cashShop      map[int32]*cashShopState // charID -> active CS state
 	failedCoupons map[int32]int            // charID -> consecutive wrong coupon tries
-	inMTS         map[int32]bool           // charID -> currently inside MTS
+	inMTS         map[int32]*mtsView       // charID -> what it is looking at in the MTS
 
 	catalogOnce sync.Once
 	catalog     *cashCatalog
@@ -68,7 +68,7 @@ func economyOf(srv *Server) *economyHub {
 		miniGameByChar:     make(map[int32]*miniGame),
 		cashShop:           make(map[int32]*cashShopState),
 		failedCoupons:      make(map[int32]int),
-		inMTS:              make(map[int32]bool),
+		inMTS:              make(map[int32]*mtsView),
 		store:              st,
 	}
 	h.nextObjID.Store(500000)
@@ -177,20 +177,29 @@ const (
 	mtsWantedDurationMs = 7 * 24 * 60 * 60 * 1000
 )
 
-// MTS tabs. Port of net/server/channel/handlers/MTSHandler.java.
+// MTS tabs: what a listing is, and MY PAGE. Port of net/server/channel/handlers/MTSHandler.java.
 const (
 	mtsTabForSale = 1
-	mtsTabAuction = 2
-	mtsTabWanted  = 3
+	mtsTabWanted  = 2
+	mtsTabAuction = 3
 	mtsTabMyPage  = 4
+	mtsTabOffer   = 5 // an item offered to a wanted request
 )
 
-// MTS history status codes. Port of net/server/channel/handlers/MTSHandler.java.
+// MY PAGE's categories, its history statuses and the auction statuses, as in MTSHandler.java.
 const (
+	mtsMyCart     = 0
+	mtsMyOffers   = 1
+	mtsMyHistory  = 2
+	mtsMyAuctions = 3
+
 	mtsHistSold      = 0
 	mtsHistBought    = 1
-	mtsHistExpired   = 2
+	mtsHistBidLost   = 2
 	mtsHistCancelled = 3
+
+	mtsExhibit = 1
+	mtsBidding = 2
 )
 
 // Fredrick NPC ID. Port of constants/id/NpcId.java FREDRICK.

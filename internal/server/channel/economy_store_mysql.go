@@ -5,10 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"slices"
-	"strconv"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 )
@@ -17,8 +15,6 @@ import (
 
 type mysqlEconomyStore struct {
 	db *sql.DB
-
-	settling sync.Mutex // Java's MTSHandler.LOCK: an auction must be settled once
 }
 
 func cashColumn(cashType int) (string, bool) {
@@ -435,9 +431,9 @@ func scanMTSItem(row interface{ Scan(...any) error }) (*mtsItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	if m.Ends == 0 && sellEnds != "" {
-		if parsed, err := strconv.ParseInt(sellEnds, 10, 64); err == nil {
-			m.Ends = parsed
+	if m.Ends <= 0 { // a listing made before the end time was kept
+		if day, err := time.ParseInLocation(time.DateOnly, sellEnds, time.Local); err == nil {
+			m.Ends = day.UnixMilli()
 		}
 	}
 	if isEquip != 0 || character.ItemInventoryType(itemID) == character.InventoryEquip {
@@ -463,94 +459,24 @@ func scanMTSItem(row interface{ Scan(...any) error }) (*mtsItem, error) {
 	return &m, nil
 }
 
-func (d *mysqlEconomyStore) MTSSettle(ctx context.Context, nowMs int64) error {
-	d.settling.Lock()
-	defer d.settling.Unlock()
-	rows, err := d.db.QueryContext(ctx,
-		"SELECT "+mtsSelectCols+" FROM mts_items WHERE transfer = 0 AND ends > 0 AND ends <= ?", nowMs)
-	if err != nil {
-		return err
-	}
-	var expired []*mtsItem
-	for rows.Next() {
-		it, err := scanMTSItem(rows)
-		if err != nil {
-			rows.Close()
-			return err
-		}
-		expired = append(expired, it)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, it := range expired {
-		switch it.Tab {
-		case mtsTabForSale:
-			_, _ = d.db.ExecContext(ctx, "UPDATE mts_items SET transfer = 1 WHERE id = ?", it.ID)
-			_ = d.MTSInsertHistory(ctx, mtsHistoryRow{
-				CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-				Price: it.Price, Status: mtsHistExpired, Time: nowMs,
-			})
-		case mtsTabAuction:
-			if it.Bidder > 0 && it.Bid > 0 {
-				if acc, err := d.AccountIDByCharID(ctx, it.Seller); err == nil {
-					_ = d.ModifyCash(ctx, acc, cashNXPrepaid, mtsAfterFee(it.Bid))
-				}
-				_, _ = d.db.ExecContext(ctx, "UPDATE mts_items SET seller = ?, transfer = 1, held = 0 WHERE id = ?", it.Bidder, it.ID)
-				_ = d.MTSInsertHistory(ctx, mtsHistoryRow{
-					CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-					Price: it.Bid, Fee: it.Bid - mtsAfterFee(it.Bid), Status: mtsHistSold, Time: nowMs,
-				})
-				_ = d.MTSInsertHistory(ctx, mtsHistoryRow{
-					CharID: it.Bidder, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-					Price: it.Bid, Status: mtsHistBought, Time: nowMs,
-				})
-			} else {
-				_, _ = d.db.ExecContext(ctx, "UPDATE mts_items SET transfer = 1 WHERE id = ?", it.ID)
-				_ = d.MTSInsertHistory(ctx, mtsHistoryRow{
-					CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-					Price: it.Price, Status: mtsHistExpired, Time: nowMs,
-				})
-			}
-		case mtsTabWanted:
-			if it.Held > 0 {
-				if acc, err := d.AccountIDByCharID(ctx, it.Seller); err == nil {
-					_ = d.ModifyCash(ctx, acc, cashNXPrepaid, it.Held)
-				}
-				_, _ = d.db.ExecContext(ctx,
-					"INSERT INTO mts_notices (cid, listings, nx) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE listings = listings + 1, nx = nx + VALUES(nx)",
-					it.Seller, it.Held)
-			}
-			_ = d.MTSInsertHistory(ctx, mtsHistoryRow{
-				CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-				Price: it.Price, Status: mtsHistExpired, Time: nowMs,
-			})
-			_, _ = d.db.ExecContext(ctx, "UPDATE mts_items SET transfer = 1, wanted = 0 WHERE transfer = 2 AND wanted = ?", it.ID)
-			_, _ = d.db.ExecContext(ctx, "DELETE FROM mts_items WHERE id = ?", it.ID)
-		}
-		_, _ = d.db.ExecContext(ctx, "DELETE FROM mts_cart WHERE itemid = ?", it.ID)
-	}
-	return nil
+func (d *mysqlEconomyStore) MTSAddNotice(ctx context.Context, charID, nx int32) error {
+	_, err := d.db.ExecContext(ctx,
+		"INSERT INTO mts_notices (cid, listings, nx) VALUES (?, 1, ?) ON DUPLICATE KEY UPDATE listings = listings + 1, nx = nx + VALUES(nx)",
+		charID, nx)
+	return err
 }
 
-func (d *mysqlEconomyStore) MTSPopNotice(ctx context.Context, charID int32) (int32, int32, bool, error) {
+func (d *mysqlEconomyStore) MTSPopNotice(ctx context.Context, charID int32) (int32, int32, error) {
 	var listings, nx int32
 	err := d.db.QueryRowContext(ctx, "SELECT listings, nx FROM mts_notices WHERE cid = ?", charID).Scan(&listings, &nx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, 0, false, nil
+		return 0, 0, nil
 	}
 	if err != nil {
-		return 0, 0, false, err
+		return 0, 0, err
 	}
-	_, _ = d.db.ExecContext(ctx, "DELETE FROM mts_notices WHERE cid = ?", charID)
-	return listings, nx, true, nil
-}
-
-func (d *mysqlEconomyStore) MTSCountActive(ctx context.Context, charID int32) (int, error) {
-	var n int
-	err := d.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mts_items WHERE seller = ? AND transfer = 0", charID).Scan(&n)
-	return n, err
+	_, err = d.db.ExecContext(ctx, "DELETE FROM mts_notices WHERE cid = ?", charID)
+	return listings, nx, err
 }
 
 func (d *mysqlEconomyStore) MTSInsert(ctx context.Context, m *mtsItem) (int32, error) {
@@ -570,10 +496,7 @@ func (d *mysqlEconomyStore) MTSInsert(ctx context.Context, m *mtsItem) (int32, e
 		wdef, mdef, acc, avoid = int32(e.WDef), int32(e.MDef), int32(e.Acc), int32(e.Avoid)
 		hands, speed, jump, locked, vicious = int32(e.Hands), int32(e.Speed), int32(e.Jump), e.Locked, int32(e.Vicious)
 	}
-	sellEnds := strconv.FormatInt(m.Ends, 10)
-	if len(sellEnds) > 16 {
-		sellEnds = sellEnds[:16]
-	}
+	sellEnds := time.UnixMilli(m.Ends).Format(time.DateOnly)
 	res, err := d.db.ExecContext(ctx,
 		`INSERT INTO mts_items (
 			tab, type, itemid, quantity, seller, price, bid_incre, buy_now, position,
@@ -617,44 +540,64 @@ func (d *mysqlEconomyStore) MTSDelete(ctx context.Context, id int32) error {
 	return err
 }
 
-func (d *mysqlEconomyStore) MTSList(ctx context.Context, tab, itemType, page int, search string, charID int32, subMode int) ([]*mtsItem, int, error) {
-	var where string
-	var args []any
-	if tab == mtsTabMyPage {
-		switch subMode {
-		case 0: // Cart
-			where = "transfer = 0 AND id IN (SELECT itemid FROM mts_cart WHERE cid = ?)"
-			args = append(args, charID)
-		case 1: // Active bids or wanted
-			where = "transfer = 0 AND (bidder = ? OR (tab = 3 AND seller = ?))"
-			args = append(args, charID, charID)
-		case 2: // Offered to wanted
-			where = "transfer = 2 AND seller = ?"
-			args = append(args, charID)
-		default:
-			where = "transfer = 0 AND seller = ?"
-			args = append(args, charID)
+func (d *mysqlEconomyStore) MTSFind(ctx context.Context, q mtsQuery) ([]*mtsItem, int, error) {
+	where := []string{"transfer = ?"}
+	args := []any{q.Transfer}
+	marks := func(values []int32) string {
+		for _, v := range values {
+			args = append(args, v)
 		}
-	} else {
-		where = "transfer = 0 AND tab = ?"
-		args = append(args, tab)
-		if itemType != 0 {
-			where += " AND type = ?"
-			args = append(args, itemType)
-		}
-		if s := strings.TrimSpace(search); s != "" {
-			where += " AND (sellername LIKE ? OR comment LIKE ? OR CAST(itemid AS CHAR) LIKE ?)"
-			pat := "%" + s + "%"
-			args = append(args, pat, pat, pat)
-		}
+		return strings.TrimSuffix(strings.Repeat("?,", len(values)), ",")
 	}
+	and := func(cond string, values ...any) {
+		where = append(where, cond)
+		args = append(args, values...)
+	}
+	if len(q.Tabs) > 0 {
+		where = append(where, "tab IN ("+marks(q.Tabs)+")")
+	}
+	if q.Seller != 0 {
+		and("seller = ?", q.Seller)
+	}
+	if q.SellerOrBidder != 0 {
+		and("(seller = ? OR bidder = ?)", q.SellerOrBidder, q.SellerOrBidder)
+	}
+	if q.Wanted != 0 {
+		and("wanted = ?", q.Wanted)
+	}
+	if q.Type != 0 {
+		and("type = ?", q.Type)
+	}
+	if q.SellerLike != "" {
+		like := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(q.SellerLike)
+		and("sellername LIKE ? ESCAPE '!'", "%"+like+"%")
+	}
+	switch {
+	case q.ByItem && len(q.ItemIDs) == 0:
+		and("1 = 0")
+	case q.ByItem:
+		where = append(where, "itemid IN ("+marks(q.ItemIDs)+")")
+	}
+	if q.CartOf != 0 {
+		and("id IN (SELECT itemid FROM mts_cart WHERE cid = ?)", q.CartOf)
+	}
+	if q.EndedBy != 0 {
+		and("ends > 0 AND ends <= ?", q.EndedBy)
+	}
+	cond := strings.Join(where, " AND ")
 	var total int
-	if err := d.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mts_items WHERE "+where, args...).Scan(&total); err != nil {
+	if err := d.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mts_items WHERE "+cond, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	qArgs := append(slices.Clone(args), mtsPageSize, page*mtsPageSize)
-	rows, err := d.db.QueryContext(ctx,
-		"SELECT "+mtsSelectCols+" FROM mts_items WHERE "+where+" ORDER BY id DESC LIMIT ? OFFSET ?", qArgs...)
+	order := " ORDER BY id DESC"
+	if q.Wanted != 0 {
+		order = " ORDER BY id"
+	}
+	if q.Page >= 0 {
+		order += " LIMIT ? OFFSET ?"
+		args = append(args, mtsPageSize, q.Page*mtsPageSize)
+	}
+	rows, err := d.db.QueryContext(ctx, "SELECT "+mtsSelectCols+" FROM mts_items WHERE "+cond+order, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -668,42 +611,6 @@ func (d *mysqlEconomyStore) MTSList(ctx context.Context, tab, itemType, page int
 		out = append(out, it)
 	}
 	return out, total, rows.Err()
-}
-
-func (d *mysqlEconomyStore) MTSNotYetSold(ctx context.Context, charID int32) ([]*mtsItem, error) {
-	rows, err := d.db.QueryContext(ctx,
-		"SELECT "+mtsSelectCols+" FROM mts_items WHERE seller = ? AND transfer = 0 AND tab IN (1, 2) ORDER BY id DESC", charID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*mtsItem
-	for rows.Next() {
-		it, err := scanMTSItem(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, it)
-	}
-	return out, rows.Err()
-}
-
-func (d *mysqlEconomyStore) MTSTransferInv(ctx context.Context, charID int32) ([]*mtsItem, error) {
-	rows, err := d.db.QueryContext(ctx,
-		"SELECT "+mtsSelectCols+" FROM mts_items WHERE seller = ? AND transfer = 1 ORDER BY id DESC", charID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*mtsItem
-	for rows.Next() {
-		it, err := scanMTSItem(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, it)
-	}
-	return out, rows.Err()
 }
 
 func (d *mysqlEconomyStore) MTSCartAdd(ctx context.Context, charID, mtsID int32) (bool, error) {
@@ -725,30 +632,6 @@ func (d *mysqlEconomyStore) MTSCartRemove(ctx context.Context, charID, mtsID int
 
 func (d *mysqlEconomyStore) MTSCartClearItem(ctx context.Context, mtsID int32) error {
 	_, err := d.db.ExecContext(ctx, "DELETE FROM mts_cart WHERE itemid = ?", mtsID)
-	return err
-}
-
-func (d *mysqlEconomyStore) MTSWantedOffers(ctx context.Context, wantedID int32) ([]*mtsItem, error) {
-	rows, err := d.db.QueryContext(ctx,
-		"SELECT "+mtsSelectCols+" FROM mts_items WHERE transfer = 2 AND wanted = ? ORDER BY id ASC", wantedID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []*mtsItem
-	for rows.Next() {
-		it, err := scanMTSItem(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, it)
-	}
-	return out, rows.Err()
-}
-
-func (d *mysqlEconomyStore) MTSReturnOtherOffers(ctx context.Context, wantedID, exceptID int32) error {
-	_, err := d.db.ExecContext(ctx,
-		"UPDATE mts_items SET transfer = 1, wanted = 0 WHERE transfer = 2 AND wanted = ? AND id <> ?", wantedID, exceptID)
 	return err
 }
 

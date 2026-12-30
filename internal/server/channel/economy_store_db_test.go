@@ -4,6 +4,7 @@ import (
 	"context"
 	"math/rand/v2"
 	"reflect"
+	"slices"
 	"strconv"
 	"testing"
 
@@ -237,8 +238,8 @@ func TestCashAndMerchantStoreInDatabase(t *testing.T) {
 func TestMTSStoreInDatabase(t *testing.T) {
 	db := openTestDB(t)
 	ctx := t.Context()
-	sellerAcc, seller := addThrowaway(t, db)
-	buyerAcc, buyer := addThrowaway(t, db)
+	_, seller := addThrowaway(t, db)
+	_, buyer := addThrowaway(t, db)
 	st := &mysqlEconomyStore{db: db.sql}
 	for _, id := range []int32{seller, buyer} {
 		cleanRows(t, db, "DELETE FROM mts_cart WHERE cid = ?", id)
@@ -277,23 +278,36 @@ func TestMTSStoreInDatabase(t *testing.T) {
 	if m := get(-1); m != nil {
 		t.Error("a listing from nowhere", m)
 	}
-	sold := insert(mtsItem{Tab: mtsTabAuction, Type: kind, Seller: seller, SellerName: "zzsell", Price: 600, Bid: 1000, Bidder: buyer, Bids: 1, Ends: now})
-	unsold := insert(mtsItem{Tab: mtsTabAuction, Type: kind, Seller: seller, SellerName: "zzsell", Price: 700, Ends: now})
-	wanted := insert(mtsItem{Tab: mtsTabWanted, Type: kind, Seller: buyer, SellerName: "zzbuy", Price: 800, Held: 800, Comment: "please", Ends: now})
-	offer := insert(mtsItem{Tab: mtsTabForSale, Type: kind, Seller: seller, SellerName: "zzsell", Transfer: 2, Wanted: wanted})
-	other := insert(mtsItem{Tab: mtsTabForSale, Type: kind, Seller: seller, SellerName: "zzsell", Transfer: 2, Wanted: wanted})
+	auction := insert(mtsItem{Tab: mtsTabAuction, Type: kind, Seller: seller, SellerName: "zzsell", Price: 600, Bid: 1000, Bidder: buyer, Bids: 1, Ends: now + 1})
+	wanted := insert(mtsItem{Tab: mtsTabWanted, Type: kind, Seller: buyer, SellerName: "zz_buy", Price: 800, Held: 800, Comment: "please"})
+	offer := insert(mtsItem{Tab: mtsTabOffer, Type: kind, Seller: seller, SellerName: "zzsell", Wanted: wanted})
+	other := insert(mtsItem{Tab: mtsTabOffer, Type: kind, Seller: seller, SellerName: "zzsell", Wanted: wanted})
 
-	if n, err := st.MTSCountActive(ctx, seller); n != 3 || err != nil {
-		t.Error("active", n, err)
+	find := func(q mtsQuery, want ...int32) {
+		t.Helper()
+		list, total, err := st.MTSFind(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int32
+		for _, m := range list {
+			ids = append(ids, m.ID)
+		}
+		if total != len(want) || !slices.Equal(ids, want) {
+			t.Error("found", ids, total, "of", q, "not", want)
+		}
 	}
-	if list, total, err := st.MTSList(ctx, mtsTabForSale, int(kind), 0, " zzsell ", 0, 0); err != nil || total != 1 || len(list) != 1 || list[0].ID != sale {
-		t.Error("for sale", list, total, err)
-	}
-	if list, err := st.MTSNotYetSold(ctx, seller); err != nil || len(list) != 3 || list[0].ID != unsold {
-		t.Error("not yet sold", list, err)
-	}
-	if list, err := st.MTSWantedOffers(ctx, wanted); err != nil || len(list) != 2 || list[0].ID != offer {
-		t.Error("offers", list, err)
+	find(mtsQuery{Tabs: []int32{mtsTabForSale}, Type: kind}, sale)
+	find(mtsQuery{Type: kind, SellerLike: "zsel"}, other, offer, auction, sale)
+	find(mtsQuery{Type: kind, SellerLike: "zz_"}, wanted) // "_" is not a wildcard
+	find(mtsQuery{Type: kind, ByItem: true})
+	find(mtsQuery{Type: kind, ByItem: true, ItemIDs: []int32{storedEquip().ItemID}}, sale)
+	find(mtsQuery{Type: kind, SellerOrBidder: buyer}, wanted, auction)
+	find(mtsQuery{Type: kind, Wanted: wanted}, offer, other) // oldest first
+	find(mtsQuery{Type: kind, EndedBy: now}, sale)
+	find(mtsQuery{Type: kind, Transfer: 1})
+	if list, total, err := st.MTSFind(ctx, mtsQuery{Type: kind, Page: 1}); err != nil || total != 5 || len(list) != 0 {
+		t.Error("second page", list, total, err)
 	}
 	if ok, err := st.MTSCartAdd(ctx, buyer, sale); !ok || err != nil {
 		t.Error("cart", ok, err)
@@ -301,31 +315,7 @@ func TestMTSStoreInDatabase(t *testing.T) {
 	if ok, err := st.MTSCartAdd(ctx, buyer, sale); ok || err != nil {
 		t.Error("twice in the cart", ok, err)
 	}
-	myPage := func(who int32, mode int) (ids []int32) {
-		t.Helper()
-		list, total, err := st.MTSList(ctx, mtsTabMyPage, 0, 0, "", who, mode)
-		if err != nil || total != len(list) {
-			t.Fatal(total, list, err)
-		}
-		for _, m := range list {
-			ids = append(ids, m.ID)
-		}
-		return ids
-	}
-	for _, c := range []struct {
-		who  int32
-		mode int
-		want []int32
-	}{
-		{buyer, 0, []int32{sale}},
-		{buyer, 1, []int32{wanted, sold}},
-		{seller, 2, []int32{other, offer}},
-		{seller, 3, []int32{unsold, sold, sale}},
-	} {
-		if got := myPage(c.who, c.mode); !reflect.DeepEqual(got, c.want) {
-			t.Error("my page", c.mode, got, c.want)
-		}
-	}
+	find(mtsQuery{CartOf: buyer}, sale)
 	for _, remove := range []func() error{
 		func() error { return st.MTSCartRemove(ctx, buyer, sale) },
 		func() error { _, err := st.MTSCartAdd(ctx, buyer, sale); return err },
@@ -335,64 +325,26 @@ func TestMTSStoreInDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got := myPage(buyer, 0); len(got) != 0 {
-		t.Error("still in the cart", got)
-	}
-	if err := st.MTSReturnOtherOffers(ctx, wanted, offer); err != nil {
-		t.Fatal(err)
-	}
-	if list, err := st.MTSTransferInv(ctx, seller); err != nil || len(list) != 1 || list[0].ID != other {
-		t.Error("returned offer", list, err)
-	}
+	find(mtsQuery{CartOf: buyer})
 
-	// Time runs out. MTSSettle is global, so the listings of this test end long before now.
-	if err := st.MTSSettle(ctx, now); err != nil {
-		t.Fatal(err)
-	}
-	if m := get(sale); m.Transfer != 1 || m.Seller != seller {
-		t.Error("the unsold item does not return", m)
-	}
-	if m := get(sold); m.Transfer != 1 || m.Seller != buyer {
-		t.Error("the winner does not get the item", m)
-	}
-	if m := get(unsold); m.Transfer != 1 || m.Seller != seller {
-		t.Error("the auction without bids does not return", m)
-	}
-	if m := get(wanted); m != nil {
-		t.Error("the request is still there", m)
-	}
-	if m := get(offer); m.Transfer != 1 || m.Wanted != 0 {
-		t.Error("the offer does not return", m)
-	}
-	if info, err := st.AccountEconomy(ctx, sellerAcc); err != nil || info.NXPrepaid != mtsAfterFee(1000) {
-		t.Error("the seller was paid", info.NXPrepaid, err)
-	}
-	if info, err := st.AccountEconomy(ctx, buyerAcc); err != nil || info.NXPrepaid != 800 {
-		t.Error("the held NX does not return", info.NXPrepaid, err)
-	}
-	if listings, nx, ok, err := st.MTSPopNotice(ctx, buyer); listings != 1 || nx != 800 || !ok || err != nil {
-		t.Error("notice", listings, nx, ok, err)
-	}
-	if _, _, ok, err := st.MTSPopNotice(ctx, buyer); ok || err != nil {
-		t.Error("told again", ok, err)
-	}
-	history := func(who int32) map[int32]int {
-		t.Helper()
-		rows, err := st.MTSListHistory(ctx, who)
-		if err != nil {
+	for range 2 {
+		if err := st.MTSAddNotice(ctx, buyer, 400); err != nil {
 			t.Fatal(err)
 		}
-		n := map[int32]int{}
-		for _, h := range rows {
-			n[h.Status]++
+	}
+	if listings, nx, err := st.MTSPopNotice(ctx, buyer); listings != 2 || nx != 800 || err != nil {
+		t.Error("notice", listings, nx, err)
+	}
+	if listings, _, err := st.MTSPopNotice(ctx, buyer); listings != 0 || err != nil {
+		t.Error("told again", listings, err)
+	}
+	for _, h := range []mtsHistoryRow{{CharID: seller, ItemID: 2000000, Quantity: 4, Price: 9, Fee: 1, Status: mtsHistSold, Time: now}, {CharID: seller, ItemID: 2000001, Time: now}} {
+		if err := st.MTSInsertHistory(ctx, h); err != nil {
+			t.Fatal(err)
 		}
-		return n
 	}
-	if got := history(seller); !reflect.DeepEqual(got, map[int32]int{mtsHistExpired: 2, mtsHistSold: 1}) {
-		t.Error("seller's history", got)
-	}
-	if got := history(buyer); !reflect.DeepEqual(got, map[int32]int{mtsHistExpired: 1, mtsHistBought: 1}) {
-		t.Error("buyer's history", got)
+	if rows, err := st.MTSListHistory(ctx, seller); err != nil || len(rows) != 2 || rows[0].ItemID != 2000001 || rows[1].Fee != 1 || rows[1].Quantity != 4 {
+		t.Error("history", rows, err)
 	}
 
 	m := get(sale)
@@ -441,21 +393,16 @@ func TestEconomyStoreReportsFailure(t *testing.T) {
 		func() error { return st.SetMerchantMesos(ctx, -1, 0) },
 		func() error { return st.SetHasMerchant(ctx, -1, true) },
 		func() error { return st.ClearMerchantStorage(ctx, -1) },
-		func() error { return st.MTSSettle(ctx, 1) },
-		func() error { _, _, _, err := st.MTSPopNotice(ctx, -1); return err },
-		func() error { _, err := st.MTSCountActive(ctx, -1); return err },
+		func() error { _, _, err := st.MTSPopNotice(ctx, -1); return err },
+		func() error { return st.MTSAddNotice(ctx, -1, 1) },
 		func() error { _, err := st.MTSInsert(ctx, &mtsItem{Item: item}); return err },
 		func() error { _, err := st.MTSGet(ctx, -1); return err },
 		func() error { return st.MTSUpdate(ctx, &mtsItem{}) },
 		func() error { return st.MTSDelete(ctx, -1) },
-		func() error { _, _, err := st.MTSList(ctx, mtsTabForSale, 0, 0, "", -1, 0); return err },
-		func() error { _, err := st.MTSNotYetSold(ctx, -1); return err },
-		func() error { _, err := st.MTSTransferInv(ctx, -1); return err },
+		func() error { _, _, err := st.MTSFind(ctx, mtsQuery{Seller: -1}); return err },
 		func() error { _, err := st.MTSCartAdd(ctx, -1, -1); return err },
 		func() error { return st.MTSCartRemove(ctx, -1, -1) },
 		func() error { return st.MTSCartClearItem(ctx, -1) },
-		func() error { _, err := st.MTSWantedOffers(ctx, -1); return err },
-		func() error { return st.MTSReturnOtherOffers(ctx, -1, -1) },
 		func() error { return st.MTSInsertHistory(ctx, mtsHistoryRow{}) },
 		func() error { _, err := st.MTSListHistory(ctx, -1); return err },
 	} {
