@@ -109,3 +109,102 @@ func TestSummonMagic(t *testing.T) {
 		}
 	})
 }
+
+// The coconut event ends by itself: the winning team sees so and goes to the winners' map,
+// the other leaves. Coconut.java.
+func TestCoconutEnds(t *testing.T) {
+	t.Parallel()
+	later := &alarms{}
+	d := &duo{store: storeOn(1, nil)}
+	d.testServer = startServer(t, d.store,
+		mobMaps{1: newMobMap(1), eventWinnerMap: newMobMap(eventWinnerMap), eventExitMap: newMobMap(eventExitMap)},
+		fakeData{}, func(s *Server) { s.after = later.after })
+	d.evan, _ = d.enter(t, 20, 200)
+	d.spouse, _ = d.enter(t, 21, 210)
+	d.change(t, 210, func(p *Player) { p.misc2.team = 1 })
+	key := read(t, d.testServer, 200, (*Player).field)
+	d.startCoconut(key)
+	said(d.evan)
+	said(d.spouse)
+
+	if n := later.ring(coconutTime); n != 1 {
+		t.Fatalf("%d clocks", n)
+	}
+	expectHexes(t, "a draw", d.evan, wire(clockShown(120)))
+	hub := misc2Of(d.Server)
+	hub.mu.Lock()
+	hub.coconuts[key].story = 1
+	hub.mu.Unlock()
+	said(d.spouse)
+	if n := later.ring(coconutBonusTime); n != 1 {
+		t.Fatalf("%d bonus clocks", n)
+	}
+	effects := func(effect, sound string) []string {
+		return []string{
+			wire(carnivalEffect(carnivalEffectScreen, effect)), wire(carnivalEffect(carnivalEffectSound, sound)),
+		}
+	}
+	expectHexes(t, "lost", d.evan, effects("event/coconut/lose", "Coconut/Failed")...)
+	expectHexes(t, "won", d.spouse, effects("event/coconut/victory", "Coconut/Victory")...)
+	if n := later.ring(coconutWarpAfter); n != 1 {
+		t.Fatalf("%d warps", n)
+	}
+	said(d.evan)
+	said(d.spouse)
+	if a, b := d.mapOf(t, 200), d.mapOf(t, 210); a != eventExitMap || b != eventWinnerMap {
+		t.Errorf("on %d and %d", a, b)
+	}
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if hub.coconuts[key] != nil {
+		t.Error("the event stays")
+	}
+}
+
+// A team starts its snowball, which alone has the clock. At its end that team is told the
+// result and leaves; to the winners' map unless it is a draw. Snowball.java.
+func TestSnowballEnds(t *testing.T) {
+	t.Parallel()
+	later := &alarms{}
+	d := &duo{store: storeOn(1, nil)}
+	d.testServer = startServer(t, d.store,
+		mobMaps{1: newMobMap(1), eventWinnerMap: newMobMap(eventWinnerMap), eventExitMap: newMobMap(eventExitMap)},
+		fakeData{}, func(s *Server) { s.after = later.after })
+	d.evan, _ = d.enter(t, 20, 200)
+	d.spouse, _ = d.enter(t, 21, 210)
+	d.change(t, 210, func(p *Player) { p.misc2.team = 1 })
+	key := read(t, d.testServer, 200, (*Player).field)
+	hub := misc2Of(d.Server)
+	said(d.evan)
+	said(d.spouse)
+	d.startSnowball(key, 1)
+	hub.mu.Lock()
+	e := hub.snowballs[key]
+	start := e.roll(1)
+	hub.mu.Unlock()
+	expectHexes(t, "its team", d.spouse, wire(start), wire(clockShown(600)))
+	expectHexes(t, "the other", d.evan)
+	d.startSnowball(key, 1)
+	expectHexes(t, "already on", d.spouse)
+
+	hub.mu.Lock()
+	e.balls[0].position = 5
+	want := (&snowballEvent{balls: [2]snowball{e.balls[0], e.balls[0]}}).roll(4)
+	hub.mu.Unlock()
+	if n := later.ring(snowballTime); n != 1 {
+		t.Fatalf("%d clocks", n)
+	}
+	expectHexes(t, "behind", d.spouse, wire(want))
+	if n := later.ring(snowballWarpTime); n != 1 {
+		t.Fatalf("%d warps", n)
+	}
+	said(d.spouse)
+	if a, b := d.mapOf(t, 200), d.mapOf(t, 210); a != 1 || b != eventWinnerMap {
+		t.Errorf("on %d and %d", a, b)
+	}
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if e.balls[1].there || !e.balls[0].there {
+		t.Error("the wrong snowball went", e.balls)
+	}
+}

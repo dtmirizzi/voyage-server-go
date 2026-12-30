@@ -502,7 +502,7 @@ func TestCoconutAndSnowball(t *testing.T) {
 	p := misc2Duo(t, nil)
 	key := fieldKey{0, 1, 1, 0}
 	p.startCoconut(key)
-	p.startSnowball(key)
+	p.startSnowball(key, 0)
 	p.evan.receiveAll(quietPeriod)
 	p.spouse.receiveAll(quietPeriod)
 	hit := pkt(opcodes.Send_COCONUT_HIT, "0300", "e803", "01")

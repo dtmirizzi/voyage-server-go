@@ -861,7 +861,7 @@ func (c *cmdCall) startMapEvent() {
 	const coconutHarvest, snowballMap = 109080000, 109060000
 	key, hub := c.p.field(), misc2Of(c.srv)
 	hub.mu.Lock()
-	coconuts, snowballs := hub.coconuts[key] != nil, hub.snowballs[key] != nil
+	coconuts := hub.coconuts[key] != nil
 	hub.mu.Unlock()
 	switch {
 	case key.mapID == coconutHarvest && !coconuts:
@@ -872,8 +872,8 @@ func (c *cmdCall) startMapEvent() {
 		c.s.startOla()
 	case key.mapID == eventOxQuiz:
 		c.srv.startOxQuiz(key)
-	case key.mapID == snowballMap && !snowballs:
-		c.srv.startSnowball(key)
+	case key.mapID == snowballMap:
+		c.srv.startSnowball(key, c.p.misc2.team)
 	}
 }
 

@@ -158,7 +158,7 @@ func (s *session) handleFieldDamageMob(p *packet.Reader) {
 }
 
 // The coconut event: two teams knock coconuts off a tree.
-// Port of server/events/gm/Coconut.java and Coconuts.java, without the clock and the end.
+// Port of server/events/gm/Coconut.java and Coconuts.java. host_gmevent_games.go ends it.
 
 const coconutCount = 506
 
@@ -182,8 +182,7 @@ func coconutHit(id, delay, kind int) *packet.Writer {
 	return w
 }
 
-// startCoconut begins the event on a map. Only game masters' commands start it in Java, and
-// there is none here yet.
+// startCoconut begins the event on a map. Port of Coconut.java startEvent.
 func (srv *Server) startCoconut(key fieldKey) {
 	e := &coconutEvent{bombings: 80, fallings: 401, stoppedLeft: 20}
 	for i := range e.nuts {
@@ -193,7 +192,10 @@ func (srv *Server) startCoconut(key fieldKey) {
 	hub.mu.Lock()
 	hub.coconuts[key] = e
 	hub.mu.Unlock()
+	srv.setEventStarted(key, true)
 	srv.sendField(key, coconutHit(-1, 5000, 0))
+	srv.sendField(key, clockShown(int32(coconutTime/time.Second)))
+	srv.after(coconutTime, func() { srv.endCoconut(key, e, false) })
 }
 
 // Port of net/server/channel/handlers/CoconutHandler.java. chance says how likely a random
@@ -252,15 +254,19 @@ func (s *session) handleCoconut(p *packet.Reader) {
 }
 
 // The snowball event: each team rolls its snowball, and can stall the other's snowman.
-// Port of server/events/gm/Snowball.java, without the clock and the end.
+// Port of server/events/gm/Snowball.java. host_gmevent_games.go starts and ends it.
 
 const snowmanHP = 1000
 
 type snowball struct {
+	there              bool // it has not been taken off the map
 	position, hits, hp int
 }
 
-type snowballEvent struct{ balls [2]snowball }
+type snowballEvent struct {
+	balls   [2]snowball
+	players []*member // those on the map when it was made
+}
 
 // rollSnowball is the port of tools/PacketCreator.java rollSnowBall, not for entering.
 func (e *snowballEvent) roll(state int) *packet.Writer {
@@ -275,32 +281,19 @@ func (e *snowballEvent) roll(state int) *packet.Writer {
 	return w
 }
 
-// startSnowball begins the event on a map. Like the coconut one, nothing does yet.
-func (srv *Server) startSnowball(key fieldKey) {
-	e := &snowballEvent{}
-	for i := range e.balls {
-		e.balls[i] = snowball{hits: 3, hp: snowmanHP}
-	}
-	hub := misc2Of(srv)
-	hub.mu.Lock()
-	hub.snowballs[key] = e
-	w := e.roll(1)
-	hub.mu.Unlock()
-	srv.sendField(key, w)
-}
-
 // Port of net/server/channel/handlers/SnowballHandler.java and Snowball.hit. what is 0 or 1
 // for a hit at a snowman, 2 or 3 at a snowball; its last bit is the team.
 func (s *session) handleSnowball(p *packet.Reader) {
 	me, hub, key := s.player, misc2Of(s.srv), s.player.field()
-	what, team := int(p.ReadSignedByte()), me.misc2.team&1
+	what, team := int(p.ReadSignedByte()), me.misc2.team
 	now := s.srv.now()
 	var send []*packet.Writer
 	func() {
 		hub.mu.Lock()
 		defer hub.mu.Unlock()
 		e := hub.snowballs[key]
-		if e == nil || what < 0 || what > 3 || what%2 != team {
+		if e == nil || team != 0 && team != 1 || what < 0 || what > 4 || what%2 != team ||
+			!e.balls[0].there || !e.balls[1].there {
 			return
 		}
 		ball, other := &e.balls[team], &e.balls[1-team]
@@ -312,9 +305,9 @@ func (s *session) handleSnowball(p *packet.Reader) {
 		switch {
 		case what < 2 && other.hp > 0:
 			damage = 10
-		case what >= 2 && s.random(100) < 3:
+		case (what == 2 || what == 3) && s.random(100) < 3:
 			damage = 45
-		case what >= 2:
+		case what == 2 || what == 3:
 			damage = 15
 		}
 		// Java counts every hit with damage below 2 against the three that move the ball,
@@ -331,10 +324,7 @@ func (s *session) handleSnowball(p *packet.Reader) {
 			ball.hits = 3
 			send = append(send, e.roll(0), e.roll(1))
 			if stage := slices.Index([]int{45, 290, 560}, ball.position); stage >= 0 {
-				m := packet.NewOpcodeWriter(opcodes.Send_SNOWBALL_MESSAGE)
-				m.WriteByteInt(1 - team)
-				m.WriteByteInt(stage + 1)
-				send = append(send, m)
+				s.srv.toTeam(e.players, 1-team, snowballStage(1-team, stage+1))
 			}
 		}
 		hit := packet.NewOpcodeWriter(opcodes.Send_HIT_SNOWBALL)
