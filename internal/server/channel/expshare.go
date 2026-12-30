@@ -26,8 +26,6 @@ const (
 	partyBonusExpRate = float32(1.0) // PARTY_BONUS_EXP_RATE
 
 	// FAMILY_REP_PER_KILL and FAMILY_REP_PER_BOSS_KILL.
-	familyRepPerKill     = 4
-	familyRepPerBossKill = 20
 
 	underleveledEvery = time.Minute
 )

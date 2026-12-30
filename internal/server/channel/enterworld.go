@@ -263,7 +263,8 @@ func (srv *Server) enterMap(p *Player) {
 	if isGodlyStatMap(p.Map.ID()) {
 		p.send(aranGodlyStats()) // 2505
 	}
-	srv.showMapClock(p) // 2522
+	srv.enterEventMap(p) // 2461, 2510
+	srv.showMapClock(p)  // 2522
 	srv.showBoat(p)
 }
 

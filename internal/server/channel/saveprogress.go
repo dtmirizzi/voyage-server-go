@@ -82,6 +82,9 @@ func (d *DB) SaveProgress(ctx context.Context, u characterUpdate) error {
 	if err := u.progress.save(ctx, tx, u.id); err != nil {
 		return fmt.Errorf("channel: save character %d: %w", u.id, err)
 	}
+	if err := writeFamilyRep(ctx, tx, u.family); err != nil {
+		return fmt.Errorf("channel: save character %d: %w", u.id, err)
+	}
 	if st := u.progress.storage; st != nil {
 		if err := st.Save(ctx, tx); err != nil {
 			return fmt.Errorf("channel: save character %d: %w", u.id, err)

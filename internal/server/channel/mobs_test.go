@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -269,11 +270,16 @@ func TestMobRespawn(t *testing.T) {
 	unknown := snail(0, 0)
 	unknown.ID = unknownMob
 	maps := mobMaps{1: newMobMap(1, once, snail(10, 0), snail(20, 30), unknown)}
+	var clock sync.Mutex
 	var now time.Time
 	store := storeOn(1, nil)
 	ts := startServer(t, store, maps, fakeData{}, func(srv *Server) {
 		now = testNow
-		srv.now = func() time.Time { return now } // changed when no session asks
+		srv.now = func() time.Time {
+			clock.Lock()
+			defer clock.Unlock()
+			return now
+		}
 		srv.timing.respawn = time.Hour
 	})
 	c, packets := ts.enter(t, 20, 200)
@@ -290,9 +296,9 @@ func TestMobRespawn(t *testing.T) {
 	}
 	// after returns what a respawn after d more brings.
 	after := func(d time.Duration) []string {
-		ts.mu.Lock()
+		clock.Lock()
 		now = now.Add(d)
-		ts.mu.Unlock()
+		clock.Unlock()
 		ts.updateFields(ts.ch)
 		got, _ := c.receiveAll(quietPeriod)
 		return mobPackets(got)

@@ -205,7 +205,6 @@ func portalOf(l *liveMap, p *gamemap.Portal) *script.MapPortal {
 	return &script.MapPortal{
 		ID: id, Name: p.Name,
 		Position: script.Point{X: int32(p.Pos.X), Y: int32(p.Pos.Y)},
-		// Java keeps this state and nothing reads it.
 		SetState: func(open bool) {
 			l.locked(func(_ *Server, f *field) { setIn(&f.portalStates, id, open) })
 		},
@@ -305,6 +304,8 @@ type mapState struct {
 	effect        *fieldEffect
 	portalStates  map[int32]bool
 	portalScripts map[int32]string
+	eventStarted  bool    // of a GM event, see MapleMap.java eventstarted
+	quiz          *oxQuiz // the Ox quiz that is on
 }
 
 // fieldEffect is server/maps/MapEffect.java.

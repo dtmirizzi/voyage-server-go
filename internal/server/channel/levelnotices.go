@@ -44,11 +44,7 @@ func (t *npcTalk) afterLevelUp() {
 	}
 	s.guildUpdate()
 
-	if senior := srv.giveFamilyRep(me.world, c.ID, c.Level, familyRepPerLevelUp); senior != 0 {
-		if m, _ := srv.findOnlineByID(me.world, senior); m != nil { // only to the direct senior
-			m.send(levelUpMessage(1, c.Level, c.Name))
-		}
-	}
+	s.familyLevelUp()
 }
 
 // levelUpMessage is the port of tools/PacketCreator.java levelUpMessage: 1 is for the

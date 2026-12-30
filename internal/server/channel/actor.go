@@ -36,6 +36,7 @@ const inboxSize = 1024
 type member struct {
 	// Set before the member is listed, and only read after that.
 	id, account    int32
+	since          time.Time // when it came into the world
 	name           string
 	world, channel int
 	session        *session // for send, close and post
@@ -95,6 +96,7 @@ func newMember(p *Player) *member {
 		world:   p.world,
 		channel: p.channel,
 		session: p.session,
+		since:   time.Now(),
 	}
 	m.gmLevel.Store(p.Char.GMLevel)
 	return m

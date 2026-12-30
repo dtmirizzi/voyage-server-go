@@ -86,6 +86,8 @@ type Player struct {
 	adminShop *adminVisit // the NPC shop of the customs folder it was last at, or nil
 
 	savedLocations map[string]savedLocation // by the name of its kind, see host_locations.go
+
+	fitness, ola *eventRun // the clocks of the GM events it takes part in
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.
