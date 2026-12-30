@@ -46,6 +46,8 @@ var (
 	buffDarkSight  = buffStat{value: 0x40000000000}
 	buffBooster    = buffStat{value: 0x80000000000}
 	buffSoulArrow  = buffStat{value: 0x1000000000000} // what a Mystic Door's buff shows
+	// what a thawing potion gives: 1 against the cold, 2 to breathe under water
+	buffMapProtection = buffStat{value: 0x2000000000000000}
 )
 
 type statup struct {
@@ -225,8 +227,14 @@ func (srv *Server) itemBuff(itemID int32) (time.Duration, []statup) {
 	if length <= 0 {
 		return 0, nil
 	}
-	return time.Duration(length) * time.Millisecond, // items have theirs in milliseconds
-		plainStats(func(name string) int32 { return int32(data.GetIntConvertPath(name, spec, 0)) })
+	stats := plainStats(func(name string) int32 { return int32(data.GetIntConvertPath(name, spec, 0)) })
+	// Port of the thaw of server/StatEffect.java loadFromData.
+	if thaw := data.GetIntConvertPath("thaw", spec, 0); thaw > 0 {
+		stats = append(stats, statup{buffMapProtection, 1})
+	} else if thaw < 0 {
+		stats = append(stats, statup{buffMapProtection, 2})
+	}
+	return time.Duration(length) * time.Millisecond, stats // items have theirs in milliseconds
 }
 
 // noCancelMouse reports whether a player can't end an item's buff itself.

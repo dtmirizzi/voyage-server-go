@@ -67,7 +67,6 @@ type Server struct {
 	store   Store
 	maps    Maps
 	data    GameData
-	groups  Groups
 	handoff *Handoff
 	log     *slog.Logger
 	timing  timing
@@ -96,6 +95,9 @@ type Server struct {
 	loot  lootTables
 	shops shopCache
 
+	tasks   scheduler
+	ranking rankingList
+
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
 
@@ -120,7 +122,6 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
-	srv.groups = socialGroups{srv}
 	srv.registerGMCommands()
 	if book := srv.book(); book != nil {
 		book.canName = srv.scriptCanName
@@ -152,6 +153,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	// the events end when the players have left
 	defer srv.startEvents(ch)()
 	defer srv.openHall(ch)()
+	defer srv.startTasks()()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	srv.loadPlayerNPCs()
@@ -169,7 +171,6 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer stopTimers()
 	sessions.Go(func() { srv.autosave(timers, ch) })
 	sessions.Go(func() { srv.respawnLoop(timers, ch) })
-	sessions.Go(func() { srv.remindNewYearCards(timers, channelKey{ch.WorldID(), ch.ID()}) })
 	for {
 		conn, err := ln.Accept()
 		if ctx.Err() != nil {

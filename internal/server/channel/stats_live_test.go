@@ -63,7 +63,7 @@ func TestSkillPointsAndRest(t *testing.T) {
 	d := newDuo(t, fakeData{}, ground, nil)
 	d.change(t, 200, func(p *Player) {
 		p.Char.Job, p.Char.Level = 2000, 10
-		p.Char.Skills.Change(20001000, character.Skill{Level: 2})
+		p.Char.Skills.Change(20001000, character.Skill{Level: 2, Expiration: -1})
 	})
 	// a beginner's three skills have six points of their own between them
 	raise := func(id int32) int8 {

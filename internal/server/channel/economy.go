@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
@@ -39,6 +40,8 @@ type economyHub struct {
 
 	catalogOnce sync.Once
 	catalog     *cashCatalog
+
+	merchantRun time.Time // when the merchants' schedule last ran; guarded by mu
 
 	store economyStore
 }

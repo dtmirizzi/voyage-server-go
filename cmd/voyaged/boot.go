@@ -129,10 +129,7 @@ func startupTasks(ctx context.Context, game *config.Config) error {
 		return err
 	}
 	defer func() { _ = db.Close() }()
-	return db.RunStartupTasks(ctx, channel.StartupOptions{
-		ClearOutdatedCoupon: game.Server.UseClearOutdatedCoupons,
-		WorldTransfers:      game.Server.AllowCashShopWorldTransfer,
-	}, slog.Default())
+	return db.Maintain(ctx, time.Now(), slog.Default(), &game.Server)
 }
 
 // loginConfig is the login server's part of the settings, with the environment's ports.

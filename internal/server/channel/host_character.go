@@ -332,22 +332,26 @@ func (d *DB) ForgetSkill(ctx context.Context, characterID, skillID int32) error 
 // Port of client/Character.java changeSkillLevel.
 func (t *npcTalk) ChangeSkill(id int32, skill script.Skill) {
 	t.changing()
-	c := t.p.Char
-	next := character.Skill{Level: skill.Level, MasterLevel: skill.MasterLevel, Expiration: skill.Expiration}
+	t.s.changeSkill(id, character.Skill{Level: skill.Level, MasterLevel: skill.MasterLevel, Expiration: skill.Expiration})
+}
+
+// changeSkill is ChangeSkill on the session's own goroutine, with no conversation.
+func (s *session) changeSkill(id int32, next character.Skill) {
+	c := s.player.Char
 	c.Skills.Change(id, next)
-	t.p.unsaved = true
+	s.player.unsaved = true
 	if next.Level > -1 {
 		if !character.IsHiddenSkill(id) {
-			t.s.send(updateSkill(id, next))
+			s.send(updateSkill(id, next))
 		}
 		return
 	}
-	t.s.send(updateSkill(id, character.Skill{Level: -1, MasterLevel: next.MasterLevel, Expiration: -1}))
-	if store, ok := t.s.srv.store.(skillForgetter); ok {
+	s.send(updateSkill(id, character.Skill{Level: -1, MasterLevel: next.MasterLevel, Expiration: -1}))
+	if store, ok := s.srv.store.(skillForgetter); ok {
 		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 		defer cancel()
 		if err := store.ForgetSkill(ctx, c.ID, id); err != nil {
-			t.s.log.Error("could not delete a skill", "skill", id, "err", err)
+			s.log.Error("could not delete a skill", "skill", id, "err", err)
 		}
 	}
 }

@@ -399,7 +399,7 @@ func TestScrolls(t *testing.T) {
 	b.holds(worn, "-7:1072001")
 
 	// Legendary Spirit works on what is not worn.
-	b.p.Char.Skills.Change(1003, character.Skill{Level: 1})
+	b.p.Char.Skills.Change(1003, character.Skill{Level: 1, Expiration: -1})
 	hat = b.put(character.InventoryEquip, 3, 1002001, 1)
 	scroll(scrollRequest(1, 3, 0), 99, left(1, 5), "drawn", effect("01000100"))
 	scroll(scrollRequest(4, 3, 0), 99, effect("00000000"))

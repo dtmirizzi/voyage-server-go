@@ -142,7 +142,7 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 	}
 	defer closeCoordinator()
 	boot.coordinator = coord
-	if runLogin && runChannel {
+	if runChannel {
 		if err := startupTasks(ctx, game); err != nil {
 			return err
 		}

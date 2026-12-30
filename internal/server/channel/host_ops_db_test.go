@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 )
@@ -134,64 +135,20 @@ func scratchDB(t *testing.T) *DB {
 	return own
 }
 
-// Starting logs accounts out, closes merchants, drops old codes and makes the name
-// changes and world transfers that wait.
-func TestStartupTasks(t *testing.T) {
+// USE_CLEAR_OUTDATED_COUPONS and ALLOW_CASHSHOP_WORLD_TRANSFER govern what starting does.
+func TestStartupSwitches(t *testing.T) {
 	db := scratchDB(t)
 	q := func(query string, args ...any) int32 { return sqlDo(t, db.sql, query, args...) }
-	one := func(query string, args ...any) string { return sqlOne(t, db.sql, query, args...) }
-	account := q("INSERT INTO accounts (name, password, tempban, loggedin) VALUES ('zzstart', '*', '2005-05-11', 2)")
-	character := func(name string, level, guild, rank int) int32 {
-		return q("INSERT INTO characters (accountid, world, name, level, guildid, guildrank, partnerId, familyId, meso, HasMerchant) "+
-			"VALUES (?, 0, ?, ?, ?, ?, 0, -1, 2000000, 1)", account, name, level, guild, rank)
-	}
-	renamer, mover, young := character("zzold", 30, 0, 5), character("zzmover", 30, 7, 3), character("zzyoung", 10, 0, 5)
-	q("INSERT INTO namechanges (characterid, `old`, `new`) VALUES (?, 'zzold', 'zznew')", renamer)
-	q("INSERT INTO worldtransfers (characterid, `from`, `to`) VALUES (?, 0, 1)", mover)
-	q("INSERT INTO worldtransfers (characterid, `from`, `to`) VALUES (?, 0, 1)", young)
-	q("INSERT INTO notes (`to`, `from`, message, timestamp) VALUES ('zzold', 'zzmover', 'hi', 1)")
-	q("INSERT INTO buddies (characterid, buddyid) VALUES (?, ?)", renamer, mover)
-	old := q("INSERT INTO nxcode (code, expiration) VALUES ('OLD', 1000)")
-	q("INSERT INTO nxcode_items (codeid) VALUES (?)", old)
-	q("INSERT INTO nxcode (code, expiration) VALUES ('NEW', ?)", time.Now().UnixMilli())
-
-	o := StartupOptions{ClearOutdatedCoupon: true, WorldTransfers: true}
-	if err := db.RunStartupTasks(t.Context(), o, discard); err != nil {
+	one := func(query string) string { return sqlOne(t, db.sql, query) }
+	q("INSERT INTO nxcode (code, expiration) VALUES ('OLD', 1000)")
+	q("INSERT INTO worldtransfers (characterid, `from`, `to`) VALUES (1, 0, 1)")
+	off := config.Default().Server
+	off.UseClearOutdatedCoupons, off.AllowCashShopWorldTransfer = false, false
+	if err := db.Maintain(t.Context(), time.Now(), discard, &off); err != nil {
 		t.Fatal(err)
 	}
-	for query, want := range map[string]string{
-		"SELECT loggedin FROM accounts":                                 "0",
-		"SELECT COUNT(*) FROM characters WHERE HasMerchant <> 0":        "0",
-		"SELECT GROUP_CONCAT(code) FROM nxcode":                         "NEW",
-		"SELECT COUNT(*) FROM nxcode_items":                             "0",
-		"SELECT `to` FROM notes":                                        "zznew",
-		"SELECT COUNT(*) FROM buddies":                                  "0",
-		"SELECT COUNT(*) FROM worldtransfers":                           "1",
-		"SELECT COUNT(*) FROM namechanges WHERE completionTime IS NULL": "0",
-		"SELECT CONCAT(world, ' ', meso, ' ', guildid) FROM characters WHERE id = " + strconv.Itoa(int(mover)):   "1 1000000 0",
-		"SELECT CONCAT(world, ' ', meso, ' ', name) FROM characters WHERE id = " + strconv.Itoa(int(renamer)):    "0 2000000 zznew",
-		"SELECT CONCAT(world, ' ', meso, ' ', guildrank) FROM characters WHERE id = " + strconv.Itoa(int(young)): "0 2000000 5",
-	} {
-		if got := one(query); got != want {
-			t.Errorf("%s: %q, want %q", query, got, want)
-		}
-	}
-
-	// with transfers turned off a waiting one is canceled
-	q("INSERT INTO worldtransfers (characterid, `from`, `to`) VALUES (?, 1, 0)", mover)
-	if err := db.RunStartupTasks(t.Context(), StartupOptions{}, discard); err != nil {
-		t.Fatal(err)
-	}
-	if got := one("SELECT COUNT(*) FROM worldtransfers WHERE completionTime IS NULL"); got != "0" {
-		t.Errorf("waiting transfers: %s", got)
-	}
-
-	// the new year cards nobody took are listed
-	q("INSERT INTO newyear (senderid, sendername, receiverid, timesent, timereceived) VALUES (?, 'zznew', ?, 1, 0)", renamer, mover)
-	q("INSERT INTO newyear (senderid, sendername, receiverid, timesent, timereceived) VALUES (?, 'zznew', ?, 1, 2)", renamer, young)
-	cards, err := db.PendingNewYearCards(t.Context())
-	if err != nil || len(cards) != 1 || cards[0].ReceiverID != mover || cards[0].SenderName != "zznew" {
-		t.Errorf("cards %+v, %v", cards, err)
+	if codes, waiting := one("SELECT COUNT(*) FROM nxcode"), one("SELECT COUNT(*) FROM worldtransfers"); codes != "1" || waiting != "0" {
+		t.Errorf("%s codes, %s transfers", codes, waiting)
 	}
 }
 

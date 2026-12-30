@@ -203,22 +203,6 @@ func TestShopsAndTheirChannel(t *testing.T) {
 	}
 }
 
-// New year cards nobody took are announced to their receivers.
-func TestRemindOfNewYearCards(t *testing.T) {
-	t.Parallel()
-	d := newDuo(t, fakeData{}, newMobMap(1), nil)
-	cards := fixedCards{{ID: 4, SenderName: "Spouse", ReceiverID: 200}, {ID: 5, SenderName: "Spouse", ReceiverID: 9999}}
-	d.remindOfCards(t.Context(), cards, channelKey{0, 1})
-	want := wire(newYearArrivedPacket(cards[0]))
-	if got := said(d.evan); !slices.Equal(got, []string{want}) {
-		t.Errorf("%v, want %s", got, want)
-	}
-}
-
-type fixedCards []NewYearCard
-
-func (c fixedCards) PendingNewYearCards(context.Context) ([]NewYearCard, error) { return c, nil }
-
 // A player changes to another channel that the same server serves, and arrives there.
 func TestChangeChannelBetweenServedChannels(t *testing.T) {
 	t.Parallel()

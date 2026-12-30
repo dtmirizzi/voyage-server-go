@@ -7,9 +7,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
-	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
 // Guilds, alliances and families as they are kept between restarts, and what a player
@@ -53,7 +50,7 @@ type rankRecord struct {
 func (d *DB) LoadSocial(ctx context.Context) (socialData, error) {
 	var out socialData
 	// FamilyDailyResetTask.java, which the Java server also runs when a world starts.
-	if err := d.resetFamilyDay(ctx, time.Now()); err != nil {
+	if err := resetFamilyUse(ctx, d.sql, time.Now()); err != nil {
 		return out, err
 	}
 	guilds := make(map[int32]*socialGuild)
@@ -194,18 +191,6 @@ func (d *DB) loadFamilies(ctx context.Context) ([]*socialFamily, error) {
 		return nil
 	})
 	return list, err
-}
-
-// resetFamilyDay is net/server/task/FamilyDailyResetTask.java resetEntitlementUsage.
-func (d *DB) resetFamilyDay(ctx context.Context, now time.Time) error {
-	now = now.Add(time.Minute) // as Java, to be sure of the new day at midnight
-	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).UnixMilli()
-	if _, err := d.sql.ExecContext(ctx,
-		"UPDATE family_character SET todaysrep = 0, reptosenior = 0 WHERE lastresettime <= ?", day); err != nil {
-		return err
-	}
-	_, err := d.sql.ExecContext(ctx, "DELETE FROM family_entitlement WHERE timestamp <= ?", day)
-	return err
 }
 
 // SaveFamilyEntries implements socialRecords.
@@ -413,142 +398,4 @@ func (srv *Server) saveRanks(guilds ...int32) {
 			srv.log.Error("could not save guild ranks", "err", err)
 		}
 	}
-}
-
-// socialGroups tells a player entering the world about its family and guild. Its methods
-// are called with srv.mu held, by the player's session.
-type socialGroups struct{ srv *Server }
-
-// FamilyInfo implements Groups.
-func (s socialGroups) FamilyInfo(p *Player) *packet.Writer {
-	hub := s.srv.social()
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	e := hub.familyByChar[p.Char.ID]
-	if e == nil || hub.families[e.familyID] == nil {
-		// only of a family that is held: one that could not be read must not be erased
-		if hub.families[p.Char.FamilyID] != nil {
-			p.Char.FamilyID = -1
-		}
-		return nil
-	}
-	f := hub.families[e.familyID]
-	p.Char.FamilyID = f.id
-	e.name, e.level, e.job = p.Char.Name, p.Char.Level, int16(p.Char.Job)
-	// PlayerLoggedinHandler.java: the senior, and the senior's, hear of the login.
-	senior := f.entries[e.seniorID]
-	for n := 0; n < 2 && senior != nil; n++ {
-		if m := s.srv.player(p.world, senior.charID); m != nil {
-			m.send(familyLoginNotice(p.Char.Name, true))
-		}
-		senior = f.entries[senior.seniorID]
-	}
-	return familyInfoPacket(f, e)
-}
-
-// GuildInfo implements Groups. It also marks the member online and tells the guild and,
-// as for one who was not just changing channel, the alliance.
-func (s socialGroups) GuildInfo(p *Player) []*packet.Writer {
-	hub := s.srv.social()
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	c := p.Char
-	g := hub.guilds[hub.guildByChar[c.ID]]
-	var m *guildMember
-	if g != nil {
-		m = g.memberByID(c.ID)
-	}
-	if m == nil {
-		// Nothing is erased: expulsions and disbands are written to the database as they
-		// happen, and a server sharing it may have added members since the guilds were read.
-		return nil
-	}
-	c.GuildID, c.GuildRank, c.AllianceRank = g.id, int32(m.guildRank), int32(m.allianceRank)
-	// Guild.java setOnline: one who was online, changing channel, is not announced again.
-	newcomer := !m.online
-	m.online, m.name, m.level, m.job = true, c.Name, c.Level, int32(c.Job)
-	if newcomer {
-		s.sendOthers(g, p, guildMemberOnline(g.id, c.ID, true))
-	}
-	out := []*packet.Writer{showGuildInfoPacket(g)}
-	a := hub.alliances[g.allianceID]
-	if a == nil {
-		return out
-	}
-	asnap, gsnaps, _ := hub.allianceSnapshotLocked(a)
-	out = append(out, updateAllianceInfoPacket(asnap, gsnaps), allianceNoticePacket(a.id, a.notice))
-	if newcomer {
-		for _, gid := range a.guilds {
-			if other := hub.guilds[gid]; other != nil {
-				s.sendOthers(other, p, allianceMemberOnline(a.id, g.id, c.ID, true))
-			}
-		}
-	}
-	return out
-}
-
-// sendOthers sends to the members of a guild who are in the world, but not to p.
-func (s socialGroups) sendOthers(g *socialGuild, p *Player, w *packet.Writer) {
-	for _, m := range g.members {
-		if m.id == p.Char.ID {
-			continue
-		}
-		if o := s.srv.player(p.world, m.id); o != nil {
-			o.send(w)
-		}
-	}
-}
-
-// PartyOnline implements Groups. Parties are not kept between restarts, as in Java, and
-// their members are not told of logins here.
-func (s socialGroups) PartyOnline(p *Player, online bool) {
-	if online {
-		return
-	}
-	hub := s.srv.social()
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	if g := hub.guilds[hub.guildByChar[p.Char.ID]]; g != nil {
-		if m := g.memberByID(p.Char.ID); m != nil {
-			// Guild.java setOnline, at logout.
-			m.online, m.level, m.job = false, p.Char.Level, int32(p.Char.Job)
-			s.sendOthers(g, p, guildMemberOnline(g.id, m.id, false))
-			if a := hub.alliances[g.allianceID]; a != nil {
-				for _, gid := range a.guilds {
-					if other := hub.guilds[gid]; other != nil {
-						s.sendOthers(other, p, allianceMemberOnline(a.id, g.id, m.id, false))
-					}
-				}
-			}
-		}
-	}
-}
-
-// Port of net/server/guild/GuildPackets.java guildMemberOnline.
-func guildMemberOnline(guild, char int32, online bool) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_GUILD_OPERATION)
-	w.WriteByteInt(0x3d)
-	w.WriteInt(guild)
-	w.WriteInt(char)
-	w.WriteBool(online)
-	return w
-}
-
-// Port of net/server/guild/GuildPackets.java allianceMemberOnline.
-func allianceMemberOnline(alliance, guild, char int32, online bool) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_ALLIANCE_OPERATION)
-	w.WriteByteInt(0x0E)
-	w.WriteInt(alliance)
-	w.WriteInt(guild)
-	w.WriteInt(char)
-	w.WriteBool(online)
-	return w
-}
-
-// Port of tools/PacketCreator.java sendFamilyLoginNotice.
-func familyLoginNotice(name string, loggedIn bool) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_FAMILY_NOTIFY_LOGIN_OR_LOGOUT)
-	w.WriteBool(loggedIn)
-	w.WriteMapleString(name)
-	return w
 }

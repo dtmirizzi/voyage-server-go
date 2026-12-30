@@ -33,7 +33,7 @@ func crafting(t *testing.T, recipes map[int32]makerRecipe) *duo {
 			}
 		}
 		p.Char.Level, p.Char.Meso = 100, 1_000_000
-		p.Char.Skills.Change(20001007, character.Skill{Level: 2})
+		p.Char.Skills.Change(20001007, character.Skill{Level: 2, Expiration: -1})
 		etc := p.Char.Inventory(character.InventoryEtc)
 		for i, id := range []int32{4000000, 4250000, 4250200, 4130000} {
 			etc.AddItemFromDB(item(id, int16(i+1), 20))
