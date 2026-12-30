@@ -89,6 +89,7 @@ func TestPiHandleMerchantTakeBackSoldOut(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	owner.receiveAll(60 * time.Millisecond)
 
@@ -186,6 +187,7 @@ func TestHiredMerchantRequestWithActiveMerchant(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	owner.receiveAll(60 * time.Millisecond)
 
@@ -283,6 +285,7 @@ func TestMerchantBuyExceedsBundles(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	vPkts, _ := visitor.receiveAll(80 * time.Millisecond)
 	spawnPkt := findPacket(vPkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -373,6 +376,7 @@ func TestHiredMerchantVisitBlacklisted(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	vPkts, _ := visitor.receiveAll(80 * time.Millisecond)
 	spawnPkt := findPacket(vPkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -465,6 +469,7 @@ func TestHiredMerchantAdvancedOps(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	vPkts, _ := visitor.receiveAll(80 * time.Millisecond)
 	spawnPkt := findPacket(vPkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -503,18 +508,12 @@ func TestHiredMerchantAdvancedOps(t *testing.T) {
 		t.Fatalf("merchantMesos = %d, want 99200", mm)
 	}
 
-	// Organize (remove sold-out items)
+	// The owner comes to look after it, which closes it, then takes what it made
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	_ = w.WriteByte(piMerchantOrganize) // 0x28
+	_ = w.WriteByte(piVisit)
+	w.WriteInt(hmObjID)
 	owner.send(w)
-	owner.receiveAll(60 * time.Millisecond)
-
-	// Take back remaining item (index 0)
-	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	_ = w.WriteByte(piTakeItemBack) // 0x26
-	w.WriteShort(0)
-	owner.send(w)
-	owner.receiveAll(60 * time.Millisecond)
+	owner.receiveAll(80 * time.Millisecond)
 
 	// Take mesos
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
@@ -556,7 +555,7 @@ func TestHiredMerchantAdvancedOps(t *testing.T) {
 	hm := hub.merchantByChar[851]
 	var blacklisted bool
 	if hm != nil {
-		_, blacklisted = hm.blacklist["hmadvvisitor"]
+		_, blacklisted = hm.blacklist["HMAdvVisitor"]
 	}
 	hub.mu.Unlock()
 	if !blacklisted {
@@ -573,19 +572,24 @@ func TestHiredMerchantAdvancedOps(t *testing.T) {
 	hub.mu.Lock()
 	hm = hub.merchantByChar[851]
 	if hm != nil {
-		_, blacklisted = hm.blacklist["hmadvvisitor"]
+		_, blacklisted = hm.blacklist["HMAdvVisitor"]
 	}
 	hub.mu.Unlock()
 	if blacklisted {
 		t.Fatal("visitor was not removed from blacklist")
 	}
 
-	// Close merchant
+	// Organizing removes what is sold out, and a merchant with nothing left closes
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
-	_ = w.WriteByte(piCloseMerchant)
+	_ = w.WriteByte(piMerchantOrganize)
 	owner.send(w)
-	owner.receiveAll(60 * time.Millisecond)
+	owner.receiveAll(80 * time.Millisecond)
 	visitor.receiveAll(60 * time.Millisecond)
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	if hub.merchantByOwner[851] != nil {
+		t.Fatal("the empty merchant stays")
+	}
 }
 
 // =============================================================================
@@ -635,6 +639,7 @@ func TestHiredMerchantChatAndVisitorLeave(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	vPkts, _ := visitor.receiveAll(80 * time.Millisecond)
 	spawnPkt := findPacket(vPkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -660,14 +665,15 @@ func TestHiredMerchantChatAndVisitorLeave(t *testing.T) {
 	visitor.receiveAll(60 * time.Millisecond)
 	owner.receiveAll(60 * time.Millisecond)
 
-	// Owner chats -> visitor receives
+	// An owner whose merchant is open is not in it (PlayerInteractionHandler.java OPEN_CASH),
+	// so what they say goes nowhere.
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
 	_ = w.WriteByte(piChat)
 	w.WriteMapleString("Welcome!")
 	owner.send(w)
 	vPkts, _ = visitor.receiveAll(80 * time.Millisecond)
-	if findSubOp(vPkts, opcodes.Send_PLAYER_INTERACTION, piChat) == nil {
-		t.Fatal("visitor did not receive HM chat from owner")
+	if findSubOp(vPkts, opcodes.Send_PLAYER_INTERACTION, piChat) != nil {
+		t.Fatal("visitor got HM chat from an owner who is away")
 	}
 
 	// Visitor chats back -> owner doesn't receive when !inMaintenance (merchantRecipientsLocked
@@ -803,8 +809,19 @@ func TestHiredMerchantCloseWithRemainingItems(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	owner.receiveAll(60 * time.Millisecond)
+
+	hub := economyOf(ts.Server)
+	hub.mu.Lock()
+	hmObjID := hub.merchantByOwner[941].objID
+	hub.mu.Unlock()
+	w = request(opcodes.Recv_PLAYER_INTERACTION)
+	_ = w.WriteByte(piVisit)
+	w.WriteInt(hmObjID)
+	owner.send(w)
+	owner.receiveAll(80 * time.Millisecond)
 
 	// Close merchant - unsold items returned to owner
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
@@ -864,6 +881,7 @@ func TestHiredMerchantMaintenanceOff(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	oPkts, _ := owner.receiveAll(80 * time.Millisecond)
 	boxPkt := findPacket(oPkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -901,8 +919,8 @@ func TestHiredMerchantMaintenanceOff(t *testing.T) {
 	_ = w.WriteByte(piMaintenanceOff)
 	owner.send(w)
 	oPkts, _ = owner.receiveAll(80 * time.Millisecond)
-	if findSubOp(oPkts, opcodes.Send_PLAYER_INTERACTION, piRealCloseMerchant) == nil {
-		t.Fatal("expected piRealCloseMerchant (0x2A) after maintenance off")
+	if findPacket(oPkts, opcodes.Send_STAT_CHANGED) == nil {
+		t.Fatal("expected enableActions after maintenance off")
 	}
 	// Verify merchant is no longer in maintenance mode
 	hub := economyOf(ts.Server)

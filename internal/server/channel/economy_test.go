@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
@@ -34,6 +35,9 @@ func newEconPlayer(id, accID int32, name string, mapID int32, pos packet.Point) 
 		} {
 			c.Inventory(t).SetSlotLimit(24)
 		}
+		// an omok set and match cards, for those who open a room
+		c.Inventory(character.InventoryEtc).AddItemFromDB(character.NewItem(itemOmokBase, 23, 1))
+		c.Inventory(character.InventoryEtc).AddItemFromDB(character.NewItem(itemMatchCards, 24, 1))
 		return &Player{
 			Char:     c,
 			PetData:  map[int32]*Pet{},
@@ -41,6 +45,20 @@ func newEconPlayer(id, accID int32, name string, mapID int32, pos packet.Point) 
 			Position: pos,
 		}
 	}
+}
+
+// plainBook knows every item as a plain one, as the game data would an item without
+// restrictions.
+func plainBook(t *testing.T) *questBook {
+	t.Helper()
+	item, err := data.Parse([]byte(`{"info": {}}`), "item")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := emptyBook()
+	b.item = func(int32) *data.Node { return item }
+	b.text = func(string) *data.Node { return nil }
+	return b
 }
 
 func setupEconServer(t *testing.T, mapIDs ...int32) (*testServer, *fakeStore, *memEconomyStore) {
@@ -53,7 +71,7 @@ func setupEconServer(t *testing.T, mapIDs ...int32) (*testServer, *fakeStore, *m
 	for _, id := range mapIDs {
 		maps[id] = map[int32]packet.Point{0: {X: 0, Y: 0}}
 	}
-	ts := startServer(t, fs, maps, fakeData{}, nil)
+	ts := startServer(t, fs, maps, cashData{book: plainBook(t)}, nil)
 	hub := economyOf(ts.Server)
 	mem := hub.store.(*memEconomyStore)
 	return ts, fs, mem
@@ -514,6 +532,7 @@ func TestPlayerShopLifecycle(t *testing.T) {
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
 	_ = w.WriteByte(piBanPlayer)
 	_ = w.WriteByte(1)
+	w.WriteMapleString("ShopTroll")
 	owner.send(w)
 	troll.receiveAll(60 * time.Millisecond)
 	owner.receiveAll(60 * time.Millisecond)
@@ -524,9 +543,8 @@ func TestPlayerShopLifecycle(t *testing.T) {
 	w.WriteInt(shopObjID)
 	troll.send(w)
 	tPkts, _ := troll.receiveAll(80 * time.Millisecond)
-	errPkt := findSubOp(tPkts, opcodes.Send_PLAYER_INTERACTION, piRoom)
-	if len(errPkt) < 5 || errPkt[4] != 17 {
-		t.Fatalf("expected ban error 17, got %x", errPkt)
+	if findPacket(tPkts, opcodes.Send_SERVERMESSAGE) == nil || findSubOp(tPkts, opcodes.Send_PLAYER_INTERACTION, piRoom) != nil {
+		t.Fatalf("a banned visitor got %x", tPkts)
 	}
 
 	// Buyer visits and buys all 2 bundles (total 200,000 mesos -> tax 1,600 -> owner gets 198,400)
@@ -1022,6 +1040,7 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	pkts, _ := buyer.receiveAll(80 * time.Millisecond)
 	spawnPkt := findPacket(pkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -1057,15 +1076,20 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 		t.Fatalf("merchantMesos in store = %d, want 99200", mm)
 	}
 
-	// Owner closes merchant -> gets remaining 5 potions & 99,200 mesos back
+	// Owner comes back and closes the merchant -> the other 5 potions come back
+	w = request(opcodes.Recv_PLAYER_INTERACTION)
+	_ = w.WriteByte(piVisit)
+	w.WriteInt(hmObjID)
+	owner.send(w)
+	owner.receiveAll(80 * time.Millisecond)
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
 	_ = w.WriteByte(piCloseMerchant)
 	owner.send(w)
 	owner.receiveAll(80 * time.Millisecond)
 	buyer.receiveAll(80 * time.Millisecond)
 
-	if m := inspectPlayer(t, ts, 601, func(p *Player) int32 { return p.Char.Meso }); m != 50_000+99_200 {
-		t.Fatalf("owner meso after close = %d, want %d", m, 50_000+99_200)
+	if m := inspectPlayer(t, ts, 601, func(p *Player) int32 { return p.Char.Meso }); m != 50_000 {
+		t.Fatalf("owner meso after close = %d, want 50000: they are Fredrick's", m)
 	}
 
 	// 4. Fredrick storage check & retrieve

@@ -195,7 +195,7 @@ func TestChangeMapClosesShop(t *testing.T) {
 	ts.mu.Unlock()
 	hub := economyOf(ts.Server)
 	hub.mu.Lock()
-	shop := &playerShop{objID: 5, mapID: 910000001, ownerID: 321, ownerMember: m, open: true, banned: map[int32]bool{}}
+	shop := &playerShop{objID: 5, mapID: 910000001, ownerID: 321, ownerMember: m, open: true, banned: map[string]bool{}}
 	hub.playerShops[5], hub.playerShopByChar[321] = shop, shop
 	hub.mu.Unlock()
 	viewer, _ := lateEnter(t, ts, fs, 322, 910000001, nil)
@@ -236,7 +236,10 @@ func TestSpawnPlayerShowsMiniGame(t *testing.T) {
 		{true, true, head + "02" + "02" + "01"},
 	} {
 		hub.mu.Lock()
-		g.visitorMember, g.started = nil, c.started
+		g.visitorMember, g.progress = nil, 0
+		if c.started {
+			g.progress = 1
+		}
 		if c.visitor {
 			g.visitorMember = m
 		}

@@ -18,7 +18,7 @@ import (
 // Listings are mts_items rows. transfer = 1 puts a row in its seller's Transfer Inventory.
 // Buyers pay the price plus 500 NX and 7%. A bid takes the bidder's NX at once and gives it back
 // when they are outbid. A wanted request holds its price until one of the items offered to it is
-// bought, it is cancelled, or it runs out after 7 days.
+// bought, it is canceled, or it runs out after 7 days.
 
 // mtsLock is MTSHandler.LOCK: one request at a time, on every channel, so two buyers can't both
 // get an item.
@@ -682,7 +682,7 @@ func (c *mtsCall) sellToWanted(r *packet.Reader) error {
 		return err
 	}
 	if w == nil || w.Tab != mtsTabWanted || w.Transfer != 0 || w.Ends <= c.now {
-		c.result(0x20, 0x50) // cancelled or sold out
+		c.result(0x20, 0x50) // canceled or sold out
 		return nil
 	}
 	quantity := w.Item.Quantity

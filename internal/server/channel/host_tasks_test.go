@@ -345,7 +345,7 @@ func TestHiredMerchantExpires(t *testing.T) {
 			r.do(r.a, piCreate, int8(5), "gone fishing", int8(0), int16(2), int32(hirePermit))
 			hm := locked(r, func() *hiredMerchant { return r.hub.merchantByOwner[keeper] })
 			r.do(r.a, piPutItem, int8(4), int16(1), int16(5), int16(2), int32(1000))
-			r.do(r.a, piOpenCash, int8(0), int8(0))
+			r.do(r.a, piOpenCash, int8(0), int8(0), int32(20050511))
 			r.do(r.a, piMaintenanceOff)
 			r.do(r.b, piVisit, hm.objID)
 			if managing {

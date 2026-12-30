@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 )
 
@@ -83,10 +84,11 @@ func TestRemoteStore(t *testing.T) {
 
 	// No merchant.
 	wantIn(t, "no merchant", ask2(p, req(opcodes.Recv_REMOTE_STORE)),
-		pinkText("You don't have a Merchant open."))
+		wire(chat.ServerNotice(chat.NoticePopup, "You don't have a Merchant open.")))
 
 	// Own merchant: open it (was in maintenance, now opened).
 	p.change(t, 200, func(p *Player) {
+		p.Char.HasMerchant = true
 		hub.mu.Lock()
 		defer hub.mu.Unlock()
 		hm := &hiredMerchant{
@@ -100,6 +102,7 @@ func TestRemoteStore(t *testing.T) {
 
 	// Spouse opens their own merchant (open: false, inMaintenance: false -> gets opened).
 	p.change(t, 210, func(p *Player) {
+		p.Char.HasMerchant = true
 		hub.mu.Lock()
 		defer hub.mu.Unlock()
 		hm := &hiredMerchant{

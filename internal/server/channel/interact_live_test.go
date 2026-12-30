@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -139,14 +140,13 @@ func TestPersonalShop(t *testing.T) {
 		return r.do(r.a, piCreate, int8(4), "wares", int8(0), slot, permit)
 	}
 	shop := func() *playerShop { return locked(r, func() *playerShop { return r.hub.playerShopByChar[keeper] }) }
-	create(hirePermit, 2) // the other kind of permit
-	create(shopPermit, 2) // not where it is
+	create(shopPermit+1, 1) // one they do not have
 	if shop() != nil {
 		t.Fatal("opened without a permit")
 	}
 	create(shopPermit, 1)
 	id := shop().objID
-	r.says("not open yet", r.do(r.b, piVisit, id), miniRoomErrorPacket(1))
+	r.says("not open yet", r.do(r.b, piVisit, id), chat.ServerNotice(chat.NoticePopup, "This store is not yet open."))
 	r.do(r.a, piAddItem, int8(4), int16(1), int16(5), int16(2), int32(1000))
 	r.do(r.a, piAddItem, int8(4), int16(1), int16(500), int16(100), int32(1000)) // too many
 	r.do(r.a, piAddItem, int8(4), int16(9), int16(1), int16(1), int32(1000))     // empty slot
@@ -169,20 +169,19 @@ func TestPersonalShop(t *testing.T) {
 	if locked(r, func() *shopVisitor { return r.hub.playerShops[id].visitors[0] }) != nil {
 		t.Error("the visitor stays")
 	}
-	r.do(r.a, piRemoveItem, int16(5))
-	r.do(r.a, piRemoveItem, int16(0))
-	if r.etc(keeper) != 96 {
-		t.Errorf("taken back: %d", r.etc(keeper))
+	r.says("open", r.do(r.a, piRemoveItem, int16(0)), chat.ServerNotice(chat.NoticePopup, "You can't take it with the store open."))
+	if r.etc(keeper) != 90 {
+		t.Errorf("taken back from an open store: %d", r.etc(keeper))
 	}
 	// banning a visitor keeps them out
 	r.do(r.b, piVisit, id)
 	said(r.a)
-	r.do(r.a, piBanPlayer, int8(1))
+	r.do(r.a, piBanPlayer, int8(1), "Visitor")
 	said(r.b)
-	r.says("banned", r.do(r.b, piVisit, id), miniRoomErrorPacket(17))
+	r.says("banned", r.do(r.b, piVisit, id), chat.ServerNotice(chat.NoticePopup, "You have been banned from this store."))
 	r.do(r.a, piExit)
-	if shop() != nil {
-		t.Error("the shop stays")
+	if shop() != nil || r.etc(keeper) != 96 {
+		t.Errorf("the shop stays, or what was left in it: %d", r.etc(keeper))
 	}
 }
 
@@ -197,8 +196,8 @@ func TestHiredMerchant(t *testing.T) {
 	id := hm.objID
 	r.do(r.a, piPutItem, int8(4), int16(1), int16(5), int16(2), int32(1000))
 	r.do(r.a, piPutItem, int8(4), int16(9), int16(1), int16(1), int32(1000))
-	r.says("not open yet", r.do(r.b, piVisit, id), miniRoomErrorPacket(18))
-	r.do(r.a, piOpenCash, int8(0), int8(0))
+	r.says("not on the map yet", r.do(r.b, piVisit, id), miniRoomErrorPacket(1))
+	r.do(r.a, piOpenCash, int8(0), int8(0), int32(20050511))
 	if !locked(r, func() bool { return hm.open }) || r.etc(keeper) != 90 {
 		t.Fatalf("not opened; keeper has %d", r.etc(keeper))
 	}
@@ -213,20 +212,20 @@ func TestHiredMerchant(t *testing.T) {
 	// the owner comes back to look after it
 	r.do(r.a, piVisit, id)
 	r.do(r.a, piViewVisitors)
-	r.do(r.a, piAddToBlacklist, " VISITOR ")
+	r.do(r.a, piAddToBlacklist, "Visitor")
 	r.says("in maintenance", r.do(r.b, piVisit, id), miniRoomErrorPacket(18))
 	r.do(r.a, piViewBlacklist)
-	r.do(r.a, piExit)
+	r.do(r.a, piMaintenanceOff)
 	r.says("blacklisted", r.do(r.b, piVisit, id), miniRoomErrorPacket(17))
 	r.do(r.a, piVisit, id)
-	r.do(r.a, piRemoveFromBlacklist, "visitor")
-	r.do(r.a, piTakeItemBack, int16(3))
+	r.do(r.a, piRemoveFromBlacklist, "Visitor")
 	r.do(r.a, piMaintenanceOff)
 	said(r.b)
 	r.do(r.b, piVisit, id)
 	if locked(r, func() *shopVisitor { return hm.visitors[0] }) == nil {
 		t.Error("still kept out")
 	}
+	r.do(r.a, piVisit, id)
 	r.do(r.a, piCloseMerchant)
 	said(r.b)
 	if locked(r, func() int { return len(r.hub.hiredMerchants) }) != 0 || r.etc(keeper) != 100 {

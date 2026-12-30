@@ -73,7 +73,7 @@ func (srv *Server) writeRoomSign(w *packet.Writer, characterID int32) {
 	}
 	players, playing := 1, false // addAnnounceBox(p, miniGame, 1, 0)
 	if g.visitorMember != nil {
-		players, playing = 2, g.started
+		players, playing = 2, g.progress != 0
 	}
 	w.WriteByteInt(int(g.roomType()))
 	w.WriteInt(g.objID)

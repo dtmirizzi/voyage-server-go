@@ -4,7 +4,6 @@ import (
 	"context"
 	"math"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -15,6 +14,12 @@ import (
 // =============================================================================
 // Subsystem 1: Player Interaction (Trade, PlayerShop, HiredMerchant, MiniGame)
 // =============================================================================
+
+// The omok sets (one for each piece type) and the match cards. Port of constants/id/ItemId.java.
+const (
+	itemOmokBase   = 4080000
+	itemMatchCards = 4080100
+)
 
 type tradeSide struct {
 	charID    int32
@@ -76,7 +81,14 @@ type playerShop struct {
 	open        bool
 	items       []*shopItem
 	visitors    [3]*shopVisitor
-	banned      map[int32]bool
+	banned      map[string]bool // by name
+	chatLog     []shopLine
+	chatSlot    map[int32]byte // the seat each speaker last spoke from
+}
+
+type shopLine struct {
+	charID     int32
+	name, text string
 }
 
 type pastVisitor struct {
@@ -132,21 +144,24 @@ type miniGame struct {
 	visitorRecord character.MiniGameRecord
 	visitorScore  int32
 
-	visitorReady bool
-	started      bool
-	loser        int // 0 = owner moves first, 1 = visitor moves first
-	turn         int // 0 = owner, 1 = visitor
+	progress int // 0 between matches; 1 in one, with a bit for each side whose tie was turned down
+	loser    int // sent with the start of a match
 
-	// Omok 15x15 board (0=empty, 1=owner, 2=visitor) + history for retreat
-	board [15][15]byte
-	moves [][3]int
+	// Omok: the board, one byte a cell from 1, and the stones in the order placed
+	piece       [omokCells]byte
+	moves       [][2]int // cell, side
+	retreatFrom int      // the side asking to withdraw its move, or noRetreat
+	retreatUsed int      // which sides have had one this match
 
-	// MatchCard deck
-	cards       []int32
-	firstCard   int
-	matchesLeft int
-	ownerPairs  int
-	visitPairs  int
+	// MatchCard
+	cards                      []int32
+	firstCard                  int
+	ownerPoints, visitorPoints int
+
+	ownerForfeits, visitorForfeits int
+	lastVisitor                    int32
+	ownerQuit, visitorQuit         bool
+	nextTie                        time.Time
 }
 
 func (g *miniGame) roomType() byte {
@@ -162,6 +177,18 @@ func (s *session) handlePlayerInteraction(ctx context.Context, r *packet.Reader)
 	p := s.player
 	hub := economyOf(s.srv)
 	action := r.ReadUnsignedByte()
+
+	switch action {
+	case piAddItem, piPutItem, piRemoveItem, piBuy, piMerchantBuy, piTakeItemBack, piCloseMerchant, piMaintenanceOff:
+		// isTradeOpen
+		hub.mu.Lock()
+		trading := hub.trades[p.Char.ID] != nil
+		hub.mu.Unlock()
+		if trading {
+			s.enableActions()
+			return nil
+		}
+	}
 
 	switch action {
 	case piCreate:
@@ -183,50 +210,44 @@ func (s *session) handlePlayerInteraction(ctx context.Context, r *packet.Reader)
 	case piConfirm:
 		return s.piHandleConfirm(hub)
 	case piExit:
-		return s.piHandleExit(ctx, hub)
+		return s.exitRoom(ctx, hub)
 
-	// Personal Shop
+	// Personal Shop and Hired Merchant
 	case piOpenStore:
-		return s.piHandleOpenStore(hub)
-	case piAddItem:
-		return s.piHandleShopAddItem(hub, r)
+		return s.openStore(ctx, hub, r, false)
+	case piAddItem, piPutItem:
+		return s.shopAddItem(ctx, hub, r)
 	case piRemoveItem:
-		return s.piHandleShopRemoveItem(hub, r)
-	case piBuy:
-		return s.piHandleShopBuy(hub, r)
-	case piBanPlayer:
-		return s.piHandleShopBan(hub, r)
-
-	// Hired Merchant
-	case piPutItem:
-		return s.piHandleMerchantPutItem(ctx, hub, r)
+		return s.shopTakeBack(ctx, hub, r, false)
 	case piTakeItemBack:
-		return s.piHandleMerchantTakeBack(ctx, hub, r)
-	case piMerchantBuy:
-		return s.piHandleMerchantBuy(ctx, hub, r)
+		return s.shopTakeBack(ctx, hub, r, true)
+	case piBuy, piMerchantBuy:
+		return s.shopBuy(ctx, hub, r)
+	case piBanPlayer:
+		return s.shopBan(hub, r)
 	case piMerchantMeso:
-		return s.piHandleMerchantTakeMeso(ctx, hub)
+		return s.merchantTakeMeso(ctx, hub)
 	case piMerchantOrganize:
-		return s.piHandleMerchantOrganize(ctx, hub)
+		return s.merchantOrganize(ctx, hub)
 	case piMaintenanceOff:
-		return s.piHandleMerchantMaintenanceOff(hub)
+		return s.merchantMaintenanceOff(ctx, hub)
 	case piCloseMerchant:
-		return s.piHandleMerchantClose(ctx, hub)
+		return s.merchantClose(ctx, hub)
 	case piViewVisitors:
 		return s.piHandleMerchantViewVisitors(hub)
 	case piViewBlacklist:
 		return s.piHandleMerchantViewBlacklist(hub)
 	case piAddToBlacklist:
-		return s.piHandleMerchantAddBlacklist(hub, r)
+		return s.merchantBlacklist(hub, r, true)
 	case piRemoveFromBlacklist:
-		return s.piHandleMerchantRemoveBlacklist(hub, r)
+		return s.merchantBlacklist(hub, r, false)
 
 	// MiniGame (Omok & MatchCard)
 	case piReady, piUnReady, piStart, piSkip, piMoveOmok, piSelectCard,
-		piRequestTie, piAnswerTie, piGiveUp, piRequestRetreat, piAnswerRetreat, piExpel:
+		piRequestTie, piAnswerTie, piGiveUp, piRequestRetreat, piAnswerRetreat, piExpel,
+		piExitAfterGame, piCancelExitAfterGame:
 		return s.piHandleMiniGame(hub, action, r)
 	}
-	_ = p
 	return nil
 }
 
@@ -264,6 +285,10 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 	p := s.player
 	createType := r.ReadUnsignedByte()
 	look := charLookBytes(p)
+	if p.Char.HP <= 0 {
+		s.send(miniRoomErrorPacket(4))
+		return nil
+	}
 
 	switch createType {
 	case 3, 6: // Normal trade (3) or Cash trade (6)
@@ -287,109 +312,31 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 		hub.mu.Unlock()
 		s.send(tradeStartPacket(tr, 0, look, p.Char.Name))
 
-	case 4: // Personal Shop
-		desc := r.ReadLengthPrefixedString()
-		r.Skip(1)
-		itemPos := r.ReadShort()
-		itemID := r.ReadInt()
-		if !isFreeMarketRoom(p.Map.ID()) {
-			s.send(miniRoomErrorPacket(15))
-			return nil
-		}
-		if !isPlayerShopPermit(itemID) {
-			s.send(chat.EnableActions())
-			return nil
-		}
-		permit := p.Char.Inventory(character.InventoryCash).Item(itemPos)
-		if permit == nil || permit.ItemID != itemID {
-			s.send(chat.EnableActions())
-			return nil
-		}
-		hub.mu.Lock()
-		if hub.isBusyLocked(p.Char.ID) || !hub.checkShopProximityLocked(channelKey{p.world, p.channel}, p.Map.ID(), p.Position) {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(13))
-			return nil
-		}
-		shop := &playerShop{
-			at:          channelKey{p.world, p.channel},
-			objID:       hub.nextObjID.Add(1),
-			mapID:       p.Map.ID(),
-			pos:         p.Position,
-			itemID:      itemID,
-			description: desc,
-			ownerID:     p.Char.ID,
-			ownerName:   p.Char.Name,
-			ownerMember: p.member,
-			ownerLook:   look,
-			banned:      make(map[int32]bool),
-		}
-		hub.playerShops[shop.objID] = shop
-		hub.playerShopByChar[p.Char.ID] = shop
-		hub.mu.Unlock()
-		s.send(s.srv.playerShopPacket(p, shop, true))
-
-	case 5: // Hired Merchant
-		desc := r.ReadLengthPrefixedString()
-		r.Skip(1)
-		itemPos := r.ReadShort()
-		itemID := r.ReadInt()
-		if !isFreeMarketRoom(p.Map.ID()) {
-			s.send(miniRoomErrorPacket(15))
-			return nil
-		}
-		if !isHiredMerchantPermit(itemID) {
-			s.send(chat.EnableActions())
-			return nil
-		}
-		permit := p.Char.Inventory(character.InventoryCash).Item(itemPos)
-		if permit == nil || permit.ItemID != itemID {
-			s.send(chat.EnableActions())
-			return nil
-		}
-		existingItems, _ := hub.store.LoadMerchantItems(ctx, p.Char.ID)
-		existingMesos, _ := hub.store.LoadMerchantMesos(ctx, p.Char.ID)
-		if len(existingItems) > 0 || existingMesos > 0 {
-			s.send(retrieveFirstMessagePacket())
-			return nil
-		}
-		hub.mu.Lock()
-		if hub.isBusyLocked(p.Char.ID) || hub.merchantByOwner[p.Char.ID] != nil || !hub.checkShopProximityLocked(channelKey{p.world, p.channel}, p.Map.ID(), p.Position) {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(13))
-			return nil
-		}
-		hm := &hiredMerchant{
-			at:            channelKey{p.world, p.channel},
-			objID:         hub.nextObjID.Add(1),
-			mapID:         p.Map.ID(),
-			pos:           p.Position,
-			itemID:        itemID,
-			description:   desc,
-			ownerID:       p.Char.ID,
-			ownerName:     p.Char.Name,
-			ownerMember:   p.member,
-			openedAt:      s.srv.now(),
-			merchantMesos: p.Char.MerchantMesos,
-			blacklist:     make(map[string]bool),
-		}
-		hm.runs = s.srv.merchantStartRuns(hub)
-		hub.hiredMerchants[hm.objID] = hm
-		hub.merchantByOwner[p.Char.ID] = hm
-		hub.merchantByChar[p.Char.ID] = hm
-		hub.mu.Unlock()
-		s.send(s.srv.hiredMerchantPacket(p, hm, true, true))
+	case 4, 5: // a personal shop or a hired merchant
+		return s.createShop(ctx, hub, r)
 
 	case 1, 2: // Omok (1) or MatchCard (2)
+		if status := s.miniroomStatus(true); status > 0 {
+			s.send(miniRoomErrorPacket(status))
+			return nil
+		}
 		desc := r.ReadLengthPrefixedString()
 		hasPass := r.ReadUnsignedByte()
 		pass := ""
 		if hasPass != 0 {
 			pass = r.ReadLengthPrefixedString()
 		}
-		piece := r.ReadUnsignedByte()
-		if p.chat.chalkboard != "" {
-			s.send(miniRoomErrorPacket(13))
+		// the piece or card set, which the player must own
+		kind, limit, item := r.ReadSignedByte(), int8(11), int32(itemOmokBase)
+		if createType == 2 {
+			limit, item = 2, itemMatchCards
+		}
+		piece := byte(max(0, min(kind, limit)))
+		if createType == 1 {
+			item += int32(piece)
+		}
+		if p.Char.Inventory(character.ItemInventoryType(item)).CountByID(item) < 1 {
+			s.send(miniRoomErrorPacket(6))
 			return nil
 		}
 		hub.mu.Lock()
@@ -410,8 +357,8 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 			ownerName:   p.Char.Name,
 			ownerMember: p.member,
 			ownerLook:   look,
-			ownerScore:  2000,
-			firstCard:   -1,
+			loser:       1,
+			retreatFrom: noRetreat,
 		}
 		if g.isOmok {
 			g.ownerRecord = p.Char.Omok
@@ -423,7 +370,7 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 		hub.mu.Unlock()
 
 		s.send(miniGameRoomPacket(g, true))
-		s.broadcastOnMap(miniGameBoxPacket(g, 1))
+		s.broadcastOnMap(miniGameBoxPacket(g, 1, false))
 	}
 	return nil
 }
@@ -449,23 +396,7 @@ func (s *session) piHandleOpenCash(ctx context.Context, hub *economyHub, r *pack
 		s.send(cashTradeBirthdayPacket(subAction, ok, target))
 		return nil
 	}
-	// Hired merchant open
-	hub.mu.Lock()
-	hm := hub.merchantByChar[p.Char.ID]
-	if hm == nil || hm.ownerID != p.Char.ID {
-		hub.mu.Unlock()
-		return nil
-	}
-	hm.open = true
-	hm.inMaintenance = false
-	hm.openedAt = s.srv.now()
-	hub.mu.Unlock()
-
-	p.Char.HasMerchant = true
-	p.unsaved = true
-	_ = hub.store.SetHasMerchant(ctx, p.Char.ID, true)
-	s.broadcastOnMap(spawnHiredMerchantBoxPacket(hm))
-	return nil
+	return s.openStore(ctx, hub, r, true)
 }
 
 func (s *session) piHandleInvite(hub *economyHub, r *packet.Reader) error {
@@ -564,135 +495,19 @@ func (s *session) piHandleVisit(hub *economyHub, r *packet.Reader) error {
 
 	// 2. PlayerShop
 	if shop, ok := hub.playerShops[objID]; ok && shop.mapID == p.Map.ID() && shop.at == (channelKey{p.world, p.channel}) {
-		if !shop.open {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(1))
-			return nil
-		}
-		if shop.banned[p.Char.ID] {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(17))
-			return nil
-		}
-		slot := -1
-		for i := range shop.visitors {
-			if shop.visitors[i] == nil {
-				slot = i
-				break
-			}
-		}
-		if slot < 0 {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(2))
-			return nil
-		}
-		shop.visitors[slot] = &shopVisitor{charID: p.Char.ID, name: p.Char.Name, member: p.member, look: look, joinedAt: s.srv.now()}
-		hub.playerShopByChar[p.Char.ID] = shop
-		shopPkt := s.srv.playerShopPacket(p, shop, false)
-		joinPkt := playerShopNewVisitorPacket(look, p.Char.Name, slot+1)
-		boxPkt := updatePlayerShopBoxPacket(shop)
-		recipients := shopRecipientsLocked(shop, p.Char.ID)
-		hub.mu.Unlock()
-
-		s.send(shopPkt)
-		for _, m := range recipients {
-			m.send(joinPkt)
-		}
-		s.broadcastOnMap(boxPkt)
+		s.visitShop(hub, shop)
 		return nil
 	}
 
 	// 3. HiredMerchant
-	if hm, ok := hub.hiredMerchants[objID]; ok && hm.mapID == p.Map.ID() && hm.at == (channelKey{p.world, p.channel}) {
-		if hm.ownerID == p.Char.ID {
-			// Owner re-entering maintenance mode
-			hm.inMaintenance = true
-			hub.merchantByChar[p.Char.ID] = hm
-			pkt := s.srv.hiredMerchantPacket(p, hm, true, false)
-			hub.mu.Unlock()
-			s.send(pkt)
-			return nil
-		}
-		if !hm.open || hm.inMaintenance {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(18))
-			return nil
-		}
-		if hm.blacklist[strings.ToLower(p.Char.Name)] {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(17))
-			return nil
-		}
-		slot := -1
-		for i := range hm.visitors {
-			if hm.visitors[i] == nil {
-				slot = i
-				break
-			}
-		}
-		if slot < 0 {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(2))
-			return nil
-		}
-		hm.visitors[slot] = &shopVisitor{charID: p.Char.ID, name: p.Char.Name, member: p.member, look: look, joinedAt: s.srv.now()}
-		hub.merchantByChar[p.Char.ID] = hm
-		pkt := s.srv.hiredMerchantPacket(p, hm, false, false)
-		joinPkt := hiredMerchantVisitorAddPacket(look, p.Char.Name, slot+1)
-		boxPkt := updateHiredMerchantBoxPacket(hm)
-		recipients := merchantRecipientsLocked(hm, p.Char.ID)
-		hub.mu.Unlock()
-
-		s.send(pkt)
-		for _, m := range recipients {
-			m.send(joinPkt)
-		}
-		s.broadcastOnMap(boxPkt)
+	if hm, ok := hub.hiredMerchants[objID]; ok && hm.open && hm.mapID == p.Map.ID() && hm.at == (channelKey{p.world, p.channel}) {
+		s.visitMerchant(hub, hm)
 		return nil
 	}
 
 	// 4. MiniGame
 	if g, ok := hub.miniGames[objID]; ok && g.mapID == p.Map.ID() && g.at == (channelKey{p.world, p.channel}) {
-		if g.visitorMember != nil {
-			hub.mu.Unlock()
-			s.send(miniRoomErrorPacket(2))
-			return nil
-		}
-		if g.password != "" {
-			hasPass := byte(0)
-			if r.Available() >= 1 {
-				hasPass = r.ReadUnsignedByte()
-			}
-			pass := ""
-			if hasPass != 0 && r.Available() >= 2 {
-				pass = r.ReadLengthPrefixedString()
-			}
-			if pass != g.password {
-				hub.mu.Unlock()
-				s.send(miniRoomErrorPacket(22))
-				return nil
-			}
-		}
-		g.visitorID = p.Char.ID
-		g.visitorName = p.Char.Name
-		g.visitorMember = p.member
-		g.visitorLook = look
-		g.visitorScore = 2000
-		if g.isOmok {
-			g.visitorRecord = p.Char.Omok
-		} else {
-			g.visitorRecord = p.Char.MatchCard
-		}
-		hub.miniGameByChar[p.Char.ID] = g
-		roomPkt := miniGameRoomPacket(g, false)
-		joinPkt := miniGameNewVisitorPacket(g)
-		boxPkt := miniGameBoxPacket(g, 2)
-		owner := g.ownerMember
-		hub.mu.Unlock()
-
-		s.send(roomPkt)
-		owner.send(joinPkt)
-		s.broadcastOnMap(boxPkt)
+		s.visitMiniGame(hub, g, r)
 		return nil
 	}
 
@@ -723,18 +538,7 @@ func (s *session) piHandleChat(hub *economyHub, r *packet.Reader) error {
 		return nil
 	}
 	if shop := hub.playerShopByChar[p.Char.ID]; shop != nil {
-		slot := byte(0)
-		for i, v := range shop.visitors {
-			if v != nil && v.charID == p.Char.ID {
-				slot = byte(i + 1)
-			}
-		}
-		pkt := playerShopChatPacket(p.Char.Name, msg, slot)
-		rec := shopRecipientsLocked(shop, 0)
-		hub.mu.Unlock()
-		for _, m := range rec {
-			m.send(pkt)
-		}
+		s.shopChat(hub, shop, msg)
 		return nil
 	}
 	if hm := hub.merchantByChar[p.Char.ID]; hm != nil {
@@ -986,155 +790,22 @@ func (s *session) piHandleExit(ctx context.Context, hub *economyHub) error {
 
 	// 2. PlayerShop exit
 	if shop := hub.playerShopByChar[p.Char.ID]; shop != nil {
-		if shop.ownerID == p.Char.ID {
-			delete(hub.playerShops, shop.objID)
-			delete(hub.playerShopByChar, p.Char.ID)
-			var visitors []*member
-			for i, v := range shop.visitors {
-				if v != nil {
-					delete(hub.playerShopByChar, v.charID)
-					visitors = append(visitors, v.member)
-					shop.visitors[i] = nil
-				}
-			}
-			leftItems := slices.Clone(shop.items)
-			shop.items = nil
-			wasOpen := shop.open
-			hub.mu.Unlock()
-
-			for _, si := range leftItems {
-				if si.bundles > 0 {
-					ret := cloneItem(si.item)
-					_ = ret.SetQuantity(si.bundles * si.perBundle)
-					s.givePlayerItem(ret)
-				}
-			}
-			for _, v := range visitors {
-				v.send(tradeResultPacket(0, 10))
-			}
-			if wasOpen {
-				s.broadcastOnMap(removePlayerShopBoxPacket(p.Char.ID))
-			}
-			return nil
-		}
-		// Visitor leaving
-		slot := -1
-		for i, v := range shop.visitors {
-			if v != nil && v.charID == p.Char.ID {
-				slot = i
-				shop.visitors[i] = nil
-				break
-			}
-		}
-		delete(hub.playerShopByChar, p.Char.ID)
-		rec := shopRecipientsLocked(shop, p.Char.ID)
-		boxPkt := updatePlayerShopBoxPacket(shop)
 		hub.mu.Unlock()
-
-		if slot >= 0 {
-			leavePkt := playerShopRemoveVisitorPacket(slot + 1)
-			for _, m := range rec {
-				m.send(leavePkt)
-			}
-			s.broadcastOnMap(boxPkt)
-		}
+		s.leavePlayerShop(hub, shop)
 		return nil
 	}
 
 	// 3. HiredMerchant exit
 	if hm := hub.merchantByChar[p.Char.ID]; hm != nil {
-		delete(hub.merchantByChar, p.Char.ID)
-		if hm.ownerID == p.Char.ID {
-			if !hm.open {
-				// Canceled before opening: close and return items
-				delete(hub.hiredMerchants, hm.objID)
-				delete(hub.merchantByOwner, p.Char.ID)
-				left := slices.Clone(hm.items)
-				hm.items = nil
-				hub.mu.Unlock()
-				for _, si := range left {
-					if si.bundles > 0 {
-						ret := cloneItem(si.item)
-						_ = ret.SetQuantity(si.bundles * si.perBundle)
-						s.givePlayerItem(ret)
-					}
-				}
-				_ = hub.store.ClearMerchantStorage(ctx, p.Char.ID)
-				return nil
-			}
-			hm.inMaintenance = false
-			boxPkt := updateHiredMerchantBoxPacket(hm)
-			hub.mu.Unlock()
-			s.broadcastOnMap(boxPkt)
-			return nil
-		}
-		slot := -1
-		for i, v := range hm.visitors {
-			if v != nil && v.charID == p.Char.ID {
-				slot = i
-				hm.pastVisitors = append(hm.pastVisitors, pastVisitor{
-					name:     v.name,
-					duration: s.srv.now().Sub(v.joinedAt),
-				})
-				hm.visitors[i] = nil
-				break
-			}
-		}
-		rec := merchantRecipientsLocked(hm, p.Char.ID)
-		boxPkt := updateHiredMerchantBoxPacket(hm)
 		hub.mu.Unlock()
-		if slot >= 0 {
-			leavePkt := hiredMerchantVisitorLeavePacket(slot + 1)
-			for _, m := range rec {
-				m.send(leavePkt)
-			}
-			s.broadcastOnMap(boxPkt)
-		}
-		return nil
+		return s.leaveMerchant(ctx, hub, hm, false)
 	}
 
-	// 4. MiniGame exit
+	// 4. MiniGame exit (the player leaves the map or the game)
 	if g := hub.miniGameByChar[p.Char.ID]; g != nil {
-		if g.ownerID == p.Char.ID {
-			delete(hub.miniGames, g.objID)
-			delete(hub.miniGameByChar, p.Char.ID)
-			vis := g.visitorMember
-			if vis != nil {
-				delete(hub.miniGameByChar, g.visitorID)
-			}
-			hub.mu.Unlock()
-			if vis != nil {
-				vis.send(miniGameClosePacket(true, 3))
-			}
-			s.broadcastOnMap(removePlayerShopBoxPacket(p.Char.ID))
-			return nil
-		}
-		delete(hub.miniGameByChar, p.Char.ID)
-		owner := g.ownerMember
-		wasStarted := g.started
-		var resultPkt *packet.Writer
-		if wasStarted {
-			g.started = false
-			g.ownerRecord.Wins++
-			g.visitorRecord.Losses++
-			resultPkt = miniGameResultPacket(g, 0, 1, 1)
-		}
-		g.visitorID = 0
-		g.visitorName = ""
-		g.visitorMember = nil
-		g.visitorLook = nil
-		g.visitorReady = false
-		boxPkt := miniGameBoxPacket(g, 1)
-		hub.mu.Unlock()
-
-		if resultPkt != nil {
-			owner.send(resultPkt)
-		}
-		owner.send(miniGameRemoveVisitorPacket())
-		s.broadcastOnMap(boxPkt)
+		s.leaveMiniGame(hub, g, true)
 		return nil
 	}
-
 	hub.mu.Unlock()
 	return nil
 }

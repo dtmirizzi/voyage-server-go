@@ -289,6 +289,8 @@ func (srv *Server) runMerchantSchedule(ctx context.Context) {
 // Port of server/maps/HiredMerchant.java forceClose, closeOwnerMerchant and closeShop.
 func (srv *Server) forceCloseMerchant(ctx context.Context, hm *hiredMerchant, owner *Player) {
 	hub := economyOf(srv)
+	shopsMu.Lock()
+	defer shopsMu.Unlock()
 	hub.mu.Lock()
 	if hub.hiredMerchants[hm.objID] != hm { // closed meanwhile
 		hub.mu.Unlock()
@@ -317,7 +319,7 @@ func (srv *Server) forceCloseMerchant(ctx context.Context, hm *hiredMerchant, ow
 			v.member.send(miniRoomErrorPacket(0x12)) // PacketCreator.java hiredMerchantMaintenanceMessage
 		}
 	}
-	at := fieldKey{hm.ownerMember.world, hm.ownerMember.channel, hm.mapID, 0}
+	at := fieldKey{hm.at.world, hm.at.channel, hm.mapID, 0}
 	srv.mu.Lock()
 	srv.onField(at, func(o *member, _ *view) { o.send(removeHiredMerchantBoxPacket(hm.ownerID)) })
 	srv.mu.Unlock()
@@ -328,14 +330,11 @@ func (srv *Server) forceCloseMerchant(ctx context.Context, hm *hiredMerchant, ow
 		s.send(leaveHiredMerchantPacket(0, 3))
 		all := make([]*character.Item, len(rows))
 		for i, row := range rows {
-			all[i] = cloneItem(row.Item)
-			if all[i].Equip == nil {
-				_ = all[i].SetQuantity(row.Item.Quantity * row.Bundles)
-			}
+			all[i] = (&shopItem{item: row.Item, bundles: row.Bundles}).stock()
 		}
-		if s.canPlayerHoldItems(all) {
+		if s.hasSpots(all) {
 			for _, it := range all {
-				s.givePlayerItem(it)
+				s.putFromDrop(it)
 			}
 			rows = nil
 		}
@@ -349,7 +348,7 @@ func (srv *Server) forceCloseMerchant(ctx context.Context, hm *hiredMerchant, ow
 	closed := func(p *Player) { p.Char.HasMerchant, p.unsaved = false, true }
 	if owner != nil {
 		closed(owner)
-	} else if m, _ := srv.findOnlineByID(hm.ownerMember.world, hm.ownerID); m != nil {
+	} else if m, _ := srv.findOnlineByID(hm.at.world, hm.ownerID); m != nil {
 		m.session.later(closed)
 	}
 }

@@ -353,12 +353,10 @@ func (d *mysqlEconomyStore) SaveMerchantItems(ctx context.Context, charID int32,
 			return err
 		}
 	}
-	if len(items) > 0 {
-		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO fredstorage (cid, daynotes) VALUES (?, 0) ON DUPLICATE KEY UPDATE daynotes = 0, timestamp = CURRENT_TIMESTAMP",
-			charID); err != nil {
-			return err
-		}
+	if _, err := tx.ExecContext(ctx,
+		"INSERT INTO fredstorage (cid, daynotes) VALUES (?, 0) ON DUPLICATE KEY UPDATE daynotes = 0, timestamp = CURRENT_TIMESTAMP",
+		charID); err != nil {
+		return err
 	}
 	return tx.Commit()
 }

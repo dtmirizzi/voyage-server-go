@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -92,15 +91,14 @@ func (s *session) handleWorldTransfer(ctx context.Context, r *packet.Reader) err
 }
 
 // Port of net/server/channel/handlers/RemoteStoreHandler.java.
-func (s *session) handleRemoteStore(ctx context.Context, _ *packet.Reader) error {
+func (s *session) handleRemoteStore(_ context.Context, _ *packet.Reader) error {
 	hub := economyOf(s.srv)
-	hub.mu.Lock()
 	p := s.player
+	hub.mu.Lock()
 	hm := hub.merchantByOwner[p.Char.ID]
-	if hm == nil {
+	if hm == nil || !p.Char.HasMerchant {
 		hub.mu.Unlock()
-		s.send(chat.ServerNotice(chat.NoticePinkText, "You don't have a Merchant open."))
-		s.enableActions()
+		s.tellNoMerchant()
 		return nil
 	}
 	if hm.at.channel != s.channel {
@@ -108,40 +106,7 @@ func (s *session) handleRemoteStore(ctx context.Context, _ *packet.Reader) error
 		s.send(remoteChannelChangePacket(hm.at.channel))
 		return nil
 	}
-	if hm.ownerMember == p.member {
-		hm.inMaintenance = false
-		hm.open = true
-		hm.openedAt = s.srv.now()
-		hub.mu.Unlock()
-		s.send(s.srv.hiredMerchantPacket(p, hm, true, false))
-		return nil
-	}
-	if !hm.open || hm.inMaintenance {
-		hub.mu.Unlock()
-		s.send(miniRoomErrorPacket(18))
-		s.enableActions()
-		return nil
-	}
-	var slot int
-	for i := range hm.visitors {
-		if hm.visitors[i] == nil {
-			slot = i
-			break
-		}
-	}
-	hm.visitors[slot] = &shopVisitor{charID: p.Char.ID, name: p.Char.Name, member: p.member, joinedAt: s.srv.now()}
-	hub.merchantByChar[p.Char.ID] = hm
-	pkt := s.srv.hiredMerchantPacket(p, hm, false, false)
-	joinPkt := hiredMerchantVisitorAddPacket(charLookBytes(p), p.Char.Name, slot+1)
-	boxPkt := updateHiredMerchantBoxPacket(hm)
-	recipients := slicesClone(merchantRecipientsLocked(hm, p.Char.ID))
-	hub.mu.Unlock()
-
-	s.send(pkt)
-	for _, r := range recipients {
-		r.send(joinPkt)
-	}
-	s.broadcastOnMap(boxPkt)
+	s.visitMerchant(hub, hm)
 	return nil
 }
 

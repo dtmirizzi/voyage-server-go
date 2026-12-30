@@ -130,22 +130,17 @@ func TestRemoteStoreOfAnEarlierVisit(t *testing.T) {
 	t.Parallel()
 	d := newDuo(t, fakeData{}, newMobMap(1), nil)
 	hub := economyOf(d.Server)
-	// The merchant was opened in an earlier session, so Evan is a visitor of it.
-	hm := &hiredMerchant{objID: 9, at: channelKey{0, 1}, mapID: 1, ownerID: 200, ownerName: "Evan"}
+	// The merchant was opened in an earlier session: a remote store is the owner's visit,
+	// which closes it for them to look after (RemoteStoreHandler.java, visitShop).
+	hm := &hiredMerchant{objID: 9, at: channelKey{0, 1}, mapID: 1, ownerID: 200, ownerName: "Evan", open: true}
 	hub.mu.Lock()
 	hub.hiredMerchants[9], hub.merchantByOwner[200] = hm, hm
 	hub.mu.Unlock()
-	got := sends(d.evan, req(opcodes.Recv_REMOTE_STORE))
-	if !slices.Equal(got, []string{wire(miniRoomErrorPacket(18)), enabled}) {
-		t.Errorf("a closed shop: %v", got)
-	}
-	hub.mu.Lock()
-	hm.open = true
-	hub.mu.Unlock()
+	d.change(t, 200, func(p *Player) { p.Char.HasMerchant = true })
 	sends(d.evan, req(opcodes.Recv_REMOTE_STORE))
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
-	if v := hm.visitors[0]; v == nil || v.charID != 200 || hub.merchantByChar[200] != hm {
-		t.Error("Evan is not in the shop")
+	if !hm.inMaintenance || hub.merchantByChar[200] != hm || hm.visitors[0] != nil {
+		t.Error("Evan is not looking after the shop")
 	}
 }

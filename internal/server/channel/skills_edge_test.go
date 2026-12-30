@@ -43,17 +43,19 @@ func TestPiHandleExitHMCancelBeforeOpen(t *testing.T) {
 	owner.send(w)
 	owner.receiveAll(60 * time.Millisecond)
 
-	// Exit before opening -> should return items
+	// Exit before opening: the items were saved with each one put in, and stay stored for
+	// Fredrick (Character.java closeHiredMerchant(true)).
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
 	_ = w.WriteByte(piExit)
 	owner.send(w)
 	owner.receiveAll(80 * time.Millisecond)
 
-	if got := inspectPlayer(t, ts, 1055, func(p *Player) int32 { return p.Char.Meso }); got != 50_000 {
-		t.Fatalf("owner meso after cancel = %d, want 50000", got)
+	if got := inspectPlayer(t, ts, 1055, func(p *Player) int { return p.Char.Inventory(character.InventoryUse).CountByID(2000000) }); got != 0 {
+		t.Fatalf("owner potions after cancel = %d, want 0", got)
 	}
-	if got := inspectPlayer(t, ts, 1055, func(p *Player) int { return p.Char.Inventory(character.InventoryUse).CountByID(2000000) }); got != 5 {
-		t.Fatalf("owner potions after cancel = %d, want 5", got)
+	rows, err := mem.LoadMerchantItems(t.Context(), 1055)
+	if err != nil || len(rows) != 1 || rows[0].Bundles != 1 || rows[0].Item.Quantity != 5 {
+		t.Fatalf("stored: %+v, %v", rows, err)
 	}
 }
 

@@ -21,7 +21,6 @@ var economyHubs sync.Map // map[*Server]*economyHub
 
 type economyHub struct {
 	mu        sync.Mutex
-	mtsMu     sync.Mutex // serializes MTS mutations, matching Java's synchronized (MTSHandler.class)
 	nextObjID atomic.Int32
 
 	trades             map[int32]*tradeSession  // charID -> active trade
@@ -241,15 +240,6 @@ func mtsAfterFee(total int32) int32 {
 		return 0
 	}
 	return total - int32(int64(total-mtsFeeFlat)*mtsFeePercent/100) - mtsFeeFlat
-}
-
-// isPlayerShopPermit reports whether itemID is a personal shop permit.
-func isPlayerShopPermit(itemID int32) bool {
-	return itemID >= 5140000 && itemID <= 5140006
-}
-
-func isHiredMerchantPermit(itemID int32) bool {
-	return itemID >= 5030000 && itemID <= 5030011
 }
 
 // cashStoreForJob selects the Cash Shop locker partition for a job.
