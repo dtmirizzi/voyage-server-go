@@ -508,7 +508,13 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 		sendCash()
 
 	default:
-		sendCash()
+		handled, err := s.cashOperationMore(ctx, action, r, cat, st)
+		if err != nil {
+			return err
+		}
+		if !handled {
+			sendCash()
+		}
 	}
 	return nil
 }

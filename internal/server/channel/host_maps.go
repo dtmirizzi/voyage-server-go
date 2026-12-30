@@ -301,6 +301,7 @@ type mapState struct {
 	noDrops       bool // toggleDrops
 	noSummons     bool // allowSummonState
 	docked        bool // a boat is at the dock
+	kites         []*kite
 	effect        *fieldEffect
 	portalStates  map[int32]bool
 	portalScripts map[int32]string
