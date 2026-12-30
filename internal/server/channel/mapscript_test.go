@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 )
@@ -35,7 +36,7 @@ func TestEnterMap10000UnlocksUI(t *testing.T) {
 	c, _ := ts.enter(t, 20, 200)
 	c.receiveAll(quietPeriod)
 	c.send(mapLoaded())
-	got, _ := c.receiveAll(quietPeriod)
+	got, _ := c.receiveAll(3 * time.Second) // a real script compiles slowly under -race
 
 	seen := map[opcodes.SendOpcode]bool{}
 	for _, p := range got {
