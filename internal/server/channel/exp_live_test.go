@@ -11,6 +11,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
+	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
 // Party exp, party loot, rates, what thieves do with mesos, death items and level-up
@@ -490,4 +491,76 @@ func TestFamilyRepForKills(t *testing.T) {
 	if senior.reputation != 10 || senior.totalRep != 10 || junior.repsToSenior != 10 {
 		t.Errorf("senior %+v, junior %+v", senior, junior)
 	}
+}
+
+// server/maps/MapItem.java canBePickedBy.
+func TestDropClaim(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		owner, party  int32 // of the drop
+		player, mine  int32 // who asks, and its party
+		members       []int32
+		free, may     bool
+		partyAfterAll int32
+	}{
+		{"nobody's", 0, 0, 2, 0, nil, false, true, 0},
+		{"after its time", 1, 5, 2, 0, nil, true, true, 5},
+		{"one's own", 1, 0, 1, 0, nil, false, true, 0},
+		{"of one of the party", 1, 0, 2, 7, []int32{2, 1}, false, true, 7},
+		{"a stranger's", 1, 0, 2, 7, []int32{2, 3}, false, false, 0},
+		{"the party's", 1, 7, 2, 7, nil, false, true, 7},
+		{"the owner in another party", 1, 7, 1, 8, nil, false, true, 8},
+		{"another party's", 1, 7, 2, 8, []int32{2, 1}, false, false, 7},
+	} {
+		d := &drop{owner: c.owner, party: c.party}
+		if may := d.claim(c.player, c.mine, c.members, c.free); may != c.may || d.party != c.partyAfterAll {
+			t.Errorf("%s: %v, party %d", c.name, may, d.party)
+		}
+	}
+}
+
+// A game master picks pockets with the skill's highest level, without having learned it, and
+// the world is not told of its last level; of others it is, with the medal first.
+func TestGameMasterPickpocketsAndMedals(t *testing.T) {
+	g := newExpGame(t, nil, expData{}, func(p *Player) {
+		if p.Char.ID == 200 {
+			p.Char.GMLevel = 6
+		} else {
+			p.Char.Inventory(character.InventoryEquipped).AddItemFromDB(character.NewItem(1142000, slotMedal, 1))
+		}
+	})
+	g.change(t, 200, func(p *Player) {
+		p.session.addBuff(skillPickpocket, time.Minute, []statup{{buffPickpocket, 100}})
+	})
+	g.quiet()
+	g.evan.send(attackRequest(opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{firstMob, []int32{100}}))
+	g.quiet()
+	g.fieldOf(t, 1, func(f *field) {
+		if len(f.drops) != 1 {
+			t.Errorf("%d drops", len(f.drops))
+		}
+	})
+	g.change(t, 210, func(p *Player) { p.Char.Level = 199; p.session.npcTalk().levelUp() })
+	shows(t, "the world", heard(g.evan), pkt(opcodes.Send_SERVERMESSAGE, "06"))
+}
+
+// A quest item on the ground comes back after a change of party only to those who need it.
+func TestQuestDropsFollowTheParty(t *testing.T) {
+	g := newExpGame(t, nil, expData{}, nil)
+	var oid int32
+	g.fieldOf(t, 1, func(f *field) {
+		d := newDrop(character.NewItem(4000000, 0, 1), 0, 200, testNow)
+		d.quest = huntQuest
+		g.srv().addDrop(f, d, packet.Point{}, 0)
+		oid = d.oid
+	})
+	g.quiet()
+	g.party(t)
+	g.srv().partyChanged(0, []int32{200, 210}) // nothing changed: nothing is shown
+	noneWith(t, "again", heard(g.evan), "0d01")
+	g.fieldOf(t, 1, func(f *field) {
+		if d := f.drop(oid); d.party <= 0 {
+			t.Errorf("party %d", d.party)
+		}
+	})
 }

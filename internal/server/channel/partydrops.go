@@ -1,7 +1,6 @@
 package channel
 
 import (
-	"math"
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
@@ -162,7 +161,7 @@ func (s *session) takeMeso(mesos int32) {
 		s.addMeso(mesos, true, true)
 		return
 	}
-	share := mesos / int32(min(len(mates), math.MaxInt32))
+	share := mesos / int32(len(mates))
 	for _, m := range mates {
 		if m == me.member {
 			s.addMeso(share, true, true)
