@@ -59,7 +59,8 @@ func (s *session) buffHits(k *strike) {
 		k.extra = append(k.extra, h)
 	}
 	job := me.Char.Job
-	if (job == 2000 || job >= 2100 && job <= 2112) && on(buffWkCharge) {
+	// Java's isAran.
+	if job >= 2000 && job <= 2112 && on(buffWkCharge) {
 		add(skillSnowCharge, statusSpeed, time.Second, true)
 	}
 	if on(buffHamstring) {
