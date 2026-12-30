@@ -12,8 +12,8 @@ import (
 // buffsGone. Port of server/maps/Summon.java, and of the summons in server/StatEffect.java
 // applyTo and in server/maps/MapleMap.java addPlayer and removePlayer.
 //
-// Not ported: that monsters go for a puppet, and what a summon's hit does to a monster besides
-// damage.
+// That monsters go for a puppet is in puppets.go. Not ported: what a summon's hit does to a
+// monster besides damage.
 
 // shownSummon is what the others see of a summon.
 type shownSummon struct {
@@ -88,11 +88,15 @@ func (s *session) summon(skill, level int32, at packet.Point, moves int, hp int3
 	me.misc.summons = append(slices.DeleteFunc(me.misc.summons, func(o *summon) bool { return o.skill == skill }), c)
 	s.srv.publish(me)
 	s.toWitnesses(spawnSummon(me.Char.ID, c.shown(), true))
+	if slices.Contains(puppetBuffs, skill) {
+		s.srv.puppetsChanged(me, me.member)
+	}
 }
 
 // removeSummons takes the puppets, or all the others, off the map.
 func (s *session) removeSummons(puppets bool) {
 	me := s.player
+	hadPuppet := slices.ContainsFunc(me.misc.summons, func(c *summon) bool { return slices.Contains(puppetBuffs, c.skill) })
 	me.misc.summons = slices.DeleteFunc(me.misc.summons, func(c *summon) bool {
 		if stationary(c.skill) != puppets {
 			return false
@@ -101,6 +105,9 @@ func (s *session) removeSummons(puppets bool) {
 		return true
 	})
 	s.srv.publish(me)
+	if hadPuppet && !slices.ContainsFunc(me.misc.summons, func(c *summon) bool { return slices.Contains(puppetBuffs, c.skill) }) {
+		s.srv.puppetsChanged(me, nil)
+	}
 }
 
 // moveSummons takes the summons along to another map: a puppet stays behind and its buff

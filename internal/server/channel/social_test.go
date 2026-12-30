@@ -212,10 +212,7 @@ func TestSocialGuildLifecycle(t *testing.T) {
 	h.drain(alice, bob)
 
 	// 1. Alice creates guild "Voyagers" (0x02).
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	alice.client.send(w)
+	foundAlone(t, h.srv, alice.charID, "Voyagers")
 
 	r := waitPacketMatch(t, alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
@@ -237,7 +234,7 @@ func TestSocialGuildLifecycle(t *testing.T) {
 	h.drain(alice, bob)
 
 	// 2. Alice invites Bob (0x05), Bob denies, Alice re-invites, Bob accepts (0x06).
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	alice.client.send(w)
@@ -327,6 +324,7 @@ func TestSocialGuildLifecycle(t *testing.T) {
 
 	w = request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x0F)
+	movedToGuildHQ(t, h.srv, alice.charID) // the emblem is changed there
 	w.WriteShort(1001)
 	w.WriteByteInt(3)
 	w.WriteShort(2002)
@@ -369,10 +367,7 @@ func TestSocialAllianceLifecycle(t *testing.T) {
 	h.drain(alice, bob, carol)
 
 	createGuild := func(jc *joinedClient, name string) int32 {
-		w := request(opcodes.Recv_GUILD_OPERATION)
-		w.WriteByteInt(0x02)
-		w.WriteMapleString(name)
-		jc.client.send(w)
+		foundAlone(t, h.srv, jc.charID, name)
 		r := waitPacketMatch(t, jc, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 			return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 		})

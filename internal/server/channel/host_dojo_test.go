@@ -80,7 +80,7 @@ func TestDojo(t *testing.T) {
 	// An attack gains energy, so does being hit.
 	evan.send(attackRequest(opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{oid: oid, damage: []int32{1}}))
 	wantPacket(t, p.got(200), energyHex("100"), "energy for an attack")
-	onSession(t, p.testServer, 200, func(s *session) bool { s.gainDojoEnergy(dojoEnergyHurt); return true })
+	onSession(t, p.testServer, 200, func(s *session) bool { s.gainDojoEnergy(shippedGame.DojoEnergyHurt); return true })
 	wantPacket(t, p.got(200), energyHex("120"), "energy for being hit")
 
 	// The Bamboo takes a full bar, and does at most 30% of a boss's HP with a blow.

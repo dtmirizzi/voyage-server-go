@@ -18,8 +18,7 @@ import (
 // its script made with newMarriage. Port of server/Marriage.java.
 
 const (
-	weddingAltar     = 680000210
-	weddingGiftLimit = 1 // WEDDING_GIFT_LIMIT
+	weddingAltar = 680000210
 
 	giftRegistry    = 0x09
 	giftsOfWishlist = 0x0A
@@ -226,7 +225,7 @@ func (s *session) giveWeddingGift(ctx context.Context, p *packet.Reader) error {
 		return nil
 	}
 	switch {
-	case count >= weddingGiftLimit:
+	case count >= s.srv.cfg.game().WeddingGiftLimit:
 		return answer(giftTooMany)
 	case to == me.Char.ID || in.PlayerByID(to) == nil:
 		return answer(giftFailed)
@@ -273,11 +272,25 @@ func (s *session) handleWeddingBlessing() {
 	}
 	in.SetGrid(me.Char.ID, 1)
 	s.tell(chat.NoticePinkText, "High Priest John: Your blessings have been added to their love. What a noble act for a lovely couple!")
-	// WEDDING_BLESSER_SHOWFX: the effect is on the guest
+	if s.srv.cfg.game().WeddingBlesserShowFX {
+		s.showBlessing()
+		return
+	}
+	for _, key := range []string{"groomId", "brideId"} {
+		id, _ := in.IntValue(key)
+		if m, _ := s.srv.findOnlineByID(me.world, id); m != nil && in.PlayerByID(id) != nil {
+			m.session.later(func(p *Player) { p.session.showBlessing() })
+		}
+	}
+}
+
+// showBlessing shows the effect of a blessing on the player.
+// Port of showBlessing of WeddingTalkMoreHandler.java.
+func (s *session) showBlessing() {
 	own := packet.NewOpcodeWriter(opcodes.Send_SHOW_ITEM_GAIN_INCHAT)
 	own.WriteByteInt(9)
 	s.send(own)
-	shown := ints(opcodes.Send_SHOW_FOREIGN_EFFECT, me.Char.ID)
+	shown := ints(opcodes.Send_SHOW_FOREIGN_EFFECT, s.player.Char.ID)
 	shown.WriteByteInt(9)
 	s.showOthers(shown)
 }

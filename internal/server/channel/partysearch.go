@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
@@ -12,6 +13,7 @@ import (
 const (
 	partySearchEvery   = 10 * time.Second // the schedule of PartySearchTask in World.java
 	partySearchRetries = 10               // PARTY_SEARCH_REENTRY_LIMIT
+	partySearchRecall  = 77               // every so many runs those who expired search again
 )
 
 // partySeeker is a party leader looking for members.
@@ -22,7 +24,8 @@ type partySeeker struct {
 	mapID       int32
 	low, high   int32
 	jobs        []int32
-	tries       int
+	tries       int  // rounds that found nobody
+	ran         bool // it took part in the last round
 	invited     map[int32]bool
 	thisRoundID int32 // who got this round's invitation, 0 for nobody yet
 }
@@ -89,6 +92,7 @@ func (s *session) handlePartySearchStart(p *packet.Reader) {
 	hub := misc2Of(s.srv)
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
+	delete(hub.resting, seeker.id)
 	if hub.seekers[seeker.id] == nil {
 		hub.seekers[seeker.id] = seeker
 	}
@@ -100,11 +104,12 @@ func (s *session) handlePartySearchStop() {
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
 	delete(hub.seekers, s.player.Char.ID)
+	delete(hub.resting, s.player.Char.ID)
 }
 
 // schedulePartySearch runs the search while someone is looking. hub.mu must be held.
 func (srv *Server) schedulePartySearch(hub *misc2Hub) {
-	if hub.seeking || len(hub.seekers) == 0 {
+	if hub.seeking || len(hub.seekers)+len(hub.resting) == 0 {
 		return
 	}
 	hub.seeking = true
@@ -118,15 +123,16 @@ func (srv *Server) schedulePartySearch(hub *misc2Hub) {
 }
 
 // runPartySearch asks everyone in a seeker's world whether it wants to join; the first who
-// fits gets the invitation. Who has left or whose party is full stops looking.
+// fits gets the invitation. Who has left stops looking, and so does a leader whose party is
+// full. One who found nobody too often rests for a while.
 //
 // Port of runPartySearch in net/server/coordinator/partysearch/PartySearchCoordinator.java,
-// without its queue of 100 and its second chance after expiring, and with the fallback of
-// isInVicinity instead of Etc/MapNeighbors.img.
+// without its queue of 100, and with the fallback of isInVicinity instead of
+// Etc/MapNeighbors.img.
 func (srv *Server) runPartySearch() {
 	hub, social := misc2Of(srv), srv.social()
 	online := map[int32]*member{}
-	var members []*member
+	var members, full []*member
 	srv.mu.Lock()
 	for _, m := range srv.players {
 		online[m.id] = m
@@ -139,17 +145,44 @@ func (srv *Server) runPartySearch() {
 	for id, k := range hub.seekers {
 		social.mu.Lock()
 		party := social.parties[social.partyByChar[id]]
-		open := party != nil && party.leaderID == id && len(party.members) < 6
+		leads := party != nil && party.leaderID == id
+		open := leads && len(party.members) < 6
 		social.mu.Unlock()
-		k.thisRoundID = 0
-		if k.tries++; online[id] == nil || !open || k.tries > partySearchRetries {
+		failed := k.ran && k.thisRoundID == 0
+		k.thisRoundID, k.ran = 0, true
+		switch {
+		case online[id] == nil || !leads:
 			delete(hub.seekers, id)
 			continue
+		case !open:
+			delete(hub.seekers, id)
+			full = append(full, online[id])
+			continue
+		case failed && k.tries >= partySearchRetries:
+			delete(hub.seekers, id)
+			k.ran = false
+			hub.resting[id] = k
+			continue
+		case failed:
+			k.tries++
 		}
 		round = append(round, k)
 	}
+	if hub.runs++; hub.runs%partySearchRecall == 0 {
+		for id, k := range hub.resting {
+			delete(hub.resting, id)
+			if online[id] != nil {
+				hub.seekers[id] = k
+			}
+		}
+	}
 	hub.mu.Unlock()
 
+	for _, m := range full {
+		m.session.post(func(p *Player) {
+			p.session.tell(chat.NoticePinkText, "Your Party Search token session has finished as your party reached full capacity.")
+		})
+	}
 	for _, k := range round {
 		for _, m := range members {
 			if m.id != k.id && m.world == k.world {

@@ -3,10 +3,12 @@ package channel
 import (
 	"context"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 )
 
 // The cash shop's rate coupons. Port of the coupons of net/server/Server.java, of
@@ -94,6 +96,27 @@ func (srv *Server) loadCoupons(ctx context.Context) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.rates, c.active = rates, active
+}
+
+// Port of client/command/commands/gm3/ToggleCouponCommand.java and of toggleCoupon in
+// net/server/Server.java. It holds until the coupons are next read.
+func (c *cmdCall) toggleCoupon() {
+	if len(c.args) < 1 {
+		c.s.send(chat.YellowTip("Syntax: !togglecoupon <itemid>"))
+		return
+	}
+	id, err := strconv.ParseInt(c.args[0], 10, 32)
+	if err != nil || !isRateCoupon(int32(id)) {
+		return
+	}
+	held := &c.srv.upkeep.coupons
+	held.mu.Lock()
+	defer held.mu.Unlock()
+	if i := slices.Index(held.active, int32(id)); i >= 0 {
+		held.active = slices.Delete(slices.Clone(held.active), i, i+1)
+	} else {
+		held.active = append(held.active, int32(id))
+	}
 }
 
 func isExpCoupon(itemID int32) bool { return itemID/1000 == 5211 }

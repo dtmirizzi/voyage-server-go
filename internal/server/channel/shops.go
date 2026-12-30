@@ -542,7 +542,14 @@ func (s *session) buyFromMerchant(ctx context.Context, hub *economyHub, hm *hire
 			hm.merchantMesos = mesos
 			hm.sold = append(hm.sold, soldRecord{itemID: si.item.ItemID, quantity: taken, mesos: net, buyer: p.Char.Name})
 			rows := merchantRowsLocked(hm)
+			left := int32(0) // of this item, as getQuantityLeft counts it
+			for _, o := range hm.items {
+				if o.item.ItemID == si.item.ItemID {
+					left += int32(o.bundles) * int32(o.item.Quantity)
+				}
+			}
 			hub.mu.Unlock()
+			s.announceItemSold(hm.ownerID, si.item.ItemID, taken, net, left)
 			if err = hub.store.SetMerchantMesos(ctx, hm.ownerID, mesos); err != nil {
 				return err
 			}

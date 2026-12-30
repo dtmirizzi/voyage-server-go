@@ -52,6 +52,7 @@ func (s *session) leaveForShop(ctx context.Context) error {
 	if err := s.piHandleExit(ctx, economyOf(srv)); err != nil {
 		return err
 	}
+	s.leaveMessenger()
 	s.endNPCTalk()
 	if me.misc.rps != nil {
 		s.endRPS()

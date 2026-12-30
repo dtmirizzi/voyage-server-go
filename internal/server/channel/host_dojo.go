@@ -29,11 +29,9 @@ const (
 
 	dojoBossFirst, dojoBossLast = 9300184, 9300215
 
-	dojoSlots        = 20 // 0 to 4 for parties, then 5 to 19 for one player each
-	dojoPartySlots   = 5
-	dojoEnergyFull   = 10000 // client/Character.java setDojoEnergy
-	dojoEnergyAttack = 100   // DOJO_ENERGY_ATK
-	dojoEnergyHurt   = 20    // DOJO_ENERGY_DMG
+	dojoSlots      = 20 // 0 to 4 for parties, then 5 to 19 for one player each
+	dojoPartySlots = 5
+	dojoEnergyFull = 10000 // client/Character.java setDojoEnergy
 
 	skillSecretFirst, skillSecondLast = 1010, 1011 // of every kind of beginner
 )

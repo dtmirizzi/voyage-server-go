@@ -91,7 +91,7 @@ func TestFamilyLoadReputationAndSave(t *testing.T) {
 	said(w.in["Senior"])
 
 	// a kill: 4, halved for a senior of a lower level; the leader gets the same
-	w.ts.familyRepReward(w.ts.member(t, junior), 30, familyRepPerKill).after()
+	w.ts.familyRepReward(w.ts.member(t, junior), 30, int(shippedGame.FamilyRepPerKill)).after()
 	if got, want := said(w.in["Senior"]), wire(familyRepGainPacket(2, "Junior")); !slices.Contains(got, want) {
 		t.Errorf("senior heard %v, want %v", got, want)
 	}
@@ -242,7 +242,7 @@ func TestFamilyPedigreeAndLimits(t *testing.T) {
 	hub := s.social()
 	hub.mu.Lock()
 	for _, f := range hub.families {
-		f.generations = familyMaxGen
+		f.generations = shippedGame.FamilyMaxGenerations
 	}
 	hub.mu.Unlock()
 	if got := sends(s.alice, req(opcodes.Recv_ADD_FAMILY, "Bob")); !slices.Equal(got, []string{familyMsg(76, 0)}) {

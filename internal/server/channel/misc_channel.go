@@ -42,6 +42,16 @@ func (s *session) handleChangeChannel(ctx context.Context, p *packet.Reader) {
 		s.hangUp("the channel it is on already", "channel", to)
 		return
 	}
+	// not from the cash shop, a minigame or a player's shop
+	hub := economyOf(s.srv)
+	hub.mu.Lock()
+	id := s.player.Char.ID
+	busy := hub.miniGameByChar[id] != nil || hub.playerShopByChar[id] != nil
+	hub.mu.Unlock()
+	if busy {
+		s.send(blockedServer(1))
+		return
+	}
 	s.changeChannel(ctx, to)
 }
 

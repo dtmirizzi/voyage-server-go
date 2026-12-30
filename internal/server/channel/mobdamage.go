@@ -65,7 +65,12 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 		srv.provoke(f, m, p.member, damage)
 		hit(m.info.HP, total)
 		srv.affect(f, m, p, a.strike, damage)
-		rewards = append(rewards, srv.hurtMob(f, m, p, damage, t.delay)...)
+		rewards = append(rewards, srv.mortalBlow(f, m, p, a.strike, t.delay)...)
+		if k := a.strike; k != nil && k.kill != nil {
+			rewards = append(rewards, srv.strikeWith(f, m, p, k.kill)...)
+		} else {
+			rewards = append(rewards, srv.hurtMob(f, m, p, damage, t.delay)...)
+		}
 		rewards = append(rewards, srv.reflected(m, p, a.kind)...)
 	}
 	return rewards

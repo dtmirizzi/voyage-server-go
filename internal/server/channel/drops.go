@@ -3,6 +3,7 @@ package channel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -27,10 +28,8 @@ import (
 // scripts of items that run when they are picked up.
 
 const (
-	ownedFor     = 15 * time.Second       // by whoever killed the monster
-	dropLifetime = 180 * time.Second      // ITEM_EXPIRE_TIME in config.yaml
-	dropsPerMap  = 200                    // ITEM_LIMIT_ON_MAP
-	pickupAfter  = 400 * time.Millisecond // so that one can't take what is still falling
+	ownedFor    = 15 * time.Second       // by whoever killed the monster
+	pickupAfter = 400 * time.Millisecond // so that one can't take what is still falling
 
 	// How far one can be from what one picks up.
 	pickupReachX = 800
@@ -110,7 +109,7 @@ func (f *field) drop(oid int32) *drop {
 // falls from. If there are too many the oldest goes. srv.mu must be held.
 // Port of server/maps/MapleMap.java spawnDrop, spawnMesoDrop and instantiateItemDrop.
 func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
-	for len(f.drops) >= dropsPerMap {
+	for len(f.drops) >= srv.cfg.game().ItemLimitOnMap {
 		i := slices.IndexFunc(f.drops, func(o *drop) bool { return !o.taken })
 		if i < 0 {
 			break
@@ -170,9 +169,9 @@ func (srv *Server) expireDrops(f *field) {
 	if f.land != nil && f.land.Everlast {
 		return
 	}
-	now := srv.now()
+	now, life := srv.now(), time.Duration(srv.cfg.game().ItemExpireTime)*time.Millisecond
 	for _, d := range slices.Clone(f.drops) {
-		if !d.taken && now.Sub(d.since) > dropLifetime {
+		if !d.taken && now.Sub(d.since) > life {
 			srv.removeDrop(f, d, dropRemoved(d.oid, 0, 0))
 		}
 	}
@@ -228,7 +227,7 @@ func dropRemoved(oid int32, how int, characterID int32) *packet.Writer {
 // mayDrop reports whether the player's rank allows it to drop things, and tells it if not.
 func (s *session) mayDrop(what string) bool {
 	c := s.player.Char
-	if c.IsGM() && c.GMLevel < gmLevelToDrop {
+	if c.IsGM() && c.GMLevel < s.srv.cfg.game().MinGMLevelToDrop {
 		s.tell(chat.NoticePinkText, "You cannot drop "+what+" at your GM level.")
 		return false
 	}
@@ -501,8 +500,8 @@ func (s *session) putFromDrop(it *character.Item) bool {
 	return true
 }
 
-// takeNX adds what a card is worth to the account, which nobody is told (see
-// USE_ANNOUNCE_NX_COUPON_LOOT in config.yaml). Java stores it with the next save.
+// takeNX adds what a card is worth to the account, which nobody is told unless
+// USE_ANNOUNCE_NX_COUPON_LOOT is on. Java stores it with the next save.
 func (s *session) takeNX(card int32) bool {
 	store, ok := s.srv.store.(ItemStore)
 	if !ok {
@@ -517,6 +516,11 @@ func (s *session) takeNX(card int32) bool {
 	if err := store.AddNX(ctx, s.player.Char.AccountID, worth); err != nil {
 		s.log.Error("could not add NX", "account", s.player.Char.AccountID, "err", err)
 		return false
+	}
+	if s.srv.cfg.game().UseAnnounceNxCouponLoot {
+		if info, err := economyOf(s.srv).store.AccountEconomy(ctx, s.player.Char.AccountID); err == nil {
+			s.showHint(fmt.Sprintf("You have earned #e#b%d NX#k#n. (%d NX)", worth, info.NXCredit), 300)
+		}
 	}
 	return true
 }

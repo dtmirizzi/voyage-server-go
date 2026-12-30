@@ -15,18 +15,6 @@ import (
 // config.yaml.
 
 const (
-	// EXP_SPLIT_COMMON_MOD and EXP_SPLIT_MVP_MOD.
-	expCommonShare = float32(0.8)
-	expBestShare   = float32(0.2)
-
-	// Who is this many levels from the monster, or from one who hurt it, shares its exp.
-	expLevelInterval = 5 // EXP_SPLIT_LEVEL_INTERVAL
-	expLeechInterval = 5 // EXP_SPLIT_LEECH_INTERVAL
-
-	partyBonusExpRate = float32(1.0) // PARTY_BONUS_EXP_RATE
-
-	// FAMILY_REP_PER_KILL and FAMILY_REP_PER_BOSS_KILL.
-
 	underleveledEvery = time.Minute
 )
 
@@ -97,18 +85,19 @@ func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
 	}
 
 	showdown := m.showdown()
-	rep := familyRepPerKill
+	game := srv.cfg.game()
+	rep := int(game.FamilyRepPerKill)
 	if m.info.Boss {
-		rep = familyRepPerBossKill
+		rep = int(game.FamilyRepPerBossKill)
 	}
 	if m.info.HP <= 1 {
 		rep = 0 // trash mobs do not count
 	}
 	// one gives a player its part: distributePlayerExperience.
 	one := func(o *member, level int32, exp, bonus float32, totalLevel int32, best, sharers bool) {
-		share := float32(expCommonShare*float32(level)) / float32(totalLevel)
+		share := float32(game.ExpSplitCommonMod*float32(level)) / float32(totalLevel)
 		if best {
-			share += expBestShare
+			share += game.ExpSplitMVPMod
 		}
 		share = float32(share * exp)
 		r := reward{to: o, mob: m.id, exp: share, bonus: float32(bonus * share), sharers: sharers, showdown: showdown, white: white(o.id)}
@@ -123,14 +112,14 @@ func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
 		one(e.m, e.level, float32(float32(e.damage)*expPerDamage), 0, e.level, true, false)
 	}
 	for _, party := range parties {
-		low, high := []int32{m.info.Level - expLevelInterval}, []int32{m.info.Level + expLevelInterval}
+		low, high := []int32{m.info.Level - game.ExpSplitLevelInterval}, []int32{m.info.Level + game.ExpSplitLevelInterval}
 		best, most, damage := (*member)(nil), int64(0), int64(0)
 		for _, e := range party {
 			damage += e.damage
 			if most < e.damage {
 				most, best = e.damage, e.m
 			}
-			low, high = append(low, e.level-expLeechInterval), append(high, e.level+expLeechInterval)
+			low, high = append(low, e.level-game.ExpSplitLeechInterval), append(high, e.level+game.ExpSplitLeechInterval)
 		}
 		inInterval := func(level int32) bool {
 			for i := range low {
@@ -148,8 +137,7 @@ func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
 			if o.party.Load() != id {
 				return
 			}
-			// USE_ENFORCE_MOB_LEVEL_RANGE
-			if !inInterval(v.level) {
+			if game.EnforceMobLevelRange && !inInterval(v.level) {
 				rewards = append(rewards, underleveledReward(o, p, m.id, m.info.Level))
 				return
 			}
@@ -258,7 +246,7 @@ func (s *session) gainFromMob(r reward) {
 	if x, ok := s.player.buffValue(buffExpIncrease); ok {
 		personal += float32(x)
 	}
-	party := float32(float32(float32(r.bonus*multiplier)*rate) * partyBonusExpRate)
+	party := float32(float32(float32(r.bonus*multiplier)*rate) * s.srv.cfg.game().PartyBonusExpRate)
 	s.npcTalk().gainExpParty(roundExp(personal), roundExp(party), false, r.white)
 	s.increaseEquipExp(roundExp(personal))
 	s.countForQuests(r.mob)

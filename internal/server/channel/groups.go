@@ -231,7 +231,16 @@ func (s *session) watchPartyHP() {
 	if p == nil || p.member == nil {
 		return
 	}
-	if now := p.hpBar(); p.member.hp.Swap(now) != now {
+	now := p.hpBar()
+	// Java also looks at Berserk when the player logs in and when its HP changes, unless it
+	// dies of it.
+	if p.misc.berserkHP != now {
+		p.misc.berserkHP = now
+		if p.Char.HP > 0 {
+			s.checkBerserk()
+		}
+	}
+	if p.member.hp.Swap(now) != now {
 		ids := s.srv.party(p.Char.ID)
 		if ids == nil {
 			return

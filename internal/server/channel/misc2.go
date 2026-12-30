@@ -35,7 +35,9 @@ type misc2Hub struct {
 	mu          sync.Mutex
 	owlSearched map[int]map[int32]int // world, then item: how often
 	seekers     map[int32]*partySeeker
-	seeking     bool // a party search is scheduled
+	seeking     bool                   // a party search is scheduled
+	resting     map[int32]*partySeeker // those whose search expired
+	runs        int                    // of the party search
 	coconuts    map[fieldKey]*coconutEvent
 	snowballs   map[fieldKey]*snowballEvent
 	environment map[fieldKey]map[string]int
@@ -50,6 +52,7 @@ func misc2Of(srv *Server) *misc2Hub {
 	h := &misc2Hub{
 		owlSearched: map[int]map[int32]int{},
 		seekers:     map[int32]*partySeeker{},
+		resting:     map[int32]*partySeeker{},
 		coconuts:    map[fieldKey]*coconutEvent{},
 		snowballs:   map[fieldKey]*snowballEvent{},
 		environment: map[fieldKey]map[string]int{},

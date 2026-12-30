@@ -38,6 +38,12 @@ type miscState struct {
 	comboWatk  int32 // of the buff of an Aran's combo
 	comboAt    time.Time
 
+	// Berserk, see berserk.go. berserkRun tells a showing that another took its place.
+	berserk      bool
+	berserkHP    uint64 // what was looked at last
+	berserkRun   int
+	berserkTimer *time.Timer
+
 	reportsUsed int
 	healedHP    time.Time
 	healedMP    time.Time

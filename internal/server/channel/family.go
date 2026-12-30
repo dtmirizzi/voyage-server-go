@@ -98,7 +98,7 @@ func (s *session) handleAddFamily(ctx context.Context, p *packet.Reader) {
 		if _, busy := hub.familyInvites[target.id]; busy {
 			return familyMessagePacket(73, 0)
 		}
-		if mine != nil && theirs != nil && hub.families[mine.familyID].generations+hub.families[theirs.familyID].generations > familyMaxGen {
+		if mine != nil && theirs != nil && hub.families[mine.familyID].generations+hub.families[theirs.familyID].generations > s.srv.cfg.game().FamilyMaxGenerations {
 			return familyMessagePacket(76, 0)
 		}
 		hub.familyInvites[target.id] = socialInvite{fromID: me.Char.ID, fromName: me.Char.Name}
@@ -179,7 +179,7 @@ func (s *session) handleAcceptFamily(ctx context.Context, p *packet.Reader) {
 			hub.mu.Unlock()
 			return
 		}
-		if hub.families[theirs.familyID].generations+hub.families[mine.familyID].generations > familyMaxGen {
+		if hub.families[theirs.familyID].generations+hub.families[mine.familyID].generations > s.srv.cfg.game().FamilyMaxGenerations {
 			hub.mu.Unlock()
 			inviter.send(familyMessagePacket(76, 0))
 			s.send(familyMessagePacket(76, 0))

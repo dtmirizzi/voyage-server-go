@@ -9,13 +9,6 @@ import (
 // seniors and juniors are character ids here, resolved in socialHub.familyByChar, and a
 // junior of 0 is an empty place. Everything below needs socialHub.mu.
 
-// Settings of config.yaml.
-const (
-	familyRepPerKill     = 4   // FAMILY_REP_PER_KILL
-	familyRepPerBossKill = 20  // FAMILY_REP_PER_BOSS_KILL
-	familyRepPerLevelUp  = 200 // FAMILY_REP_PER_LEVELUP
-)
-
 type socialFamilyEntry struct {
 	familyID int32
 	charID   int32
@@ -267,7 +260,7 @@ func (s *session) familyLevelUp() {
 	var notes []familyNote
 	if e := hub.familyByChar[c.ID]; e != nil {
 		e.seen(c)
-		notes = hub.giveReputationToSenior(e, familyRepPerLevelUp, true)
+		notes = hub.giveReputationToSenior(e, s.srv.cfg.game().FamilyRepPerLevelUp, true)
 		if senior := hub.familyByChar[e.seniorID]; senior != nil { // only the direct senior is told
 			notes = append(notes, familyNote{s.player.world, senior.charID, familyLevelUpPacket(c.Level, c.Name)})
 		}

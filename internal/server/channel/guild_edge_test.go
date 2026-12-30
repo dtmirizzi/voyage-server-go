@@ -50,10 +50,7 @@ func TestSocialGuildChangeRankTitlesNonLeader(t *testing.T) {
 	h.drain(alice, bob)
 
 	// Alice creates guild.
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	alice.client.send(w)
+	foundAlone(t, h.srv, alice.charID, "Voyagers")
 	r := waitPacketMatch(t, alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -64,7 +61,7 @@ func TestSocialGuildChangeRankTitlesNonLeader(t *testing.T) {
 	h.drain(bob)
 
 	// Alice invites Bob, Bob accepts.
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	alice.client.send(w)
@@ -118,10 +115,7 @@ func TestSocialGuildChangeEmblemNonLeader(t *testing.T) {
 	h.drain(alice, bob)
 
 	// Alice creates guild.
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	alice.client.send(w)
+	foundAlone(t, h.srv, alice.charID, "Voyagers")
 	r := waitPacketMatch(t, alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -132,7 +126,7 @@ func TestSocialGuildChangeEmblemNonLeader(t *testing.T) {
 	h.drain(bob)
 
 	// Alice invites Bob, Bob accepts.
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	alice.client.send(w)
@@ -242,10 +236,7 @@ func TestSocialGuildInviteFull(t *testing.T) {
 	h.drain(alice, bob)
 
 	// Alice creates guild.
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	alice.client.send(w)
+	foundAlone(t, h.srv, alice.charID, "Voyagers")
 	_ = waitPacketMatch(t, alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -261,7 +252,7 @@ func TestSocialGuildInviteFull(t *testing.T) {
 	hub.mu.Unlock()
 
 	// Alice invites Bob → should get genericGuildMessage(41) = guild full.
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	alice.client.send(w)
@@ -279,16 +270,13 @@ func TestSocialGuildInviteFull(t *testing.T) {
 func TestSocialGuildCreateAlreadyInGuild(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.alice)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x02)
 	w.WriteMapleString("Explorers")
 	ss.alice.send(w)
@@ -303,23 +291,22 @@ func TestSocialGuildCreateAlreadyInGuild(t *testing.T) {
 func TestSocialGuildCreateNameExists(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.alice)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("voyagers")
-	ss.bob.send(w)
-
-	ss.recvOpMatch(t, ss.bob, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
-		return p.Available() >= 1 && p.ReadUnsignedByte() == 28
+	// A name is found to be taken when the guild is founded, as in Java's createGuild.
+	ss.mu.Lock()
+	bob := ss.player(0, 602)
+	ss.mu.Unlock()
+	made, err := ask(t.Context(), bob.session, func(*Player) bool {
+		return bob.session.establishGuild(t.Context(), "voyagers") != nil
 	})
+	if err != nil || made {
+		t.Fatalf("a second guild of the name: %v %v", made, err)
+	}
 }
 
 func TestSocialGuildCreateInvalidName(t *testing.T) {
@@ -370,16 +357,13 @@ func TestSocialGuildCreateTooLongName(t *testing.T) {
 func TestSocialGuildInviteNotFound(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.alice)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Nobody")
 	ss.alice.send(w)
@@ -392,10 +376,7 @@ func TestSocialGuildInviteNotFound(t *testing.T) {
 func TestSocialGuildInviteAlreadyInGuild(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -403,7 +384,7 @@ func TestSocialGuildInviteAlreadyInGuild(t *testing.T) {
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)
@@ -436,25 +417,19 @@ func TestSocialGuildInviteAlreadyInGuild(t *testing.T) {
 func TestSocialGuildInviteBusy(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.alice)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Gamma")
-	ss.carol.send(w)
+	foundAlone(t, ss.Server, 603, "Gamma")
 	ss.recvOpMatch(t, ss.carol, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.carol)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)
@@ -490,10 +465,7 @@ func TestSocialGuildAcceptNoInvite(t *testing.T) {
 func TestSocialGuildAcceptWrongCID(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -501,7 +473,7 @@ func TestSocialGuildAcceptWrongCID(t *testing.T) {
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)
@@ -521,10 +493,7 @@ func TestSocialGuildAcceptWrongCID(t *testing.T) {
 func TestSocialGuildExpelNonOfficer(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -532,7 +501,7 @@ func TestSocialGuildExpelNonOfficer(t *testing.T) {
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)
@@ -563,16 +532,13 @@ func TestSocialGuildExpelNonOfficer(t *testing.T) {
 func TestSocialGuildExpelNonexistent(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.alice)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x08)
 	w.WriteInt(99999)
 	w.WriteMapleString("Nobody")
@@ -594,10 +560,7 @@ func TestSocialGuildLeaveNonMember(t *testing.T) {
 func TestSocialGuildChangeRankInvalid(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -605,7 +568,7 @@ func TestSocialGuildChangeRankInvalid(t *testing.T) {
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)
@@ -636,10 +599,7 @@ func TestSocialGuildChangeRankInvalid(t *testing.T) {
 func TestSocialGuildChangeNoticeNonOfficer(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -647,7 +607,7 @@ func TestSocialGuildChangeNoticeNonOfficer(t *testing.T) {
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)
@@ -677,10 +637,7 @@ func TestSocialGuildChangeNoticeNonOfficer(t *testing.T) {
 func TestSocialGuildMemberLeave(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -688,7 +645,7 @@ func TestSocialGuildMemberLeave(t *testing.T) {
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)
@@ -760,17 +717,14 @@ func TestSocialGuildMatchChecker(t *testing.T) {
 func TestSocialGuildDenyClampReason(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
+	w := request(opcodes.Recv_GUILD_OPERATION)
 	w.WriteByteInt(0x05)
 	w.WriteMapleString("Bob")
 	ss.alice.send(w)

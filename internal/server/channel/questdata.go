@@ -256,7 +256,6 @@ type questDef struct {
 	infoNumber                 [2]int16
 	infoEx                     [2][]string
 	hasNext                    bool
-	unsupported                [2]string // an action that is not ported, "" for none
 	startItems                 []questItem
 }
 

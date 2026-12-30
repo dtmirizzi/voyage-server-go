@@ -107,7 +107,7 @@ func (a *chatPlayerAdapter) MapDropCount() int {
 }
 
 // MapItemLimit is ITEM_LIMIT_ON_MAP.
-func (a *chatPlayerAdapter) MapItemLimit() int { return chat.DefaultItemLimitOnMap }
+func (a *chatPlayerAdapter) MapItemLimit() int { return a.s.srv.cfg.game().ItemLimitOnMap }
 
 var gm0Commands = map[string]cmdFunc{
 	"gacha":      (*cmdCall).gacha,

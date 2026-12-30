@@ -30,3 +30,21 @@ func (t *npcTalk) RemoveEquipFromSlot(slot int16) {
 		return
 	}
 }
+
+// petOwnerSpeed is Pet.PetAttribute.OWNER_SPEED.
+const petOwnerSpeed = 0x01
+
+// givePetOwnerSpeed gives the pet that leads its owner's speed.
+// Port of server/quest/actions/PetSpeedAction.java and client/inventory/Pet.java
+// addPetAttribute.
+func (s *session) givePetOwnerSpeed() {
+	pet := s.player.Pets[0]
+	if pet == nil {
+		return
+	}
+	pet.Attribute |= petOwnerSpeed
+	s.savePet(pet)
+	if it := s.petItem(pet); it != nil {
+		s.refresh(it)
+	}
+}
