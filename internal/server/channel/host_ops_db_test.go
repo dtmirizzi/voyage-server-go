@@ -87,7 +87,9 @@ func TestSocialFromDatabase(t *testing.T) {
 	w := request(opcodes.Recv_CHANGE_FAMILY_MESSAGE)
 	w.WriteMapleString("be kind")
 	sends(leader, w)
-	waitFor(t, func() bool { return sqlOne(t, db.sql, "SELECT precepts FROM family_character WHERE cid = ?", a) == "be kind" })
+	waitFor(t, func() bool {
+		return sqlOne(t, db.sql, "SELECT precepts FROM family_character WHERE cid = ?", a) == "be kind"
+	})
 
 	// the junior leaves
 	sends(leader, req(opcodes.Recv_SEPARATE_FAMILY_BY_SENIOR, b))
@@ -158,14 +160,14 @@ func TestStartupTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for query, want := range map[string]string{
-		"SELECT loggedin FROM accounts":                                                                          "0",
-		"SELECT COUNT(*) FROM characters WHERE HasMerchant <> 0":                                                 "0",
-		"SELECT GROUP_CONCAT(code) FROM nxcode":                                                                  "NEW",
-		"SELECT COUNT(*) FROM nxcode_items":                                                                      "0",
-		"SELECT `to` FROM notes":                                                                                 "zznew",
-		"SELECT COUNT(*) FROM buddies":                                                                           "0",
-		"SELECT COUNT(*) FROM worldtransfers":                                                                    "1",
-		"SELECT COUNT(*) FROM namechanges WHERE completionTime IS NULL":                                          "0",
+		"SELECT loggedin FROM accounts":                                 "0",
+		"SELECT COUNT(*) FROM characters WHERE HasMerchant <> 0":        "0",
+		"SELECT GROUP_CONCAT(code) FROM nxcode":                         "NEW",
+		"SELECT COUNT(*) FROM nxcode_items":                             "0",
+		"SELECT `to` FROM notes":                                        "zznew",
+		"SELECT COUNT(*) FROM buddies":                                  "0",
+		"SELECT COUNT(*) FROM worldtransfers":                           "1",
+		"SELECT COUNT(*) FROM namechanges WHERE completionTime IS NULL": "0",
 		"SELECT CONCAT(world, ' ', meso, ' ', guildid) FROM characters WHERE id = " + strconv.Itoa(int(mover)):   "1 1000000 0",
 		"SELECT CONCAT(world, ' ', meso, ' ', name) FROM characters WHERE id = " + strconv.Itoa(int(renamer)):    "0 2000000 zznew",
 		"SELECT CONCAT(world, ' ', meso, ' ', guildrank) FROM characters WHERE id = " + strconv.Itoa(int(young)): "0 2000000 5",
@@ -175,7 +177,7 @@ func TestStartupTasks(t *testing.T) {
 		}
 	}
 
-	// with transfers turned off a waiting one is cancelled
+	// with transfers turned off a waiting one is canceled
 	q("INSERT INTO worldtransfers (characterid, `from`, `to`) VALUES (?, 1, 0)", mover)
 	if err := db.RunStartupTasks(t.Context(), StartupOptions{}, discard); err != nil {
 		t.Fatal(err)

@@ -1,8 +1,6 @@
 package channel
 
 import (
-	"github.com/dtmirizzi/voyage-go/internal/world"
-	"github.com/dtmirizzi/voyage-go/internal/config"
 	"encoding/binary"
 	"encoding/hex"
 	"io"
@@ -17,12 +15,14 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
+	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
 const (

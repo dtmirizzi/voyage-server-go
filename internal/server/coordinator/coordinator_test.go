@@ -11,10 +11,9 @@ import (
 )
 
 type rows struct {
-	of      map[int32][]database.HWIDRelevance
-	expiry  time.Time
-	cleaned chan struct{}
-	err     error
+	of     map[int32][]database.HWIDRelevance
+	expiry time.Time
+	err    error
 }
 
 func (r *rows) HWIDsOfAccount(_ context.Context, id int32) ([]database.HWIDRelevance, error) {
@@ -52,7 +51,7 @@ func TestNothingIsRefusedWhenOff(t *testing.T) {
 		c.CloseLogin("a", "h")
 		c.CloseGame("h")
 		c.SetTransition("a", 1)
-		if !c.CanStartLogin("a") || !c.CanStartLogin("a") || c.AttemptLogin(t.Context(), 1, "h", false) != Success ||
+		if first, second := c.CanStartLogin("a"), c.CanStartLogin("a"); !first || !second || c.AttemptLogin(t.Context(), 1, "h", false) != Success ||
 			c.AttemptGame(t.Context(), "a", 1, "h") != Success || !c.ValidateTransition("a", 9) || !c.HasTransition("a") {
 			t.Errorf("%v refuses", c)
 		}
