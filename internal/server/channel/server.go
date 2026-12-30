@@ -157,6 +157,13 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	srv.loadSocial()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
+	// the connections end after the merchants have closed
+	clients, disconnect := context.WithCancel(context.WithoutCancel(ctx))
+	defer disconnect()
+	shutdown := func() {
+		srv.closeMerchants(channelKey{ch.WorldID(), ch.ID()})
+		disconnect()
+	}
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails
 	defer stopTimers()
 	sessions.Go(func() { srv.autosave(timers, ch) })
@@ -167,6 +174,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 			if err == nil {
 				_ = conn.Close()
 			}
+			shutdown()
 			return nil
 		}
 		if errors.Is(err, net.ErrClosed) {
@@ -177,7 +185,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		sessions.Go(func() { newSession(srv, ch, conn).run(ctx) })
+		sessions.Go(func() { newSession(srv, ch, conn).run(clients) })
 	}
 }
 

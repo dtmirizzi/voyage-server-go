@@ -103,6 +103,11 @@ func (s *session) handleRemoteStore(ctx context.Context, _ *packet.Reader) error
 		s.enableActions()
 		return nil
 	}
+	if hm.at.channel != s.channel {
+		hub.mu.Unlock()
+		s.send(remoteChannelChangePacket(hm.at.channel))
+		return nil
+	}
 	if hm.ownerMember == p.member {
 		hm.inMaintenance = false
 		hm.open = true

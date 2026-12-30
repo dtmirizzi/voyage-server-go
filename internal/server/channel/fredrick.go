@@ -20,7 +20,7 @@ func (s *session) handleHiredMerchantRequest(ctx context.Context) error {
 	hub := economyOf(s.srv)
 
 	hub.mu.Lock()
-	nearOther := !hub.checkShopProximityLocked(p.Map.ID(), p.Position)
+	nearOther := !hub.checkShopProximityLocked(channelKey{p.world, p.channel}, p.Map.ID(), p.Position)
 	hasOpen := hub.merchantByOwner[p.Char.ID] != nil
 	hub.mu.Unlock()
 	if nearOther {
