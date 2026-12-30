@@ -90,7 +90,7 @@ func TestRemoteStore(t *testing.T) {
 		hub.mu.Lock()
 		defer hub.mu.Unlock()
 		hm := &hiredMerchant{
-			objID: 9, mapID: 1, ownerID: 200, ownerName: "Evan",
+			objID: 9, at: channelKey{0, 1}, mapID: 1, ownerID: 200, ownerName: "Evan",
 			ownerMember: p.member, open: false, inMaintenance: true,
 		}
 		hub.hiredMerchants[9], hub.merchantByOwner[200] = hm, hm
@@ -103,7 +103,7 @@ func TestRemoteStore(t *testing.T) {
 		hub.mu.Lock()
 		defer hub.mu.Unlock()
 		hm := &hiredMerchant{
-			objID: 10, mapID: 1, ownerID: 210, ownerName: "Spouse",
+			objID: 10, at: channelKey{0, 1}, mapID: 1, ownerID: 210, ownerName: "Spouse",
 			ownerMember: p.member, open: false, inMaintenance: false,
 		}
 		hub.hiredMerchants[10], hub.merchantByOwner[210] = hm, hm

@@ -130,7 +130,7 @@ func TestRemoteStoreOfAnEarlierVisit(t *testing.T) {
 	d := newDuo(t, fakeData{}, newMobMap(1), nil)
 	hub := economyOf(d.Server)
 	// The merchant was opened in an earlier session, so Evan is a visitor of it.
-	hm := &hiredMerchant{objID: 9, mapID: 1, ownerID: 200, ownerName: "Evan"}
+	hm := &hiredMerchant{objID: 9, at: channelKey{0, 1}, mapID: 1, ownerID: 200, ownerName: "Evan"}
 	hub.mu.Lock()
 	hub.hiredMerchants[9], hub.merchantByOwner[200] = hm, hm
 	hub.mu.Unlock()

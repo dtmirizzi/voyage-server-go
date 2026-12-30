@@ -17,7 +17,7 @@ func TestStorageMode6And8(t *testing.T) {
 	})
 	p.change(t, 200, func(p *Player) { p.session.storage() })
 	wantIn(t, "arrange", ask2(p, req(opcodes.Recv_STORAGE, int8(6))),
-		pkt(opcodes.Send_STORAGE, "12"))
+		pkt(opcodes.Send_STORAGE, "0f"))
 	if got := ask2(p, req(opcodes.Recv_STORAGE, int8(8))); got != "" {
 		t.Errorf("close: expected silence, got %s", got)
 	}
