@@ -186,7 +186,7 @@ type ClientLocker interface {
 
 // NPCOpener opens an NPC script (e.g. @help -> Steward/"commands", @credits -> Heracle/"credits").
 type NPCOpener interface {
-	OpenNPC(npcID int32, script string)
+	OpenNPC(npcID int32, script string) bool
 }
 
 // ScriptDisposer disposes active NPC/quest scripts for @dispose.
@@ -441,8 +441,7 @@ func (d *Dispatcher) RegisterDefaultGM0Commands() {
 
 // cmdHelp ports client/command/commands/gm0/HelpCommand.java.
 func (d *Dispatcher) cmdHelp(ctx *CommandContext, _ []string) {
-	if ctx.NPCs != nil {
-		ctx.NPCs.OpenNPC(StewardNPCID, "commands")
+	if ctx.NPCs != nil && ctx.NPCs.OpenNPC(StewardNPCID, "commands") {
 		return
 	}
 	cmds := d.Commands(ctx.Player.GMLevel())
@@ -479,8 +478,7 @@ func cmdUptime(ctx *CommandContext, _ []string) {
 
 // cmdCredits ports client/command/commands/gm0/StaffCommand.java.
 func cmdCredits(ctx *CommandContext, _ []string) {
-	if ctx.NPCs != nil {
-		ctx.NPCs.OpenNPC(HeracleNPCID, "credits")
+	if ctx.NPCs != nil && ctx.NPCs.OpenNPC(HeracleNPCID, "credits") {
 		return
 	}
 	ctx.YellowMessage("Credits are not available right now.")

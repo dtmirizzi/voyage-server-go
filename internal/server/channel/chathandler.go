@@ -143,9 +143,15 @@ func (s *session) handleCloseChalkboard() {
 func (s *session) newCommandContext(p *Player, adapter *chatPlayerAdapter) *chat.CommandContext {
 	return &chat.CommandContext{
 		Player:        adapter,
+		Lock:          adapter,
+		NPCs:          adapter,
+		Disposer:      adapter,
 		GameStub:      adapter,
 		ExpToggle:     adapter,
 		Stats:         adapter,
+		Points:        adapter,
+		Rates:         adapter,
+		Drops:         adapter,
 		Online:        worldOnlineProvider{srv: s.srv, world: p.world},
 		ServerStarted: s.srv.started,
 		Now:           s.srv.now,

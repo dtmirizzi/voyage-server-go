@@ -61,6 +61,7 @@ type session struct {
 	player      *Player        // nil until it entered the world
 	moved       bool           // the player went to another channel
 	pongs       int            // pong packets received
+	cmdLock     atomic.Bool    // for Client.tryacquireClient while a command runs
 }
 
 // Port of net/netty/ChannelServerInitializer.java initChannel.

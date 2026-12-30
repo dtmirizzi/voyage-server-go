@@ -747,13 +747,17 @@ type mockCommandEnv struct {
 	stubCalled    string
 }
 
-func (e *mockCommandEnv) TryAcquire() bool                { return !e.busy }
-func (e *mockCommandEnv) Release()                        {}
-func (e *mockCommandEnv) OpenNPC(id int32, script string) { e.openedNPC = id; e.openedScript = script }
-func (e *mockCommandEnv) DisposeScripts()                 { e.disposed = true }
-func (e *mockCommandEnv) ToggleExpGain()                  { e.expToggled = true }
-func (e *mockCommandEnv) RemainingAP() int                { return e.remainingAP }
-func (e *mockCommandEnv) StatValue(k StatKind) int        { return e.stats[k] }
+func (e *mockCommandEnv) TryAcquire() bool { return !e.busy }
+func (e *mockCommandEnv) Release()         {}
+func (e *mockCommandEnv) OpenNPC(id int32, script string) bool {
+	e.openedNPC = id
+	e.openedScript = script
+	return true
+}
+func (e *mockCommandEnv) DisposeScripts()          { e.disposed = true }
+func (e *mockCommandEnv) ToggleExpGain()           { e.expToggled = true }
+func (e *mockCommandEnv) RemainingAP() int         { return e.remainingAP }
+func (e *mockCommandEnv) StatValue(k StatKind) int { return e.stats[k] }
 func (e *mockCommandEnv) AssignStat(k StatKind, amt int) bool {
 	e.assignedKind = k
 	e.assignedAmt = amt

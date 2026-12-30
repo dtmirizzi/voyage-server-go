@@ -115,20 +115,262 @@ func (srv *Server) registerGMCommands() {
 		srv.setGMEvent(a.p, nil)
 		a.s.tell(chat.NoticePinkText, "You have ended the event. No more players may join.")
 	}, "endevent")
-}
 
-// HandleGameCommand runs the commands of players that the chat package leaves to the
-// server.
-func (a *chatPlayerAdapter) HandleGameCommand(name string, _ *chat.CommandContext, _ []string) bool {
-	switch name {
-	case "joinevent":
-		a.joinEvent()
-	case "leaveevent":
-		a.leaveEvent()
-	default:
-		return false
-	}
-	return true
+	// ---- gm1 commands ----
+
+	srv.commands.Register(1, "Activate GM buffs on self.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdBuffMe(ctx, args)
+	}, "buffme")
+
+	srv.commands.Register(1, "Warp to a predefined map.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdGoto(ctx, args)
+	}, "goto")
+
+	srv.commands.Register(1, "Show what items drop from a mob.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdWhatDropsFrom(ctx, args)
+	}, "whatdropsfrom")
+
+	srv.commands.Register(1, "Show what drops an item.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdWhoDrops(ctx, args)
+	}, "whodrops")
+
+	// ---- gm2 commands ----
+
+	srv.commands.Register(2, "Hide from players.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdHide(ctx, args)
+	}, "hide")
+
+	srv.commands.Register(2, "Toggle Hide.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdUnHide(ctx, args)
+	}, "unhide")
+
+	srv.commands.Register(2, "Fully heal your HP/MP.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdHeal(ctx, args)
+	}, "heal")
+
+	srv.commands.Register(2, "Warp to a map.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdWarp(ctx, args)
+	}, "warp")
+
+	srv.commands.Register(2, "Move a player to your location.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdWarpHere(ctx, args)
+	}, "warphere", "summon")
+
+	srv.commands.Register(2, "Warp to a player.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdWarpTo(ctx, args)
+	}, "warpto", "reach", "follow")
+
+	srv.commands.Register(2, "Show info about objects on current map.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdWhereami(ctx, args)
+	}, "whereami")
+
+	srv.commands.Register(2, "Recharge and refill all USE items.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdRecharge(ctx, args)
+	}, "recharge")
+
+	srv.commands.Register(2, "Set available SP.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdSp(ctx, args)
+	}, "sp")
+
+	srv.commands.Register(2, "Set available AP.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdAp(ctx, args)
+	}, "ap")
+
+	srv.commands.Register(2, "Max out all character stats.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdMaxStat(ctx, args)
+	}, "maxstat")
+
+	srv.commands.Register(2, "Set all primary stats to new value.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdSetStat(ctx, args)
+	}, "setstat")
+
+	srv.commands.Register(2, "Change job of a player.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdJob(ctx, args)
+	}, "job")
+
+	srv.commands.Register(2, "Set your level.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdLevel(ctx, args)
+	}, "level")
+
+	srv.commands.Register(2, "Clear drops by player.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdClearDrops(ctx, args)
+	}, "cleardrops")
+
+	srv.commands.Register(2, "Disconnect a player.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdDc(ctx, args)
+	}, "dc")
+
+	// ---- gm3 commands ----
+
+	srv.commands.Register(3, "Kill a player.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdKill(ctx, args)
+	}, "kill")
+
+	srv.commands.Register(3, "Send a blue message to everyone on the server.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdNotice(ctx, args)
+	}, "notice")
+
+	srv.commands.Register(3, "Set sky background to black.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdNight(ctx, args)
+	}, "night")
+
+	srv.commands.Register(3, "Toggle white GM chat.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdToggleWhiteChat(ctx, args)
+	}, "togglewhitechat")
+
+	srv.commands.Register(3, "Show current position and foothold.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdPos(ctx, args)
+	}, "pos")
+
+	srv.commands.Register(3, "Set base HP/MP of a player.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdMaxHpMp(ctx, args)
+	}, "maxhpmp")
+
+	srv.commands.Register(3, "Set HP/MP of a player.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdHpMp(ctx, args)
+	}, "hpmp")
+
+	srv.commands.Register(3, "Toggle mute players in the map.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdMuteMap(ctx, args)
+	}, "mutemap")
+
+	srv.commands.Register(3, "Kill all mobs in the map.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdKillAll(ctx, args)
+	}, "killall")
+
+	srv.commands.Register(3, "Kill all players in the map.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdKillMap(ctx, args)
+	}, "killmap")
+
+	// ---- gm4 commands ----
+
+	srv.commands.Register(4, "Set scrolling server message.", func(ctx *chat.CommandContext, args []string) {
+		a, ok := ctx.Player.(*chatPlayerAdapter)
+		if !ok {
+			return
+		}
+		a.cmdServerMessage(ctx, args)
+	}, "servermessage")
 }
 
 // Port of client/command/commands/gm0/JoinEventCommand.java.
