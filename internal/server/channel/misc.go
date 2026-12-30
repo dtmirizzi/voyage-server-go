@@ -323,7 +323,7 @@ func (s *session) handleDeathItem(p *packet.Reader) {
 
 // handleChair sits the player on a chair it has with it.
 // Port of net/server/channel/handlers/UseChairHandler.java and of sitChair in
-// client/Character.java, without fishing.
+// client/Character.java.
 func (s *session) handleChair(p *packet.Reader) {
 	me, item := s.player, p.ReadInt()
 	if item/10000 != 301 || me.Char.Inventory(character.InventorySetup).FindByID(item) == nil {
@@ -362,6 +362,9 @@ func (s *session) handleSeat(p *packet.Reader) {
 		w.WriteShort(int(seat))
 		s.send(w)
 		return
+	}
+	if me.misc.chair == fishingChair {
+		s.stopFishing()
 	}
 	if me.misc.chair != 0 {
 		me.misc.chair = 0

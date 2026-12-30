@@ -89,6 +89,9 @@ func (s *session) handleSummonAttack(p *packet.Reader) {
 		w.WriteInt(h.damage)
 	}
 	s.showOthers(w)
+	if s.lawnRestricted() {
+		return
+	}
 
 	effect, _ := s.srv.data.SkillEffect(c.skill, c.level)
 	most := s.mostSummonDamage(&effect)

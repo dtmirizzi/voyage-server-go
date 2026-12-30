@@ -124,7 +124,7 @@ var gm0Commands = map[string]cmdFunc{
 	"enableauth": (*cmdCall).enableAuth,
 	// USE_MAP_OWNERSHIP_SYSTEM is off in config.yaml, so this is all that
 	// MapOwnerClaimCommand.java does.
-	"mylawn": func(c *cmdCall) { c.message("Feature unavailable.") },
+	"mylawn": (*cmdCall).claimLawn,
 	"bosshp": (*cmdCall).bossHP,
 	"mobhp":  (*cmdCall).mobHP,
 }

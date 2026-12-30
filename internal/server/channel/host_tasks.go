@@ -11,8 +11,7 @@ import (
 // the schedules in the constructor of net/server/world/World.java.
 //
 // Not here, as they have their own timers or are not ported: respawns, autosaves, diseases,
-// weddings and party searches have theirs; map
-// ownership and fishing (off in config.yaml) are not ported. TimeoutTask, which drops a
+// weddings and party searches have theirs. TimeoutTask, which drops a
 // client that has sent nothing for an hour, cannot happen here: the idle ping of
 // session.loop drops one that stays silent for less than a minute.
 
@@ -76,6 +75,12 @@ func (srv *Server) timedTasks(now time.Time) []timedTask {
 		{"coupons", untilNextHour(now), time.Duration(srv.cfg.game().CouponInterval) * time.Millisecond, srv.loadCoupons},
 		{"mount tiredness", hungerEvery, hungerEvery, plain(srv.tireMounts)},
 		{"pet hunger", hungerEvery, hungerEvery, plain(srv.starvePets)},
+	}
+	if srv.cfg.game().UseMapOwnership {
+		tasks = append(tasks, timedTask{"map ownership", lawnCheckEvery, lawnCheckEvery, srv.expireLawns})
+	}
+	if srv.cfg.game().UseFishing {
+		tasks = append(tasks, timedTask{"fishing", fishingEvery, fishingEvery, srv.runFishing})
 	}
 	if srv.cfg.game().UseExpGainLog {
 		tasks = append(tasks, timedTask{"exp log", expLogEvery, expLogEvery, srv.flushExpLog})

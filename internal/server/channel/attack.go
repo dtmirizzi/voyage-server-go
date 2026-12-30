@@ -568,6 +568,9 @@ func (s *session) startCooldown(a *attack) bool {
 // Port of net/server/channel/handlers/AbstractDealDamageHandler.java applyAttack.
 func (s *session) applyAttack(a *attack) {
 	me := s.player
+	if s.lawnRestricted() {
+		return
+	}
 	alive := me.Char.HP > 0
 	if a.effect != nil {
 		most := int(a.effect.MobCount)

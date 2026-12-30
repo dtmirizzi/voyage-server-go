@@ -69,7 +69,7 @@ type coupons struct {
 	active []int32
 }
 
-// loadCoupons finds the coupons in force now, in the GMT of config.yaml's TIMEZONE.
+// loadCoupons finds the coupons in force now, in config.yaml's TIMEZONE.
 func (srv *Server) loadCoupons(ctx context.Context) {
 	store, ok := srv.store.(couponStore)
 	if !ok {
@@ -87,7 +87,7 @@ func (srv *Server) loadCoupons(ctx context.Context) {
 		}
 		rates = read
 	}
-	now := srv.now().UTC()
+	now := srv.gameTime()
 	active, err := store.ActiveCoupons(ctx, int(now.Weekday()-time.Sunday)+1, now.Hour())
 	if err != nil {
 		srv.log.Error("could not read the active coupons", "err", err)

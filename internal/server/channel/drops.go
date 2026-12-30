@@ -277,8 +277,8 @@ func (s *session) vanishes(it *character.Item) bool {
 		slices.Contains(weddingRings, it.ItemID)
 }
 
-// handleMesoDrop drops mesos. Port of net/server/channel/handlers/MesoDropHandler.java, without
-// fishing, which config.yaml has off.
+// handleMesoDrop drops mesos, or takes them as bait, see fishing.go.
+// Port of net/server/channel/handlers/MesoDropHandler.java.
 func (s *session) handleMesoDrop(p *packet.Reader) {
 	p.Skip(4)
 	mesos, c := p.ReadInt(), s.player.Char
@@ -287,7 +287,7 @@ func (s *session) handleMesoDrop(p *packet.Reader) {
 		return
 	}
 	s.addMeso(-mesos, false, true)
-	s.throw(newDrop(nil, mesos, c.ID, s.srv.now()), false)
+	s.throw(newDrop(nil, mesos, c.ID, s.srv.now()), s.attemptCatchFish(mesos))
 }
 
 // onGround reports whether the player's map can hold drops.
