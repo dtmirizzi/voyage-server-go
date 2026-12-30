@@ -3,6 +3,7 @@ package channel
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -342,6 +343,11 @@ func TestNewYearCard(t *testing.T) {
 	got, _ := p.evan.receiveAll(quietPeriod)
 	if all := hexes(got); len(all) == 0 || !strings.HasPrefix(all[len(all)-1], pkt(opcodes.Send_NEW_YEAR_CARD_RES, "04", le32(500), evanID, mapleString("Evan"), "00")) {
 		t.Fatalf("got %v", all)
+	}
+	// the reminders start with the sending: NotiArrived to whoever it is for
+	reminded, _ := p.spouse.receiveAll(quietPeriod)
+	if want := pkt(opcodes.Send_NEW_YEAR_CARD_RES, "0c", le32(500), mapleString("Evan")); !slices.Contains(hexes(reminded), want) {
+		t.Errorf("not reminded: %v", hexes(reminded))
 	}
 	p.says(t, req(opcodes.Recv_NEW_YEAR_CARD_REQUEST, send("Spouse")...), failed("11"), nil) // the card is used
 

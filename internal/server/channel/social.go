@@ -86,6 +86,7 @@ type socialInvite struct {
 	fromID    int32
 	fromName  string
 	guildName string
+	ticks     int // runs of the invitation task it has seen
 }
 
 type socialSummonInvite struct {
@@ -93,6 +94,7 @@ type socialSummonInvite struct {
 	fromName   string
 	familyName string
 	mapID      int32
+	ticks      int
 }
 
 func (srv *Server) social() *socialHub {

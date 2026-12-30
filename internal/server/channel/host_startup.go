@@ -3,231 +3,196 @@ package channel
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"log/slog"
-	"sync"
 	"time"
 )
 
-// ---------------------------------------------------------------------------
-// Startup maintenance
-//
-// Port of the one-time database operations in Server.java init():
-//   setAllLoggedOut, setAllMerchantsInactive, cleanNxcodeCoupons,
-//   applyAllNameChanges, applyAllWorldTransfers.
-// ---------------------------------------------------------------------------
+// What the server does to the database before it is open. Port of the database part of
+// net/server/Server.java init, and of the family reset in the constructor of
+// net/server/world/World.java. Coupon rates are not ported, and there are no cash ids to
+// load, as the database numbers pets and rings.
 
-// startupTasks runs once when the first channel starts up.
-var startupOnce sync.Once
+// Maintain tidies the database. It is for when the server starts, before anyone can log in.
+func (d *DB) Maintain(ctx context.Context, now time.Time, log *slog.Logger) error {
+	return errors.Join(
+		execute(ctx, d.sql, "log everyone out", "UPDATE accounts SET loggedin = 0"),
+		execute(ctx, d.sql, "close the merchants", "UPDATE characters SET HasMerchant = 0"),
+		cleanNxcodeCoupons(ctx, d.sql, now),
+		applyNameChanges(ctx, d.sql, now, log),
+		applyWorldTransfers(ctx, d.sql, now, log),
+		resetFamilyUse(ctx, d.sql, now),
+	)
+}
 
-// runStartupTasks executes the one-time database maintenance tasks.
-// It runs once across all channels.  Port of Server.java init.
-func (srv *Server) runStartupTasks(ctx context.Context) {
-	startupOnce.Do(func() {
-		srv.log.Info("running startup maintenance tasks")
-		db, ok := srv.store.(*DB)
-		if !ok || db == nil || db.sql == nil {
-			srv.log.Warn("no database for startup tasks")
-			return
+func execute(ctx context.Context, db *sql.DB, what, query string, args ...any) error {
+	if _, err := db.ExecContext(ctx, query, args...); err != nil {
+		return fmt.Errorf("channel: %s: %w", what, err)
+	}
+	return nil
+}
+
+// nxcodeKept is how long after it expired a code is deleted, with what it gave.
+const nxcodeKept = 14 * day
+
+// Port of Server.java cleanNxcodeCoupons. USE_CLEAR_OUTDATED_COUPONS is on in config.yaml.
+func cleanNxcodeCoupons(ctx context.Context, db *sql.DB, now time.Time) error {
+	before := now.Add(-nxcodeKept).UnixMilli()
+	if err := execute(ctx, db, "delete the items of old codes",
+		"DELETE FROM nxcode_items WHERE codeid IN (SELECT id FROM nxcode WHERE expiration <= ?)", before); err != nil {
+		return err
+	}
+	return execute(ctx, db, "delete old codes", "DELETE FROM nxcode WHERE expiration <= ?", before)
+}
+
+type statement struct {
+	query string
+	args  []any
+}
+
+func inTurn(ctx context.Context, tx *sql.Tx, all []statement) error {
+	for _, s := range all {
+		if _, err := tx.ExecContext(ctx, s.query, s.args...); err != nil {
+			return err
 		}
-		if err := setAllLoggedOut(ctx, db.sql); err != nil {
-			srv.log.Error("startup: setAllLoggedOut failed", "err", err)
+	}
+	return nil
+}
+
+// applyNameChanges renames the characters that asked for it. One that fails is left for
+// next time. Port of Server.java applyAllNameChanges and client/Character.java doNameChange.
+func applyNameChanges(ctx context.Context, db *sql.DB, now time.Time, log *slog.Logger) error {
+	type change struct {
+		id, cid  int32
+		old, new string
+	}
+	rows, err := db.QueryContext(ctx, "SELECT id, characterid, `old`, `new` FROM namechanges WHERE completionTime IS NULL")
+	if err != nil {
+		return fmt.Errorf("channel: pending name changes: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var pending []change
+	for rows.Next() {
+		var c change
+		if err := rows.Scan(&c.id, &c.cid, &c.old, &c.new); err != nil {
+			return fmt.Errorf("channel: pending name changes: %w", err)
 		}
-		if err := setAllMerchantsInactive(ctx, db.sql); err != nil {
-			srv.log.Error("startup: setAllMerchantsInactive failed", "err", err)
+		pending = append(pending, c)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("channel: pending name changes: %w", err)
+	}
+	for _, c := range pending {
+		err := inTx(ctx, db, func(tx *sql.Tx) error {
+			return inTurn(ctx, tx, []statement{
+				{"UPDATE characters SET name = ? WHERE id = ?", []any{c.new, c.cid}},
+				{"UPDATE rings SET partnername = ? WHERE partnername = ?", []any{c.new, c.old}},
+				{"UPDATE namechanges SET completionTime = ? WHERE id = ?", []any{now, c.id}},
+			})
+		})
+		if err != nil {
+			log.Error("could not apply a name change", "character", c.cid, "err", err)
+		} else {
+			log.Info("name change applied", "from", c.old, "to", c.new)
 		}
-		if err := cleanNxcodeCoupons(ctx, db.sql); err != nil {
-			srv.log.Error("startup: cleanNxcodeCoupons failed", "err", err)
+	}
+	return nil
+}
+
+type worldMove struct{ id, cid, from, to int32 }
+
+// applyWorldTransfers moves the characters that asked for it, and drops the requests of those
+// who may no longer move.
+// Port of Server.java applyAllWorldTransfers and client/Character.java doWorldTransfer.
+func applyWorldTransfers(ctx context.Context, db *sql.DB, now time.Time, log *slog.Logger) error {
+	rows, err := db.QueryContext(ctx, "SELECT id, characterid, `from`, `to` FROM worldtransfers WHERE completionTime IS NULL")
+	if err != nil {
+		return fmt.Errorf("channel: pending world transfers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var pending []worldMove
+	for rows.Next() {
+		var m worldMove
+		if err := rows.Scan(&m.id, &m.cid, &m.from, &m.to); err != nil {
+			return fmt.Errorf("channel: pending world transfers: %w", err)
 		}
-		if err := applyAllNameChanges(ctx, db.sql); err != nil {
-			srv.log.Error("startup: applyAllNameChanges failed", "err", err)
+		pending = append(pending, m)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("channel: pending world transfers: %w", err)
+	}
+	for _, m := range pending {
+		why, err := transferRefusal(ctx, db, m)
+		switch {
+		case err != nil:
+			log.Error("could not check a world transfer", "character", m.cid, "err", err)
+		case why != "":
+			log.Info("world transfer canceled", "character", m.cid, "reason", why)
+			if err := execute(ctx, db, "cancel a world transfer", "DELETE FROM worldtransfers WHERE id = ?", m.id); err != nil {
+				log.Error("could not cancel a world transfer", "character", m.cid, "err", err)
+			}
+		default:
+			if err := moveWorld(ctx, db, m, now); err != nil {
+				log.Error("could not apply a world transfer", "character", m.cid, "err", err)
+			} else {
+				log.Info("world transfer applied", "character", m.cid, "from", m.from, "to", m.to)
+			}
 		}
-		if err := applyAllWorldTransfers(ctx, db.sql); err != nil {
-			srv.log.Error("startup: applyAllWorldTransfers failed", "err", err)
-		}
-		srv.log.Info("startup maintenance done")
+	}
+	return nil
+}
+
+// transferRefusal is why a character may not move, or "".
+// Port of client/Character.java checkWorldTransferEligibility with the connection.
+// ALLOW_CASHSHOP_WORLD_TRANSFER is on in config.yaml.
+func transferRefusal(ctx context.Context, db *sql.DB, m worldMove) (string, error) {
+	var account, level, guild, guildRank, partner, family int32
+	err := db.QueryRowContext(ctx, "SELECT accountid, level, guildid, guildrank, partnerId, familyId FROM characters WHERE id = ?", m.cid).
+		Scan(&account, &level, &guild, &guildRank, &partner, &family)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "Character does not exist.", nil
+	case err != nil:
+		return "", err
+	case level < 20:
+		return "Character is under level 20.", nil
+	case family != -1:
+		return "Character is in family.", nil
+	case partner != 0:
+		return "Character is married.", nil
+	case guild != 0 && guildRank < 2:
+		return "Character is the leader of a guild.", nil
+	}
+	var banned time.Time
+	err = db.QueryRowContext(ctx, "SELECT tempban FROM accounts WHERE id = ?", account).Scan(&banned)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "Account does not exist.", nil
+	case err != nil:
+		return "", err
+	// DefaultDates.java getTempban, the value of one never banned
+	case banned.Format(time.DateTime) != "2005-05-11 00:00:00":
+		return "Account has been banned.", nil
+	}
+	var there int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM characters WHERE accountid = ? AND world = ?", account, m.to).Scan(&there); err != nil {
+		return "", err
+	}
+	if there >= 3 {
+		return "Too many characters on destination world.", nil
+	}
+	return "", nil
+}
+
+// Port of client/Character.java doWorldTransfer. A transferred character takes at most a
+// million mesos, and leaves its guild and buddies.
+func moveWorld(ctx context.Context, db *sql.DB, m worldMove, now time.Time) error {
+	return inTx(ctx, db, func(tx *sql.Tx) error {
+		return inTurn(ctx, tx, []statement{
+			{"UPDATE characters SET world = ?, meso = LEAST(meso, 1000000), guildid = 0, guildrank = 5 WHERE id = ?", []any{m.to, m.cid}},
+			{"DELETE FROM buddies WHERE characterid = ? OR buddyid = ?", []any{m.cid, m.cid}},
+			{"UPDATE worldtransfers SET completionTime = ? WHERE id = ?", []any{now, m.id}},
+		})
 	})
-}
-
-// setAllLoggedOut resets every account's loggedin state.  Port of
-// Server.java setAllLoggedOut: "UPDATE accounts SET loggedin = 0".
-func setAllLoggedOut(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, "UPDATE accounts SET loggedin = 0")
-	return err
-}
-
-// setAllMerchantsInactive clears HasMerchant for every character.  Port of
-// Server.java setAllMerchantsInactive: "UPDATE characters SET HasMerchant = 0".
-func setAllMerchantsInactive(ctx context.Context, db *sql.DB) error {
-	_, err := db.ExecContext(ctx, "UPDATE characters SET HasMerchant = 0")
-	return err
-}
-
-// cleanNxcodeCoupons deletes nxcode rows and their items whose expiration has
-// passed (14 days).  Port of Server.java cleanNxcodeCoupons.
-func cleanNxcodeCoupons(ctx context.Context, db *sql.DB) error {
-	cutoff := time.Now().AddDate(0, 0, -14)
-
-	rows, err := db.QueryContext(ctx, "SELECT id FROM nxcode WHERE expiration <= ?", cutoff.UnixMilli())
-	if err != nil {
-		// Table may not exist; that is fine.
-		if isTableNotFound(err) {
-			return nil
-		}
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return err
-		}
-		ids = append(ids, id)
-	}
-	_ = rows.Close()
-
-	if len(ids) == 0 {
-		return nil
-	}
-
-	// Delete nxcode_items rows for expired codes.
-	_, err = db.ExecContext(ctx,
-		"DELETE FROM nxcode_items WHERE codeid IN ("+placeholders(len(ids))+")",
-		int64sToAny(ids)...)
-	if err != nil {
-		return err
-	}
-
-	// Delete nxcode rows themselves.
-	_, err = db.ExecContext(ctx, "DELETE FROM nxcode WHERE expiration <= ?", cutoff.UnixMilli())
-	return err
-}
-
-// applyAllNameChanges executes pending name changes whose completion time has
-// passed.  Port of Server.java applyAllNameChanges (the pending name-changes
-// query in TransferNameHandler.java / Server.java init).
-func applyAllNameChanges(ctx context.Context, db *sql.DB) error {
-	now := time.Now()
-	rows, err := db.QueryContext(ctx,
-		"SELECT id, characterid, old, new FROM namechanges WHERE completionTime <= ? AND status = 'pending'",
-		now)
-	if err != nil {
-		if isTableNotFound(err) {
-			return nil
-		}
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-
-	type nameChange struct {
-		id          int64
-		characterID int32
-		oldName     string
-		newName     string
-	}
-	var changes []nameChange
-	for rows.Next() {
-		var nc nameChange
-		if err := rows.Scan(&nc.id, &nc.characterID, &nc.oldName, &nc.newName); err != nil {
-			return err
-		}
-		changes = append(changes, nc)
-	}
-	_ = rows.Close()
-
-	for _, nc := range changes {
-		// Apply the name change to the character.
-		if _, err := db.ExecContext(ctx,
-			"UPDATE characters SET name = ? WHERE id = ?", nc.newName, nc.characterID); err != nil {
-			slog.Error("startup: name change failed", "id", nc.id, "character", nc.characterID, "newName", nc.newName, "err", err)
-			continue
-		}
-		// Mark the name change as completed.
-		if _, err := db.ExecContext(ctx,
-			"UPDATE namechanges SET status = 'completed' WHERE id = ?", nc.id); err != nil {
-			slog.Error("startup: mark name change failed", "id", nc.id, "err", err)
-		}
-	}
-	return nil
-}
-
-// applyAllWorldTransfers executes pending world transfers whose completion time
-// has passed.  Port of Server.java applyAllWorldTransfers.
-func applyAllWorldTransfers(ctx context.Context, db *sql.DB) error {
-	now := time.Now()
-	rows, err := db.QueryContext(ctx,
-		"SELECT id, characterid, fromWorld, toWorld FROM worldtransfers WHERE completionTime <= ? AND status = 'pending'",
-		now)
-	if err != nil {
-		if isTableNotFound(err) {
-			return nil
-		}
-		return err
-	}
-	defer func() { _ = rows.Close() }()
-
-	type worldTransfer struct {
-		id          int64
-		characterID int32
-		fromWorld   int
-		toWorld     int
-	}
-	var transfers []worldTransfer
-	for rows.Next() {
-		var wt worldTransfer
-		if err := rows.Scan(&wt.id, &wt.characterID, &wt.fromWorld, &wt.toWorld); err != nil {
-			return err
-		}
-		transfers = append(transfers, wt)
-	}
-	_ = rows.Close()
-
-	for _, wt := range transfers {
-		// Update the character's world.
-		if _, err := db.ExecContext(ctx,
-			"UPDATE characters SET world = ? WHERE id = ?", wt.toWorld, wt.characterID); err != nil {
-			slog.Error("startup: world transfer failed", "id", wt.id, "character", wt.characterID, "err", err)
-			continue
-		}
-		// Mark the transfer as completed.
-		if _, err := db.ExecContext(ctx,
-			"UPDATE worldtransfers SET status = 'completed' WHERE id = ?", wt.id); err != nil {
-			slog.Error("startup: mark world transfer failed", "id", wt.id, "err", err)
-		}
-	}
-	return nil
-}
-
-// isTableNotFound returns true when err means the table does not exist.
-// Port of the way Java's try/catch handles missing tables silently.
-func isTableNotFound(err error) bool {
-	if err == nil {
-		return false
-	}
-	// MySQL error 1146: "Table doesn't exist"
-	msg := err.Error()
-	return containsString(msg, "1146") || containsString(msg, "doesn't exist") || containsString(msg, "Table")
-}
-
-func containsString(s, sub string) bool {
-	return len(s) >= len(sub) && searchString(s, sub)
-}
-
-func searchString(s, sub string) bool {
-	for i := 0; i <= len(s)-len(sub); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
-}
-
-// int64sToAny converts []int64 to []any for sql.ExecContext.
-func int64sToAny(ids []int64) []any {
-	out := make([]any, len(ids))
-	for i, id := range ids {
-		out[i] = id
-	}
-	return out
 }

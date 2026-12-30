@@ -37,7 +37,7 @@ type tradeSession struct {
 type tradeInvite struct {
 	trade     *tradeSession
 	inviterID int32
-	ticks     int // invitation timeout counter, port of InviteCoordinator
+	ticks     int // runs of the invitation task it has seen
 }
 
 type shopItem struct {
@@ -95,6 +95,7 @@ type hiredMerchant struct {
 	open          bool
 	inMaintenance bool
 	openedAt      time.Time
+	runs          int // of the schedule that closes it after a day; guarded by the hub's mu
 	merchantMesos int32
 	items         []*shopItem
 	sold          []soldRecord
@@ -367,6 +368,7 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 			merchantMesos: p.Char.MerchantMesos,
 			blacklist:     make(map[string]bool),
 		}
+		hm.runs = s.srv.merchantStartRuns(hub)
 		hub.hiredMerchants[hm.objID] = hm
 		hub.merchantByOwner[p.Char.ID] = hm
 		hub.merchantByChar[p.Char.ID] = hm

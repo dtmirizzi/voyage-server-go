@@ -86,6 +86,9 @@ type Server struct {
 	loot  lootTables
 	shops shopCache
 
+	tasks   scheduler
+	ranking rankingList
+
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
 
@@ -142,9 +145,9 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	// the events end when the players have left
 	defer srv.startEvents(ch)()
 	defer srv.openHall(ch)()
+	defer srv.startTasks()()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
-	srv.runStartupTasks(ctx)
 	srv.loadPlayerNPCs()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
@@ -152,7 +155,6 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer stopTimers()
 	sessions.Go(func() { srv.autosave(timers, ch) })
 	sessions.Go(func() { srv.respawnLoop(timers, ch) })
-	srv.startTimelyTasks(timers, ch)
 	for {
 		conn, err := ln.Accept()
 		if ctx.Err() != nil {

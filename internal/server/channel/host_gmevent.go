@@ -125,6 +125,8 @@ func (a *chatPlayerAdapter) HandleGameCommand(name string, _ *chat.CommandContex
 		a.joinEvent()
 	case "leaveevent":
 		a.leaveEvent()
+	case "ranks": // Port of client/command/commands/gm0/RanksCommand.java.
+		a.s.send(a.s.srv.playerRanks(a.p.world))
 	default:
 		return false
 	}

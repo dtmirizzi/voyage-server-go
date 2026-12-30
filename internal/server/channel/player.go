@@ -19,6 +19,8 @@ const noMap = 999999999
 // Port of the fields client/Character.java loadCharFromDB fills with channelserver true,
 // as far as something uses them yet.
 type Player struct {
+	mapDamageRuns int // on a map that drains HP
+
 	Char *character.Character
 
 	LinkedName  string // the account's highest other character, "" for none

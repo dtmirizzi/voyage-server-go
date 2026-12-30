@@ -299,6 +299,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	})
 	me.member.now.Store(now) // from here on the others see it on the new map
 	srv.releaseMobs(from, me.member)
+	endBossBar(me.member)
 	srv.leaveDungeon(me, from)
 	srv.enterMap(me)
 	srv.enterDungeon(me)

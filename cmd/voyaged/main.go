@@ -318,6 +318,9 @@ func serveChannel(ctx context.Context, handoff *channel.Handoff, attach func(*ch
 		return err
 	}
 	defer func() { _ = db.Close() }()
+	if err := db.Maintain(ctx, time.Now(), slog.Default()); err != nil {
+		return err
+	}
 
 	cfg := channel.DefaultConfig()
 	if key := os.Getenv("VOYAGE_CLIENT_KEY"); key != "" {

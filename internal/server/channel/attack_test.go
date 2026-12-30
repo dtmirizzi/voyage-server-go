@@ -385,8 +385,9 @@ func TestBoss(t *testing.T) {
 	})
 	bar := func(hp string) string { return "8a00" + "05" + snailID + hp + "0f000000" + "0105" }
 	evan.send(attackRequest(opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{firstMob, []int32{5}}))
-	expectHexes(t, "who hits a boss", evan, bar("0a000000"))
-	if got, _ := spouse.receiveAll(quietPeriod); len(got) != 2 || hex.EncodeToString(got[1]) != bar("0a000000") {
+	hidden := wire(serverMessage("")) // announceDisableServerMessage, before the first bar
+	expectHexes(t, "who hits a boss", evan, hidden, bar("0a000000"))
+	if got, _ := spouse.receiveAll(quietPeriod); len(got) != 3 || hex.EncodeToString(got[1]) != hidden || hex.EncodeToString(got[2]) != bar("0a000000") {
 		t.Errorf("who sees it: %v", hexes(got))
 	}
 	evan.send(attackRequest(opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{firstMob, []int32{5}}))
