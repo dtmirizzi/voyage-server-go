@@ -161,3 +161,56 @@ func TestCommandsThatChangeAPlayer(t *testing.T) {
 	g.say("!reach evan")
 	waitFor(t, func() bool { return g.mapOf(t, 1) == 2 })
 }
+
+// The texts are those of the Java commands named by each line.
+func TestCommandAnswersOfQuestsMapsAndTimers(t *testing.T) {
+	t.Parallel()
+	g := newCommandGame(t)
+	for _, c := range []struct {
+		line string
+		want []string
+	}{
+		{"!pos", []string{typed("Position: ("), typed("Foothold ID: ")}},
+		{"!npc", []string{yellowText("Syntax: !npc <npcid>")}},
+		{"!npc 9010000", []string{}},
+		{"!openportal", []string{yellowText("Syntax: !openportal <portalid>")}},
+		{"!closeportal", []string{yellowText("Syntax: !closeportal <portalid>")}},
+		{"!closeportal sp", []string{}},
+		{"!openportal sp", []string{}},
+		{"!startquest", []string{yellowText("Syntax: !startquest <questid>")}},
+		{"!completequest", []string{yellowText("Syntax: !completequest <questid>")}},
+		{"!resetquest", []string{yellowText("Syntax: !resetquest <questid>")}},
+		{"!completequest 1000", []string{typed("QUESTID 1000 not started or already completed.")}},
+		{"!startquest 1000", []string{typed("QUEST 1000 started.")}},
+		{"!startquest 1000", []string{typed("QUESTID 1000 already started/completed.")}},
+		{"!completequest 1000", []string{typed("QUEST 1000 completed.")}},
+		{"!resetquest 1000", []string{typed("QUEST 1000 reseted.")}},
+		{"!seed", []string{yellowText("This command can only be used in HPQ.")}},
+		{"!startmapevent", []string{}},
+		{"!stopmapevent", []string{}},
+		{"!timerall", []string{yellowText("Syntax: !timerall <seconds>|remove")}},
+		{"!timerall 9", []string{packetHex(clockShown(9))}},
+		{"!timerall remove", []string{packetHex(stopClock())}},
+		{"!timer evan 9", []string{}},
+		{"!maxenergy", []string{packetHex(dojoEnergyPacket(10000))}},
+		{"!reloadshops", []string{}},
+		{"!pe", []string{yellowText("Failed to load pe.txt")}},
+		{"!unban", []string{yellowText("Syntax: !unban <playername>")}},
+		{"!unban gone", []string{typed("Unbanned gone")}},
+		{"!horntail", []string{}},
+		{"!warpworld", []string{yellowText("Syntax: !warpworld <worldid>")}},
+		{"!warpworld 5", []string{typed("Invalid world; highest number available: 0")}},
+		{"!warpworld -1", []string{typed("Unexpected error when changing worlds")}},
+		{"!saveall", []string{}},
+		{"!warpmap", []string{yellowText("Syntax: !warpmap <mapid>")}},
+		{"!warparea", []string{yellowText("Syntax: !warparea <mapid>")}},
+	} {
+		g.ahead(5 * time.Second)
+		has(t, c.line, g.say(c.line), c.want...)
+	}
+	// Those near are taken along.
+	g.say("!warparea 2")
+	waitFor(t, func() bool { return g.mapOf(t, 1) == 2 && g.mapOf(t, 200) == 2 })
+	g.say("!warpmap 1")
+	waitFor(t, func() bool { return g.mapOf(t, 1) == 1 && g.mapOf(t, 200) == 1 })
+}
