@@ -150,6 +150,7 @@ type ServerConfig struct {
 	UseAutosave           bool   `yaml:"USE_AUTOSAVE"`
 	UseDebug              bool   `yaml:"USE_DEBUG"`
 	UseDebugShowPacket    bool   `yaml:"USE_DEBUG_SHOW_PACKET"`
+	MinimumGMLevelToTrade int    `yaml:"MINIMUM_GM_LEVEL_TO_TRADE"`
 	UseFamilySystem       bool   `yaml:"USE_FAMILY_SYSTEM"`
 	UseIPValidation       bool   `yaml:"USE_IP_VALIDATION"`
 	UseQuestRate          bool   `yaml:"USE_QUEST_RATE"`
@@ -159,7 +160,6 @@ type ServerConfig struct {
 	UseCharacterAccountCheck   bool  `yaml:"USE_CHARACTER_ACCOUNT_CHECK"`
 	UseEnforceAdminAccount     bool  `yaml:"USE_ENFORCE_ADMIN_ACCOUNT"`
 	UseDuey                    bool  `yaml:"USE_DUEY"`
-	MinimumGMLevelToTrade      int   `yaml:"MINIMUM_GM_LEVEL_TO_TRADE"`
 	UseMTS                     bool  `yaml:"USE_MTS"`
 	UseItemSort                bool  `yaml:"USE_ITEM_SORT"`
 	UseItemSortByName          bool  `yaml:"USE_ITEM_SORT_BY_NAME"`
@@ -244,6 +244,7 @@ func Default() *Config {
 			UseAutosave:                true,
 			UseDebug:                   false,
 			UseDebugShowPacket:         false,
+			MinimumGMLevelToTrade:      4,
 			UseFamilySystem:            true,
 			UseIPValidation:            false,
 			UseQuestRate:               false,
@@ -251,7 +252,6 @@ func Default() *Config {
 			UseCharacterAccountCheck:   false,
 			UseEnforceAdminAccount:     false,
 			UseDuey:                    true,
-			MinimumGMLevelToTrade:      4,
 			UseMTS:                     true,
 			UseItemSort:                true,
 			UseItemSortByName:          false,
