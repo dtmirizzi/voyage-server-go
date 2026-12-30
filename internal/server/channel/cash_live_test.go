@@ -772,7 +772,7 @@ func TestCashRealData(t *testing.T) {
 		t.Fatal("no MakeCharInfo")
 	}
 	first := func(info, list string) int32 {
-		return int32(data.GetIntConvert(root.ChildByPath("Info/"+info+"/"+list).Children()[0], -1))
+		return int32(data.GetIntConvert(root.ChildByPath("Info/" + info + "/" + list).Children()[0], -1))
 	}
 	for gender, info := range []string{"CharMale", "CharFemale"} {
 		face, hair, color, skin := first(info, "0"), first(info, "1"), first(info, "2"), first(info, "3")
