@@ -54,10 +54,14 @@ func untilNextDay(now time.Time) time.Duration {
 
 func (srv *Server) timedTasks(now time.Time) []timedTask {
 	plain := func(run func()) func(context.Context) { return func(context.Context) { run() } }
+	columns := rankingColumnEvery
+	if ms := srv.cfg.game().RankingInterval; ms > 0 {
+		columns = time.Duration(ms) * time.Millisecond
+	}
 	return []timedTask{
 		{"mts", mtsSettleEvery, mtsSettleEvery, srv.settleMTS},
 		{"ranking list", 0, rankingListEvery, srv.loadRankingList},
-		{"ranking columns", untilNextHour(now), rankingColumnEvery, srv.rankColumns()},
+		{"ranking columns", untilNextHour(now), columns, srv.rankColumns()},
 		{"duey and fredrick", untilNextHour(now), dueyFredrickEvery, func(ctx context.Context) {
 			srv.expireFredrick(ctx)
 			srv.expireParcels(ctx)

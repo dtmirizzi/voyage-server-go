@@ -5,6 +5,13 @@ package config
 type Gameplay struct {
 	PartyForStarters bool `yaml:"USE_PARTY_FOR_STARTERS"`
 
+	// Off in config.yaml.
+	UseAnnounceShopItemSold bool `yaml:"USE_ANNOUNCE_SHOPITEMSOLD"`
+	UseAnnounceChangeJob    bool `yaml:"USE_ANNOUNCE_CHANGEJOB"`
+	UseAnnounceNxCouponLoot bool `yaml:"USE_ANNOUNCE_NX_COUPON_LOOT"`
+	UseAddSlotsByLevel      bool `yaml:"USE_ADD_SLOTS_BY_LEVEL"`
+	UseEnableFullRespawn    bool `yaml:"USE_ENABLE_FULL_RESPAWN"`
+
 	CreateGuildMinPartners int   `yaml:"CREATE_GUILD_MIN_PARTNERS"`
 	CreateGuildCost        int32 `yaml:"CREATE_GUILD_COST"`
 	ChangeEmblemCost       int32 `yaml:"CHANGE_EMBLEM_COST"`

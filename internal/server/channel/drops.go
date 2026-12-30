@@ -3,6 +3,7 @@ package channel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -483,8 +484,8 @@ func (s *session) addFromDrop(it *character.Item) bool {
 	return true
 }
 
-// takeNX adds what a card is worth to the account, which nobody is told (see
-// USE_ANNOUNCE_NX_COUPON_LOOT in config.yaml). Java stores it with the next save.
+// takeNX adds what a card is worth to the account, which nobody is told unless
+// USE_ANNOUNCE_NX_COUPON_LOOT is on. Java stores it with the next save.
 func (s *session) takeNX(card int32) bool {
 	store, ok := s.srv.store.(ItemStore)
 	if !ok {
@@ -499,6 +500,11 @@ func (s *session) takeNX(card int32) bool {
 	if err := store.AddNX(ctx, s.player.Char.AccountID, worth); err != nil {
 		s.log.Error("could not add NX", "account", s.player.Char.AccountID, "err", err)
 		return false
+	}
+	if s.srv.cfg.game().UseAnnounceNxCouponLoot {
+		if info, err := economyOf(s.srv).store.AccountEconomy(ctx, s.player.Char.AccountID); err == nil {
+			s.showHint(fmt.Sprintf("You have earned #e#b%d NX#k#n. (%d NX)", worth, info.NXCredit), 300)
+		}
 	}
 	return true
 }

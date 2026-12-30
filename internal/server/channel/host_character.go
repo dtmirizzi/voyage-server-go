@@ -162,6 +162,7 @@ func (s *session) announceJob() {
 	srv.familySeen(me.Char)
 	srv.broadcastToIDs(me.world, guild, me.Char.ID, jobMessage(0, job, me.Char.Name))
 	srv.broadcastToIDs(me.world, family, me.Char.ID, jobMessage(1, job, me.Char.Name))
+	s.announceNewJob(family)
 }
 
 // guildUpdate tells the guild and its alliance of the player's level and job.

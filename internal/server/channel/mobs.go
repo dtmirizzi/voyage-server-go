@@ -384,6 +384,9 @@ func (srv *Server) respawnMobs(f *field) {
 	}
 	rate := 0.70 + float64(0.05*float64(min(6, players))) // the conversion rounds it, as Java does
 	missing := int(math.Ceil(rate*float64(len(f.points)))) - len(f.mobs)
+	if srv.cfg.game().UseEnableFullRespawn {
+		missing = len(f.points) - len(f.mobs)
+	}
 	now := srv.now()
 	for _, i := range rand.Perm(len(f.points)) {
 		if missing <= 0 {

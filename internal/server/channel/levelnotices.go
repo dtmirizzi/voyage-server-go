@@ -45,6 +45,7 @@ func (t *npcTalk) afterLevelUp() {
 	s.guildUpdate()
 
 	s.familyLevelUp()
+	s.slotsForLevel()
 }
 
 // levelUpMessage is the port of tools/PacketCreator.java levelUpMessage: 1 is for the

@@ -126,10 +126,17 @@ func (s *session) piHandleMerchantBuy(ctx context.Context, hub *economyHub, r *p
 	rows := merchantRowsLocked(hm)
 	updVisitor := s.srv.updateHiredMerchantPacket(p, hm, false)
 	rec := merchantRecipientsLocked(hm, 0)
+	left := int32(0) // of this item, as getQuantityLeft counts it
+	for _, o := range hm.items {
+		if o.item.ItemID == bought.ItemID {
+			left += int32(o.bundles) * int32(o.perBundle)
+		}
+	}
 	hub.mu.Unlock()
 
 	s.playerGainMeso(-int32(totalCost), false)
 	s.givePlayerItem(bought)
+	s.announceItemSold(ownerID, bought.ItemID, quantity*si.perBundle, net, left)
 	_ = hub.store.SetMerchantMesos(ctx, ownerID, newMesos)
 	_ = hub.store.SaveMerchantItems(ctx, ownerID, rows)
 	for _, m := range rec {

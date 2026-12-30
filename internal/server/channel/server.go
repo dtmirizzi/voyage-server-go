@@ -126,6 +126,9 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
+	if ms := cfg.game().RespawnInterval; ms > 0 {
+		srv.timing.respawn = time.Duration(ms) * time.Millisecond
+	}
 	cfg.applyScriptSettings(data)
 	srv.registerCommands()
 	if book := srv.book(); book != nil {
