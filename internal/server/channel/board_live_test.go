@@ -110,7 +110,8 @@ func TestReactorDropFrom(t *testing.T) {
 	g.change(t, 200, func(p *Player) {
 		f, r := p.session.reactorHere(g.oid)
 		(&reactorScript{p.session, f, r}).DropFrom(script.ReactorDropFrom{X: 50, Y: 90, Entries: []script.DropEntry{
-			{ItemID: 0, Quantity: 25}, {ItemID: 2000000, Quantity: 3}, {ItemID: 1002001, Quantity: 1},
+			{ItemID: 0, Quantity: 25, Chance: 1000000}, {ItemID: 2000000, Quantity: 3, Chance: 1000000},
+			{ItemID: 1002001, Quantity: 1, Chance: 1000000}, {ItemID: 2000001, Quantity: 1, Chance: 0},
 		}})
 	})
 	g.fieldOf(t, 1, func(f *field) {

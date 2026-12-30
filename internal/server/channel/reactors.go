@@ -138,7 +138,7 @@ func parseReactor(root *data.Node, lastArea bool) *reactorInfo {
 			}
 			ev := reactorEvent{kind: data.GetIntConvertPath("type", e, 0), next: int8(data.GetIntConvertPath("state", e, 0))}
 			if ev.kind == reactorTakesItem {
-				ev.item, ev.quantity = int32(data.GetIntConvertPath("0", e, 0)), int32(data.GetIntConvertPath("1", e, 0))
+				ev.item, ev.quantity = int32(data.GetIntConvertPath("0", e, 0)), int32(data.GetIntConvertPath("1", e, 1)) // no count means one
 				if !hasArea || lastArea {
 					info.lt, info.rb = data.GetPoint(e.Child("lt")), data.GetPoint(e.Child("rb"))
 					hasArea = true
@@ -298,8 +298,19 @@ func (srv *Server) resetReactor(f *field, r *reactor, state int8) {
 // enterState starts what a reactor waits for in its state. srv.mu must be held.
 // Port of server/maps/Reactor.java refreshReactorTimeout and tryForceHitReactor.
 func (srv *Server) enterState(f *field, r *reactor) {
-	r.stopTimeout()
+	srv.startTimeout(f, r)
 	r.hungry = true
+	for _, d := range f.drops {
+		if r.takes(d) {
+			srv.feedLater(f, r, d)
+		}
+	}
+}
+
+// startTimeout has a reactor go on by itself if its state says so. srv.mu must be held.
+// Port of server/maps/Reactor.java refreshReactorTimeout.
+func (srv *Server) startTimeout(f *field, r *reactor) {
+	r.stopTimeout()
 	if s, ok := r.info.states[r.state]; ok && s.timeout >= 0 {
 		n := r.waiting
 		r.timeout = srv.after(s.timeout, func() {
@@ -310,11 +321,6 @@ func (srv *Server) enterState(f *field, r *reactor) {
 				srv.toField(f, reactorHit(r, 0))
 			}
 		})
-	}
-	for _, d := range f.drops {
-		if r.takes(d) {
-			srv.feedLater(f, r, d)
-		}
 	}
 }
 
@@ -418,6 +424,9 @@ func (srv *Server) advance(f *field, r *reactor, b blow) (acts, goesOn bool) {
 			return true, false
 		}
 		srv.toField(f, reactorHit(r, b.stance))
+		if next < r.state && kind >= reactorTakesItem {
+			srv.startTimeout(f, r) // it goes back by itself when its data says so
+		}
 		return next <= r.state, next >= r.state
 	}
 	return false, false
@@ -612,23 +621,31 @@ func (r *reactorScript) DropFrom(d script.ReactorDropFrom) {
 	if srv.book() == nil {
 		return
 	}
-	left := d.X
-	if len(d.Entries)%2 == 0 {
-		left -= 12
+	// every entry is tried for itself, and they fall in any order
+	var entries []script.DropEntry
+	for _, entry := range d.Entries {
+		if srv.random(1000000) < entry.Chance {
+			entries = append(entries, entry)
+		}
 	}
-	left -= 12 * int32(len(d.Entries))
+	for i := len(entries) - 1; i > 0; i-- {
+		j := srv.random(int32(i) + 1)
+		entries[i], entries[j] = entries[j], entries[i]
+	}
+	mesoRate := int32(s.ch.World().Rates().Meso)
+	left := d.X - 12*int32(len(entries))
 	type fallen struct {
 		*drop
 		delay int16
 	}
 	var drops []fallen
 	from := r.at()
-	for i, entry := range d.Entries {
+	for i, entry := range entries {
 		at := packet.Point{X: left + 25*int32(i), Y: d.Y}
 		at = r.f.landing(at, from)
 		var made *drop
 		if entry.ItemID == 0 {
-			made = newDrop(nil, entry.Quantity, s.player.Char.ID, now)
+			made = newDrop(nil, entry.Quantity*mesoRate, s.player.Char.ID, now)
 			made.kind, made.at = dropFree, r.f.landing(at, at)
 		} else {
 			it := character.NewItem(entry.ItemID, 0, int16(entry.Quantity))

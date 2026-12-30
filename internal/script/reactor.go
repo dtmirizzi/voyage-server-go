@@ -58,6 +58,7 @@ type ReactorDrop struct {
 // DropEntry is a single item to drop from dropFrom.
 type DropEntry struct {
 	ItemID, Quantity int32
+	Chance           int32 // in a million
 }
 
 // ReactorDropFrom is a set of items to drop from dropFrom.
@@ -215,10 +216,7 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 			var entries []DropEntry
 			for i := 0; i+2 < len(contents); i += 3 {
 				itemID, qty, chance := contents[i], contents[i+1], contents[i+2]
-				if chance <= 0 || int64(chance) >= 1000000 {
-					continue
-				}
-				entries = append(entries, DropEntry{itemID, qty})
+				entries = append(entries, DropEntry{itemID, qty, chance})
 			}
 			if len(entries) > 0 {
 				r.DropFrom(ReactorDropFrom{Entries: entries, X: x, Y: y})

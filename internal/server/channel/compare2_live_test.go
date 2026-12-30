@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
@@ -59,4 +60,35 @@ func TestClosedGate(t *testing.T) {
 	if at := ts.mapOf(t, 200); at != 2 {
 		t.Errorf("join00 led to %d", at)
 	}
+}
+
+// A state that starts with a time to go on does so without being hit, from the loading of
+// the map. MapFactory.java loadReactor, Reactor.java refreshReactorTimeout.
+func TestReactorWaitsFromLoading(t *testing.T) {
+	t.Parallel()
+	g := newReactorGame(t, `{"0": {"event": {"0": {"type": 0, "state": 1}, "timeOut": 7000}}, "1": {"event": {"0": {"type": 0, "state": 2}}}}`, 0, "")
+	if n := g.later.ring(7 * time.Second); n != 1 {
+		t.Fatalf("%d waits", n)
+	}
+	g.both(t, "on by itself", g.hit(1, 0))
+}
+
+// An item without a number is one of it, and a reactor that an item ended goes back after
+// its time. ReactorFactory.java getReactor, Reactor.java hitReactor.
+func TestReactorEndedByItem(t *testing.T) {
+	t.Parallel()
+	info := `{"0": {"event": {"0": {"type": 100, "state": 1, "0": 4000000, "lt": [-60, -20], "rb": [0, 40]}}},
+		"1": {"event": {"0": {"type": 0, "state": 0}, "timeOut": 4000}}}`
+	g := newReactorGame(t, info, 0, "")
+	g.fieldOf(t, 1, func(f *field) {
+		if n := f.reactors[0].info.states[0].events[0].quantity; n != 1 {
+			t.Errorf("takes %d", n)
+		}
+	})
+	g.evan.send(hitRequest(g.oid, 0, 0))
+	g.both(t, "the last state", g.hit(1, 0))
+	if n := g.later.ring(4 * time.Second); n != 1 {
+		t.Fatalf("%d waits", n)
+	}
+	g.both(t, "back", g.hit(0, 0))
 }
