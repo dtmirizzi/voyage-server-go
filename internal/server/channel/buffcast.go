@@ -16,7 +16,7 @@ import (
 // SpecialMoveHandler.java and of server/StatEffect.java applyTo.
 //
 // What the skills do to monsters here, and to diseases, is useOnMonsters in attackeffects.go.
-// Not ported: mounts, and the moving of skills with moveTo.
+// Not ported: the moving of skills with moveTo.
 
 var (
 	monsterMagnets = []int32{1121001, 1221001, 1321001}
@@ -248,8 +248,15 @@ func (s *session) castSkill(id, level int32, effect SkillEffect, sp spell, pos *
 		}
 		s.send(chat.EnableActions())
 	}
+	if slices.ContainsFunc(stats, func(u statup) bool { return u.stat == buffMonsterRiding }) {
+		s.mountUp(id, level)
+	}
 	if len(stats) > 0 {
 		s.applyBuff(id, length, s.ownStats(stats))
+	}
+	if id == skillBattleship { // once as its buff is applied, and once after
+		s.announceBattleshipHP()
+		s.announceBattleshipHP()
 	}
 	if id == 21120007 || id == 21100005 {
 		s.setCombo(0)

@@ -13,7 +13,7 @@ import (
 
 // What the server does to the database before it is open. Port of the database part of
 // net/server/Server.java init, and of the family reset in the constructor of
-// net/server/world/World.java. Coupon rates are not ported, and there are no cash ids to
+// net/server/world/World.java. Coupon rates are in coupons.go, and there are no cash ids to
 // load, as the database numbers pets and rings.
 
 // Maintain tidies the database. It is for when the server starts, before anyone can log in.

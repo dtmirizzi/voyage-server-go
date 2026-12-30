@@ -661,7 +661,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 		rows = append(rows, mesos)
 	}
 	for _, row := range srv.reactorDrops(x.r.id) {
-		if srv.random(row.Chance) < int32(rates.Drop) {
+		if srv.random(row.Chance) < s.dropRate() {
 			rows = append(rows, row)
 		}
 	}

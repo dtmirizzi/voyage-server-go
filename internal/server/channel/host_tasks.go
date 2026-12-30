@@ -11,7 +11,7 @@ import (
 // the schedules in the constructor of net/server/world/World.java.
 //
 // Not here, as they have their own timers or are not ported: respawns, autosaves, diseases,
-// weddings and party searches have theirs; coupons, pet hunger, mount tiredness, map
+// weddings and party searches have theirs; map
 // ownership and fishing (off in config.yaml) are not ported. TimeoutTask, which drops a
 // client that has sent nothing for an hour, cannot happen here: the idle ping of
 // session.loop drops one that stays silent for less than a minute.
@@ -69,6 +69,9 @@ func (srv *Server) timedTasks(now time.Time) []timedTask {
 		{"item expiry", itemExpiryEvery, itemExpiryEvery, plain(srv.expireEveryonesItems)},
 		{"family reset", untilNextDay(now), 24 * time.Hour, srv.resetFamiliesDaily},
 		{"new year cards", 0, newYearRemindEvery, srv.remindNewYearCards},
+		{"coupons", untilNextHour(now), time.Duration(srv.cfg.game().CouponInterval) * time.Millisecond, srv.loadCoupons},
+		{"mount tiredness", hungerEvery, hungerEvery, plain(srv.tireMounts)},
+		{"pet hunger", hungerEvery, hungerEvery, plain(srv.starvePets)},
 	}
 }
 
@@ -89,6 +92,10 @@ func (srv *Server) startTasks() func() {
 	if t.channels++; t.channels == 1 {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.stop, t.done = cancel, new(sync.WaitGroup)
+		// the coupons in force are known before anyone is served, as after Server.java init
+		load, done := context.WithTimeout(ctx, workTimeout)
+		srv.loadCoupons(load)
+		done()
 		for _, task := range srv.timedTasks(srv.now()) {
 			t.done.Go(func() { srv.repeat(ctx, task) })
 		}

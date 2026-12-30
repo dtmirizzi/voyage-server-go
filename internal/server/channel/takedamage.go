@@ -31,8 +31,8 @@ const (
 //
 // Power Guard, Combo Barrier, Achilles, High Defense, Meso Guard and Magic Guard are applied,
 // see buffcombat.go, and so is what a monster's attack does besides damage (diseases, MP
-// burn, deadly attacks). Body Pressure and Mana Reflection are in buffstatus.go. Not ported:
-// the battleship.
+// burn, deadly attacks). Body Pressure and Mana Reflection are in buffstatus.go, and the
+// battleship's HP in mounts.go.
 //
 // Port of net/server/channel/handlers/TakeDamageHandler.java:handlePacket.
 func (s *session) handleTakeDamage(p *packet.Reader) error {
@@ -110,8 +110,13 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		hp, mp := damage, mpAttack
 		if guarded, ok := s.mesoGuard(damage); ok {
 			damage, hp = guarded, guarded
-		} else if mpAttack == 0 {
-			hp, mp = me.guard(damage) // Magic Guard
+		} else {
+			if _, guarded := me.buffValue(buffMagicGuard); !guarded || mpAttack != 0 {
+				s.hurtBattleship(damage)
+			}
+			if mpAttack == 0 {
+				hp, mp = me.guard(damage) // Magic Guard
+			}
 		}
 		s.applyDamageHPMP(-hp, -mp)
 	}
