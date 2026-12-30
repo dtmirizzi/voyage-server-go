@@ -182,7 +182,7 @@ func (s *session) onPlayerDead() {
 		return
 	}
 
-	s.cancelAllBuffs() // chairs are not ported
+	s.cancelAllBuffs()
 	s.dispelDebuffs()
 	if in := s.eventInstance(); in != nil {
 		in.PlayerKilled(s.npcTalk().client)
@@ -191,7 +191,7 @@ func (s *session) onPlayerDead() {
 	// EXP loss on death (Character.java:7532-7553):
 	// Beginners lose 0 EXP; maps with FieldLimitNoExpDecrease lose 0 EXP;
 	// towns lose 1%; field maps lose 10% (LUK < 50) or 5% (LUK >= 50), clamped to curExp.
-	if c.Job != character.Beginner {
+	if !s.useSafetyCharm() && c.Job != character.Beginner {
 		m := mapData(me.Map)
 		if m == nil || !m.HasFieldLimit(gamemap.FieldLimitNoExpDecrease) {
 			loss := character.ExpNeededForLevel(c.Level)
@@ -211,6 +211,7 @@ func (s *session) onPlayerDead() {
 		}
 	}
 
+	s.standUp()
 	s.send(chat.EnableActions())
 }
 

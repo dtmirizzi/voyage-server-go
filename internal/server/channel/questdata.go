@@ -149,6 +149,7 @@ type itemInfo struct {
 	quest       bool // isQuestItem
 	untradeable bool // isUntradeableRestricted
 	spikes      bool
+	partyQuest  bool // isPartyQuestItem
 	slots       int8
 	stats       character.Equip
 }
@@ -172,6 +173,7 @@ func (b *questBook) itemInfo(itemID int32) itemInfo {
 			quest:       get("quest") == 1,
 			untradeable: get("tradeBlock") == 1,
 			spikes:      get("fs") > 0,
+			partyQuest:  get("pquest") == 1,
 			slots:       int8(get("tuc")),
 			stats: character.Equip{
 				Str: stat("STR"), Dex: stat("DEX"), Int: stat("INT"), Luk: stat("LUK"),

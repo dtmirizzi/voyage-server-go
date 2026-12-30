@@ -2,7 +2,6 @@ package channel
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -13,19 +12,13 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
-// Players hurting monsters, and what they get for killing them.
+// Players hurting monsters, and what they get for killing them. See expshare.go for how
+// the exp is shared.
 //
-// Not ported yet: parties, events, families, monsters that give a buff or belong to
-// Zakum or Horntail, and equipment that gains exp, which config.yaml has off for all but a
-// few pieces.
+// Not ported yet: monsters that give a buff, and equipment that gains exp, which
+// config.yaml has off for all but a few pieces.
 
-const (
-	// The shares of a kill's exp: EXP_SPLIT_COMMON_MOD and EXP_SPLIT_MVP_MOD in config.yaml.
-	expCommonShare = float32(0.8)
-	expBestShare   = float32(0.2)
-
-	bossBarHold = 5 * time.Second // how long one boss keeps the bar from others
-)
+const bossBarHold = 5 * time.Second // how long one boss keeps the bar from others
 
 // hurt is how much a player has hurt a monster.
 type hurt struct {
@@ -37,8 +30,11 @@ type hurt struct {
 type reward struct {
 	to       *member
 	killer   *Player // the player itself if it is the one whose attack it was, or else nil
-	mob, exp int32
-	share    float32 // of exp, before the player's level is looked at
+	mob      int32
+	exp      float32 // its own, before what raises it and the rate
+	bonus    float32 // the party's, likewise
+	sharers  bool    // others of its party got some too
+	showdown int32   // the monster's Showdown, 0 for none
 	white    bool    // the exp is shown in white: it did a good part of the work
 	loot     *loot   // what the monster drops, instead of all that but killer
 	after    func()  // what its event hears, instead of all of that
@@ -148,41 +144,6 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 	return append(rewards, reward{killer: p, loot: srv.lootOf(f, m, p, delay)})
 }
 
-// rewardsFor shares a monster's exp among those who hurt it and are still on its map, each
-// for its part of the damage. The part of those who left is lost.
-// Port of server/life/Monster.java distributeExperience, isWhiteExpGain and
-// calcExperienceStandDevThreshold for players without a party.
-func (srv *Server) rewardsFor(f *field, m *mob, p *Player) (rewards []reward) {
-	expPerDamage := float32(m.info.Exp) / float32(int64(m.info.HP)+m.healed)
-	var ratios []float32
-	for _, h := range m.hurtBy {
-		srv.onField(f.key, func(o *member, _ *view) {
-			if o.id != h.character {
-				return
-			}
-			r := reward{to: o, mob: m.id, exp: m.info.Exp, share: float32(h.damage) * expPerDamage}
-			if o == p.member {
-				r.killer = p
-			}
-			rewards = append(rewards, r)
-			ratios = append(ratios, float32(h.damage)/float32(int64(m.info.HP)+m.healed))
-		})
-	}
-	average, spread := float32(0), float32(0)
-	for _, r := range ratios {
-		average += r
-	}
-	average /= float32(len(m.hurtBy))
-	for _, r := range ratios {
-		spread = float32(float64(spread) + math.Pow(float64(r-average), 2))
-	}
-	threshold := float64(average) + math.Sqrt(float64(spread/float32(len(ratios))))
-	for i, r := range ratios {
-		rewards[i].white = float64(r) >= threshold
-	}
-	return rewards
-}
-
 // give gives a player its reward, in its own time if it is not the one that is calling.
 // srv.mu must not be held.
 func (r reward) give() {
@@ -199,22 +160,6 @@ func (r reward) give() {
 		return
 	}
 	r.to.session.post(func(p *Player) { p.session.gainFromMob(r) })
-}
-
-// gainFromMob is the port of distributePlayerExperience and giveExpToCharacter in
-// server/life/Monster.java.
-func (s *session) gainFromMob(r reward) {
-	c := s.player.Char
-	if c.HP <= 0 {
-		return
-	}
-	level := float32(c.Level)
-	exp := expCommonShare * level / level // not always 0.8, as Java rounds too
-	exp += expBestShare
-	exp *= r.share
-	exp *= float32(s.ch.World().Rates().Exp)
-	s.npcTalk().gainExpShown(int32(min(math.Floor(float64(exp)+0.5), math.MaxInt32)), false, r.white)
-	s.countForQuests(r.mob)
 }
 
 // questMobs are monsters that count for quests as another one too, which is not in the game.

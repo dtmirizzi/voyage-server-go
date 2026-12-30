@@ -137,6 +137,7 @@ func (srv *Server) partyOnline(p *Player, party *socialParty) {
 	if party == nil {
 		return
 	}
+	p.member.party.Store(party.id)
 	for _, id := range party.memberIDs() {
 		if m := srv.player(p.world, id); m != nil {
 			m.send(updatePartyPacket(m.channel, party, partyOpSilentUpdate, partyMember{}))

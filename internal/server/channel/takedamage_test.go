@@ -257,6 +257,7 @@ func TestTakeDamageDeathExpLossAndRevive(t *testing.T) {
 
 	evan.expect(statHPMPHex(0, 100))
 	evan.expect(hex.EncodeToString(statChanged(&Player{Char: &character.Character{}}, false, statValue{character.StatExp, expectedExp}).Bytes()))
+	evan.expect("cd0000") // unsitChairInternal: cancelChair(-1)
 	evan.expect("1f000100000000") // EnableActions
 	evan.expectSilence()
 
@@ -345,6 +346,7 @@ func TestTakeDamageBeginnerNoExpLoss(t *testing.T) {
 
 	evan.send(takeDamageMobRequest(-1, 0, 30, 100100, firstMob, 0))
 	evan.expect(statHPMPHex(0, 20))
+	evan.expect("cd0000") // unsitChairInternal: cancelChair(-1)
 	evan.expect("1f000100000000") // EnableActions (no EXP stat packet)
 	evan.expectSilence()
 

@@ -166,6 +166,12 @@ func (srv *Server) itemBuff(itemID int32) (time.Duration, []statup) {
 	} else if thaw < 0 {
 		stats = append(stats, statup{buffMapProtection, 2})
 	}
+	// Port of the isExpIncrease part of server/StatEffect.java loadFromData.
+	if itemID >= 2022450 && itemID <= 2022452 {
+		if v := int32(data.GetIntConvertPath("expinc", spec, 0)); v != 0 {
+			stats = append(stats, statup{buffExpIncrease, v})
+		}
+	}
 	return time.Duration(length) * time.Millisecond, stats // items have theirs in milliseconds
 }
 

@@ -58,6 +58,9 @@ type member struct {
 	boss   *mob
 	bossAt time.Time
 
+	// party is the id of its party, 0 or less for none, see partydrops.go.
+	party atomic.Int32
+
 	// The scrolling message is away, for so many runs of the task that brings it back.
 	// Guarded by Server.mu.
 	quiet    bool
@@ -68,6 +71,7 @@ type member struct {
 // published.
 type view struct {
 	mapID      int32
+	level      int32
 	instance   int32 // of the event whose maps it is on, 0 for the channel's own
 	position   packet.Point
 	stance     int8
@@ -129,6 +133,7 @@ func (p *Player) publishPosition() {
 func (p *Player) place(v *view) {
 	v.mapID, v.position, v.stance, v.foothold = p.Map.ID(), p.Position, p.Stance, p.Foothold
 	v.instance = p.instance
+	v.level = p.Char.Level
 	v.dead = p.Char.HP <= 0
 	v.dragon = p.dragonNow()
 }

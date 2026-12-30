@@ -72,6 +72,9 @@ type Player struct {
 
 	lastItemMove, lastPetFood, lastCatch, lastCashItem time.Time
 
+	nextWarning time.Time // of exp it can't get, see showUnderleveledInfo
+	safetyCharm bool      // it has used one since it came, see death.go
+
 	shop *Shop // the one it is in, or nil
 
 	buffs []*buff // those in effect, the newest last
