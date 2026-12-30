@@ -184,6 +184,7 @@ type looks struct {
 	pets         []byte // from after the foothold up to the room sign
 	rest         []byte // from after the room sign up to the marriage ring
 	ring         *Ring  // the marriage ring if it is worn
+	char         []byte // the look alone, as on Maple TV
 	end          []byte
 }
 
@@ -191,6 +192,7 @@ func (srv *Server) newLooks(p *Player) *looks {
 	l := new(looks)
 	checked, all := srv.wornEquips(p)
 	l.head = spawnHead(p)
+	l.char = charLookBytes(p)
 	l.first = spawnStart(p, checked)
 	l.later = spawnStart(p, all)
 	l.pets = spawnPets(p)

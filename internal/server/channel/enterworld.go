@@ -245,6 +245,7 @@ func (srv *Server) enterMap(p *Player) {
 	srv.showReactors(p)
 	srv.showDoors(p)
 	srv.showBoxes(p)   // 2453
+	srv.showKites(p)   // 2453
 	showForcedEquip(p) // 2464
 	srv.showMapEffect(p)
 	p.send(resetForcedStats()) // 2497

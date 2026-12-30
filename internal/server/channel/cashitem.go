@@ -33,9 +33,8 @@ var sealDays = map[int32]int64{itemSealingLock: 0, 5061000: 7, 5061001: 30, 5061
 // Java leaves the client waiting after some requests that a changed client makes. Here all
 // have an answer.
 //
-// Not ported, as there is none of it yet: AP and SP resets; Maple TV; kites; notes; weather;
-// Duey; avatar megaphones; taking back a new name or world; Maple Life; and
-// the incubator, which gives nothing in Java either. They are not used up.
+// Not ported: the incubator, which gives nothing in Java (it asks for an amount that it has
+// none of). It is not used up.
 //
 // Port of net/server/channel/handlers/UseCashItemHandler.java.
 func (s *session) handleCashItem(p *packet.Reader) {
@@ -60,16 +59,30 @@ func (s *session) handleCashItem(p *packet.Reader) {
 	switch id / 10000 {
 	case 504:
 		used = s.teleportRock(id, p)
+	case 505: // AP and SP resets
+		if me.Char.HP > 0 {
+			if id > itemAPReset {
+				used = s.spReset(p)
+			} else {
+				used = s.apReset(p)
+			}
+		}
 	case 506:
 		used = s.markItem(id, p)
 	case 507:
 		used = s.megaphone(id, p)
+	case 508:
+		used = s.flyKite(id, p.ReadLengthPrefixedString())
+	case 509:
+		used = s.sendCashNote(p)
 	case 510:
 		w := packet.NewOpcodeWriter(opcodes.Send_PLAY_JUKEBOX)
 		w.WriteInt(id)
 		w.WriteMapleString(me.Char.Name)
 		s.toMap(w)
 		used = true
+	case 512:
+		used = s.weather(id, p)
 	case 517:
 		used = s.renamePet(p.ReadLengthPrefixedString())
 	case 520:
@@ -85,13 +98,22 @@ func (s *session) handleCashItem(p *packet.Reader) {
 	case 524:
 		used = s.feedCashFood(id)
 	case 530:
-		if effect := s.srv.book().use(id).effect; effect.onlyBuffs() {
+		if effect := s.srv.book().use(id).effect; effect.onlyBuffs() && !s.srv.hasItemBuff(id) {
 			s.tell(chat.NoticePinkText, "This item can't be used yet.")
-		} else {
-			used = s.applyItem(effect)
+		} else if used = s.applyItem(effect); used {
+			s.useItemBuff(id)
 		}
+	case 533: // quick delivery: the ticket goes when a parcel does
+		s.send(dueyMsg(dueyQuickOpen))
 	case 537: // which is never used up
 		s.writeChalkboard(p.ReadLengthPrefixedString())
+	case 539:
+		s.avatarMegaphone(id, p)
+		used = true
+	case 540:
+		used = s.cancelTransfer(id, p)
+	case 543:
+		used = s.mapleLife(id, p)
 	case 545:
 		if me.shop == nil {
 			if sh := s.srv.shop(travelStore, false); sh != nil {
@@ -99,6 +121,7 @@ func (s *session) handleCashItem(p *packet.Reader) {
 				used = true
 			}
 		}
+	case 550: // Java does nothing for one that extends an expiration
 	case 552:
 		used = s.allowTrade(p)
 	case 557:
@@ -226,6 +249,8 @@ func (s *session) megaphone(id int32, p *packet.Reader) bool {
 	channel := 0 // all of them
 	var w *packet.Writer
 	switch id / 1000 % 10 {
+	case 5:
+		return s.mapleTV(id, name, p)
 	case 1:
 		if c.Level < 10 {
 			s.tell(chat.NoticePopup, "You may not use this until you're level 10.")
@@ -273,9 +298,8 @@ func (s *session) megaphone(id int32, p *packet.Reader) bool {
 		}
 		w.WriteByteInt(s.channel - 1)
 		w.WriteBool(p.ReadSignedByte() == 1)
-	default:
-		s.tell(chat.NoticePinkText, "This item can't be used yet.")
-		return false
+	default: // Java uses up the others, the heart and skull megaphones too, and says nothing
+		return true
 	}
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()

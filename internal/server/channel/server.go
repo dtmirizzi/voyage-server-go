@@ -53,6 +53,8 @@ type timing struct {
 // Port of net/netty/ChannelServer.java and ChannelServerInitializer.java, and of the
 // player storages of net/server/world/World.java and net/server/channel/Channel.java.
 type Server struct {
+	tvOn map[int]bool // the worlds whose Maple TV is on; mu guards it
+
 	cfg     Config
 	store   Store
 	maps    Maps
