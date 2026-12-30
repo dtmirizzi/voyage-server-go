@@ -14,13 +14,13 @@ import (
 // summon is a creature that fights for a player. Port of the fields of
 // server/maps/Summon.java.
 //
-// They come from skills, which nobody can use yet: whatever ports SPECIAL_MOVE has to put
-// them in miscState.summons, and to take them away.
+// They come from skills, see summons.go.
 type summon struct {
 	oid, skill int32
 	level      int32
 	hp         int32
 	at         movement.Position
+	moves      int // how it moves, see summonMovement
 }
 
 const (
@@ -45,6 +45,7 @@ func (s *session) handleMoveSummon(p *packet.Reader) error {
 	}
 	cmds, path, err := readPath(p)
 	c.at = movement.Apply(c.at, cmds)
+	s.srv.publish(me)
 	if path == nil {
 		return err
 	}
@@ -102,6 +103,9 @@ func (s *session) handleSummonAttack(p *packet.Reader) {
 	for _, r := range rewards {
 		r.give()
 	}
+	if c.skill == 5211002 { // it goes with its grenade
+		s.cancelBuffs(func(b *buff) bool { return b.source == c.skill })
+	}
 }
 
 // Port of calcMaxDamage in net/server/channel/handlers/SummonDamageHandler.java.
@@ -153,17 +157,23 @@ func (s *session) handleDamageSummon(p *packet.Reader) {
 	if c == nil {
 		return
 	}
-	c.hp -= damage // one with none left goes with its buff
+	c.hp -= damage
 	w := ints(opcodes.Send_DAMAGE_SUMMON, me.Char.ID, oid)
 	w.WriteByteInt(int(attack))
 	w.WriteInt(damage)
 	w.WriteInt(from)
 	w.WriteByteInt(0)
 	s.showOthers(w)
+	if c.hp <= 0 { // one with none left goes with its buff
+		s.cancelStat(buffPuppet)
+	}
 }
 
-// handleBeholder has a Beholder heal its Dark Knight. Its other skill gives a buff, and
-// waits for those. Port of net/server/channel/handlers/BeholderHandler.java.
+// hexStats are what Hex of the Beholder can give, by the client's pick.
+var hexStats = []buffStat{buffWDef, buffMDef, buffAcc, buffAvoid, buffWAtk}
+
+// handleBeholder has a Beholder heal its Dark Knight, or give one stat of its Hex.
+// Port of net/server/channel/handlers/BeholderHandler.java.
 func (s *session) handleBeholder(p *packet.Reader) {
 	me, now := s.player, s.srv.now()
 	c := me.summon(p.ReadInt())
@@ -171,31 +181,41 @@ func (s *session) handleBeholder(p *packet.Reader) {
 		return
 	}
 	id, action := p.ReadInt(), p.ReadSignedByte()
+	learned, _ := me.Char.Skills.Get(id)
 	effect := s.skillEffect(id)
-	if id != skillAuraOfBeholder || effect == (SkillEffect{}) {
-		if id == skillHexOfBeholder {
-			s.log.Debug("Hex of the Beholder needs buffs", "character", me.Char.ID)
+	if learned.Level <= 0 {
+		return
+	}
+	every := time.Duration(effect.X)*time.Second - 500*time.Millisecond
+	switch id {
+	case skillAuraOfBeholder:
+		if now.Sub(me.misc.aura) < every {
+			return
 		}
+		me.misc.aura = now
+		s.changePool(character.StatHP, effect.HP)
+	case skillHexOfBeholder:
+		k := -1
+		if p.Available() > 0 {
+			k = int(p.ReadSignedByte())
+		}
+		d, ok := s.srv.data.(buffData)
+		if !ok || k < 0 || k >= len(hexStats) || now.Sub(me.misc.hex) < every {
+			return
+		}
+		length, stats := d.SkillBuff(id, int32(learned.Level))
+		stats = slices.DeleteFunc(slices.Clone(stats), func(u statup) bool { return u.stat != hexStats[k] })
+		if len(stats) == 0 {
+			return
+		}
+		me.misc.hex = now
+		s.applyBuff(id, length, stats)
+	default:
 		return
 	}
-	if now.Sub(me.misc.aura) < time.Duration(effect.X)*time.Second-500*time.Millisecond {
-		return
-	}
-	me.misc.aura = now
-	s.changePool(character.StatHP, effect.HP)
-
-	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_ITEM_GAIN_INCHAT)
-	w.WriteByteInt(2)
-	w.WriteInt(skillBeholder)
-	w.WriteByteInt(0xA9)
-	w.WriteByteInt(1)
-	s.send(w)
-	w = ints(opcodes.Send_SHOW_FOREIGN_EFFECT, me.Char.ID)
-	w.WriteByteInt(2)
-	w.WriteInt(skillBeholder)
-	w.WriteByteInt(1)
-	s.showOthers(w)
-	w = ints(opcodes.Send_SUMMON_SKILL, me.Char.ID, c.oid)
+	s.send(showOwnBuffEffect(skillBeholder, 2))
+	s.showOthers(showBuffEffect(me.Char.ID, skillBeholder, 2))
+	w := ints(opcodes.Send_SUMMON_SKILL, me.Char.ID, c.oid)
 	w.WriteByteInt(int(action))
 	s.showOthers(w)
 }

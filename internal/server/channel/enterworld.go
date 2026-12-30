@@ -87,9 +87,19 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.watchCooldowns(now)
 
 	p.placePets()
+	s.giveBackBuffs()
+	for _, c := range p.misc.summons { // where their owner is
+		c.at.X, c.at.Y = p.Position.X, p.Position.Y
+	}
 	p.member = newMember(p)
 	srv.publish(p)
 	srv.loadField(p.field(), p.Map)
+	for _, c := range p.misc.summons {
+		c.oid = s.newObjectID()
+	}
+	if len(p.misc.summons) > 0 {
+		srv.publish(p)
+	}
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -218,6 +228,8 @@ func (srv *Server) enterMap(p *Player) {
 	srv.showDrops(p)
 	srv.showReactors(p)
 	srv.showDoors(p)
+	srv.showSummons(p)
+	srv.showMists(p)
 	srv.showMapState(p)
 	p.send(resetForcedStats()) // 2497
 }

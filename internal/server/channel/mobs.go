@@ -157,7 +157,8 @@ type field struct {
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
 	drops    []*drop       // in the order they fell
-	mapState               // what scripts have changed
+	mists    []*mist
+	mapState // what scripts have changed
 	reactors []*reactor
 	moving   []movingPart // in the order they were last changed
 	land     *gamemap.Map

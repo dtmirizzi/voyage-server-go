@@ -311,6 +311,14 @@ func (p *Player) maxPools() (hp, mp int32) {
 			mp += int32(it.Equip.MP)
 		}
 	}
+	hp, mp = min(maxPool, hp), min(maxPool, mp)
+	// Hyper Body. Port of client/Character.java reapplyLocalStats.
+	if v, ok := p.buffValue(buffHyperbodyhp); ok {
+		hp += int32(float64(v) / 100 * float64(hp))
+	}
+	if v, ok := p.buffValue(buffHyperbodymp); ok {
+		mp += int32(float64(v) / 100 * float64(mp))
+	}
 	return min(maxPool, hp), min(maxPool, mp)
 }
 

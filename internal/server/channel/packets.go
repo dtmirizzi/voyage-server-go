@@ -821,7 +821,7 @@ func spawnStart(p *Player, worn []*character.Item) []byte {
 	w.WriteMapleString(c.Name)
 	w.WriteMapleString("") // guild
 	w.WriteZeroBytes(6)
-	addForeignBuffs(w)
+	p.foreignBuffs(w)
 	w.WriteShort(int(c.Job))
 	addCharLook(w, p, worn)
 	w.WriteInt(int32(c.Inventory(character.InventoryCash).CountByID(heartShapedChocolate)))
@@ -870,24 +870,6 @@ func spawnEnd(p *Player) []byte {
 
 // heartShapedChocolate shows how many a character has. Port of constants/id/ItemId.java.
 const heartShapedChocolate = 5110000
-
-// addForeignBuffs writes a player without any buff.
-// Port of tools/PacketCreator.java writeForeignBuffs and twoState.
-func addForeignBuffs(w *packet.Writer) {
-	w.WriteInt(0)
-	w.WriteInt(0x01FC0000) // the states that are always written
-	w.WriteInt(0)
-	w.WriteInt(0)
-	w.WriteShort(0)
-	const state = 4 + 4 + 1 + 4
-	w.WriteZeroBytes(state + 2)         // Energy Charge
-	w.WriteZeroBytes(state + 2)         // Dash, speed
-	w.WriteZeroBytes(state + 2)         // Dash, jump
-	w.WriteZeroBytes(state)             // riding
-	w.WriteZeroBytes(state + 1 + 4 + 2) // Speed Infusion
-	w.WriteZeroBytes(state + 4)         // Homing Beacon
-	w.WriteZeroBytes(state + 2)
-}
 
 // Port of tools/PacketCreator.java addCharLook, with mega false.
 func addCharLook(w *packet.Writer, p *Player, worn []*character.Item) {

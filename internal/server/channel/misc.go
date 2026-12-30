@@ -35,6 +35,7 @@ type miscState struct {
 	itemEffect int32
 	chair      int32 // an item, a seat of the map plus 1, or 0
 	combo      int16
+	comboWatk  int32 // of the buff of an Aran's combo
 	comboAt    time.Time
 
 	reportsUsed int
@@ -44,7 +45,9 @@ type miscState struct {
 
 	rps      *rpsGame
 	summons  []*summon
+	energy   int32     // of an Energy Charge, 15000 when it is full
 	aura     time.Time // when the Beholder last healed
+	hex      time.Time // when it last gave a stat of its Hex
 	carnival *carnivalPlayer
 }
 
@@ -265,20 +268,22 @@ const (
 	maxCombo          = 30000
 )
 
-// handleAranCombo counts the hits in a row of an Aran. The buff that every tenth one gives
-// waits for buffs. Port of net/server/channel/handlers/AranComboHandler.java and of
-// setCombo in client/Character.java.
+// handleAranCombo counts the hits in a row of an Aran, and gives the buff of every tenth
+// one. Port of net/server/channel/handlers/AranComboHandler.java.
 func (s *session) handleAranCombo() {
 	c, m, now := s.player.Char, &s.player.misc, s.srv.now()
 	skill, _ := c.Skills.Get(skillComboAbility)
 	if c.Job != legend && (!c.Job.IsAran() || skill.Level <= 0) {
 		return
 	}
+	count := m.combo
 	if now.Sub(m.comboAt) > comboLasts {
-		m.combo = 0
+		count = 0
 	}
-	m.combo, m.comboAt = min(m.combo+1, maxCombo), now
-	s.send(ints(opcodes.Send_SHOW_COMBO, int32(m.combo)))
+	count = min(count+1, maxCombo)
+	s.comboBuff(count, int32(skill.Level))
+	s.setCombo(count)
+	m.comboAt = now
 }
 
 // The effects that are not bought.

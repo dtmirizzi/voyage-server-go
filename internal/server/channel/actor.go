@@ -71,6 +71,7 @@ type view struct {
 	inCashShop bool
 	dead       bool
 	looks      *looks
+	summons    []shownSummon
 }
 
 // newMember lists nothing yet: it is for a player that is loaded and on its map.
@@ -99,6 +100,9 @@ func (srv *Server) viewOf(p *Player) *view {
 		hidden:     p.chat.hidden,
 		inCashShop: p.chat.inCashShop,
 		looks:      srv.newLooks(p),
+	}
+	for _, c := range p.misc.summons {
+		v.summons = append(v.summons, c.shown())
 	}
 	for _, b := range p.Buddies {
 		v.buddies[b.ID] = true
