@@ -37,6 +37,7 @@ type tradeSession struct {
 type tradeInvite struct {
 	trade     *tradeSession
 	inviterID int32
+	ticks     int // invitation timeout counter, port of InviteCoordinator
 }
 
 type shopItem struct {
