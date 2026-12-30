@@ -97,7 +97,6 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		store:   store,
 		maps:    maps,
 		data:    data,
-		groups:  noGroups{},
 		handoff: handoff,
 		log:     log,
 		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second, respawn: respawnInterval},
@@ -111,6 +110,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
+	srv.groups = socialGroups{srv}
 	srv.registerGMCommands()
 	if book := srv.book(); book != nil {
 		book.canName = srv.scriptCanName
@@ -144,6 +144,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	srv.loadPlayerNPCs()
+	srv.loadSocial()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails

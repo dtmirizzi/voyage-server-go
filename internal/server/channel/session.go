@@ -628,7 +628,9 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		if partner := s.srv.partner(p); partner != nil {
 			partner.send(partnerMoved(p.Char.ID, -1))
 		}
-		s.srv.groups.PartyOnline(p, false)
+		if state == database.NotLoggedIn { // not for a change of channel
+			s.srv.groups.PartyOnline(p, false)
+		}
 		s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
 		s.srv.releaseMobs(p.field(), p.member)
 		s.srv.leaveDungeon(p, p.field())

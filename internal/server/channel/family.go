@@ -265,6 +265,15 @@ func (s *session) handleAcceptFamily(ctx context.Context, p *packet.Reader) {
 	}
 
 	hub.mu.Lock()
+	// AcceptFamilyHandler.java: one with a family joins with it, and only as its leader.
+	var absorbed *socialFamily
+	if mine := hub.familyByChar[me.Char.ID]; mine != nil {
+		if absorbed = hub.families[mine.familyID]; absorbed == nil || absorbed.leaderID != me.Char.ID {
+			hub.mu.Unlock()
+			s.send(familyMessagePacket(0, 0))
+			return
+		}
+	}
 	invEntry := hub.familyByChar[inviterID]
 	var fam *socialFamily
 	if invEntry == nil {
@@ -303,6 +312,20 @@ func (s *session) handleAcceptFamily(ctx context.Context, p *packet.Reader) {
 		level:    me.Char.Level,
 		seniorID: inviterID,
 	}
+	changed := []int32{inviterID, me.Char.ID}
+	if absorbed != nil { // FamilyEntry.java join: the whole family comes over
+		kept := absorbed.entries[me.Char.ID]
+		kept.seniorID, kept.repsToSenior = inviterID, 0
+		juniorEntry = kept
+		for id, e := range absorbed.entries {
+			e.familyID = fam.id
+			fam.entries[id] = e
+			if id != me.Char.ID {
+				changed = append(changed, id)
+			}
+		}
+		delete(hub.families, absorbed.id)
+	}
 	fam.entries[me.Char.ID] = juniorEntry
 	hub.familyByChar[me.Char.ID] = juniorEntry
 	fsnap := fam.clone()
@@ -315,11 +338,8 @@ func (s *session) handleAcceptFamily(ctx context.Context, p *packet.Reader) {
 	inviter.send(familyInfoPacket(fsnap, fsnap.entries[inviterID]))
 	s.send(familyMessagePacket(0, 0))
 
-	if db := s.srv.socialDB(); db != nil {
-		_, _ = db.sql.ExecContext(ctx,
-			"INSERT INTO family_character (cid, familyid, seniorid) VALUES (?, ?, ?)",
-			me.Char.ID, fsnap.id, inviterID)
-	}
+	me.Char.FamilyID = fsnap.id
+	s.srv.saveFamily(changed...)
 }
 
 // handleSeparateFamily ports net/server/channel/handlers/FamilySeparateHandler.java
@@ -386,14 +406,22 @@ func (s *session) handleSeparateFamily(p *packet.Reader) {
 		}
 	}
 	senior.removeJunior(forkOn.charID)
-	delete(fam.entries, forkOn.charID)
-	delete(hub.familyByChar, forkOn.charID)
+	changed := forkFamilyLocked(hub, fam, forkOn)
+	changed = append(changed, senior.charID)
+	if senior.seniorID > 0 {
+		changed = append(changed, senior.seniorID)
+	}
 
 	oldSnap := fam.clone()
 	seniorID := senior.charID
 	forkName := forkOn.name
 	forkCharID := forkOn.charID
+	var forkPkt *packet.Writer
+	if e := hub.familyByChar[forkCharID]; e != nil {
+		forkPkt = familyInfoPacket(hub.families[e.familyID], e)
+	}
 	hub.mu.Unlock()
+	s.srv.saveFamily(changed...)
 
 	if cost > 0 {
 		me.Char.Meso -= cost
@@ -404,9 +432,46 @@ func (s *session) handleSeparateFamily(p *packet.Reader) {
 		sm.send(familyInfoPacket(oldSnap, oldSnap.entries[seniorID]))
 	}
 	if fm, _ := s.srv.findOnlineByID(me.world, forkCharID); fm != nil {
-		fm.send(noFamily())
+		if forkPkt == nil {
+			forkPkt = noFamily()
+		}
+		fm.send(forkPkt)
 	}
 	s.send(familyMessagePacket(1, 0))
+}
+
+// forkFamilyLocked takes a member out of its family. One with juniors leads them as a
+// family of their own; one without is left in none. It returns whose places changed.
+// hub.mu must be held. Port of client/FamilyEntry.java fork.
+func forkFamilyLocked(hub *socialHub, old *socialFamily, leaving *socialFamilyEntry) []int32 {
+	branch := []*socialFamilyEntry{leaving}
+	for i := 0; i < len(branch); i++ {
+		for _, id := range branch[i].juniors {
+			if e := old.entries[id]; id > 0 && e != nil {
+				branch = append(branch, e)
+			}
+		}
+	}
+	var fork *socialFamily
+	if len(branch) > 1 {
+		hub.nextFamilyID++
+		fork = &socialFamily{id: hub.nextFamilyID, world: old.world, name: leaving.name,
+			leaderID: leaving.charID, entries: make(map[int32]*socialFamilyEntry)}
+		hub.families[fork.id] = fork
+		leaving.seniorID, leaving.repsToSenior = 0, 0
+	}
+	changed := make([]int32, 0, len(branch))
+	for _, e := range branch {
+		changed = append(changed, e.charID)
+		delete(old.entries, e.charID)
+		if fork == nil {
+			delete(hub.familyByChar, e.charID)
+			continue
+		}
+		e.familyID = fork.id
+		fork.entries[e.charID] = e
+	}
+	return changed
 }
 
 // handleUseFamily ports net/server/channel/handlers/FamilyUseHandler.java.
@@ -467,6 +532,7 @@ func (s *session) handleUseFamily(p *packet.Reader) error {
 		entry.reputation -= cost
 		afterSnap := fam.clone()
 		hub.mu.Unlock()
+		s.srv.saveFamily(me.Char.ID)
 
 		if idx == 0 {
 			if err := s.changeMap(victimView.mapID, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(0) }); err != nil {
@@ -485,6 +551,7 @@ func (s *session) handleUseFamily(p *packet.Reader) error {
 		entry.reputation -= cost
 		afterSnap := fam.clone()
 		hub.mu.Unlock()
+		s.srv.saveFamily(me.Char.ID)
 		s.send(familyInfoPacket(afterSnap, afterSnap.entries[me.Char.ID]))
 	}
 	return nil
@@ -512,6 +579,7 @@ func (s *session) handleChangeFamilyMessage(p *packet.Reader) {
 	fam.message = msg
 	fsnap := fam.clone()
 	hub.mu.Unlock()
+	s.srv.saveFamily(me.Char.ID)
 
 	s.send(familyInfoPacket(fsnap, fsnap.entries[me.Char.ID]))
 }
@@ -548,6 +616,7 @@ func (s *session) handleFamilySummonResponse(p *packet.Reader) error {
 		}
 	}
 	hub.mu.Unlock()
+	s.srv.saveFamily(inv.fromID)
 
 	if inviter != nil && afterSnap != nil {
 		inviter.send(familyInfoPacket(afterSnap, afterSnap.entries[inv.fromID]))
