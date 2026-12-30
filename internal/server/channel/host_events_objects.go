@@ -351,7 +351,7 @@ func (l *liveMap) DropLootOf(mobID int32, to *script.Client, at script.Point) {
 	drop := func(p *Player) {
 		loot := &loot{
 			srv: p.session.srv, field: f, at: packet.Point{X: at.X, Y: at.Y}, owner: p.Char.ID,
-			mob: &mob{id: mobID, info: info}, hurtBy: []*member{p.member},
+			mob: &mob{id: mobID, info: info}, hurtBy: []*member{p.member}, looter: p.member,
 		}
 		loot.drop(p)
 	}

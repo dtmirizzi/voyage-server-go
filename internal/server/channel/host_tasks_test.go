@@ -42,6 +42,9 @@ func TestTaskSchedule(t *testing.T) {
 		"item expiry":       {time.Minute, time.Minute},
 		"family reset":      {2*time.Hour + 14*time.Minute + 30*time.Second, 24 * time.Hour},
 		"new year cards":    {0, time.Hour},
+		"coupons":           {14*time.Minute + 30*time.Second, time.Hour},
+		"mount tiredness":   {time.Minute, time.Minute},
+		"pet hunger":        {time.Minute, time.Minute},
 	}
 	srv := New(DefaultConfig(), newFakeStore(), testMaps, fakeData{}, &Handoff{}, discard)
 	tasks := srv.timedTasks(now)

@@ -157,19 +157,33 @@ type ServerConfig struct {
 	UseWholeServerRanking bool   `yaml:"USE_WHOLE_SERVER_RANKING"`
 
 	// Gameplay switches the channel reads
-	UseCharacterAccountCheck   bool  `yaml:"USE_CHARACTER_ACCOUNT_CHECK"`
-	UseEnforceAdminAccount     bool  `yaml:"USE_ENFORCE_ADMIN_ACCOUNT"`
-	UseDuey                    bool  `yaml:"USE_DUEY"`
-	UseMTS                     bool  `yaml:"USE_MTS"`
-	UseItemSort                bool  `yaml:"USE_ITEM_SORT"`
-	UseItemSortByName          bool  `yaml:"USE_ITEM_SORT_BY_NAME"`
-	UseStorageItemSort         bool  `yaml:"USE_STORAGE_ITEM_SORT"`
-	UseSpawnRelevantLoot       bool  `yaml:"USE_SPAWN_RELEVANT_LOOT"`
-	UseClearOutdatedCoupons    bool  `yaml:"USE_CLEAR_OUTDATED_COUPONS"`
-	AllowCashShopNameChange    bool  `yaml:"ALLOW_CASHSHOP_NAME_CHANGE"`
-	AllowCashShopWorldTransfer bool  `yaml:"ALLOW_CASHSHOP_WORLD_TRANSFER"`
-	NameChangeCooldown         int64 `yaml:"NAME_CHANGE_COOLDOWN"`
-	WorldTransferCooldown      int64 `yaml:"WORLD_TRANSFER_COOLDOWN"`
+	UseCharacterAccountCheck bool `yaml:"USE_CHARACTER_ACCOUNT_CHECK"`
+	UseEnforceAdminAccount   bool `yaml:"USE_ENFORCE_ADMIN_ACCOUNT"`
+	UseDuey                  bool `yaml:"USE_DUEY"`
+	UseMTS                   bool `yaml:"USE_MTS"`
+	UseItemSort              bool `yaml:"USE_ITEM_SORT"`
+	UseItemSortByName        bool `yaml:"USE_ITEM_SORT_BY_NAME"`
+	UseStorageItemSort       bool `yaml:"USE_STORAGE_ITEM_SORT"`
+	UseSpawnRelevantLoot     bool `yaml:"USE_SPAWN_RELEVANT_LOOT"`
+	UseClearOutdatedCoupons  bool `yaml:"USE_CLEAR_OUTDATED_COUPONS"`
+
+	// Coupons, hunger and equipment leveling
+	UseStackCouponRates        bool    `yaml:"USE_STACK_COUPON_RATES"`
+	PetExhaustCount            int     `yaml:"PET_EXHAUST_COUNT"`
+	MountExhaustCount          int     `yaml:"MOUNT_EXHAUST_COUNT"`
+	PetsNeverHungry            bool    `yaml:"PETS_NEVER_HUNGRY"`
+	GMPetsNeverHungry          bool    `yaml:"GM_PETS_NEVER_HUNGRY"`
+	EquipExpRate               float64 `yaml:"EQUIP_EXP_RATE"`
+	UseEquipmentLvlup          int     `yaml:"USE_EQUIPMNT_LVLUP"`
+	UseEquipmentLvlupSlot      bool    `yaml:"USE_EQUIPMNT_LVLUP_SLOTS"`
+	UseEquipmentLvlupPow       bool    `yaml:"USE_EQUIPMNT_LVLUP_POWER"`
+	UseEquipmentLvlupCash      bool    `yaml:"USE_EQUIPMNT_LVLUP_CASH"`
+	MaxEquipmentLvlupUp        int     `yaml:"MAX_EQUIPMNT_LVLUP_STAT_UP"`
+	MaxEquipmentStat           int     `yaml:"MAX_EQUIPMNT_STAT"`
+	AllowCashShopNameChange    bool    `yaml:"ALLOW_CASHSHOP_NAME_CHANGE"`
+	AllowCashShopWorldTransfer bool    `yaml:"ALLOW_CASHSHOP_WORLD_TRANSFER"`
+	NameChangeCooldown         int64   `yaml:"NAME_CHANGE_COOLDOWN"`
+	WorldTransferCooldown      int64   `yaml:"WORLD_TRANSFER_COOLDOWN"`
 
 	// Miscellaneous
 	Timezone string `yaml:"TIMEZONE"`
@@ -258,6 +272,13 @@ func Default() *Config {
 			UseStorageItemSort:         true,
 			UseSpawnRelevantLoot:       true,
 			UseClearOutdatedCoupons:    true,
+			PetExhaustCount:            3,
+			MountExhaustCount:          1,
+			GMPetsNeverHungry:          true,
+			EquipExpRate:               1,
+			UseEquipmentLvlup:          1,
+			MaxEquipmentLvlupUp:        10000,
+			MaxEquipmentStat:           32767,
 			AllowCashShopNameChange:    true,
 			AllowCashShopWorldTransfer: true,
 			NameChangeCooldown:         2592000000,

@@ -145,10 +145,16 @@ func (e *eventPlayer) EventManager(name string) *script.EventManager {
 }
 
 // ExpRate is the exp rate of the player's world.
-func (e *eventPlayer) ExpRate() int32 { return int32(e.s.ch.World().Rates().Exp) }
+func (e *eventPlayer) ExpRate() (r int32) {
+	e.do(func(t *npcTalk) { r = t.ExpRate() })
+	return r
+}
 
 // MesoRate is the meso rate of the player's world.
-func (e *eventPlayer) MesoRate() int32 { return int32(e.s.ch.World().Rates().Meso) }
+func (e *eventPlayer) MesoRate() (r int32) {
+	e.do(func(t *npcTalk) { r = t.MesoRate() })
+	return r
+}
 
 // TransportationTime is World.java getTransportationTime.
 func (e *eventPlayer) TransportationTime(travel int32) int32 {

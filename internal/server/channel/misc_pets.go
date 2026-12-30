@@ -25,9 +25,6 @@ const (
 
 // handleSpawnPet lets a pet out, or puts it away.
 //
-// Not ported: eggs do not hatch, as that takes a new row in the pets table, and pets do not
-// get hungry.
-//
 // Port of net/server/channel/handlers/SpawnPetHandler.java and of
 // client/processor/action/SpawnPetProcessor.java.
 func (s *session) handleSpawnPet(p *packet.Reader) {
@@ -40,8 +37,7 @@ func (s *session) handleSpawnPet(p *packet.Reader) {
 		return
 	}
 	if it.ItemID == dragonEgg || it.ItemID == roboEgg {
-		s.log.Info("eggs do not hatch yet", "character", me.Char.ID, "item", it.ItemID)
-		s.send(chat.EnableActions())
+		s.hatch(it)
 		return
 	}
 	pet := me.PetData[it.PetID]
@@ -70,6 +66,42 @@ func (s *session) handleSpawnPet(p *packet.Reader) {
 	s.send(petStats(me))
 	s.send(chat.EnableActions())
 	me.sendExclusions()
+	s.startHunger(i)
+}
+
+// hatch turns an egg into a baby, which does not come out yet.
+// Port of the eggs of client/processor/action/SpawnPetProcessor.java.
+func (s *session) hatch(egg *character.Item) {
+	baby, name := "Dragon", "Dragon egg"
+	if egg.ItemID == roboEgg {
+		baby, name = "Robo", "Robo egg"
+	}
+	if s.has(egg.ItemID + 1) {
+		s.tell(chat.NoticePinkText, "You can't hatch your "+name+" if you already have a Baby "+baby+".")
+		s.send(chat.EnableActions())
+		return
+	}
+	book := s.srv.book()
+	if book == nil {
+		return
+	}
+	n := book.item(egg.ItemID)
+	if n == nil {
+		return
+	}
+	t := s.npcTalk()
+	born, ok := t.newPet(int32(data.GetIntConvertPath("info/evol1", n, 0)))
+	if !ok {
+		return
+	}
+	s.savePet(born)
+	it := character.NewItem(born.ItemID, 0, 1)
+	it.PetID, it.Expiration = born.ID, egg.Expiration
+	s.take(s.player.Char.Inventory(character.InventoryCash), egg, 1, false)
+	s.player.keepPet(born)
+	t.addNew(it)
+	s.player.unsaved = true
+	s.send(chat.EnableActions())
 }
 
 // putPetAway is the port of client/Character.java unequipPet. shift moves up the ones
@@ -82,6 +114,7 @@ func (s *session) putPetAway(i int, shift bool) {
 	w.WriteBool(false) // it is not hungry
 	me.Pets[i].Summoned = false
 	s.savePet(me.Pets[i])
+	s.stopHunger(i)
 	me.Pets[i] = nil
 	if shift {
 		copy(me.Pets[i:], me.Pets[i+1:])
