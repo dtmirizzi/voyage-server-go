@@ -71,6 +71,7 @@ type view struct {
 	inCashShop bool
 	dead       bool
 	looks      *looks
+	dragon     shownDragon
 }
 
 // newMember lists nothing yet: it is for a player that is loaded and on its map.
@@ -118,6 +119,7 @@ func (p *Player) place(v *view) {
 	v.mapID, v.position, v.stance, v.foothold = p.Map.ID(), p.Position, p.Stance, p.Foothold
 	v.instance = p.instance
 	v.dead = p.Char.HP <= 0
+	v.dragon = p.dragonNow()
 }
 
 func (m *member) send(w *packet.Writer) { m.session.send(w) }
@@ -170,8 +172,10 @@ func ask[T any](ctx context.Context, s *session, get func(*Player) T) (T, error)
 // looks is the part of SPAWN_PLAYER that is the same wherever the player stands, but for
 // the ring of a couple, which depends on who sees it.
 type looks struct {
-	first, later []byte // up to the position
-	rest         []byte // from after the foothold up to the marriage ring
+	head         []byte // up to the guild
+	first, later []byte // from the guild up to the position
+	pets         []byte // from after the foothold up to the room sign
+	rest         []byte // from after the room sign up to the marriage ring
 	ring         *Ring  // the marriage ring if it is worn
 	end          []byte
 }
@@ -179,8 +183,10 @@ type looks struct {
 func (srv *Server) newLooks(p *Player) *looks {
 	l := new(looks)
 	checked, all := srv.wornEquips(p)
+	l.head = spawnHead(p)
 	l.first = spawnStart(p, checked)
 	l.later = spawnStart(p, all)
+	l.pets = spawnPets(p)
 	l.rest = spawnRest(p)
 	if r := p.MarriageRing; p.Char.PartnerID > 0 && r != nil && r.Worn {
 		ring := *r

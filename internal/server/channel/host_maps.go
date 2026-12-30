@@ -343,17 +343,16 @@ func (l *liveMap) StartMapEffect(text string, effectID int32, durationMs int64) 
 	})
 }
 
-// showMapState shows who enters a map its effect and its boat. srv.mu must be held.
-// Port of those parts of server/maps/MapleMap.java addPlayer.
-func (srv *Server) showMapState(p *Player) {
-	f := srv.fields[p.field()]
-	if f == nil {
-		return
-	}
-	if f.effect != nil {
+// showMapEffect and showBoat show who enters a map its effect and its boat. srv.mu must
+// be held. Port of those parts of server/maps/MapleMap.java addPlayer.
+func (srv *Server) showMapEffect(p *Player) {
+	if f := srv.fields[p.field()]; f != nil && f.effect != nil {
 		p.send(f.effect.start())
 	}
-	if f.land != nil && f.land.HasBoat {
+}
+
+func (srv *Server) showBoat(p *Player) {
+	if f := srv.fields[p.field()]; f != nil && f.land != nil && f.land.HasBoat {
 		p.send(boatPacket(f.docked))
 	}
 }

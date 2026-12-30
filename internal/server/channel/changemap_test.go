@@ -139,6 +139,7 @@ func TestPortal(t *testing.T) {
 	}
 	// the one who stays sees it go, and as its partner hears where to
 	spouse.expect("a100" + "c8000000")
+	spouse.expect("b700" + "c8000000") // MapleMap.java removePlayer takes the dragon too
 	spouse.expect(hex.EncodeToString(partnerMoved(200, forest2).Bytes()))
 
 	// They no longer see each other move or talk.
