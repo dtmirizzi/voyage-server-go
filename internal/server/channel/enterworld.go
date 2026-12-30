@@ -151,8 +151,8 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 
 	s.send(buddyList(p.Buddies)) // 354
 	if n := len(p.BuddyRequests); n > 0 {
-		r := p.BuddyRequests[n-1]
-		p.BuddyRequests = p.BuddyRequests[:n-1]
+		r := p.BuddyRequests[0] // the first of them, as pollLast of what was pushed
+		p.BuddyRequests = p.BuddyRequests[1:]
 		channel := -1
 		for _, o := range srv.players {
 			if o.world == p.world && o.name == r.Name {

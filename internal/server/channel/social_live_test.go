@@ -398,11 +398,11 @@ func TestBuddies(t *testing.T) {
 	if got := buddiesOf(t, s, alice); !slices.Equal(got, []buddied{{"Carol", "Friends", -1}}) {
 		t.Fatalf("alice's buddies %v", got)
 	}
+	// with none waiting it is shown at once and not queued (BuddyList.java addBuddyRequest)
 	requests := read(t, s.testServer, carol, func(p *Player) []BuddyRequest { return slices.Clone(p.BuddyRequests) })
-	if !slices.Equal(requests, []BuddyRequest{{ID: alice, Name: "Alice"}}) {
+	if len(requests) != 0 || len(said(s.carol)) != 1 {
 		t.Fatalf("carol's requests %v", requests)
 	}
-	said(s.carol)
 	sends(s.carol, buddyOp(2, int32(alice)))
 	if got := buddiesOf(t, s, carol); len(got) != 1 || got[0].Name != "Alice" || got[0].Channel < 0 {
 		t.Errorf("carol's buddies %v", got)
@@ -436,14 +436,39 @@ func TestBuddies(t *testing.T) {
 	}
 }
 
+// BuddylistModifyHandler.java: who has only asked is on the list without showing, takes
+// a place, and cannot be added again under the same group.
+func TestBuddyWhoOnlyAsked(t *testing.T) {
+	t.Parallel()
+	s := newSocialServer(t)
+	sends(s.alice, buddyOp(1, "Carol", "a"))
+	said(s.carol)
+	want := []string{popupText(`You already have "Alice" on your Buddylist`)}
+	if got := sends(s.carol, buddyOp(1, "alice", "Default Group")); !slices.Equal(got, want) {
+		t.Errorf("same group: %v", got)
+	}
+	s.change(t, carol, func(p *Player) { p.Char.BuddyCapacity = 1 })
+	want = []string{popupText("Your buddylist is already full")}
+	if got := sends(s.carol, buddyOp(1, "Nobody", "b")); !slices.Equal(got, want) {
+		t.Errorf("my list: %v", got)
+	}
+	said(s.bob)
+	want = []string{popupText(`"Carol"'s Buddylist is full`)}
+	if got := sends(s.bob, buddyOp(1, "Carol", "b")); !slices.Equal(got, want) {
+		t.Errorf("their list: %v", got)
+	}
+}
+
 // Requests that wait are shown one after another, and adding one who has added the player
 // makes both see each other at once.
 func TestBuddyRequestsInTurn(t *testing.T) {
 	t.Parallel()
 	s := newSocialServer(t)
+	s.change(t, carol, func(p *Player) { p.BuddyRequests = []BuddyRequest{{ID: 1, Name: "Waiting"}} })
 	sends(s.alice, buddyOp(1, "Carol", "a"))
 	sends(s.bob, buddyOp(1, "Carol", "b"))
 	said(s.carol)
+	// the one that waited first is shown first
 	if got := sends(s.carol, buddyOp(2, int32(alice))); len(got) != 2 {
 		t.Errorf("the next request is not shown: %v", got)
 	}

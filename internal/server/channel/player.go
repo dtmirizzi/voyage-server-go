@@ -46,6 +46,7 @@ type Player struct {
 	NewYearCards    []NewYearCard
 	Buddies         []*Buddy
 	BuddyRequests   []BuddyRequest
+	askedBuddies    map[int32]*Buddy // who has asked and does not show yet; not saved
 	Keys            map[int32]KeyBinding
 	Quickslots      [8]byte
 
