@@ -25,6 +25,7 @@ func (s *session) handleEnterMTS(ctx context.Context) error {
 		return nil
 	}
 
+	s.cancelAllDebuffs()
 	p.chat.inCashShop = true
 	s.srv.publish(p)
 	s.srv.mu.Lock()

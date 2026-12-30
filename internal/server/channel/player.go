@@ -39,6 +39,7 @@ type Player struct {
 	Cards           []MonsterCard
 	Quests          []*Quest
 	Cooldowns       []Cooldown
+	diseases        []*ailment
 	NewYearCards    []NewYearCard
 	Buddies         []*Buddy
 	BuddyRequests   []BuddyRequest

@@ -273,6 +273,7 @@ func (*corpusPlayer) Pets() [3]*script.Pet {
 // The interfaces of script/javaclasses.go: an empty inventory, and no buffs.
 
 func (*corpusPlayer) Slots(character.InventoryType) (used, limit int32)          { return 0, 24 }
+func (*corpusPlayer) NextFreeSlot(character.InventoryType) int16                 { return 1 }
 func (*corpusPlayer) BuffSource(int64) int32                                     { return -1 }
 func (*corpusPlayer) RemoveFromSlot(character.InventoryType, int16, int16, bool) {}
 func (*corpusPlayer) GiveMarriageRings(*script.Client, int32)                    {}

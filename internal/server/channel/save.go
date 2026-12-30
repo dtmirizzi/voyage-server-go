@@ -114,7 +114,7 @@ func newCharacterUpdate(p *Player) (characterUpdate, error) {
 	c.MapID, c.SpawnPoint = p.Map.SavePoint(p.Position, c.HP < 1)
 	query, args := character.UpdateCharacterSQL(&c)
 	u := characterUpdate{id: c.ID, query: query, args: args}
-	if p.unsaved {
+	if p.unsaved || len(p.diseases) > 0 { // the time left of a disease changes
 		u.progress = copyProgress(p)
 	}
 	return u, nil
