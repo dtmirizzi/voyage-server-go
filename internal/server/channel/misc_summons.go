@@ -124,14 +124,8 @@ func (s *session) handleSummonAttack(p *packet.Reader) {
 func (s *session) mostSummonDamage(e *SkillEffect) int32 {
 	c := s.player.Char
 	if e.WAtk == 0 {
-		wit, magic := c.Int, c.Int
-		for _, it := range c.Inventory(character.InventoryEquipped).Items() {
-			if it.Equip != nil {
-				wit += int32(it.Equip.Int)
-				magic += int32(it.Equip.Int) + int32(it.Equip.MAtk)
-			}
-		}
-		return int32(float64(maxBaseMagic(max(min(magic, 2000), 14), wit)) * (0.05 * float64(e.MAtk)))
+		magic, wit := s.magicStats()
+		return int32(float64(maxBaseMagic(max(magic, 14), wit)) * (0.05 * float64(e.MAtk)))
 	}
 	str, dex, luk, watk := s.fightingStats()
 	watk = max(watk, 14)
@@ -144,6 +138,27 @@ func (s *session) mostSummonDamage(e *SkillEffect) int32 {
 		share = 0.054
 	}
 	return int32(float32(most) * (share * float32(e.WAtk)))
+}
+
+// magicStats returns the character's total magic and INT.
+// Port of client/Character.java reapplyLocalStats and recalcEquipStats, of which getTotalMagic
+// and getTotalInt are the results.
+func (s *session) magicStats() (magic, wit int32) {
+	c := s.player.Char
+	wit, magic = c.Int, c.Int
+	for _, it := range c.Inventory(character.InventoryEquipped).Items() {
+		if it.Equip != nil {
+			wit += int32(it.Equip.Int)
+			magic += int32(it.Equip.Int) + int32(it.Equip.MAtk)
+		}
+	}
+	magic = min(magic, 2000)
+	if percent, ok := s.player.buffValue(buffMapleWarrior); ok {
+		wit += c.Int * percent / 100
+	}
+	buffed, _ := s.player.buffValue(buffMAtk)
+	blessing, _ := c.Skills.Get(c.Job.Type()*10000000 + 12)
+	return magic + buffed + 2*int32(blessing.Level), wit
 }
 
 // maxBaseMagic is the port of client/Character.java calculateMaxBaseMagicDamage.
@@ -160,8 +175,8 @@ func maxBaseMagic(magic, wit int32) int32 {
 	return most * 107 / 100
 }
 
-// Port of net/server/channel/handlers/DamageSummonHandler.java. As in Java, the one that is
-// hit may be anyone's.
+// Port of net/server/channel/handlers/DamageSummonHandler.java, for one's own summons: Java
+// lets the one that is hit be anyone's, which no honest client asks.
 func (s *session) handleDamageSummon(p *packet.Reader) {
 	me, oid := s.player, p.ReadInt()
 	attack, damage, from := p.ReadSignedByte(), p.ReadInt(), p.ReadInt()

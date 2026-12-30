@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 )
@@ -91,4 +92,20 @@ func TestReactorEndedByItem(t *testing.T) {
 		t.Fatalf("%d waits", n)
 	}
 	g.both(t, "back", g.hit(0, 0))
+}
+
+// A summon's magic counts the buffs and the Blessing of the Fairy, which is added after the
+// cap of 2000. Character.java reapplyLocalStats.
+func TestSummonMagic(t *testing.T) {
+	t.Parallel()
+	p := newDuo(t, fakeData{}, newMobMap(1), nil)
+	p.change(t, 200, func(me *Player) {
+		me.Char.Int = 2500
+		me.Char.Skills.Change(me.Char.Job.Type()*10000000+12, character.Skill{Level: 3})
+		me.buffs = append(me.buffs, &buff{source: 2001, stats: []statup{{buffMAtk, 40}}})
+		magic, wit := me.session.magicStats()
+		if magic != 2046 || wit != 2503 { // with 3 of what it wears
+			t.Errorf("magic %d, INT %d", magic, wit)
+		}
+	})
 }
