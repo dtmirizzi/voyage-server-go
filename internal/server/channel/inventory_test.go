@@ -310,15 +310,26 @@ func TestUseItem(t *testing.T) {
 	b.ask(potion(4, 2050004), gone(4), enabled)
 	b.ask(potion(1, 2000000), enabled) // it is gone
 	b.ask(potion(3, 2000000), enabled) // something else is there
-	// A potion with a morph does nothing yet. One with a plain stat buffs, until canceled.
+	// One with a plain stat buffs, until canceled.
 	b.put(use, 5, 2210000, 1)
-	b.ask(potion(5, 2210000), pinkText("This item can't be used yet."), enabled)
 	b.ask(potion(3, 2002000), gone(3), enabled, hpMP(200, 60),
 		give("0000000001000000", false, buffField(5, -2002000, time.Minute)))
 	b.ask(req(opcodes.Recv_CANCEL_ITEM_EFFECT, int32(-2002000)), "2100"+noFirstMask+"0000000001000000")
 	b.p.Char.HP = 0
 	b.ask(potion(5, 2210000), enabled)
 	b.holds(use, "5:2210000*1")
+	// A morph potion turns into its shape.
+	b.p.Char.HP = 200
+	now := b.s.srv.now().Add(5 * time.Second)
+	b.s.srv.now = func() time.Time { return now }
+	b.s.dispatch(context.Background(), potion(5, 2210000).Bytes())
+	for len(b.s.out) > 0 {
+		<-b.s.out
+	}
+	b.holds(use, "")
+	if v, ok := b.p.buffValue(buffMorph); !ok || v != 1 {
+		t.Errorf("morph %d %t", v, ok)
+	}
 }
 
 func scrollRequest(scroll, slot, white int) *packet.Writer {
