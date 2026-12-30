@@ -222,9 +222,18 @@ func (s *session) handleMessenger(p *packet.Reader) error {
 		}
 		inviter, _ := s.srv.findOnlineByName(me.world, inviterName)
 		hub.mu.Lock()
-		delete(hub.messengerInvites, me.Char.ID)
-		hub.mu.Unlock()
+		// only the refusal of an invitation to the inviter's own chat is passed on
+		// (World.java declineChat)
+		asked := false
 		if inviter != nil {
+			mid := hub.messengerByChar[inviter.id]
+			if inv, ok := hub.messengerInvites[me.Char.ID]; ok && mid > 0 && inv.groupID == mid {
+				delete(hub.messengerInvites, me.Char.ID)
+				asked = true
+			}
+		}
+		hub.mu.Unlock()
+		if asked {
 			inviter.send(messengerNotePacket(me.Char.Name, 5, auto))
 		}
 
