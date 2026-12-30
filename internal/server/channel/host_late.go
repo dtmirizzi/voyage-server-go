@@ -21,16 +21,17 @@ func (srv *Server) showBoxes(p *Player) {
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
 
-	here := func(mapID int32, owner *member) bool {
-		return mapID == p.Map.ID() && owner.world == p.world && owner.channel == p.channel
+	// where it stands, not where its owner is now
+	here := func(mapID int32, at channelKey) bool {
+		return mapID == p.Map.ID() && at == (channelKey{p.world, p.channel})
 	}
 	for _, id := range slices.Sorted(maps.Keys(hub.hiredMerchants)) {
-		if hm := hub.hiredMerchants[id]; hm.open && here(hm.mapID, hm.ownerMember) {
+		if hm := hub.hiredMerchants[id]; hm.open && here(hm.mapID, hm.at) {
 			p.send(spawnHiredMerchantBoxPacket(hm))
 		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(hub.playerShops)) {
-		if shop := hub.playerShops[id]; here(shop.mapID, shop.ownerMember) {
+		if shop := hub.playerShops[id]; here(shop.mapID, shop.at) {
 			p.send(updatePlayerShopBoxPacket(shop))
 		}
 	}

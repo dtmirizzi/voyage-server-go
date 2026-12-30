@@ -377,6 +377,7 @@ func TestOwl(t *testing.T) {
 		hub.mu.Lock()
 		defer hub.mu.Unlock()
 		m := &hiredMerchant{objID: 9, mapID: 1, ownerID: 210, ownerName: "Spouse", description: "cheap", ownerMember: p.member, open: true,
+			at:    channelKey{p.world, p.channel},
 			items: []*shopItem{{item: item(4000000, 0, 1), bundles: 2, perBundle: 5, price: 77}}}
 		hub.hiredMerchants[9], hub.merchantByOwner[210] = m, m
 	})

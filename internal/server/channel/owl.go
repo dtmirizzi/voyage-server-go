@@ -61,11 +61,11 @@ func (srv *Server) shopsSelling(world int, itemID int32) (found []owlMatch) {
 	hub := economyOf(srv)
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
-	add := func(items []*shopItem, m owlMatch, owner *member) {
-		if owner == nil || owner.world != world {
+	add := func(items []*shopItem, m owlMatch, at channelKey) {
+		if at.world != world {
 			return
 		}
-		m.channel = owner.channel
+		m.channel = at.channel
 		for _, si := range items {
 			if si.item.ItemID == itemID && si.bundles > 0 {
 				m.bundles, m.quantity, m.price, m.item = si.bundles, si.perBundle, si.price, *si.item
@@ -75,12 +75,12 @@ func (srv *Server) shopsSelling(world int, itemID int32) (found []owlMatch) {
 	}
 	for _, sh := range hub.playerShops {
 		if sh.open {
-			add(sh.items, owlMatch{owner: sh.ownerName, description: sh.description, ownerID: sh.ownerID, mapID: sh.mapID}, sh.ownerMember)
+			add(sh.items, owlMatch{owner: sh.ownerName, description: sh.description, ownerID: sh.ownerID, mapID: sh.mapID}, sh.at)
 		}
 	}
 	for _, sh := range hub.hiredMerchants {
 		if sh.open {
-			add(sh.items, owlMatch{owner: sh.ownerName, description: sh.description, ownerID: sh.ownerID, mapID: sh.mapID}, sh.ownerMember)
+			add(sh.items, owlMatch{owner: sh.ownerName, description: sh.description, ownerID: sh.ownerID, mapID: sh.mapID}, sh.at)
 		}
 	}
 	slices.SortStableFunc(found, func(a, b owlMatch) int { return int(a.price) - int(b.price) })
@@ -142,43 +142,96 @@ func (s *session) handleOwlWarp(p *packet.Reader) error {
 	}
 	hub := economyOf(s.srv)
 	var shop int32
-	var channel int
-	exists, sells := false, false
-	look := func(objID, at int32, open bool, items []*shopItem, m *member) {
-		exists = true
-		if at == mapID && slices.ContainsFunc(items, func(si *shopItem) bool { return si.item.ItemID == me.misc2.owlSearch }) {
-			sells = true
-			if open && m != nil && m.world == me.world {
-				shop, channel = objID, m.channel
-			}
+	var at channelKey
+	var on int32
+	merchant := false
+	look := func(objID, mapAt int32, where channelKey, open bool, items []*shopItem) bool {
+		if mapAt != mapID || !slices.ContainsFunc(items, func(si *shopItem) bool {
+			return si.item.ItemID == me.misc2.owlSearch && si.bundles > 0
+		}) {
+			return false
 		}
+		at, on = where, mapAt
+		if open {
+			shop = objID
+		}
+		return true
 	}
 	hub.mu.Lock()
-	if m := hub.merchantByOwner[owner]; m != nil {
-		look(m.objID, m.mapID, m.open, m.items, m.ownerMember)
+	hm := hub.merchantByOwner[owner]
+	sh := hub.playerShopByChar[owner] // which holds visitors too
+	if sh != nil && sh.ownerID != owner {
+		sh = nil
 	}
-	if sh := hub.playerShopByChar[owner]; sh != nil && sh.ownerID == owner && !sells {
-		look(sh.objID, sh.mapID, sh.open, sh.items, sh.ownerMember)
+	sells := hm != nil && look(hm.objID, hm.mapID, hm.at, hm.isOpen(), hm.items)
+	if sells {
+		merchant = true
+	} else if sh != nil {
+		sells = look(sh.objID, sh.mapID, sh.at, sh.open, sh.items)
 	}
 	hub.mu.Unlock()
+	what := "shop"
+	if merchant {
+		what = "merchant"
+	}
+	where := func() string {
+		return fmt.Sprintf(" Current location: Channel %d, '%s'.", at.channel, s.srv.mapName(on))
+	}
 	switch {
-	case !exists:
+	case !sells && hm == nil && sh == nil:
 		s.send(owlMessage(1))
 	case !sells:
 		s.send(owlMessage(3))
-	case shop == 0:
+	case shop == 0 || at.world != me.world:
 		s.send(owlMessage(18))
 	case !isFreeMarketRoom(mapID):
-		s.popup(fmt.Sprintf("That shop is currently located outside of the FM area. Current location: Channel %d.", channel))
-	case channel != me.channel:
-		s.popup(fmt.Sprintf("That shop is currently located in another channel. Current location: Channel %d.", channel))
+		s.popup("That " + what + " is currently located outside of the FM area." + where())
+	case at.channel != me.channel:
+		s.popup("That " + what + " is currently located in another channel." + where())
 	default:
 		if err := s.changeMap(mapID, randomSpawnPoint); err != nil {
 			return err
 		}
-		visit := packet.NewWriter()
-		visit.WriteInt(shop)
-		return s.piHandleVisit(hub, packet.NewReader(visit.Bytes()))
+		s.enterFromOwl(hub, shop, merchant)
 	}
 	return nil
+}
+
+// enterFromOwl goes into the shop, which may have closed on the way. A merchant found by the
+// Owl does not look at its blacklist, as OwlWarpHandler.java only calls addVisitor.
+func (s *session) enterFromOwl(hub *economyHub, objID int32, merchant bool) {
+	me := s.player
+	hub.mu.Lock()
+	refuse := func(code int) {
+		hub.mu.Unlock()
+		s.send(owlMessage(code))
+	}
+	if hub.isBusyLocked(me.Char.ID) {
+		hub.mu.Unlock()
+		s.enableActions()
+		return
+	}
+	if merchant {
+		switch hm := hub.hiredMerchants[objID]; {
+		case hm == nil || !hm.isOpen():
+			refuse(18)
+		case slices.Index(hm.visitors[:], nil) < 0:
+			refuse(2)
+		default:
+			s.addMerchantVisitor(hub, hm)
+		}
+		return
+	}
+	switch shop := hub.playerShops[objID]; {
+	case shop == nil || !shop.open:
+		refuse(18)
+	case shop.banned[me.Char.Name]:
+		hub.mu.Unlock()
+		s.popup("You have been banned from this store.")
+		s.send(owlMessage(17))
+	case slices.Index(shop.visitors[:], nil) < 0:
+		refuse(2)
+	default:
+		s.visitShop(hub, shop)
+	}
 }

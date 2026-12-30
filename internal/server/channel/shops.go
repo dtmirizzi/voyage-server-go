@@ -757,11 +757,18 @@ func (s *session) visitMerchant(hub *economyHub, hm *hiredMerchant) {
 		refuse(17)
 		return
 	}
-	slot := slices.Index(hm.visitors[:], nil)
-	if slot < 0 {
+	if slices.Index(hm.visitors[:], nil) < 0 {
 		refuse(2)
 		return
 	}
+	s.addMerchantVisitor(hub, hm)
+}
+
+// addMerchantVisitor seats the player, who there is room for. It is called with the hub's mu
+// held and releases it.
+func (s *session) addMerchantVisitor(hub *economyHub, hm *hiredMerchant) {
+	p := s.player
+	slot := slices.Index(hm.visitors[:], nil)
 	look := charLookBytes(p)
 	hm.visitors[slot] = &shopVisitor{charID: p.Char.ID, name: p.Char.Name, member: p.member, look: look, joinedAt: s.srv.now()}
 	hub.merchantByChar[p.Char.ID] = hm

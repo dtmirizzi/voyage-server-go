@@ -148,7 +148,7 @@ func TestLateArrivalSeesShopsAndMerchants(t *testing.T) {
 	shopID := hub.playerShopByChar[311].objID
 	for i, open := range []bool{true, false} {
 		id := int32(900 + i)
-		hub.hiredMerchants[id] = &hiredMerchant{objID: id, mapID: 910000001, pos: packet.Point{X: 500, Y: 100},
+		hub.hiredMerchants[id] = &hiredMerchant{objID: id, at: channelKey{0, 1}, mapID: 910000001, pos: packet.Point{X: 500, Y: 100},
 			itemID: 5030000, ownerID: 800 + id, ownerName: "Away", ownerMember: ownerMember, description: "Ores", open: open}
 	}
 	hub.mu.Unlock()
