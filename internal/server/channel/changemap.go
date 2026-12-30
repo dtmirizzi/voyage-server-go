@@ -260,6 +260,9 @@ func (s *session) changeMapAt(id int32, at packet.Point) error {
 // moveTo is changeMap, or with a place changeMapAt.
 func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, place *packet.Point) error {
 	srv, me := s.srv, s.player
+	if me.chat.inCashShop { // on no map, and not to be found by Java's warps
+		return nil
+	}
 	// The map may have to be read from the disk, so this comes before the lock.
 	to, err := srv.maps.Map(id)
 	if err != nil {

@@ -351,3 +351,18 @@ func TestMasteryRaisesStackSize(t *testing.T) {
 		t.Errorf("slot max %v", got)
 	}
 }
+
+// Nothing brings one who is in the shop onto a map.
+func TestNoWarpFromTheShop(t *testing.T) {
+	t.Parallel()
+	s := shopping(t)
+	got := do(s, func(p *Player) int32 {
+		if err := p.session.changeMap(910000001, randomSpawnPoint); err != nil {
+			t.Error(err)
+		}
+		return p.Map.ID()
+	})
+	if got != 100000000 {
+		t.Errorf("on map %d", got)
+	}
+}

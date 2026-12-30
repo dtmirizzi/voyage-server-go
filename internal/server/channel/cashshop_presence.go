@@ -53,6 +53,9 @@ func (s *session) leaveForShop(ctx context.Context) error {
 		return err
 	}
 	s.endNPCTalk()
+	if me.misc.rps != nil {
+		s.endRPS()
+	}
 	// closePartySearchInteractions
 	s.handlePartySearchStop()
 

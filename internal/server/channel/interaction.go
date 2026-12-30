@@ -895,15 +895,20 @@ func (s *session) piHandleSetMeso(hub *economyHub, r *packet.Reader) error {
 
 func (s *session) piHandleExit(ctx context.Context, hub *economyHub) error {
 	p := s.player
-	s.collectTrade()
 
 	// 1. Trade cancel
 	hub.mu.Lock()
-	if hub.trades[p.Char.ID] != nil {
-		hub.mu.Unlock()
+	trading := hub.trades[p.Char.ID] != nil
+	hub.mu.Unlock()
+	if trading {
 		s.cancelTrade(hub, tradeNoResponse, tradePartnerCancel)
+	}
+	// also what the partner's ending of a trade has left here
+	s.collectTrade()
+	if trading {
 		return nil
 	}
+	hub.mu.Lock()
 
 	// 2. PlayerShop exit
 	if shop := hub.playerShopByChar[p.Char.ID]; shop != nil {
