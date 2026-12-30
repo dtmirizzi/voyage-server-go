@@ -85,6 +85,10 @@ type Config struct {
 	AuthenticatedClient bool   // AUTHENTICATED_CLIENT
 	ClientKey           string // CLIENT_KEY
 
+	// ValidLooks reports whether a new character may look so, see LoadLooks. Without it
+	// any look is taken.
+	ValidLooks func(Looks) bool
+
 	// BotTokens verifies a one-use bot token. Port of BotApi.useToken in Java.
 	BotTokens interface {
 		Use(accountID int32, token string) bool
