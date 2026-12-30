@@ -5,15 +5,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 )
 
-func (s *transferStore) NameChangeHistory(_ context.Context, _ int32) (bool, bool, error) {
+func (s *transferStore) NameChangeHistory(_ context.Context, _ int32, _ time.Duration) (bool, bool, error) {
 	return s.namePending, s.nameRecent, nil
 }
 
-func (s *transferStore) WorldTransferHistory(_ context.Context, _ int32) (bool, bool, error) {
+func (s *transferStore) WorldTransferHistory(_ context.Context, _ int32, _ time.Duration) (bool, bool, error) {
 	return s.worldPending, s.worldRecent, nil
 }
 
@@ -67,8 +68,7 @@ func TestNameTransfer(t *testing.T) {
 
 func TestWorldTransfer(t *testing.T) {
 	t.Parallel()
-	// worldsVisible() returns 1, so worldsVisible() <= 1 is always true,
-	// making the config-off path the only reachable branch.
+	// with one world there is nowhere to go
 	p := transferDuo(t, 10, false, false)
 	got := ask2(p, req(opcodes.Recv_WORLD_TRANSFER, int32(0), 20050511))
 	wantIn(t, "world transfer config off", got,
@@ -123,12 +123,12 @@ func TestTransferStore(t *testing.T) {
 	db := openTestDB(t)
 	ctx := t.Context()
 	// NameChangeHistory with no rows.
-	pending, recent, err := db.NameChangeHistory(ctx, -1)
+	pending, recent, err := db.NameChangeHistory(ctx, -1, 30*24*time.Hour)
 	if err != nil || pending || recent {
 		t.Errorf("no rows: pending=%v recent=%v err=%v", pending, recent, err)
 	}
 	// WorldTransferHistory with no rows.
-	pending, recent, err = db.WorldTransferHistory(ctx, -1)
+	pending, recent, err = db.WorldTransferHistory(ctx, -1, 30*24*time.Hour)
 	if err != nil || pending || recent {
 		t.Errorf("no rows: pending=%v recent=%v err=%v", pending, recent, err)
 	}
@@ -154,18 +154,11 @@ func TestTransferStore(t *testing.T) {
 
 func TestTransferHelpers(t *testing.T) {
 	t.Parallel()
-	// srvCfg.
-	cfg := srvCfg()
-	if cfg.CashShop.AllowNameChange != 1 || cfg.CashShop.AllowWorldTransfer != 1 {
-		t.Error("srvCfg defaults")
-	}
-	// worldsVisible.
-	if n := worldsVisible(); n != 1 {
+	srv := &Server{}
+	if n := srv.worldsVisible(); n != 1 {
 		t.Errorf("worldsVisible = %d", n)
 	}
-	// visibleWorldNames.
-	srv := &Server{}
-	if names := visibleWorldNames(srv); !slices.Equal(names, []string{"Scania"}) {
+	if names := srv.visibleWorldNames(); !slices.Equal(names, []string{"Scania"}) {
 		t.Errorf("visibleWorldNames = %v", names)
 	}
 	// slicesClone.
@@ -184,7 +177,7 @@ func TestNameChangeHistoryWithRows(t *testing.T) {
 	db := openTestDB(t)
 	ctx := t.Context()
 	_, charID := addThrowaway(t, db)
-	pending, recent, err := db.NameChangeHistory(ctx, charID)
+	pending, recent, err := db.NameChangeHistory(ctx, charID, 30*24*time.Hour)
 	if err != nil || pending || recent {
 		t.Errorf("no rows: pending=%v recent=%v err=%v", pending, recent, err)
 	}
@@ -196,7 +189,7 @@ func TestNameChangeHistoryWithRows(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = db.sql.ExecContext(context.Background(), "DELETE FROM namechanges WHERE characterid = ?", charID)
 	})
-	pending, _, err = db.NameChangeHistory(ctx, charID)
+	pending, _, err = db.NameChangeHistory(ctx, charID, 30*24*time.Hour)
 	if err != nil {
 		t.Errorf("with rows: %v", err)
 	}

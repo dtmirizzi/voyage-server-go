@@ -3,6 +3,7 @@ package login
 import (
 	"context"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/server/coordinator"
 )
 
 // loginRequirement is the login state in which a handler takes its packet.
@@ -179,7 +181,7 @@ func (s *session) handleRegisterPIN(ctx context.Context, p *packet.Reader) error
 // Port of net/server/handlers/login/ServerlistRequestHandler.java.
 func (s *session) handleServerList(context.Context, *packet.Reader) error {
 	for id := range s.srv.cfg.Worlds {
-		s.send(serverList(id, &s.srv.cfg.Worlds[id]))
+		s.send(serverList(id, &s.srv.cfg.Worlds[id], func(ch int) int { return s.srv.cfg.channelCapacity(id, ch) }))
 	}
 	s.send(endOfServerList())
 	s.send(selectWorld(0))
@@ -191,11 +193,7 @@ func (s *session) handleServerList(context.Context, *packet.Reader) error {
 
 // Port of net/server/handlers/login/ServerStatusRequestHandler.java.
 func (s *session) handleServerStatus(_ context.Context, p *packet.Reader) error {
-	status := 2
-	if w := s.srv.cfg.world(int(int8(p.ReadShort()))); w != nil {
-		status = w.capacityStatus(s.srv.cfg.ChannelLoad)
-	}
-	s.send(serverStatus(status))
+	s.send(serverStatus(s.srv.cfg.worldStatus(int(int8(p.ReadShort())))))
 	return nil
 }
 
@@ -205,7 +203,7 @@ func (s *session) handleCharList(ctx context.Context, p *packet.Reader) error {
 	p.ReadSignedByte()
 	world := int(p.ReadSignedByte())
 	w := s.srv.cfg.world(world)
-	if w == nil || w.capacityStatus(s.srv.cfg.ChannelLoad) == 2 {
+	if w == nil || s.srv.cfg.worldStatus(world) == 2 {
 		s.send(serverStatus(2))
 		return nil
 	}
@@ -233,7 +231,11 @@ func (s *session) handleCharList(ctx context.Context, p *packet.Reader) error {
 			s.slots = slots
 		}
 	}
-	s.send(charList(chars, s.picMode(), s.slots))
+	slots := int(s.slots)
+	if s.srv.cfg.CollectiveCharSlot {
+		slots = len(chars) + max(0, slots-s.accountCharacters(ctx))
+	}
+	s.send(charList(chars, s.picMode(), int8(min(slots, math.MaxInt8))))
 	return nil
 }
 
@@ -302,7 +304,7 @@ func (s *session) mayPlay(ctx context.Context, characterID int32) bool {
 func (s *session) enterChannel(ctx context.Context, characterID int32) error {
 	s.world = int(s.characterWorlds[characterID])
 	w := s.srv.cfg.world(s.world)
-	if w == nil || w.capacityStatus(s.srv.cfg.ChannelLoad) == 2 {
+	if w == nil || s.srv.cfg.worldStatus(s.world) == 2 {
 		s.send(afterLoginError(10))
 		return nil
 	}
@@ -310,7 +312,17 @@ func (s *session) enterChannel(ctx context.Context, characterID int32) error {
 	if err != nil {
 		return err
 	}
+	switch s.srv.cfg.Coordinator.AttemptGame(ctx, s.remoteIP, s.accountID, s.hwid) {
+	case coordinator.Success:
+	case coordinator.RemoteLoggedIn:
+		s.send(afterLoginError(7))
+		return nil
+	default:
+		s.send(afterLoginError(9))
+		return nil
+	}
 	s.idleSince = time.Time{}
+	s.srv.cfg.Coordinator.SetTransition(s.remoteIP, characterID)
 	s.updateLoginState(ctx, database.ServerTransition)
 	s.inTransition = true
 	s.send(serverIP(ip, port, characterID))
@@ -380,7 +392,7 @@ func (s *session) sendAuthSuccess(ctx context.Context) {
 	if s.pinRequired() {
 		pinMode = 0
 	}
-	s.send(authSuccess(s.accountID, s.gender, s.accountName, pinMode, s.picMode()))
+	s.send(authSuccess(s.accountID, s.gender, s.accountName, pinMode, s.picMode(), s.adminAccount(ctx)))
 }
 
 func (s *session) pinRequired() bool {
@@ -457,4 +469,35 @@ func (s *session) logBanError(banned bool, err error) bool {
 		s.log.Error("ban check failed", "err", fmt.Errorf("account %d: %w", s.accountID, err))
 	}
 	return banned && err == nil
+}
+
+// accountCharacters counts the account's characters in all worlds.
+func (s *session) accountCharacters(ctx context.Context) int {
+	all, err := s.srv.store.CharacterWorlds(ctx, s.accountID)
+	if err != nil {
+		s.log.Error("could not count the account's characters", "account", s.accountID, "err", err)
+	}
+	return len(all)
+}
+
+// adminAccount reports whether the client is told it is a game master's, which
+// USE_ENFORCE_ADMIN_ACCOUNT does to an account with such a character. Port of the GM
+// bytes of tools/PacketCreator.java getAuthSuccess. Java also does it for an account
+// that may fly, which the !fly command sets: there is no such command here.
+func (s *session) adminAccount(ctx context.Context) bool {
+	if !s.srv.cfg.EnforceAdminAccount {
+		return false
+	}
+	for world := range s.srv.cfg.Worlds {
+		chars, err := s.srv.store.Characters(ctx, s.accountID, world)
+		if err != nil {
+			s.log.Error("could not load characters", "account", s.accountID, "err", err)
+		}
+		for _, c := range chars {
+			if c.GM > 1 {
+				return true
+			}
+		}
+	}
+	return false
 }

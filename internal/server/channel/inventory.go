@@ -1,10 +1,12 @@
 package channel
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
 	"time"
+	"unicode/utf16"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
@@ -465,7 +467,7 @@ func (s *session) handleItemSort(p *packet.Reader) {
 		changes = append(changes, change(inventoryRemove, it, 0))
 		inv.RemoveSlot(it.Position)
 	}
-	s.srv.book().sortItems(items, inv.Type())
+	s.srv.book().sortItems(items, s.srv.cfg.game().UseItemSortByName, inv.Type() == character.InventoryEquip)
 	for _, it := range items {
 		inv.AddItem(it)
 		changes = append(changes, change(inventoryAdd, it, 0))
@@ -474,26 +476,31 @@ func (s *session) handleItemSort(p *packet.Reader) {
 	s.finishSort(opcodes.Send_SORT_ITEM_RESULT, kind)
 }
 
-// sortItems sorts by item, and then by quantity or, for equipment, by the scrolls that
-// worked. Strong stars, bullets and arrows come before weak ones, more or less.
+// sortItems sorts by item, or by name with USE_ITEM_SORT_BY_NAME, and then by quantity
+// or, for an inventory of equipment, by the scrolls that worked. Strong stars, bullets and
+// arrows come before weak ones, more or less, if what sorts first is of the use inventory.
 //
 // Where that leaves a choice it must be Java's, or the client would see another order, so
 // this is its quicksort with all its habits: i goes on from where the left half left it.
 //
 // Port of PairedQuicksort in net/server/channel/handlers/InventorySortHandler.java.
-func (b *questBook) sortItems(items []*character.Item, kind character.InventoryType) {
+func (b *questBook) sortItems(items []*character.Item, byName, byLevel bool) {
 	if len(items) == 0 {
 		return
 	}
 	i, j := 0, 0
-	partition := func(from, to int, key func(*character.Item) int32) {
+	type order func(x, y *character.Item) int
+	by := func(key func(*character.Item) int32) order {
+		return func(x, y *character.Item) int { return cmp.Compare(key(x), key(y)) }
+	}
+	partition := func(from, to int, compare order) {
 		i, j = from, to
-		x := key(items[(i+j)/2])
+		x := items[(i+j)/2]
 		for i <= j {
-			for x > key(items[i]) {
+			for compare(x, items[i]) > 0 {
 				i++
 			}
-			for x < key(items[j]) {
+			for compare(x, items[j]) < 0 {
 				j--
 			}
 			if i <= j {
@@ -503,18 +510,26 @@ func (b *questBook) sortItems(items []*character.Item, kind character.InventoryT
 			}
 		}
 	}
-	var sort func(from, to int, key func(*character.Item) int32)
-	sort = func(from, to int, key func(*character.Item) int32) {
-		partition(from, to, key)
+	var sort func(from, to int, compare order)
+	sort = func(from, to int, compare order) {
+		partition(from, to, compare)
 		if from < j {
-			sort(from, j, key)
+			sort(from, j, compare)
 		}
 		if i < to {
-			sort(i, to, key)
+			sort(i, to, compare)
 		}
 	}
-	sort(0, len(items)-1, func(it *character.Item) int32 { return it.ItemID })
-	if kind == character.InventoryUse {
+	primary := by(func(it *character.Item) int32 { return it.ItemID })
+	if byName {
+		primary = func(x, y *character.Item) int {
+			xn, _ := b.ItemName(x.ItemID)
+			yn, _ := b.ItemName(y.ItemID)
+			return javaCompare(xn, yn)
+		}
+	}
+	sort(0, len(items)-1, primary)
+	if items[0].InventoryType() == character.InventoryUse {
 		for _, group := range []int32{206, 207, 233} {
 			in := func(it *character.Item) bool { return it.ItemID/10000 == group }
 			if from := slices.IndexFunc(items, in); from >= 0 {
@@ -522,18 +537,18 @@ func (b *questBook) sortItems(items []*character.Item, kind character.InventoryT
 				for to+1 < len(items) && in(items[to+1]) {
 					to++
 				}
-				partition(from, to, func(it *character.Item) int32 { return -int32(b.itemInfo(it.ItemID).stats.WAtk) })
+				partition(from, to, by(func(it *character.Item) int32 { return -int32(b.itemInfo(it.ItemID).stats.WAtk) }))
 			}
 		}
 	}
-	second := func(it *character.Item) int32 { return int32(it.Quantity) }
-	if kind == character.InventoryEquip {
-		second = func(it *character.Item) int32 {
+	second := by(func(it *character.Item) int32 { return int32(it.Quantity) })
+	if byLevel {
+		second = by(func(it *character.Item) int32 {
 			if it.Equip == nil {
 				return 0
 			}
 			return int32(it.Equip.Level)
-		}
+		})
 	}
 	for from := 0; from < len(items); {
 		to := from + 1
@@ -543,6 +558,11 @@ func (b *questBook) sortItems(items []*character.Item, kind character.InventoryT
 		sort(from, to-1, second)
 		from = to
 	}
+}
+
+// javaCompare is java/lang/String.java compareTo, which compares UTF-16 units.
+func javaCompare(a, b string) int {
+	return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
 }
 
 // Using items.

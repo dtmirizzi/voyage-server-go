@@ -100,10 +100,10 @@ func (s *fakeStore) Block(_ context.Context, account, _ int32, _ string, _ time.
 	return nil
 }
 
-func (s *fakeStore) NameChangeHistory(_ context.Context, _ int32) (bool, bool, error) {
+func (s *fakeStore) NameChangeHistory(_ context.Context, _ int32, _ time.Duration) (bool, bool, error) {
 	return false, false, nil
 }
-func (s *fakeStore) WorldTransferHistory(_ context.Context, _ int32) (bool, bool, error) {
+func (s *fakeStore) WorldTransferHistory(_ context.Context, _ int32, _ time.Duration) (bool, bool, error) {
 	return false, false, nil
 }
 func (s *fakeStore) CharNameExists(_ context.Context, _ string) (bool, error) {

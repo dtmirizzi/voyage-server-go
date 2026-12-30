@@ -73,15 +73,19 @@ func banned(reason int8, until int64) *packet.Writer {
 // authSuccess leaves out the GM flags, which are 0 with USE_ENFORCE_ADMIN_ACCOUNT off:
 // the other way to get them, the fly command, needs a channel server.
 // Port of tools/PacketCreator.java getAuthSuccess.
-func authSuccess(accountID int32, gender int8, accountName string, pinMode, picMode int) *packet.Writer {
+func authSuccess(accountID int32, gender int8, accountName string, pinMode, picMode int, admin bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_LOGIN_STATUS)
 	w.WriteInt(0)
 	w.WriteShort(0)
 	w.WriteInt(accountID)
 	w.WriteByteInt(int(gender))
-	w.WriteBool(false) // GM account
-	w.WriteByteInt(0)  // admin byte
-	w.WriteByteInt(0)  // country code
+	w.WriteBool(admin) // GM account
+	if admin {
+		w.WriteByteInt(0x80) // admin byte
+	} else {
+		w.WriteByteInt(0)
+	}
+	w.WriteByteInt(0) // country code
 	w.WriteMapleString(accountName)
 	w.WriteByteInt(0)
 	w.WriteByteInt(0) // quiet ban
@@ -124,7 +128,7 @@ func wrongPIC() *packet.Writer {
 
 // Port of tools/PacketCreator.java getServerList. A channel's load is 0, as in
 // World.capacityStatus.
-func serverList(id int, world *World) *packet.Writer {
+func serverList(id int, world *World, capacity func(channel int) int) *packet.Writer {
 	name := worldNames[id]
 	w := packet.NewOpcodeWriter(opcodes.Send_SERVERLIST)
 	w.WriteByteInt(id)
@@ -139,7 +143,7 @@ func serverList(id int, world *World) *packet.Writer {
 	w.WriteByteInt(world.Channels)
 	for ch := 1; ch <= world.Channels; ch++ {
 		w.WriteMapleString(name + "-" + strconv.Itoa(ch))
-		w.WriteInt(0) // load
+		w.WriteInt(int32(capacity(ch)))
 		w.WriteByteInt(1)
 		w.WriteByteInt(ch - 1)
 		w.WriteBool(false) // adult channel

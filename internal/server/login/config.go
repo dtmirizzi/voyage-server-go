@@ -10,6 +10,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dtmirizzi/voyage-go/internal/config"
+	"github.com/dtmirizzi/voyage-go/internal/server/coordinator"
 )
 
 // basePort is the first channel's port. Port of net/server/channel/Channel.java BASE_PORT.
@@ -29,11 +32,10 @@ type World struct {
 	Channels     int
 }
 
-// capacityStatus returns 0 (normal), 1 (over 80% full) or 2 (full). This process has no
-// channel servers, so there are no players to count until phase 4.
+// capacityStatus returns 0 (normal), 1 (over 80% full) or 2 (full), with that many
+// players in the world.
 // Port of net/server/world/World.java getWorldCapacityStatus.
-func (w *World) capacityStatus(channelLoad int) int {
-	const players = 0
+func (w *World) capacityStatus(channelLoad, players int) int {
 	limit := w.Channels * channelLoad
 	switch {
 	case players >= limit:
@@ -45,16 +47,28 @@ func (w *World) capacityStatus(channelLoad int) int {
 }
 
 // Config holds the settings the login flow reads. The names in the comments are
-// config.yaml's. Settings the Java server also has but this port does not support are
-// fixed at the shipped values: DETERRED_MULTICLIENT, COLLECTIVE_CHARSLOT,
-// USE_CHARACTER_ACCOUNT_CHECK, USE_IP_VALIDATION and USE_ENFORCE_ADMIN_ACCOUNT are off.
+// config.yaml's.
 type Config struct {
 	Port        int
 	Worlds      []World
 	ChannelLoad int // CHANNEL_LOAD
-	// ChannelPortOverride, when non-zero, is the port enterChannel sends clients
-	// to for EVERY channel (dev mode: one channel server on VOYAGE_CHANNEL_PORT).
+	// ChannelPortOverride, when non-zero, takes the place of 7575: it is the port of the
+	// first channel of the first world (VOYAGE_CHANNEL_PORT), and the others follow it
+	// as they follow 7575.
 	ChannelPortOverride int
+
+	CollectiveCharSlot    bool // COLLECTIVE_CHARSLOT
+	CharacterAccountCheck bool // USE_CHARACTER_ACCOUNT_CHECK
+	EnforceAdminAccount   bool // USE_ENFORCE_ADMIN_ACCOUNT
+
+	// ChannelPlayers counts the players on a channel. Without it there are none.
+	ChannelPlayers func(world, channel int) int
+	// KickAccount disconnects the characters of an account that are in the game, for
+	// CharacterAccountCheck.
+	KickAccount func(accountID int32)
+	// Coordinator holds DETERRED_MULTICLIENT and USE_IP_VALIDATION; the channels share
+	// it. nil is both off.
+	Coordinator *coordinator.Coordinator
 
 	EnablePIC bool          // ENABLE_PIC
 	EnablePIN bool          // ENABLE_PIN
@@ -98,7 +112,37 @@ func DefaultConfig() Config {
 // ConfigFromEnv returns DefaultConfig with VOYAGE_LOGIN_PORT applied, and with the
 // client key required when VOYAGE_CLIENT_KEY is set.
 func ConfigFromEnv() (Config, error) {
+	return withEnv(DefaultConfig())
+}
+
+// ConfigFrom returns the settings of a config.yaml, with the environment variables of
+// ConfigFromEnv applied over them.
+func ConfigFrom(game *config.Config) (Config, error) {
+	s := game.Server
 	cfg := DefaultConfig()
+	if s.LoginPort != 0 {
+		cfg.Port = s.LoginPort
+	}
+	worlds := game.ActiveWorlds()
+	worlds = worlds[:min(len(worlds), len(worldNames))]
+	cfg.Worlds = make([]World, len(worlds))
+	for i, w := range worlds {
+		cfg.Worlds[i] = World{Flag: w.Flag, EventMessage: w.EventMessage, Recommended: w.WhyAmIRecommended, Channels: w.Channels}
+	}
+	cfg.ChannelLoad = s.ChannelLoad
+	cfg.EnablePIC, cfg.EnablePIN = s.EnablePIC, s.EnablePIN
+	cfg.BypassPIC = time.Duration(s.BypassPICExpiration) * time.Minute
+	cfg.BypassPIN = time.Duration(s.BypassPINExpiration) * time.Minute
+	cfg.AutomaticRegister, cfg.BcryptMigration = s.AutomaticRegister, s.BcryptMigration
+	cfg.Host, cfg.LANHost, cfg.LocalHost = s.Host, s.LANHost, s.LocalHost
+	cfg.AuthenticatedClient, cfg.ClientKey = s.AuthenticatedClient, s.ClientKey
+	cfg.CollectiveCharSlot = s.CollectiveCharSlot
+	cfg.CharacterAccountCheck = s.UseCharacterAccountCheck
+	cfg.EnforceAdminAccount = s.UseEnforceAdminAccount
+	return withEnv(cfg)
+}
+
+func withEnv(cfg Config) (Config, error) {
 	if v := os.Getenv("VOYAGE_LOGIN_PORT"); v != "" {
 		port, err := strconv.ParseUint(v, 10, 16)
 		if err != nil {
@@ -154,10 +198,9 @@ func (c *Config) ChannelAddr(remoteIP string, world, channel int) (net.IP, int, 
 	if err != nil {
 		return nil, 0, fmt.Errorf("login: channel host: %w", err)
 	}
-	// Dev override (VOYAGE_CHANNEL_PORT): one channel server on another port, so the
-	// address clients are sent to is the one it actually listens on.
+	base := basePort
 	if c.ChannelPortOverride != 0 {
-		return addr.IP.To4(), c.ChannelPortOverride, nil
+		base = c.ChannelPortOverride
 	}
-	return addr.IP.To4(), basePort + channel - 1 + world*100, nil
+	return addr.IP.To4(), base + channel - 1 + world*100, nil
 }

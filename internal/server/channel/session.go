@@ -286,6 +286,9 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 	}()
 	err := func() (err error) {
 		defer packet.Recover(&err)
+		if s.player != nil && s.switchedOff(op) {
+			return nil
+		}
 		switch op {
 		case opcodes.Recv_PONG:
 			s.pongs++
@@ -648,6 +651,9 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	s.srv.pq.setLobbyTimer(p.Char.ID, nil)
 	s.srv.pq.setChallenged(p.Char.ID, false)
 	s.ch.RemovePlayer()
+	if state == database.NotLoggedIn {
+		s.srv.cfg.Coordinator.CloseGame(s.hwid)
+	}
 	// before the account is logged out: the next login must find what is saved here
 	if err := s.srv.saveLast(ctx, p); err != nil {
 		s.log.Error("could not save the character", "character", p.Char.ID, "name", p.Char.Name, "err", err)

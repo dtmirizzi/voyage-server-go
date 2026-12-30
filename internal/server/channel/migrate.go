@@ -109,6 +109,10 @@ func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 		s.log.Debug("client came from the login server", "character", id, "hwid", hwid)
 	}
 
+	if !s.srv.cfg.Coordinator.ValidateTransition(s.remoteIP, id) {
+		s.log.Info("refused a character that was not chosen at this address", "character", id)
+		return nil
+	}
 	if _, busy := s.srv.attempting.LoadOrStore(account, nil); busy {
 		s.send(afterLoginError(10))
 		return nil

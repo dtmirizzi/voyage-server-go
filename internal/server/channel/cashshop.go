@@ -43,31 +43,12 @@ func (hub *economyHub) getCatalog(srv *Server) *cashCatalog {
 			items:    make(map[int32]cashCatalogEntry),
 			packages: make(map[int32][]int32),
 		}
-		if srv.data != nil {
-			if a, ok := srv.data.(*Assets); ok && a != nil && a.character != nil {
-				// Assets opens sibling folders below ASSETS_PATH; attempt to read Etc/Commodity.img
-				// and Etc/CashPackage.img if present on disk.
-				if etcDir := findEtcDir(a); etcDir != "" {
-					if etc, err := data.NewProvider(etcDir); err == nil {
-						loadCashCatalogFromEtc(cat, etc)
-					}
-				}
-			}
+		if etc := srv.etcData(); etc != nil {
+			loadCashCatalogFromEtc(cat, etc)
 		}
 		hub.catalog = cat
 	})
 	return hub.catalog
-}
-
-func findEtcDir(a *Assets) string {
-	// Derive ASSETS_PATH from character provider's root name if possible; fallback empty.
-	_ = a
-	for _, cand := range []string{"Etc", "wz/Etc", "../Etc"} {
-		if _, err := data.NewProvider(cand); err == nil {
-			return cand
-		}
-	}
-	return ""
 }
 
 func loadCashCatalogFromEtc(cat *cashCatalog, etc *data.Provider) {
@@ -459,6 +440,7 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 		it.Position = slot
 		inv.AddItem(it)
 		p.unsaved = true
+		s.takeRing(ctx, it)
 		if err := hub.store.SaveCashLocker(ctx, st.store, p.Char.AccountID, snapshot); err != nil {
 			return err
 		}
@@ -499,6 +481,26 @@ func (s *session) handleCashOperation(ctx context.Context, r *packet.Reader) err
 		}
 		s.send(putIntoCashInventoryPacket(found, p.Char.AccountID))
 		sendCash()
+
+	case csOpBuyQuestItem:
+		if s.buyQuestItem(r, cat) { // a refusal is answered by its message alone
+			sendCash()
+		}
+
+	case csOpBuyFriendRing:
+		if err := s.buyFriendshipRing(ctx, r, cat, st); err != nil {
+			return err
+		}
+		sendCash()
+
+	case csOpWorldTransfer:
+		enable, err := s.buyWorldTransfer(ctx, r, cat, st)
+		if err != nil {
+			return err
+		}
+		if enable {
+			sendCash()
+		}
 
 	default:
 		sendCash()

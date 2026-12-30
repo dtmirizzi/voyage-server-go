@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/chat"
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/server/coordinator"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
@@ -32,6 +34,14 @@ type Config struct {
 	// ChannelAddr returns where a client at an address reaches another channel. Without it
 	// nobody can change channels.
 	ChannelAddr func(remoteIP string, world, channel int) (net.IP, int, error)
+
+	// Game holds the other switches of config.yaml; nil is the shipped file.
+	Game *config.ServerConfig
+	// Worlds are the worlds being served; none is one world.
+	Worlds []*world.World
+	// Coordinator holds DETERRED_MULTICLIENT and USE_IP_VALIDATION; the login server
+	// shares it. nil is both off.
+	Coordinator *coordinator.Coordinator
 }
 
 // DefaultConfig returns the values of the Java server's config.yaml.
