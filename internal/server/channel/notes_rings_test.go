@@ -120,6 +120,14 @@ func TestNoteActionSend(t *testing.T) {
 	c, _ := ts.enter(t, 20, 200)
 	c.receiveAll(quietPeriod)
 
+	// NoteActionHandler.java: only one who has had a gift may answer it with a note.
+	c.send(noteActionRequest(0, "Admin", "unasked"))
+	c.receiveAll(quietPeriod)
+	ts.change(t, 200, func(p *Player) { p.giftNotes = 1 })
+	if len(store.notes["Admin"]) != 0 {
+		t.Fatal("a note without a gift")
+	}
+
 	// Send a note reply.
 	c.send(noteActionRequest(0, "Admin", "Thanks!"))
 	packets, closed := c.receiveAll(quietPeriod)

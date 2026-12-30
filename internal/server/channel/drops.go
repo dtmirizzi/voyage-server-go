@@ -463,6 +463,7 @@ func (s *session) addFromDrop(it *character.Item) bool {
 // putFromDrop is addFromDrop with show false: the gain is not shown.
 func (s *session) putFromDrop(it *character.Item) bool {
 	info, t := s.srv.book().itemInfo(it.ItemID), s.npcTalk()
+	slotMax := s.slotMax(it.ItemID) // ItemInformationProvider.getSlotMax
 	if info.only && s.has(it.ItemID) || it.Equip != nil && it.Quantity != 1 {
 		s.send(s.srv.inventoryChange(s.player, true, nil))
 		s.send(inventoryStatus(0xFE))
@@ -480,7 +481,7 @@ func (s *session) putFromDrop(it *character.Item) bool {
 		s.enableActions()
 	default:
 		for _, have := range s.player.Char.Inventory(it.InventoryType()).ListByID(it.ItemID) {
-			n := min(it.Quantity, info.slotMax-have.Quantity)
+			n := min(it.Quantity, slotMax-have.Quantity)
 			if n <= 0 || have.Flag != it.Flag || have.Owner != it.Owner {
 				continue
 			}
@@ -488,9 +489,9 @@ func (s *session) putFromDrop(it *character.Item) bool {
 			have.Quantity += n
 			t.changed(inventoryQuantity, have)
 		}
-		for it.Quantity > 0 && info.slotMax > 0 {
+		for it.Quantity > 0 && slotMax > 0 {
 			more := it.Copy()
-			more.Quantity = min(it.Quantity, info.slotMax)
+			more.Quantity = min(it.Quantity, slotMax)
 			if !t.addNew(more) {
 				return false
 			}

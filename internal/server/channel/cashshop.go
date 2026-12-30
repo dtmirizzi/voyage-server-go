@@ -125,6 +125,7 @@ func (s *session) handleEnterCashShop(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	p.giftNotes += len(gifts) // CashShop.java loadGifts: each may be answered with a note
 	cat := hub.getCatalog(s.srv)
 	shown := map[*character.Item]bool{}
 	for i := range gifts {
@@ -168,6 +169,23 @@ func (s *session) handleEnterCashShop(ctx context.Context) error {
 	s.send(showCashPacket(acct.NXCredit, acct.MaplePoint, acct.NXPrepaid))
 	s.leaveFieldForShop()
 	return s.srv.saveLast(ctx, p)
+}
+
+// showCashLocker is PacketCreator.java showCashInventory, of the open cash shop.
+func (s *session) showCashLocker(ctx context.Context) error {
+	hub, p := economyOf(s.srv), s.player
+	acct, err := hub.store.AccountEconomy(ctx, p.Char.AccountID)
+	if err != nil {
+		return err
+	}
+	hub.mu.Lock()
+	var locker []*character.Item
+	if state := hub.cashShop[p.Char.ID]; state != nil {
+		locker = state.locker
+	}
+	hub.mu.Unlock()
+	s.send(showCashInventoryPacket(locker, p.Char.AccountID, 4, acct.CharSlots))
+	return nil
 }
 
 // handleCheckCash handles Recv_CHECK_CASH (0xE4).

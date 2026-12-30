@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
-	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
@@ -47,20 +46,6 @@ func newEconPlayer(id, accID int32, name string, mapID int32, pos packet.Point) 
 	}
 }
 
-// plainBook knows every item as a plain one, as the game data would an item without
-// restrictions.
-func plainBook(t *testing.T) *questBook {
-	t.Helper()
-	item, err := data.Parse([]byte(`{"info": {}}`), "item")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := emptyBook()
-	b.item = func(int32) *data.Node { return item }
-	b.text = func(string) *data.Node { return nil }
-	return b
-}
-
 func setupEconServer(t *testing.T, mapIDs ...int32) (*testServer, *fakeStore, *memEconomyStore) {
 	t.Helper()
 	fs := newFakeStore()
@@ -71,7 +56,7 @@ func setupEconServer(t *testing.T, mapIDs ...int32) (*testServer, *fakeStore, *m
 	for _, id := range mapIDs {
 		maps[id] = map[int32]packet.Point{0: {X: 0, Y: 0}}
 	}
-	ts := startServer(t, fs, maps, cashData{book: plainBook(t)}, nil)
+	ts := startServer(t, fs, maps, fakeData{}, nil)
 	hub := economyOf(ts.Server)
 	mem := hub.store.(*memEconomyStore)
 	return ts, fs, mem
