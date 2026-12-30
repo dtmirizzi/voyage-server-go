@@ -79,16 +79,18 @@ func (a *chatPlayerAdapter) VotePoints() int {
 	return int(points)
 }
 
-// Rates are the world's. A character's own rate is 1 and there are no coupons of rates,
-// so what a character gets is what the world gives.
+// Rates are the world's, and the character's with its coupons. A character has no rate of
+// its own, as USE_ADD_RATES_BY_LEVEL is off.
 func (a *chatPlayerAdapter) Rates() chat.RateInfo {
 	wr := a.s.ch.World().Rates()
+	exp, drop := a.s.couponRates()
+	e, d := int(exp), int(drop)
 	return chat.RateInfo{
 		WorldExpRate: wr.Exp, WorldMesoRate: wr.Meso, WorldDropRate: wr.Drop, WorldBossDropRate: wr.BossDrop,
 		WorldQuestRate: wr.Quest, WorldTravelRate: wr.Travel,
 		RawExpRate: 1, RawMesoRate: 1, RawDropRate: 1,
-		CouponExpRate: 1, CouponMesoRate: 1, CouponDropRate: 1,
-		EffectiveExpRate: wr.Exp, EffectiveMesoRate: wr.Meso, EffectiveDropRate: wr.Drop, EffectiveBossDropRate: wr.BossDrop,
+		CouponExpRate: e, CouponMesoRate: d, CouponDropRate: d,
+		EffectiveExpRate: wr.Exp * e, EffectiveMesoRate: wr.Meso * d, EffectiveDropRate: wr.Drop * d, EffectiveBossDropRate: wr.BossDrop * d,
 	}
 }
 
@@ -178,7 +180,7 @@ func (c *cmdCall) equipLevels() {
 		if !ok || it.Equip == nil {
 			continue
 		}
-		text.WriteString(book.equipFeatures(name, it))
+		text.WriteString(book.equipFeatures(name, it, int32(c.srv.cfg.game().UseEquipmentLvlup)))
 	}
 	if text.Len() > 0 {
 		c.s.send(chat.Hint("#ePLAYER EQUIPMENTS:#n\r\n\r\n"+text.String(), 400, 0))

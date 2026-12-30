@@ -171,6 +171,12 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	if c.Inventory(character.InventoryEquipped).Item(mountSlot) != nil {
 		s.send(updateMount(c.ID, c.Mount, false)) // 376
 	}
+	s.pendantChanged()
+	for i, pet := range p.Pets { // 372
+		if pet != nil {
+			s.startHunger(i)
+		}
+	}
 	for _, w := range timers {
 		s.send(w) // 379
 	}

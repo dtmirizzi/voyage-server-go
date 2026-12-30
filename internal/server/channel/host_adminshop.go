@@ -259,7 +259,7 @@ func (s *session) adminTrade(v *adminVisit, sn int32, count, slot int16) byte {
 		}
 		give := count
 		if character.IsRechargeable(id) {
-			give = book.itemInfo(id).slotMax
+			give = s.slotMax(id)
 		}
 		if !s.hasSpace(id, give, "") {
 			return adminGreedy

@@ -19,7 +19,7 @@ import (
 // Skills that are used and not attacked with, and the buffs that they and potions give.
 //
 // The stats of each skill are in buffdata.go, casting in buffcast.go, what buffs do over time
-// in buffeffects.go. Not ported: mounts and the stats of items that are not plain ones.
+// in buffeffects.go, mounts in mounts.go and monster cards in cards.go.
 
 // buffStat is a stat of a buff. Port of client/BuffStat.java.
 type buffStat struct {
@@ -58,6 +58,9 @@ type buff struct {
 	stats  []statup
 	ends   time.Time
 	timer  *time.Timer
+
+	card     *cardStats // of a monster card's buff
+	inactive bool       // a card's that does not hold where the player is
 }
 
 func (b *buff) value(stat buffStat) (int32, bool) {
@@ -87,7 +90,7 @@ func (p *Player) best(stat buffStat) *buff {
 	var found *buff
 	var most int32
 	for _, b := range p.buffs {
-		if v, ok := b.value(stat); ok && (found == nil || v > most || v == most && len(b.stats) >= len(found.stats)) {
+		if v, ok := b.value(stat); ok && !b.inactive && (found == nil || v > most || v == most && len(b.stats) >= len(found.stats)) {
 			found, most = b, v
 		}
 	}
@@ -140,18 +143,7 @@ func plainStats(get func(string) int32) (stats []statup) {
 // Port of server/ItemInformationProvider.java getItemEffect and of the item part of
 // server/StatEffect.java loadFromData. It reads files, so not while holding srv.mu.
 func (srv *Server) itemBuff(itemID int32) (time.Duration, []statup) {
-	book := srv.book()
-	if book == nil {
-		return 0, nil
-	}
-	n := book.item(itemID)
-	if n == nil {
-		return 0, nil
-	}
-	spec := n.ChildByPath("specEx")
-	if spec == nil {
-		spec = n.ChildByPath("spec")
-	}
+	spec := srv.itemSpec(itemID)
 	if spec == nil {
 		return 0, nil
 	}
@@ -159,7 +151,11 @@ func (srv *Server) itemBuff(itemID int32) (time.Duration, []statup) {
 	if length <= 0 {
 		return 0, nil
 	}
-	stats := plainStats(func(name string) int32 { return int32(data.GetIntConvertPath(name, spec, 0)) })
+	var stats []statup
+	if isMonsterCard(itemID) {
+		_, stats = cardBuff(spec)
+	}
+	stats = append(stats, plainStats(func(name string) int32 { return int32(data.GetIntConvertPath(name, spec, 0)) })...)
 	// Port of the thaw of server/StatEffect.java loadFromData.
 	if thaw := data.GetIntConvertPath("thaw", spec, 0); thaw > 0 {
 		stats = append(stats, statup{buffMapProtection, 1})
@@ -236,8 +232,17 @@ func (s *session) applyBuff(source int32, length time.Duration, stats []statup) 
 		return same
 	})
 	b := &buff{source: source, stats: stats, ends: s.srv.now().Add(length)}
-	if w := buffPacket(source, length, stats); w != nil {
-		s.send(w)
+	if b.card = s.srv.cardOf(source); b.card != nil {
+		b.inactive = !s.cardActive(b.card)
+	}
+	told := stats
+	if _, ok := b.value(buffMonsterRiding); ok && source != skillBattleship {
+		told = []statup{{buffMonsterRiding, 0}} // only the ship tells its stats
+	}
+	if !b.inactive {
+		if w := s.ownBuffPacket(b, told); w != nil {
+			s.send(w)
+		}
 	}
 	me.buffs = append(me.buffs, b)
 	s.expireIn(b, length)
@@ -267,7 +272,7 @@ func (s *session) resend(again func(*buff) bool) {
 			}
 		}
 		if left := b.ends.Sub(s.srv.now()); left > 0 && len(counting) > 0 {
-			if w := buffPacket(b.source, left, counting); w != nil {
+			if w := s.ownBuffPacket(b, counting); w != nil {
 				s.send(w)
 			}
 		}
@@ -334,6 +339,13 @@ func (s *session) cancelBuffs(end func(*buff) bool) {
 	s.resend(func(b *buff) bool {
 		return slices.ContainsFunc(gone, func(stat buffStat) bool { return me.best(stat) == b })
 	})
+	if slices.Contains(gone, buffMonsterRiding) && me.riding() == 0 {
+		s.stopTiring()
+	}
+	if me.riding() == skillBattleship {
+		s.send(giveRiding(itemBattleship, skillBattleship, nil, 0))
+		s.announceBattleshipHP()
+	}
 	if door {
 		s.srv.closeDoor(me)
 	}
@@ -447,11 +459,14 @@ func (s *session) endCooldownIn(c Cooldown, in time.Duration) {
 
 // watchCooldowns ends the cooldowns that a player came with.
 func (s *session) watchCooldowns(at time.Time) {
-	const battleshipCooldown = 5221999 // it holds the ship's HP and does not end
 	now := at.UnixMilli()
 	for _, c := range s.player.Cooldowns {
 		// one that is longer than any timer is as good as endless
-		if left := c.Start + c.Length - now; c.SkillID != battleshipCooldown && left < int64(1<<31) {
+		if c.SkillID == battleshipHPEntry { // it holds the ship's HP and does not end
+			s.player.gear.battleshipHP = int32(c.Length)
+			continue
+		}
+		if left := c.Start + c.Length - now; left < int64(1<<31) {
 			s.endCooldownIn(c, time.Duration(max(left, 0))*time.Millisecond)
 		}
 	}

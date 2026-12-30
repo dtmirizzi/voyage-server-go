@@ -428,8 +428,10 @@ func (s *session) vegasSpell(id int32, p *packet.Reader) bool {
 	}
 	s.take(use, scroll, 1, false)
 	s.player.unsaved = true
+	s.player.cashShopBlocked = true
 	time.AfterFunc(vegaDelay, func() {
 		s.post(func(p *Player) {
+			p.cashShopBlocked = false
 			if p.Char.Inventory(character.InventoryEquip).Item(it.Position) == it {
 				s.refresh(it)
 			}

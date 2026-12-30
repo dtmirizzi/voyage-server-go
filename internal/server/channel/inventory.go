@@ -288,6 +288,9 @@ func (s *session) wear(from, to int16) {
 	it.Position = to
 	worn.AddItemFromDB(it)
 	s.player.wearRing(it, true)
+	if to == mountSlot {
+		s.player.gear.mountItem = it.ItemID
+	}
 	if old != nil {
 		old.Position = from
 		bag.AddItemFromDB(old)
@@ -366,6 +369,7 @@ func (p *Player) wearRing(it *character.Item, worn bool) {
 // it allows. Port of client/Character.java equipChanged.
 func (s *session) equipChanged() {
 	me := s.player
+	s.pendantChanged()
 	s.srv.publish(me)
 	start := packet.NewOpcodeWriter(opcodes.Send_UPDATE_CHAR_LOOK)
 	start.WriteInt(me.Char.ID)

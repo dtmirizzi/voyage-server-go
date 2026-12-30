@@ -380,7 +380,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			}
 		case opcodes.Recv_CHANGE_MAP:
 			if s.player != nil {
-				return s.handleChangeMap(p)
+				return s.handleChangeMap(ctx, p)
 			}
 		case opcodes.Recv_PLAYER_MAP_TRANSFER:
 			if s.player != nil {
@@ -619,13 +619,17 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	if err := s.piHandleExit(ctx, economyOf(s.srv)); err != nil {
 		s.log.Warn("closing the player's rooms", "err", err)
 	}
+	s.handlePartySearchStop()
+	s.dropIncomingInvites()
 	s.eventLeft(state != database.NotLoggedIn)
 	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
-	if state == database.ServerTransition {
+	// in the shop they were kept on the way there
+	if state == database.ServerTransition && !p.chat.inCashShop {
 		s.srv.keepBuffs(p)
 	}
+	p.resumeFromShop(s.srv.now())
 	if state == database.NotLoggedIn { // not for a change of channel
 		s.groupsLeft()
 	}

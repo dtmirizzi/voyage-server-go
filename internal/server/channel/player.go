@@ -79,6 +79,7 @@ type Player struct {
 	shop *Shop // the one it is in, or nil
 
 	buffs []*buff // those in effect, the newest last
+	gear  gearState
 
 	// unsaved is set for good once the items, skills, quests, areas or settings (keys,
 	// macros and so on) have changed. Until then saves leave their rows alone.
@@ -88,7 +89,10 @@ type Player struct {
 
 	savedLocations map[string]savedLocation // by the name of its kind, see host_locations.go
 
-	fitness, ola *eventRun // the clocks of the GM events it takes part in
+	fitness, ola    *eventRun // the clocks of the GM events it takes part in
+	awaySince       time.Time // when it went to the Cash Shop or the MTS
+	cashShopBlocked bool      // while a Vega's Spell shows
+	mesosTraded     int64     // received in trades, below level 15, since it entered
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.

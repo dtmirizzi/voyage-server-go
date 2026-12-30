@@ -137,10 +137,10 @@ func (o *otherPlayer) EventManager(name string) *script.EventManager {
 }
 
 // ExpRate is the exp rate of the player's world.
-func (o *otherPlayer) ExpRate() int32 { return int32(o.m.session.ch.World().Rates().Exp) }
+func (o *otherPlayer) ExpRate() int32 { return get(o, (*npcTalk).ExpRate) }
 
 // MesoRate is the meso rate of the player's world.
-func (o *otherPlayer) MesoRate() int32 { return int32(o.m.session.ch.World().Rates().Meso) }
+func (o *otherPlayer) MesoRate() int32 { return get(o, (*npcTalk).MesoRate) }
 
 // HasEmptySlot is client/Character.java hasEmptySlot.
 func (o *otherPlayer) HasEmptySlot(kind character.InventoryType) bool {

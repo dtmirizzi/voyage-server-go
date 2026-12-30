@@ -50,19 +50,19 @@ func mapData(m MapHandle) *gamemap.Map {
 // handleMapLoaded. Every refusal is answered, as the client waits. That goes for failures
 // too, where Java only prints the exception.
 //
-// Not ported, as there is none of it yet: trades, events and their timers and the cash
-// shop.
-//
 // Port of net/server/channel/handlers/ChangeMapHandler.java handlePacket.
-func (s *session) handleChangeMap(p *packet.Reader) error {
+func (s *session) handleChangeMap(ctx context.Context, p *packet.Reader) error {
 	me := s.player
+	if p.Available() == 0 && me.chat.inCashShop { // leaving the Cash Shop or the MTS
+		return s.leaveShop(ctx)
+	}
 	if !me.mapLoaded {
 		s.send(chat.EnableActions())
 		return nil
 	}
+	s.cancelTrade(economyOf(s.srv), tradeAnotherMap, tradeAnotherMap)
 	if p.Available() == 0 || me.chat.inCashShop {
-		// Without a body it is for leaving the cash shop, where nobody can be yet. Java
-		// hangs up on who is not in it, and on who is and wants to go elsewhere.
+		// Java hangs up on who is not in the shop, and on who is and wants to go elsewhere.
 		s.close()
 		return nil
 	}
@@ -260,6 +260,9 @@ func (s *session) changeMapAt(id int32, at packet.Point) error {
 // moveTo is changeMap, or with a place changeMapAt.
 func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, place *packet.Point) error {
 	srv, me := s.srv, s.player
+	if me.chat.inCashShop { // on no map, and not to be found by Java's warps
+		return nil
+	}
 	// The map may have to be read from the disk, so this comes before the lock.
 	to, err := srv.maps.Map(id)
 	if err != nil {
@@ -295,6 +298,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	s.leaveArena(false) // Port of client/Character.java leaveMap
 	s.cancelStat(buffPuppet)
 	// Port of client/Character.java closePlayerInteractions in changeMapInternal
+	s.cancelTrade(economyOf(srv), tradeAnotherMap, tradeAnotherMap)
 	if err := s.piHandleExit(context.Background(), economyOf(srv)); err != nil {
 		return err
 	}
@@ -318,6 +322,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 
 	defer s.exchangePartyHP()               // once srv.mu is free, and after the next
 	defer s.updatePartyMemberAndBroadcast() // once srv.mu is free
+	defer s.updateCards()                   // once srv.mu is free
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	s.send(warp)

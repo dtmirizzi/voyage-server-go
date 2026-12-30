@@ -197,7 +197,11 @@ func (p *Player) foreignBuffs(w *packet.Writer) {
 		writeTwoState(w, dash, 0)
 		w.WriteShort(0)
 	}
-	writeTwoState(w, 0, 0) // riding: mounts are not ported
+	if has(buffMonsterRiding) { // the vehicle and the skill
+		writeTwoState(w, p.gear.mountItem, p.gear.mountSkill)
+	} else {
+		writeTwoState(w, 0, 0)
+	}
 	writeTwoState(w, 0, 0) // Speed Infusion
 	w.WriteByteInt(0)
 	w.WriteInt(0)

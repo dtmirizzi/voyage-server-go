@@ -333,11 +333,11 @@ func (srv *Server) eventManager(worldID, channel int, name string) *script.Event
 	return &script.EventManager{Name: name, Start: func(script.EventStart) bool { return false }}
 }
 
-// ExpRate is the exp rate of the player's world.
-func (t *npcTalk) ExpRate() int32 { return int32(t.s.ch.World().Rates().Exp) }
+// ExpRate is the exp rate of the player's world, with its coupon.
+func (t *npcTalk) ExpRate() int32 { return t.s.expRate() }
 
-// MesoRate is the meso rate of the player's world.
-func (t *npcTalk) MesoRate() int32 { return int32(t.s.ch.World().Rates().Meso) }
+// MesoRate is the meso rate of the player's world, with its coupon.
+func (t *npcTalk) MesoRate() int32 { return t.s.mesoRate() }
 
 // HasEmptySlot is client/Character.java hasEmptySlot.
 func (t *npcTalk) HasEmptySlot(kind character.InventoryType) bool {
