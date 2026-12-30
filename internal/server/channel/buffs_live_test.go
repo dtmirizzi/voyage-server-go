@@ -427,3 +427,23 @@ func TestForeignBuffsForLateComers(t *testing.T) {
 		}
 	})
 }
+
+// A Power Guard that kills must still hand out the kill.
+func TestPowerGuardKills(t *testing.T) {
+	p, _ := newBuffDuo(t, newMobMap(1, snail(0, 0)), nil)
+	p.evan.send(specialMove(powerGuard, 1))
+	p.evan.got(t)
+	p.spouse.got(t)
+	p.change(t, 200, func(p *Player) {
+		p.session.srv.mu.Lock()
+		m := p.session.srv.fields[p.field()].mobs[0]
+		m.hp = 1
+		oid := m.oid
+		p.session.srv.mu.Unlock()
+		p.session.reduceFromMob(damageFromMobTouch, oid, 1000)
+	})
+	// DAMAGE_MONSTER: oid, 0, damage, 0, 0
+	got := p.spouse.got(t)
+	shows(t, "seen", got, le16(int(opcodes.Send_DAMAGE_MONSTER)))
+	shows(t, "killed", got, le16(int(opcodes.Send_KILL_MONSTER)))
+}

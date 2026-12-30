@@ -361,10 +361,6 @@ func (s *session) receiveSkill(g shared) {
 	}
 	if g.revive {
 		g.hp, _ = me.maxPools()
-		me.Stance = 4
-		if me.Stance%2 != 0 {
-			me.Stance = 5
-		}
 	}
 	if g.hp < 0 && me.Char.HP+g.hp <= 0 || g.mp < 0 && me.Char.MP+g.mp < 0 {
 		s.send(chat.EnableActions())

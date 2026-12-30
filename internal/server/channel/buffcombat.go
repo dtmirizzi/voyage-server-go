@@ -306,6 +306,7 @@ func (s *session) eatMP(a *attack) {
 // Port of net/server/channel/handlers/TakeDamageHandler.java.
 func (s *session) reduceFromMob(from int8, oid, damage int32) int32 {
 	me := s.player
+	var rewards []reward
 	if percent, ok := me.buffValue(buffPowerguard); ok && from == damageFromMobTouch {
 		s.onMob(oid, func(f *field, m *mob) {
 			over := float64(100)
@@ -317,14 +318,15 @@ func (s *session) reduceFromMob(from int8, oid, damage int32) int32 {
 			w := ints(opcodes.Send_DAMAGE_MONSTER, oid)
 			w.WriteByteInt(0)
 			w.WriteInt(back)
-			w.WriteByteInt(0)
-			w.WriteByteInt(0)
+			w.WriteInt(0)
+			w.WriteInt(0)
 			s.srv.toField(f, w)
 			s.srv.provoke(f, m, me.member, back)
-			for _, r := range s.srv.hurtMob(f, m, me, back, 0) {
-				defer r.give()
-			}
+			rewards = s.srv.hurtMob(f, m, me, back, 0)
 		})
+	}
+	for _, r := range rewards { // once srv.mu is free
+		r.give()
 	}
 	if _, ok := me.buffValue(buffComboBarrier); ok {
 		damage = int32(float64(damage) * (float64(s.skillEffect(21120007).X) / 1000))
