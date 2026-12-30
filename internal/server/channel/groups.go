@@ -217,7 +217,7 @@ func (s *session) groupsLeft() {
 
 // hpBar is the HP and the most HP of a player, as one number that others can read.
 func (p *Player) hpBar() uint64 {
-	most, _ := p.localMaxPools()
+	most, _ := p.maxPools()
 	return uint64(uint32(p.Char.HP))<<32 | uint64(uint32(most))
 }
 

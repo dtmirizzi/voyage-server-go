@@ -200,7 +200,7 @@ func (c *cmdCall) maxHpMp() {
 	}
 	c.on(v, func(s *session, p *Player) {
 		ch := p.Char
-		localHP, localMP := p.localMaxPools()
+		localHP, localMP := p.maxPools()
 		extraHP, extraMP := localHP-ch.MaxHP, localMP-ch.MaxMP // what is not the character's own
 		n := max(1+max(extraHP, extraMP), value)
 		ch.MaxHP = min(max(n-extraHP, 50), maxPool)

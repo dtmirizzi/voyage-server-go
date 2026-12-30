@@ -79,6 +79,7 @@ type view struct {
 	inCashShop bool
 	dead       bool
 	looks      *looks
+	summons    []shownSummon
 	dragon     shownDragon
 }
 
@@ -109,6 +110,9 @@ func (srv *Server) viewOf(p *Player) *view {
 		hidden:     p.chat.hidden,
 		inCashShop: p.chat.inCashShop,
 		looks:      srv.newLooks(p),
+	}
+	for _, c := range p.misc.summons {
+		v.summons = append(v.summons, c.shown())
 	}
 	for _, b := range p.Buddies {
 		v.buddies[b.ID] = true

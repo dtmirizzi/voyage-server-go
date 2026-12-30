@@ -29,9 +29,10 @@ const (
 // receiving STAT_CHANGED(HP=0) and sends Recv_CHANGE_MAP, which
 // changemap.go:respawn handles (warp to ReturnMap + restore HP to 50).
 //
-// Magic Guard is applied, and what a monster's attack does besides damage (diseases, MP
-// burn, deadly attacks). Not ported: Power Guard, Body Pressure, Combo Barrier, Achilles, High
-// Defense, Meso Guard, Mana Reflection and the battleship, which are buffs.
+// Power Guard, Combo Barrier, Achilles, High Defense, Meso Guard and Magic Guard are applied,
+// see buffcombat.go, and so is what a monster's attack does besides damage (diseases, MP
+// burn, deadly attacks). Body Pressure and Mana Reflection are in buffstatus.go. Not ported:
+// the battleship.
 //
 // Port of net/server/channel/handlers/TakeDamageHandler.java:handlePacket.
 func (s *session) handleTakeDamage(p *packet.Reader) error {
@@ -81,6 +82,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 
 		if mobAttack {
 			mpAttack = s.mobHits(oid, int(damageFrom), damage)
+			s.manaReflection(oid, damage)
 		}
 	} else {
 		// Map/obstacle/environment damage (-2, -3, -4): no monster fields follow.
@@ -98,10 +100,17 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 			s.log.Debug("elemental damage resistance hooks not yet ported",
 				"character", me.Char.ID, "element", element, "damage", damage)
 		}
-		// Buff hooks (Power Guard, Body Pressure, Combo Barrier, Achilles, High Defense,
-		// Meso Guard, Battleship) will adjust damage/mpAttack here once ported.
+		if damageFrom > damageFromMapMin {
+			damage = s.reduceFromMob(damageFrom, oid, damage)
+		}
+		if damageFrom == damageFromMobTouch {
+			s.bodyPressure(oid)
+		}
+		damage = s.reducePassive(damageFrom, damage)
 		hp, mp := damage, mpAttack
-		if mpAttack == 0 {
+		if guarded, ok := s.mesoGuard(damage); ok {
+			damage, hp = guarded, guarded
+		} else if mpAttack == 0 {
 			hp, mp = me.guard(damage) // Magic Guard
 		}
 		s.applyDamageHPMP(-hp, -mp)
@@ -125,20 +134,6 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 	return nil
 }
 
-// localMaxPools returns the character's equipment-adjusted max HP and max MP,
-// capped at 30000. Mirrors Player.clampPools and Character.recalcLocalStats.
-func (p *Player) localMaxPools() (maxHP, maxMP int32) {
-	const maxPool = 30000
-	maxHP, maxMP = p.Char.MaxHP, p.Char.MaxMP
-	for _, it := range p.Char.Inventory(character.InventoryEquipped).Items() {
-		if it.Equip != nil {
-			maxHP += int32(it.Equip.HP)
-			maxMP += int32(it.Equip.MP)
-		}
-	}
-	return min(maxPool, maxHP), min(maxPool, maxMP)
-}
-
 // clampPoolValue reproduces AbstractCharacterObject.calcStatPoolNode + setHp/setMp:
 // clamps v to [-32767, 32767] first, then to [0, limit].
 func clampPoolValue(v, limit int32) int32 {
@@ -153,7 +148,7 @@ func clampPoolValue(v, limit int32) int32 {
 func (s *session) applyDamageHPMP(hpDelta, mpDelta int32) {
 	me := s.player
 	c := me.Char
-	maxHP, maxMP := me.localMaxPools()
+	maxHP, maxMP := me.maxPools()
 
 	oldHP := c.HP
 	c.HP = clampPoolValue(c.HP+hpDelta, maxHP)

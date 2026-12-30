@@ -257,7 +257,7 @@ func (c *cmdCall) cake() {
 		}
 		change = func(m *MobInfo) { m.HP = n }
 	}
-	if err := c.s.summon(giantCake, 1, change); err != nil {
+	if err := c.s.summonChanged(giantCake, 1, change); err != nil {
 		c.s.log.Debug("no monster to spawn", "err", err)
 	}
 }
