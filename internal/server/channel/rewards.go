@@ -33,6 +33,9 @@ func (t *npcTalk) gainExpSilently(gain int32) { t.addExp(gain, func(int32) {}) }
 
 func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 	c := t.p.Char
+	if t.p.ailment(diseaseCurse) != nil {
+		gain /= 2
+	}
 	if gain < 0 {
 		gain = math.MaxInt32
 	}

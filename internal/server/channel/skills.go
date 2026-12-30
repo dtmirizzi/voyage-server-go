@@ -22,7 +22,7 @@ import (
 // like, Magic Guard, Dark Sight, boosters), for skills of any job that give nothing else, and
 // the same stats from items. Not ported: buffs that reach the party, what only some later job
 // does (Hyper Body, combo orbs, summons, mounts, energy and the like), Recovery's healing,
-// Dash, diseases, and keeping buffs across a channel change or the cash shop. Who
+// Dash, and keeping buffs across a channel change or the cash shop. Who
 // comes to a map after a cast does not see the caster's Dark Sight.
 
 // buffStat is a stat of a buff. Port of client/BuffStat.java.
@@ -444,6 +444,7 @@ func (s *session) handleSpecialMove(p *packet.Reader) error {
 		return nil
 	}
 	s.changePools(hp, mp)
+	s.useOnMonsters(id, level)
 	s.showBuffToOthers(skillShown(me, id, level))
 	if len(stats) > 0 {
 		s.applyBuff(id, length, stats)

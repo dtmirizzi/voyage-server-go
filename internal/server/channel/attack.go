@@ -79,6 +79,7 @@ type attack struct {
 	rangedDirection          byte
 	charge                   int32
 	targets                  []attackTarget
+	strike                   *strike // what it does to monsters besides damage
 }
 
 // attackTarget is a monster and the damage of each blow. A critical one is less than 0: it
@@ -549,6 +550,7 @@ func (s *session) applyAttack(a *attack) {
 	}
 	healed := int32(0)
 	maxHP, _ := me.maxPools()
+	a.strike = s.planStrike(a)
 	for _, r := range s.srv.hitMobs(me, a, func(mobMaxHP int32, total int64) {
 		if slices.Contains(drainSkills, a.skill) {
 			part := min(total*int64(a.effect.X)/100, int64(maxHP/2), int64(mobMaxHP))
