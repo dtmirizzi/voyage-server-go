@@ -200,7 +200,10 @@ func (a *chatPlayerAdapter) LastChatSpam() time.Time          { return a.p.chat.
 func (a *chatPlayerAdapter) RecordChatSpam(now time.Time)     { a.p.chat.lastSpam = now }
 func (a *chatPlayerAdapter) SetLastCommandMessage(msg string) { a.p.chat.lastCommandMessage = msg }
 func (a *chatPlayerAdapter) ToggleExpGain()                   { a.p.chat.expDisabled = !a.p.chat.expDisabled }
-func (a *chatPlayerAdapter) ClearChalkboard()                 { a.p.chat.chalkboard = "" }
+func (a *chatPlayerAdapter) ClearChalkboard() {
+	a.p.chat.chalkboard = ""
+	a.s.srv.publish(a.p) // who comes later does not see it
+}
 
 func (a *chatPlayerAdapter) SendPacket(w *packet.Writer) { a.p.send(w) }
 
