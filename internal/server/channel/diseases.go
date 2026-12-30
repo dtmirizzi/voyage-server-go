@@ -147,18 +147,6 @@ func (s *session) purgeDebuffs() {
 	s.dispelDebuffs()
 }
 
-// cancelAllDebuffs forgets every disease without a word.
-func (s *session) cancelAllDebuffs() {
-	for _, a := range s.player.diseases {
-		if a.timer != nil {
-			a.timer.Stop()
-		}
-	}
-	if len(s.player.diseases) > 0 {
-		s.player.diseases, s.player.unsaved = nil, true
-	}
-}
-
 // dispelSkillBuffs is a monster's Dispel. Port of client/Character.java dispel.
 // USE_UNDISPEL_HOLY_SHIELD is off in config.yaml.
 func (s *session) dispelSkillBuffs() {

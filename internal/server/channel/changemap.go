@@ -53,14 +53,14 @@ func mapData(m MapHandle) *gamemap.Map {
 // Port of net/server/channel/handlers/ChangeMapHandler.java handlePacket.
 func (s *session) handleChangeMap(ctx context.Context, p *packet.Reader) error {
 	me := s.player
+	if p.Available() == 0 && me.chat.inCashShop { // leaving the Cash Shop or the MTS
+		return s.leaveShop(ctx)
+	}
 	if !me.mapLoaded {
 		s.send(chat.EnableActions())
 		return nil
 	}
 	s.cancelTrade(economyOf(s.srv), tradeAnotherMap, tradeAnotherMap)
-	if p.Available() == 0 && me.chat.inCashShop { // leaving the Cash Shop or the MTS
-		return s.leaveShop(ctx)
-	}
 	if p.Available() == 0 || me.chat.inCashShop {
 		// Java hangs up on who is not in the shop, and on who is and wants to go elsewhere.
 		s.close()
