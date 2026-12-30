@@ -205,3 +205,70 @@ func (d *DB) DeletePlayerNPCs(ctx context.Context, name string) error {
 	}
 	return nil
 }
+
+// playerNPCBulk is what !spawnallpnpcs and !eraseallpnpcs ask.
+type playerNPCBulk interface {
+	PlayerNPCSeeds(ctx context.Context, world int32) ([]playerNPCSeed, error)
+	EraseAllPlayerNPCs(ctx context.Context) error
+}
+
+// accountNamer knows the name an account logs in with.
+type accountNamer interface {
+	AccountName(ctx context.Context, accountID int32) (string, error)
+}
+
+var (
+	_ playerNPCBulk = (*DB)(nil)
+	_ accountNamer  = (*DB)(nil)
+)
+
+// AccountName is accounts.name.
+func (d *DB) AccountName(ctx context.Context, accountID int32) (name string, err error) {
+	err = d.sql.QueryRowContext(ctx, "SELECT name FROM accounts WHERE id = ?", accountID).Scan(&name)
+	return name, err
+}
+
+// PlayerNPCSeeds is what every character of a world would look like as a player NPC, by
+// account and character id. Port of net/server/world/World.java
+// loadAndGetAllCharactersView, and of what server/life/PlayerNPC.java takes of a character.
+func (d *DB) PlayerNPCSeeds(ctx context.Context, world int32) (seeds []playerNPCSeed, err error) {
+	var ids []int32
+	err = d.each(ctx, func(row character.Row) error {
+		var id, job int32
+		s := playerNPCSeed{world: world, equips: map[int16]int32{}}
+		err := row.Scan(&id, &s.name, &s.hair, &s.face, &s.skin, &s.gender, &job)
+		s.job = character.Job(job)
+		ids, seeds = append(ids, id), append(seeds, s)
+		return err
+	}, "SELECT id, name, hair, face, skincolor, gender, job FROM characters WHERE world = ? ORDER BY accountid, id", world)
+	if err != nil {
+		return nil, err
+	}
+	for i, id := range ids {
+		err = d.each(ctx, func(row character.Row) error {
+			var position int16
+			var item int32
+			if err := row.Scan(&position, &item); err != nil {
+				return err
+			}
+			if wornInLook(position) {
+				seeds[i].equips[position] = item
+			}
+			return nil
+		}, "SELECT position, itemid FROM inventoryitems WHERE type = 1 AND characterid = ? AND inventorytype = -1", id)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return seeds, nil
+}
+
+// EraseAllPlayerNPCs is the database's part of PlayerNPC.java removeAllPlayerNPC.
+func (d *DB) EraseAllPlayerNPCs(ctx context.Context) error {
+	for _, table := range []string{"playernpcs", "playernpcs_equip", "playernpcs_field"} {
+		if _, err := d.sql.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			return err
+		}
+	}
+	return nil
+}

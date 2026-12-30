@@ -128,6 +128,7 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 		}
 		attach := func(srv *channel.Server) {
 			srv.SetLoginServer(bypass)
+			srv.SetShutdown(func() { stop(false) })
 			if page != nil {
 				page.SetRuntime(srv.AdminRuntime(stop, placeName))
 			}

@@ -588,6 +588,10 @@ func (s *session) handleMoveMob(p *packet.Reader) error {
 	if !isSkill && flags == 0 {
 		next = m.nextMobSkill()
 	}
+	if s.srv.cmds.showMoveLife.Load() { // Port of the log of MoveLifeHandler.java
+		s.log.Debug("moved a monster", "monster", m.id, "rawAct", act, "opt", option, "skill", target[0],
+			"level", target[1], "allowSkill", !isSkill && flags == 0, "mobMp", m.mp)
+	}
 	s.send(mobMoveAnswer(m, moveID, next))
 
 	m.at = movement.ApplyOffset(m.at, cmds, movement.MonsterYOffset)

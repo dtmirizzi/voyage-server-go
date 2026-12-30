@@ -36,6 +36,11 @@ type cmdState struct {
 	// Port of client/autoban/AutobanFactory.java toggleIgnored and
 	// net/packet/logging/MonitoredChrLogger.java toggleMonitored: the names by character id.
 	ignored, monitored map[int32]string
+	debugValues        [1000]int32 // ServerConstants.DEBUG_VALUES, of !set
+
+	showPackets, showMoveLife atomic.Bool
+	noRateCoupons             atomic.Bool // USE_SUPPLY_RATE_COUPONS turned off
+	shutdown                  atomic.Pointer[func()]
 }
 
 // LoginServer is what the commands tell the login server that runs beside this one.
@@ -64,7 +69,7 @@ type cmdCall struct {
 // commands that need no server are in package chat already.
 func (srv *Server) registerCommands() {
 	handlers := map[string]cmdFunc{}
-	for _, group := range []map[string]cmdFunc{gm0Commands, gm1Commands, gm2Commands, gm3Commands, gm4Commands} {
+	for _, group := range []map[string]cmdFunc{gm0Commands, gm1Commands, gm2Commands, gm3Commands, gm4Commands, gm5Commands, gm6Commands} {
 		maps.Copy(handlers, group)
 	}
 	for level, list := range gmCommands {

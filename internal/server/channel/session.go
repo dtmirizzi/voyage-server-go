@@ -279,6 +279,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		return
 	}
 	op := opcodes.RecvOpcode(p.ReadShort())
+	s.logPacket(op, payload)
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Error("panic in packet handler", "opcode", op, "panic", r, "stack", string(debug.Stack()))

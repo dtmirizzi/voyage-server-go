@@ -389,13 +389,18 @@ type playerNPCSeed struct {
 	equips                   map[int16]int32
 }
 
+// wornInLook reports whether what is worn in a slot shows in a look.
+func wornInLook(slot int16) bool {
+	position := max(slot, -slot)
+	return position < 12 && position > 0 || position > 100 && position < 112
+}
+
 func (p *Player) playerNPCSeed() playerNPCSeed {
 	c := p.Char
 	seed := playerNPCSeed{name: c.Name, hair: c.Hair, face: c.Face, skin: int32(c.Skin), gender: int32(c.Gender),
 		world: int32(p.world), job: c.Job, equips: map[int16]int32{}}
 	for _, it := range c.Inventory(character.InventoryEquipped).Items() {
-		position := max(it.Position, -it.Position)
-		if position < 12 && position > 0 || position > 100 && position < 112 {
+		if wornInLook(it.Position) {
 			seed.equips[it.Position] = it.ItemID
 		}
 	}
