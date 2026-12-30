@@ -58,7 +58,7 @@ func (srv *Server) timedTasks(now time.Time) []timedTask {
 	if ms := srv.cfg.game().RankingInterval; ms > 0 {
 		columns = time.Duration(ms) * time.Millisecond
 	}
-	return []timedTask{
+	tasks := []timedTask{
 		{"mts", mtsSettleEvery, mtsSettleEvery, srv.settleMTS},
 		{"ranking list", 0, rankingListEvery, srv.loadRankingList},
 		{"ranking columns", untilNextHour(now), columns, srv.rankColumns()},
@@ -77,6 +77,10 @@ func (srv *Server) timedTasks(now time.Time) []timedTask {
 		{"mount tiredness", hungerEvery, hungerEvery, plain(srv.tireMounts)},
 		{"pet hunger", hungerEvery, hungerEvery, plain(srv.starvePets)},
 	}
+	if srv.cfg.game().UseExpGainLog {
+		tasks = append(tasks, timedTask{"exp log", expLogEvery, expLogEvery, srv.flushExpLog})
+	}
+	return tasks
 }
 
 // scheduler runs the tasks while any channel is served.
@@ -110,6 +114,9 @@ func (srv *Server) startTasks() func() {
 		if t.channels--; t.channels == 0 {
 			t.stop()
 			t.done.Wait()
+			last, done := context.WithTimeout(context.Background(), workTimeout)
+			defer done()
+			srv.flushExpLog(last) // ExpLogger.java stopExpLogger
 		}
 	}
 }

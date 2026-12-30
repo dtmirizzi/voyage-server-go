@@ -202,6 +202,7 @@ func (s *session) handlePetChat(p *packet.Reader) {
 	w.WriteMapleString(text)
 	w.WriteBool(me.Char.Inventory(character.InventoryEquipped).Item(petQuoteSlots[i]) != nil)
 	s.toMap(w)
+	s.logChat("Pet", text)
 }
 
 // handlePetCommand has a pet obey, or not.

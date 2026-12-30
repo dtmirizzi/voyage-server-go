@@ -46,6 +46,7 @@ func (s *session) leaveForShop(ctx context.Context) error {
 	if me.chat.inCashShop { // Java lets one in the MTS enter it again
 		return nil
 	}
+	s.unregisterChairBuff() // before the buffs are put away
 	// closePlayerInteractions
 	me.shop = nil
 	s.cancelTrade(economyOf(srv), tradeNoResponse, tradePartnerCancel)

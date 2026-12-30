@@ -102,6 +102,7 @@ type Server struct {
 
 	tasks   scheduler
 	ranking rankingList
+	expLog  expLog
 
 	attempting sync.Map // ids of accounts whose login state is being checked
 }

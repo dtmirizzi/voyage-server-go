@@ -79,18 +79,21 @@ func (a *chatPlayerAdapter) VotePoints() int {
 	return int(points)
 }
 
-// Rates are the world's, and the character's with its coupons. A character has no rate of
-// its own, as USE_ADD_RATES_BY_LEVEL is off.
+// Rates are the world's, and the character's with its coupons and, with
+// USE_ADD_RATES_BY_LEVEL, its level.
 func (a *chatPlayerAdapter) Rates() chat.RateInfo {
 	wr := a.s.ch.World().Rates()
 	exp, drop := a.s.couponRates()
 	e, d := int(exp), int(drop)
+	levelExp, levelMeso, levelDrop := a.s.levelRates()
+	le, lm, ld := int(levelExp), int(levelMeso), int(levelDrop)
 	return chat.RateInfo{
 		WorldExpRate: wr.Exp, WorldMesoRate: wr.Meso, WorldDropRate: wr.Drop, WorldBossDropRate: wr.BossDrop,
 		WorldQuestRate: wr.Quest, WorldTravelRate: wr.Travel,
-		RawExpRate: 1, RawMesoRate: 1, RawDropRate: 1,
+		RawExpRate: le, RawMesoRate: lm, RawDropRate: ld,
 		CouponExpRate: e, CouponMesoRate: d, CouponDropRate: d,
-		EffectiveExpRate: wr.Exp * e, EffectiveMesoRate: wr.Meso * d, EffectiveDropRate: wr.Drop * d, EffectiveBossDropRate: wr.BossDrop * d,
+		EffectiveExpRate: wr.Exp * e * le, EffectiveMesoRate: wr.Meso * d * lm,
+		EffectiveDropRate: wr.Drop * d * ld, EffectiveBossDropRate: wr.BossDrop * d * ld,
 	}
 }
 

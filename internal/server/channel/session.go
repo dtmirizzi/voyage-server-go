@@ -624,6 +624,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	s.dropIncomingInvites()
 	s.eventLeft(state != database.NotLoggedIn)
 	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
+	s.unregisterChairBuff()                     // before the buffs are kept
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
 	// in the shop they were kept on the way there

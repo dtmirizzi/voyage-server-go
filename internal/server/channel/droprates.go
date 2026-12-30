@@ -3,13 +3,13 @@ package channel
 import "math"
 
 // What raises what monsters drop. Port of the rates of server/maps/MapleMap.java
-// dropFromMonster and dropItemsFromMonsterOnMap, with USE_ADD_RATES_BY_LEVEL off.
+// dropFromMonster and dropItemsFromMonsterOnMap, with the looter's own rates.
 
 // guaranteed is the rate of dropItemsFromMonster, at which all it is given drops.
 const guaranteed = 1000000
 
 // dropRate is what the chances of a monster's own drops are multiplied by: the world's drop
-// rate, or for a boss its boss drop rate, with the looter's coupon, raised by Showdown.
+// rate, or for a boss its boss drop rate, with the looter's own rate, raised by Showdown.
 func (l *loot) dropRate() int32 {
 	if l.stolen {
 		return guaranteed
@@ -29,7 +29,7 @@ func (l *loot) dropRate() int32 {
 	return rate
 }
 
-// dropCoupon is what the looter's drop coupon multiplies by.
+// dropCoupon is what the looter's own drop rate multiplies by.
 func (l *loot) dropCoupon() int32 { return max(l.coupon, 1) }
 
 // dropChance is the chance out of a million at a rate, and with the looter's card.
@@ -51,7 +51,7 @@ func (l *loot) mesoDropped(mesos, mesoUp int32) int32 {
 	if mesoUp != 0 {
 		mesos = int32(min(float64(mesos)*float64(mesoUp)/100, math.MaxInt32))
 	}
-	mesos *= int32(l.looter.session.ch.World().Rates().Meso) * l.dropCoupon() // wraps, as in Java
+	mesos *= int32(l.looter.session.ch.World().Rates().Meso) * max(l.meso, 1) // wraps, as in Java
 	if mesos <= 0 {
 		mesos = math.MaxInt32
 	}

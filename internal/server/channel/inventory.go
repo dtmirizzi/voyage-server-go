@@ -801,15 +801,16 @@ func (b *questBook) takesCleanSlate(it *character.Item) bool {
 	return slots != 0 && int(it.Equip.UpgradeSlots)+int(it.Equip.Level) < slots+int(it.Equip.Vicious)
 }
 
-// scroll changes equipment as a scroll does, with a Vega's Spell or 0. A game master's scrolls
-// always work, and cost no slot (USE_PERFECT_GM_SCROLL in config.yaml).
+// scroll changes equipment as a scroll does, with a Vega's Spell or 0. With
+// USE_PERFECT_GM_SCROLL a game master's scrolls always work, and cost no slot.
 //
 // Java takes the slot of a White Scroll's failure as spared only; what it says here of the
 // result is what ScrollHandler.java finds out afterwards.
 //
 // Port of server/ItemInformationProvider.java scrollEquipWithId.
 func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int32) scrollResult {
-	e, use, perfect := it.Equip, s.srv.book().use(scroll), s.player.Char.IsGM()
+	game := s.srv.cfg.game()
+	e, use, perfect := it.Equip, s.srv.book().use(scroll), game.UsePerfectGMScroll && s.player.Char.IsGM()
 	free := isCleanSlate(scroll) || isModifierScroll(scroll) || perfect // of an upgrade slot
 	chance := use.success
 	if vega == itemVegas10 && chance == 10 {
@@ -817,8 +818,8 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 	} else if vega == itemVegas60 && chance == 60 {
 		chance = 90
 	}
-	if !perfect && s.srv.random(100) < 100-chance {
-		if !free && !white {
+	if !perfect && !s.scrollSucceeds(chance) {
+		if !free && !white && !game.UsePerfectScrolling {
 			e.UpgradeSlots--
 		}
 		if s.srv.random(100) < use.cursed {
@@ -835,11 +836,7 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 		e.UpgradeSlots++
 		return scrollWorked
 	case isChaosScroll(scroll) && scroll != 2049103: // Java's switch forgets that one
-		for _, stat := range equipStats(e) {
-			if *stat > 0 {
-				*stat = int16(min(max(int32(*stat)+s.srv.random(11)-5, 0), math.MaxInt16))
-			}
-		}
+		s.chaosStats(e)
 	default:
 		add := s.srv.book().itemInfo(scroll).stats
 		stats := equipStats(e)
@@ -853,6 +850,55 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 	}
 	e.Level++
 	return scrollWorked
+}
+
+// scrollSucceeds rolls a chance out of 100, SCROLL_CHANCE_ROLLS times.
+// Port of server/ItemInformationProvider.java rollSuccessChance.
+func (s *session) scrollSucceeds(chance int32) bool {
+	rolls := s.srv.cfg.game().ScrollChanceRolls
+	if rolls == 1 {
+		return s.srv.random(100) >= 100-chance
+	}
+	const fine = 1 << 30
+	failed := math.Pow(1-float64(chance)/100, float64(rolls))
+	return float64(s.srv.random(fine))/fine >= failed
+}
+
+// chaosStats rerolls the stats of equipment that it has, within CHSCROLL_STAT_RANGE. With
+// CHSCROLL_STAT_RATE over 0 the best of that many rolls counts, and USE_ENHANCED_CHSCROLL
+// never lowers a stat, each roll starting from the best so far.
+// Port of server/ItemInformationProvider.java scrollEquipWithChaos.
+func (s *session) chaosStats(e *character.Equip) {
+	game := s.srv.cfg.game()
+	spread, rolls, enhanced := game.ChaosStatRange, game.ChaosStatRolls, game.UseEnhancedChaos
+	random := func() int32 { return s.srv.random(2*spread+1) - spread }
+	most := func(a, b int32) int32 { return min(max(a, b), math.MaxInt16) }
+	for _, stat := range equipStats(e) {
+		old := int32(*stat)
+		if old <= 0 {
+			continue
+		}
+		floor := int32(0)
+		if enhanced {
+			floor = old
+		}
+		if rolls <= 0 {
+			*stat = int16(most(floor, old+random()))
+			continue
+		}
+		best := int32(math.MinInt16)
+		if enhanced {
+			best = old
+		}
+		for range rolls {
+			from := old
+			if enhanced {
+				from = best
+			}
+			best = most(from+random(), best)
+		}
+		*stat = int16(max(0, best))
+	}
 }
 
 // equipStats returns what scrolls can change, in the order in which a Chaos Scroll does.
