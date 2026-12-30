@@ -125,8 +125,14 @@ func TestMapleIslandBox(t *testing.T) {
 
 	both := func(what string, want ...string) {
 		t.Helper()
-		expectHexes(t, what, evan, want...)
-		expectHexes(t, what+", for someone else", spouse, want...)
+		// Under -race the first run of a script outlasts quietPeriod, so wait for each packet.
+		for _, c := range []*testClient{evan, spouse} {
+			for _, w := range want {
+				c.expect(w)
+			}
+		}
+		expectHexes(t, what, evan)
+		expectHexes(t, what+", for someone else", spouse)
 	}
 	evan.send(touchRequest(oid, 1)) // its script does not care
 	both("a touch")
