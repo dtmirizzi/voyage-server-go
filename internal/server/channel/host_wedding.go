@@ -132,6 +132,7 @@ func (srv *Server) weddingTick(worldID int) {
 		hub.mu.Unlock()
 		return
 	}
+	w.task.Stop() // when it is not what brought us here
 	w.task = srv.after(weddingInterval, func() { srv.weddingTick(worldID) })
 	ids := slices.Sorted(maps.Keys(w.channels))
 	hub.mu.Unlock()
