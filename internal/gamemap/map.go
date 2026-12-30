@@ -64,8 +64,9 @@ type Carnival struct {
 	MaxReactors int // the guardians a team may have
 	Guardians   []GuardianSpot
 	Mobs        []CarnivalMob
-	MaxMobs     int  // per team
-	Shared      bool // the teams are not on sides of their own (isBlueCPQMap)
+	Skills      []int // the debuffs, by their number in Skill/MCSkill.img
+	MaxMobs     int   // per team
+	Shared      bool  // the teams are not on sides of their own (isBlueCPQMap)
 }
 
 // GuardianSpot is where a guardian can stand. Team is -1 for either.
@@ -342,6 +343,11 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 					Pos:  data.Point{X: data.GetIntConvertPath("x", n, 0), Y: data.GetIntConvertPath("y", n, 0)},
 					Team: data.GetIntConvertPath("team", n, -1),
 				})
+			}
+		}
+		if skills := mc.Child("skill"); skills != nil {
+			for _, n := range skills.Children() {
+				m.Carnival.Skills = append(m.Carnival.Skills, data.GetIntConvert(n, 0))
 			}
 		}
 		if mobs := mc.Child("mob"); mobs != nil {

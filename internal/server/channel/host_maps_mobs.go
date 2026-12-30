@@ -314,6 +314,10 @@ func (srv *Server) refill(f *field, ready func(*spawnPoint) bool) {
 // and client/status/MonsterStatus.java.
 // The guardians of the Monster Carnival use the others.
 var mobSkillStatus = map[int32]int32{
+	100: statusWAtkUp, 110: statusWAtkUp,
+	101: statusMAtkUp, 111: statusMAtkUp,
+	102: statusWDefUp, 112: statusWDefUp,
+	103: statusMDefUp, 113: statusMDefUp,
 	140: statusWeaponImmunity,
 	141: statusMagicImmunity,
 	150: 0x1,       // PAD gives WATK
@@ -331,7 +335,9 @@ const statusWeaponImmunity, statusMagicImmunity = 0x40000, 0x80000
 // mobStatus is a status that a monster has.
 type mobStatus struct {
 	bit, x, skill, level int32
-	gen                  *int // of the one that is to end it
+	gen                  *int  // of the effect that it is part of
+	first                bool  // in the first of the two masks
+	reflect              int32 // what one that reflects sends back
 }
 
 // mobSkillInfo is what a level of a monster's skill does.
@@ -391,73 +397,51 @@ func (l *liveMap) ApplyMobSkill(oid, skill, level int32) {
 		if m == nil {
 			return
 		}
-		srv.giveMobStatus(f, m, mobStatus{bit, info.x, skill, level, new(int)}, info.duration)
+		srv.giveMobStatus(f, m, mobStatus{bit: bit, x: info.x, skill: skill, level: level, gen: new(int)}, info.duration)
 	})
 }
 
 // giveMobStatus gives a monster a status for that long. srv.mu must be held.
 func (srv *Server) giveMobStatus(f *field, m *mob, status mobStatus, duration time.Duration) {
-	m.statuses = append(slices.DeleteFunc(m.statuses, func(s mobStatus) bool { return s.bit == status.bit }), status)
-	slices.SortFunc(m.statuses, func(a, b mobStatus) int { return int(a.bit) - int(b.bit) }) // as the client reads them
-	srv.toField(f, mobStatusApplied(m.oid, status))
+	srv.putStatuses(f, m, []mobStatus{status})
 	srv.after(duration, func() {
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
-		i := slices.IndexFunc(m.statuses, func(s mobStatus) bool { return s.gen == status.gen })
-		if i < 0 || f.mob(m.oid) != m {
-			return
-		}
-		m.statuses = slices.Delete(m.statuses, i, i+1)
-		srv.toField(f, mobStatusGone(m.oid, status.bit))
+		srv.endEffect(f, m, status.gen)
 	})
 }
 
 // writeMobStatuses writes a monster's statuses into the packets that show it.
-// Port of tools/PacketCreator.java encodeTemporary for statuses of monster skills.
+// Port of tools/PacketCreator.java encodeTemporary.
 func writeMobStatuses(w *packet.Writer, m *mob) {
-	mask := int32(0)
-	for _, s := range m.statuses {
-		mask |= s.bit
-	}
+	first, second := statusMasks(m.statuses)
 	if m.shut() {
-		mask |= mobShutBit
+		second |= mobShutBit
 	}
-	w.WriteZeroBytes(12) // the client's mask is four ints, and these statuses are in the last
-	w.WriteInt(mask)
+	w.WriteZeroBytes(8) // the client's mask is four ints, and the statuses are in the last two
+	w.WriteInt(first)
+	w.WriteInt(second)
 	for _, s := range m.statuses {
 		writeMobStatus(w, s)
 	}
+	writeReflect(w, m.statuses)
 	if m.shut() {
 		w.WriteBool(m.invincible)
 		w.WriteBool(m.disabled)
 	}
 }
 
+// writeMobStatus writes a status of a monster's skill, which has a level, or of a player's.
 func writeMobStatus(w *packet.Writer, s mobStatus) {
 	w.WriteShort(int(s.x))
-	w.WriteShort(int(s.skill))
-	w.WriteShort(int(s.level))
+	if s.level > 0 {
+		w.WriteShort(int(s.skill))
+		w.WriteShort(int(s.level))
+	} else {
+		w.WriteInt(s.skill)
+	}
 	w.WriteShort(-1)
 }
 
-// Port of tools/PacketCreator.java applyMonsterStatus.
-func mobStatusApplied(oid int32, s mobStatus) *packet.Writer {
-	w := ints(opcodes.Send_APPLY_MONSTER_STATUS, oid)
-	w.WriteLong(0)
-	w.WriteInt(0)
-	w.WriteInt(s.bit)
-	writeMobStatus(w, s)
-	w.WriteShort(0) // delay
-	w.WriteByteInt(0)
-	return w
-}
-
-// Port of tools/PacketCreator.java cancelMonsterStatus.
-func mobStatusGone(oid, bit int32) *packet.Writer {
-	w := ints(opcodes.Send_CANCEL_MONSTER_STATUS, oid)
-	w.WriteLong(0)
-	w.WriteInt(0)
-	w.WriteInt(bit)
-	w.WriteInt(0)
-	return w
-}
+// mobStatusGone takes a status of the second mask away.
+func mobStatusGone(oid, bit int32) *packet.Writer { return mobStatusesGone(oid, 0, bit) }

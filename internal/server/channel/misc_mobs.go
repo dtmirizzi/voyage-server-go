@@ -85,6 +85,12 @@ func (s *session) handleBanish(p *packet.Reader) error {
 	if ban == nil {
 		return nil
 	}
+	return s.banish(ban)
+}
+
+// banish sends the player where a monster's data says.
+// Port of client/Character.java changeMapBanish.
+func (s *session) banish(ban *Banish) error {
 	if ban.Msg != "" {
 		s.tell(chat.NoticePinkText, ban.Msg)
 	}

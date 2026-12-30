@@ -15,6 +15,7 @@ type shimGame struct {
 }
 
 func (g *shimGame) Slots(character.InventoryType) (int32, int32) { return 22, 24 }
+func (g *shimGame) NextFreeSlot(character.InventoryType) int16   { return 23 }
 func (g *shimGame) BuffSource(stat int64) int32                  { return int32(stat) }
 func (g *shimGame) ChangeJob(id int32)                           { g.changed = append(g.changed, id) }
 func (g *shimGame) ResetStats()                                  {}
