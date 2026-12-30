@@ -20,17 +20,15 @@ import (
 
 // Port of constants/id/NpcId.java.
 const (
-	npcMapleAdministrator = 9010000
-	npcSpinel             = 9000020
-	npcTempleKeeper       = 2140000
+	npcSpinel       = 9000020
+	npcTempleKeeper = 2140000
 )
 
 type cmdFunc func(*cmdCall)
 
 // cmdState is what the commands keep on the server.
 type cmdState struct {
-	ranking ranking
-	login   atomic.Pointer[LoginServer]
+	login atomic.Pointer[LoginServer]
 
 	mu sync.Mutex // guards the two below
 	// Port of client/autoban/AutobanFactory.java toggleIgnored and

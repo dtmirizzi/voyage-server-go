@@ -4,13 +4,9 @@ import (
 	"context"
 	"slices"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
-	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
-	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
 // Port of client/command/commands/gm0. Those that need no server are in package chat;
@@ -228,65 +224,8 @@ func (c *cmdCall) toGMs(prefix string) {
 	c.s.log.Info(prefix, "name", name, "message", c.last())
 }
 
-// rankInterval is RANKING_INTERVAL of config.yaml: how long Java keeps a ranking.
-const rankInterval = time.Hour
-
-type rankEntry struct {
-	name  string
-	level int32
-}
-
-// ranking is Server.playerRanking.
-type ranking struct {
-	mu   sync.Mutex
-	at   map[int]time.Time
-	list map[int][]rankEntry
-}
-
-// worldRanking is Server.getWorldPlayerRanking. It is read when first asked for and
-// then kept for an hour, where Java reads it every hour.
-func (c *cmdCall) worldRanking() []rankEntry {
-	store, ok := c.srv.store.(rankStore)
-	if !ok {
-		return nil
-	}
-	r := &c.srv.cmds.ranking
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	world, now := c.p.world, c.srv.now()
-	if at, ok := r.at[world]; ok && now.Sub(at) < rankInterval {
-		return r.list[world]
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
-	defer cancel()
-	list, err := store.WorldRanking(ctx, int32(world))
-	if err != nil {
-		c.s.log.Error("could not read the ranking", "world", world, "err", err)
-		return r.list[world]
-	}
-	if r.at == nil {
-		r.at, r.list = map[int]time.Time{}, map[int][]rankEntry{}
-	}
-	r.at[world], r.list[world] = now, list
-	return list
-}
-
-// Port of RanksCommand.java and net/server/guild/GuildPackets.java showPlayerRanks.
-func (c *cmdCall) ranks() {
-	list := c.worldRanking()
-	w := packet.NewOpcodeWriter(opcodes.Send_GUILD_OPERATION)
-	w.WriteByteInt(0x49)
-	w.WriteInt(npcMapleAdministrator)
-	w.WriteInt(int32(len(list)))
-	for _, e := range list {
-		w.WriteMapleString(e.name)
-		w.WriteInt(e.level)
-		for range 4 {
-			w.WriteInt(0)
-		}
-	}
-	c.s.send(w)
-}
+// Port of RanksCommand.java. The ranking is the one that the server reads on its own.
+func (c *cmdCall) ranks() { c.s.send(c.srv.playerRanks(c.p.world)) }
 
 // Port of EnableAuthCommand.java. The bypass list is the login server's; where the two
 // do not run together there is none here to take from.

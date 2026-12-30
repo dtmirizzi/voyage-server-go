@@ -296,6 +296,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	srv.loadField(me.field(), to)
 	srv.attachInstance(me.field())
 
+	defer s.exchangePartyHP()               // once srv.mu is free, and after the next
 	defer s.updatePartyMemberAndBroadcast() // once srv.mu is free
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -310,6 +311,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	})
 	me.member.now.Store(now) // from here on the others see it on the new map
 	srv.releaseMobs(from, me.member)
+	endBossBar(me.member)
 	srv.leaveDungeon(me, from)
 	srv.enterMap(me)
 	srv.enterDungeon(me)

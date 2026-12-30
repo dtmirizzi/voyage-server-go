@@ -131,8 +131,4 @@ func TestCommandStatements(t *testing.T) {
 	if err := db.sql.QueryRowContext(ctx, "SELECT COUNT(*) FROM playernpcs WHERE name = ?", name).Scan(&left); err != nil || left != 0 {
 		t.Errorf("%d player NPCs left, %v", left, err)
 	}
-
-	if _, err := db.WorldRanking(ctx, world); err != nil {
-		t.Error(err)
-	}
 }

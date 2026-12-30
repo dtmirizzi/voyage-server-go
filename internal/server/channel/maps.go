@@ -72,23 +72,6 @@ func (g gameMap) GroundBelow(p packet.Point) packet.Point {
 	return packet.Point{X: int32(below.X), Y: int32(below.Y) - 1}
 }
 
-// Groups is what entering the world needs of families, guilds and parties, which are
-// still to come. A method returns nil when the player is in none.
-type Groups interface {
-	// FamilyInfo returns the FAMILY_INFO_RESULT of a player's family.
-	FamilyInfo(p *Player) *packet.Writer
-	// GuildInfo returns the packets about a player's guild and its alliance.
-	GuildInfo(p *Player) []*packet.Writer
-	// PartyOnline tells a player's party that it came online, or left.
-	PartyOnline(p *Player, online bool)
-}
-
-type noGroups struct{}
-
-func (noGroups) FamilyInfo(*Player) *packet.Writer  { return nil }
-func (noGroups) GuildInfo(*Player) []*packet.Writer { return nil }
-func (noGroups) PartyOnline(*Player, bool)          {}
-
 // GameData is what entering the world needs of the game's data files.
 // It must be safe for concurrent use.
 type GameData interface {

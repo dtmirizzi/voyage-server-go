@@ -355,7 +355,7 @@ func TestMaker(t *testing.T) {
 	p := misc2Duo(t, func(p *Player) {
 		if p.Char.ID == 200 {
 			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(item(4000000, 1, 10))
-			p.Char.Skills.Change(20001007, character.Skill{Level: 1}) // Maker, as Java finds it for an Evan
+			p.Char.Skills.Change(20001007, character.Skill{Level: 1, Expiration: -1}) // Maker, as Java finds it for an Evan
 		}
 	})
 	hub := misc2Of(p.Server)

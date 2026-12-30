@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 )
@@ -16,6 +17,8 @@ import (
 
 type mysqlEconomyStore struct {
 	db *sql.DB
+
+	settling sync.Mutex // Java's MTSHandler.LOCK: an auction must be settled once
 }
 
 func cashColumn(cashType int) (string, bool) {
@@ -356,7 +359,7 @@ func (d *mysqlEconomyStore) SaveMerchantItems(ctx context.Context, charID int32,
 	}
 	if len(items) > 0 {
 		if _, err := tx.ExecContext(ctx,
-			"INSERT INTO fredstorage (cid, daynotes) VALUES (?, 0) ON DUPLICATE KEY UPDATE timestamp = CURRENT_TIMESTAMP",
+			"INSERT INTO fredstorage (cid, daynotes) VALUES (?, 0) ON DUPLICATE KEY UPDATE daynotes = 0, timestamp = CURRENT_TIMESTAMP",
 			charID); err != nil {
 			return err
 		}
@@ -461,6 +464,8 @@ func scanMTSItem(row interface{ Scan(...any) error }) (*mtsItem, error) {
 }
 
 func (d *mysqlEconomyStore) MTSSettle(ctx context.Context, nowMs int64) error {
+	d.settling.Lock()
+	defer d.settling.Unlock()
 	rows, err := d.db.QueryContext(ctx,
 		"SELECT "+mtsSelectCols+" FROM mts_items WHERE transfer = 0 AND ends > 0 AND ends <= ?", nowMs)
 	if err != nil {

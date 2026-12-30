@@ -15,7 +15,6 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
-	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // Port of client/command/commands/gm2.
@@ -620,7 +619,7 @@ func (c *cmdCall) everySkill(do func(id int32, max int8)) {
 }
 
 func (c *cmdCall) changeSkill(id int32, level, master int8) {
-	c.s.npcTalk().changeSkill(id, scriptSkill(level, master))
+	c.s.changeSkill(id, character.Skill{Level: level, MasterLevel: int32(master), Expiration: -1})
 }
 
 // Port of MaxSkillCommand.java.
@@ -1028,8 +1027,4 @@ func (c *cmdCall) whereAmI() {
 // mobSkillLevels is a GameData that has the monsters' skills.
 type mobSkillLevels interface {
 	mobSkillLevel(skill, level int32) (*MobSkill, bool)
-}
-
-func scriptSkill(level, master int8) script.Skill {
-	return script.Skill{Level: level, MasterLevel: int32(master), Expiration: -1}
 }
