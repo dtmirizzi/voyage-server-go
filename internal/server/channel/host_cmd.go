@@ -64,7 +64,7 @@ type cmdCall struct {
 // commands that need no server are in package chat already.
 func (srv *Server) registerCommands() {
 	handlers := map[string]cmdFunc{}
-	for _, group := range []map[string]cmdFunc{gm0Commands, gm1Commands, gm2Commands, gm3Commands} {
+	for _, group := range []map[string]cmdFunc{gm0Commands, gm1Commands, gm2Commands, gm3Commands, gm4Commands} {
 		maps.Copy(handlers, group)
 	}
 	for level, list := range gmCommands {

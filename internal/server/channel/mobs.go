@@ -257,10 +257,16 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 	}
 
 	srv.addReactors(f, d)
+	npcs := srv.addMapLife(f, now)
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if srv.fields[key] == nil { // someone may have been faster
+		defer func() {
+			for _, n := range npcs {
+				srv.placeNPC(f, n)
+			}
+		}()
 		srv.fields[key] = f
 		for _, r := range f.reactors {
 			srv.enterState(f, r)

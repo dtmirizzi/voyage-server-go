@@ -326,11 +326,16 @@ func (s *session) handlePickup(p *packet.Reader) {
 	defer s.enableActions()
 	p.Skip(4 + 1 + 4)
 	oid := p.ReadInt()
+	if s.srv.book() != nil {
+		s.pickUpDrop(oid, true)
+	}
+}
+
+// pickUpDrop takes a drop off the player's map, if it may have it. reach says whether it
+// must be near, as for a player's own hands.
+func (s *session) pickUpDrop(oid int32, reach bool) {
 	srv, me := s.srv, s.player
 	key := me.field()
-	if srv.book() == nil {
-		return
-	}
 	var d *drop
 	unavailable := false
 	func() {
@@ -344,7 +349,7 @@ func (s *session) handlePickup(p *packet.Reader) {
 		if found == nil {
 			return
 		}
-		if dx, dy := me.Position.X-found.at.X, me.Position.Y-found.at.Y; max(dx, -dx) > pickupReachX || max(dy, -dy) > pickupReachY {
+		if dx, dy := me.Position.X-found.at.X, me.Position.Y-found.at.Y; reach && (max(dx, -dx) > pickupReachX || max(dy, -dy) > pickupReachY) {
 			s.log.Warn("tried to pick up something too far away", "character", me.Char.ID, "map", key.mapID, "at", me.Position, "drop", found.at)
 			return
 		}

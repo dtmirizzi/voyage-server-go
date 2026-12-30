@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
 // What commands ask of the database. A store that lacks a part cannot do what needs it.
@@ -119,6 +120,86 @@ func (d *DB) Unban(ctx context.Context, name string) error {
 		"DELETE FROM macbans WHERE aid = ?",
 	} {
 		if _, err := d.sql.ExecContext(ctx, query, account); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// plife is a row of the table of that name: life that game masters have placed on a map.
+type plife struct {
+	Life, CY, F, FH, RX0, RX1, X, Y, Hide, MobTime, Team int32
+	Type                                                 string // "m" for a monster, "n" for an NPC
+}
+
+// plifeStore keeps what !pnpc and !pmob place.
+type plifeStore interface {
+	MapLife(ctx context.Context, world, mapID int32) ([]plife, error)
+	AddMapLife(ctx context.Context, world, mapID int32, life plife) error
+	// RemoveMapLife takes out and returns those of a type that have the id, or without
+	// one, -1, those within 50 of a place.
+	RemoveMapLife(ctx context.Context, world, mapID int32, kind string, id int32, at packet.Point) ([]plife, error)
+}
+
+// playerNPCRemover takes out the player NPCs of a name.
+type playerNPCRemover interface {
+	DeletePlayerNPCs(ctx context.Context, name string) error
+}
+
+var (
+	_ plifeStore       = (*DB)(nil)
+	_ playerNPCRemover = (*DB)(nil)
+)
+
+const plifeColumns = "life, f, fh, cy, rx0, rx1, type, x, y, mobtime, hide, team"
+
+func (d *DB) plifeWhere(ctx context.Context, where string, args ...any) (list []plife, err error) {
+	err = d.each(ctx, func(row character.Row) error {
+		var l plife
+		err := row.Scan(&l.Life, &l.F, &l.FH, &l.CY, &l.RX0, &l.RX1, &l.Type, &l.X, &l.Y, &l.MobTime, &l.Hide, &l.Team)
+		list = append(list, l)
+		return err
+	}, "SELECT "+plifeColumns+" FROM plife WHERE "+where, args...)
+	return list, err
+}
+
+// MapLife is server/maps/MapFactory.java loadLifeFromDb.
+func (d *DB) MapLife(ctx context.Context, world, mapID int32) ([]plife, error) {
+	return d.plifeWhere(ctx, "map = ? AND world = ?", mapID, world)
+}
+
+// AddMapLife is the insert of PmobCommand.java and PnpcCommand.java, which leave team out.
+func (d *DB) AddMapLife(ctx context.Context, world, mapID int32, l plife) error {
+	_, err := d.sql.ExecContext(ctx, "INSERT INTO plife (life, f, fh, cy, rx0, rx1, type, x, y, world, map, mobtime, hide)"+
+		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		l.Life, l.F, l.FH, l.CY, l.RX0, l.RX1, l.Type, l.X, l.Y, world, mapID, l.MobTime, l.Hide)
+	return err
+}
+
+// RemoveMapLife is the delete of PmobRemoveCommand.java and PnpcRemoveCommand.java.
+func (d *DB) RemoveMapLife(ctx context.Context, world, mapID int32, kind string, id int32, at packet.Point) ([]plife, error) {
+	where, args := "world = ? AND map = ? AND type LIKE ? AND life = ?", []any{world, mapID, kind, id}
+	if id <= -1 {
+		where = "world = ? AND map = ? AND type LIKE ? AND x >= ? AND x <= ? AND y >= ? AND y <= ?"
+		args = []any{world, mapID, kind, at.X - 50, at.X + 50, at.Y - 50, at.Y + 50}
+	}
+	list, err := d.plifeWhere(ctx, where, args...)
+	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	if _, err := d.sql.ExecContext(ctx, "DELETE FROM plife WHERE "+where, args...); err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+// DeletePlayerNPCs is server/life/PlayerNPC.java removePlayerNPCInternal for all maps.
+func (d *DB) DeletePlayerNPCs(ctx context.Context, name string) error {
+	for _, query := range []string{
+		"DELETE FROM playernpcs_equip WHERE npcid IN (SELECT id FROM playernpcs WHERE name LIKE ?)",
+		"DELETE FROM playernpcs WHERE name LIKE ?",
+	} {
+		if _, err := d.sql.ExecContext(ctx, query, name); err != nil {
 			return err
 		}
 	}
