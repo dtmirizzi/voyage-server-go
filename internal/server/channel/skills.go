@@ -19,8 +19,7 @@ import (
 // Skills that are used and not attacked with, and the buffs that they and potions give.
 //
 // The stats of each skill are in buffdata.go, casting in buffcast.go, what buffs do over time
-// in buffeffects.go. Not ported: mounts, the stats of items that are not plain ones, and
-// diseases.
+// in buffeffects.go. Not ported: mounts and the stats of items that are not plain ones.
 
 // buffStat is a stat of a buff. Port of client/BuffStat.java.
 type buffStat struct {

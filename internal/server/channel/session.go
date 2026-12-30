@@ -608,6 +608,11 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	if p == nil {
 		return
 	}
+	// Port of client/Character.java closePlayerInteractions: shops, rooms and trades end,
+	// and what was in them comes back before the character is saved.
+	if err := s.piHandleExit(ctx, economyOf(s.srv)); err != nil {
+		s.log.Warn("closing the player's rooms", "err", err)
+	}
 	s.eventLeft(state != database.NotLoggedIn)
 	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
 	s.endNPCTalk()
@@ -630,7 +635,12 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 			partner.send(partnerMoved(p.Char.ID, -1))
 		}
 		s.srv.groups.PartyOnline(p, false)
-		s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
+		s.srv.othersOnMap(p, func(o *member, _ *view) {
+			o.send(removePlayer(p.Char.ID))
+			if p.hasDragon() {
+				o.send(removeDragon(p.Char.ID))
+			}
+		})
 		s.srv.releaseMobs(p.field(), p.member)
 		s.srv.leaveDungeon(p, p.field())
 		s.srv.tellBuddies(p, -1)

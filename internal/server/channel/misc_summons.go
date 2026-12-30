@@ -56,8 +56,8 @@ func (s *session) handleMoveSummon(p *packet.Reader) error {
 	return nil
 }
 
-// handleSummonAttack hits monsters with a summoned creature. What the skill does to them
-// other than damage is not ported.
+// handleSummonAttack hits monsters with a summoned creature, which may give them the
+// status of its skill.
 // Port of net/server/channel/handlers/SummonDamageHandler.java.
 func (s *session) handleSummonAttack(p *packet.Reader) {
 	me := s.player
@@ -92,13 +92,25 @@ func (s *session) handleSummonAttack(p *packet.Reader) {
 
 	effect, _ := s.srv.data.SkillEffect(c.skill, c.level)
 	most := s.mostSummonDamage(&effect)
+	var status skillStatus
+	gives := false
+	if d, ok := s.srv.data.(statusData); ok {
+		status, gives = d.skillStatus(c.skill, c.level)
+		gives = gives && len(status.stati) > 0
+		status.duration = summonStatusTime
+	}
 	var rewards []reward
 	for _, h := range hits {
 		if h.damage > most {
 			s.log.Warn("too much damage by a summon", "character", me.Char.ID, "skill", c.skill, "damage", h.damage, "most", most)
 			h.damage = most
 		}
-		s.onMob(h.oid, func(f *field, m *mob) { rewards = append(rewards, s.srv.hurtMob(f, m, me, h.damage, h.delay)...) })
+		s.onMob(h.oid, func(f *field, m *mob) {
+			if gives && h.damage > 0 && status.chance() {
+				s.srv.applyStatus(f, m, giver{p: me, job: me.Char.Job}, c.skill, c.level, status, status.poison, false)
+			}
+			rewards = append(rewards, s.srv.hurtMob(f, m, me, h.damage, h.delay)...)
+		})
 	}
 	for _, r := range rewards {
 		r.give()
@@ -226,10 +238,12 @@ func (s *session) handleMoveDragon(p *packet.Reader) error {
 	if !me.Char.Job.HasSPTable() || me.Char.Job == evanBeginner {
 		return nil
 	}
-	_, path, err := readPath(p)
+	cmds, path, err := readPath(p)
 	if path == nil {
 		return err
 	}
+	me.dragon = movement.Apply(me.dragon, cmds)
+	me.publishPosition()
 	w := ints(opcodes.Send_MOVE_DRAGON, me.Char.ID)
 	w.WritePos(start)
 	w.WriteBytes(path)

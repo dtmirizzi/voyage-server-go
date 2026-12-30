@@ -33,6 +33,9 @@ func (t *npcTalk) gainExpSilently(gain int32) { t.addExp(gain, func(int32) {}) }
 
 func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 	c := t.p.Char
+	if t.p.ailment(diseaseCurse) != nil {
+		gain /= 2
+	}
 	if gain < 0 {
 		gain = math.MaxInt32
 	}
@@ -61,7 +64,10 @@ func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 
 // levelUp is the port of client/Character.java levelUp(true) with the settings of
 // config.yaml. Guilds, families and the news of a highest level are not ported.
-func (t *npcTalk) levelUp() {
+func (t *npcTalk) levelUp() { t.levelUpTaking(true) }
+
+// levelUpTaking is levelUp, which takes the EXP of the level if asked to.
+func (t *npcTalk) levelUpTaking(takeExp bool) {
 	c := t.p.Char
 	random, skillX := rand.Int32N, func(id, level int32) int32 {
 		effect, _ := t.s.srv.data.SkillEffect(id, level)
@@ -117,7 +123,7 @@ func (t *npcTalk) levelUp() {
 	}
 	c.MaxHP = max(50, int32(int16(c.MaxHP+addHP))) // a short in Java
 	c.MaxMP = max(5, int32(int16(c.MaxMP+addMP)))
-	c.LevelUp(true)
+	c.LevelUp(takeExp)
 	if c.Job.Branch() != 0 {
 		c.RemainingSP[c.Job.SkillBook()] += 3
 	}

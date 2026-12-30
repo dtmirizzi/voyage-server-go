@@ -28,6 +28,10 @@ type marriageStore interface {
 	// PartOffline ends the marriage or engagement of a character that is not logged in. An
 	// engaged one also loses its engagement item.
 	PartOffline(ctx context.Context, characterID int32, engaged bool) error
+	// MarriageOf is the row of marriages of a character, -1 if there is none.
+	MarriageOf(ctx context.Context, characterID int32) (int32, error)
+	// Couple is the husband and wife of a row of marriages, zeros if there is none.
+	Couple(ctx context.Context, marriageID int32) (groom, bride int32, err error)
 	// CharacterName is the name of a character, "" if there is none.
 	CharacterName(ctx context.Context, characterID int32) (string, error)
 }

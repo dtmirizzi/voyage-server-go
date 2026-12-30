@@ -15,9 +15,8 @@ import (
 // Using a skill that is not an attack. Port of net/server/channel/handlers/
 // SpecialMoveHandler.java and of server/StatEffect.java applyTo.
 //
-// Not ported: what skills do to monsters here (crashes, Dispel, Threaten and the like are
-// statuses of monsters), the curing of diseases by Dispel and Hero's Will, mounts, and the
-// moving of skills with moveTo.
+// What the skills do to monsters here, and to diseases, is useOnMonsters in attackeffects.go.
+// Not ported: mounts, and the moving of skills with moveTo.
 
 var (
 	monsterMagnets = []int32{1121001, 1221001, 1321001}
@@ -36,7 +35,25 @@ func reachesParty(id int32, sp spell) bool {
 	return sp.area && (id < 1211003 || id > 1211008) && !slices.Contains(wkCharges, id)
 }
 
-func isHeal(id int32) bool { return id == 2301002 || id == 9101000 }
+func isHeal(id int32) bool { return id == 2301002 || id == skillHealDispel }
+
+// healing is what a cast of a skill does to the HP of each of share that it reaches. A heal
+// of a zombified caster hurts instead, and costs no HP; its rate is halved.
+// Port of server/StatEffect.java calcHPChange.
+func healing(sp spell, maxHP int32, share int, zombie bool) int32 {
+	var hp int32
+	if sp.hp != 0 {
+		hp = int32(float32(maxHP) * float32(sp.hp) / (100 * float32(share)))
+		if zombie {
+			hp = -hp
+		}
+	}
+	rate := int32(float64(maxHP) * sp.hpR)
+	if zombie {
+		rate /= 2
+	}
+	return hp + rate
+}
 
 // handleSpecialMove uses a skill that is not an attack: it pays for it, begins its cooldown,
 // gives its buff to its caster and to whoever it reaches, and summons.
@@ -163,12 +180,12 @@ func (s *session) castSkill(id, level int32, effect SkillEffect, sp spell, pos *
 	maxHP, maxMP := me.maxPools()
 	share := len(targets) + 1
 
-	var hp, mp int32
-	if sp.hp != 0 {
-		hp = int32(float32(maxHP) * float32(sp.hp) / (100 * float32(share)))
+	var mp int32
+	zombie := me.ailment(diseaseZombify) != nil
+	if zombie && sp.hp != 0 {
+		effect.HPCon = 0
 	}
-	hp += int32(float64(maxHP) * sp.hpR)
-	hp -= effect.HPCon
+	hp := healing(sp, maxHP, share, zombie) - effect.HPCon
 	if id == 4211001 {
 		luk := s.totalLuk()
 		rate := float64(sp.y) / 100
@@ -182,7 +199,9 @@ func (s *session) castSkill(id, level int32, effect SkillEffect, sp spell, pos *
 
 	// Java's applyHpMpChange: who can't pay gets nothing, but a game master.
 	door := id == skillMysticDoor
-	deadly := hp < 0 && me.Char.HP+hp <= 0
+	// A zombified one may be killed by what costs no HP. Port of client/Character.java
+	// applyHpMpChange.
+	deadly := hp < 0 && me.Char.HP+hp <= 0 && (!zombie || effect.HPCon > 0)
 	if deadly || mp < 0 && me.Char.MP+mp < 0 {
 		if !me.Char.IsGM() {
 			s.send(chat.EnableActions())
@@ -210,10 +229,11 @@ func (s *session) castSkill(id, level int32, effect SkillEffect, sp spell, pos *
 		}
 		s.takeByID(character.ItemInventoryType(effect.ItemCon), effect.ItemCon, effect.ItemConNo, false)
 	}
-	s.changePools(hp, mp)
+	s.applyPools(hp, mp)
 	if id == 4121006 && !s.takeStars(int16(effect.BulletConsume)) {
 		return
 	}
+	s.useOnMonsters(id, level)
 	// Those who see an instant skill are told of it here, those of a buff as it is applied;
 	// either way before the buff.
 	if id != 9101000 {
@@ -337,10 +357,7 @@ func (s *session) reachOut(id, level int32, effect SkillEffect, sp spell, target
 	maxHP, maxMP := s.player.maxPools()
 	g := shared{id: id, level: level, sp: sp, hpCon: effect.HPCon, leap: id == 5121010,
 		revive: slices.Contains(resurrections, id)}
-	if sp.hp != 0 {
-		g.hp = int32(float32(maxHP) * float32(sp.hp) / (100 * float32(share)))
-	}
-	g.hp += int32(float64(maxHP) * sp.hpR)
+	g.hp = healing(sp, maxHP, share, s.player.ailment(diseaseZombify) != nil)
 	g.mp = sp.mp + int32(float64(maxMP)*sp.mpR)
 	if id == 9101000 {
 		g.hp, g.mp = g.hp+maxHP, g.mp+maxMP
@@ -362,12 +379,20 @@ func (s *session) receiveSkill(g shared) {
 	if g.revive {
 		g.hp, _ = me.maxPools()
 	}
-	if g.hp < 0 && me.Char.HP+g.hp <= 0 || g.mp < 0 && me.Char.MP+g.mp < 0 {
+	if id := g.id; id == skillDispel || id == skillHealDispel { // it reaches the party's diseases
+		if d, ok := s.srv.data.(statusData); ok {
+			if st, ok := d.skillStatus(id, g.level); ok && st.chance() {
+				s.dispelDebuffs()
+			}
+		}
+	}
+	zombie := me.ailment(diseaseZombify) != nil
+	if g.hp < 0 && me.Char.HP+g.hp <= 0 && (!zombie || g.hpCon > 0) || g.mp < 0 && me.Char.MP+g.mp < 0 {
 		s.send(chat.EnableActions())
 		return
 	}
 	if g.hp != 0 || g.mp != 0 {
-		s.changePools(g.hp, g.mp)
+		s.applyPools(g.hp, g.mp)
 	}
 	if len(g.stats) > 0 {
 		s.applyBuff(g.id, g.length, s.ownStats(g.stats))
@@ -377,6 +402,15 @@ func (s *session) receiveSkill(g shared) {
 	}
 	s.send(showOwnBuffEffect(g.id, 2))
 	s.showOthers(showBuffEffect(me.Char.ID, g.id, 2))
+}
+
+// applyPools is changePools for what may kill, as a zombified one's heal does.
+func (s *session) applyPools(hp, mp int32) {
+	if hp < 0 && s.player.Char.HP+hp <= 0 {
+		s.applyDamageHPMP(hp, mp)
+		return
+	}
+	s.changePools(hp, mp)
 }
 
 // endCooldowns ends every cooldown but one skill's.

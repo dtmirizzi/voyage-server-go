@@ -79,7 +79,7 @@ func (s *session) handleMisc(ctx context.Context, op opcodes.RecvOpcode, p *pack
 	case opcodes.Recv_USE_HAMMER:
 		s.handleHammer()
 	case opcodes.Recv_WEDDING_TALK:
-		s.handleWeddingTalk()
+		s.handleWeddingTalk(p)
 	case opcodes.Recv_CUSTOM_PACKET:
 		s.handleCustomPacket(p)
 	case opcodes.Recv_USE_INNER_PORTAL, opcodes.Recv_CANCEL_DEBUFF, opcodes.Recv_ADMIN_LOG, opcodes.Recv_PARTY_SEARCH_REGISTER:
@@ -412,14 +412,6 @@ func (s *session) handleHammer() {
 	w.WriteByteInt(0x3D)
 	w.WriteInt(0)
 	s.send(w)
-}
-
-// handleWeddingTalk is for a wedding's guest. As there are no weddings yet, it always gets
-// the answer of one outside of a wedding.
-// Port of net/server/channel/handlers/WeddingTalkHandler.java.
-func (s *session) handleWeddingTalk() {
-	s.send(ints(opcodes.Send_WEDDING_CEREMONY_END, 0, 0))
-	s.send(chat.EnableActions())
 }
 
 // handleCustomPacket sends a game master what it asks for.

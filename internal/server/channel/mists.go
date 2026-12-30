@@ -9,14 +9,12 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
-// Mists that players leave: poison, smoke screen and recovery aura. Port of
-// server/maps/Mist.java and of spawnMist in server/maps/MapleMap.java.
-//
-// Not ported: that a poison mist poisons the monsters in it, which is a status of monsters;
-// and monsters' own mists.
+// Mists: the poison, smoke screen and recovery aura that players leave, and the poison of
+// monsters. Port of server/maps/Mist.java and of spawnMist in server/maps/MapleMap.java.
 
 // The kinds of mists, as the client knows them.
 const (
+	mistMob      = 0
 	mistPoison   = 1
 	mistSmoke    = 2
 	mistRecovery = 4
@@ -42,7 +40,11 @@ func isMist(skill int32) bool { _, ok := mistSkills[skill]; return ok }
 func spawnMist(m *mist) *packet.Writer {
 	w := ints(opcodes.Send_SPAWN_MIST, m.oid, m.kind, m.owner, m.skill)
 	w.WriteByteInt(int(m.level))
-	w.WriteShort(mistSkillDelay)
+	delay := mistSkillDelay
+	if m.kind == mistMob {
+		delay = 0
+	}
+	w.WriteShort(delay)
 	for _, v := range []int32{m.box.x1, m.box.y1, m.box.x2, m.box.y2, 0} {
 		w.WriteInt(v)
 	}
@@ -65,6 +67,7 @@ func (s *session) castMist(skill, level int32, sp spell, at *packet.Point) {
 		}
 		from = *at
 	}
+	poison, poisons := s.mistPoisonOf(skill, sp.length)
 	key := me.field()
 	m := &mist{kind: mistSkills[skill], owner: me.Char.ID, skill: skill, level: level,
 		box: boundingBox(from, me.Stance%2 != 0, sp.lt, sp.rb)}
@@ -75,11 +78,22 @@ func (s *session) castMist(skill, level int32, sp spell, at *packet.Point) {
 	if f == nil {
 		return
 	}
+	srv.putMist(f, m, sp.length)
+	if m.kind == mistPoison && poisons {
+		s.pulsePoison(f, m, poison, giver{p: me, job: me.Char.Job}, mistFirstPulse)
+	}
+	if m.kind == mistRecovery {
+		s.pulseRecovery(f, m, sp, mistFirstPulse)
+	}
+}
+
+// putMist lays a mist on a field for a while. srv.mu must be held.
+func (srv *Server) putMist(f *field, m *mist, lasts time.Duration) {
 	f.lastID++
 	m.oid = f.lastID
 	f.mists = append(f.mists, m)
 	srv.toField(f, spawnMist(m))
-	srv.after(sp.length, func() {
+	srv.after(lasts, func() {
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
 		if i := slices.Index(f.mists, m); i >= 0 {
@@ -87,9 +101,17 @@ func (s *session) castMist(skill, level int32, sp spell, at *packet.Point) {
 			srv.toField(f, removeMist(m.oid))
 		}
 	})
-	if m.kind == mistRecovery {
-		s.pulseRecovery(f, m, sp, mistFirstPulse)
+}
+
+// mobMist leaves the poison of a monster around it. Port of spawnMonsterMist in
+// server/life/MobSkill.java. The client does what the mist does to players.
+func (srv *Server) mobMist(f *field, m *mob, k *MobSkill) {
+	if !k.Box {
+		return
 	}
+	srv.putMist(f, &mist{kind: mistMob, owner: m.id, skill: k.ID, level: k.Level,
+		box: boundingBox(packet.Point{X: m.at.X, Y: m.at.Y}, true, k.LT, k.RB)},
+		time.Duration(k.X)*100*time.Millisecond)
 }
 
 // pulseRecovery gives the party MP while a recovery aura lies there. As in Java only those

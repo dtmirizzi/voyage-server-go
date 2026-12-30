@@ -12,11 +12,12 @@ import (
 
 // progress is a copy of what changes in the world and the character's row does not hold.
 type progress struct {
-	items  []savedItem
-	skills map[int32]character.Skill
-	areas  []AreaInfo
-	quests []Quest
-	cards  []MonsterCard
+	diseases []savedDisease
+	items    []savedItem
+	skills   map[int32]character.Skill
+	areas    []AreaInfo
+	quests   []Quest
+	cards    []MonsterCard
 
 	cooldowns []Cooldown
 
@@ -35,7 +36,7 @@ type savedItem struct {
 // copyProgress is called by the owner.
 func copyProgress(p *Player) *progress {
 	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), cooldowns: slices.Clone(p.Cooldowns), settings: copySettings(p), storage: p.misc2.storage,
-		locations: maps.Clone(p.savedLocations)}
+		locations: maps.Clone(p.savedLocations), diseases: copyDiseases(p)}
 	for _, t := range []character.InventoryType{
 		character.InventoryEquip, character.InventoryUse, character.InventorySetup,
 		character.InventoryEtc, character.InventoryCash, character.InventoryEquipped,
@@ -150,6 +151,9 @@ func (c *progress) save(ctx context.Context, tx execer, id int32) error {
 		return err
 	}
 	if err := saveCooldowns(ctx, tx, id, c.cooldowns); err != nil {
+		return err
+	}
+	if err := saveDiseases(ctx, tx, id, c.diseases); err != nil {
 		return err
 	}
 	return c.settings.save(ctx, tx, id)

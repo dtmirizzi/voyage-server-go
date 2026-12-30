@@ -191,14 +191,18 @@ func updateHiredMerchantBoxPacket(hm *hiredMerchant) *packet.Writer {
 	w.WriteInt(hm.objID)
 	w.WriteMapleString(hm.description)
 	_ = w.WriteByte(byte(hm.itemID % 100))
-	cur := 1
-	for _, v := range hm.visitors {
-		if v != nil {
-			cur++
+	// HiredMerchant.java getShopRoomInfo: a merchant that is closed shows as full
+	cur := len(hm.visitors) + 1
+	if hm.open && !hm.inMaintenance {
+		cur = 0
+		for _, v := range hm.visitors {
+			if v != nil {
+				cur++
+			}
 		}
 	}
 	w.WriteByteInt(cur)
-	_ = w.WriteByte(4)
+	w.WriteByteInt(len(hm.visitors) + 1)
 	return w
 }
 

@@ -64,8 +64,9 @@ type Carnival struct {
 	MaxReactors int // the guardians a team may have
 	Guardians   []GuardianSpot
 	Mobs        []CarnivalMob
-	MaxMobs     int  // per team
-	Shared      bool // the teams are not on sides of their own (isBlueCPQMap)
+	Skills      []int // the debuffs, by their number in Skill/MCSkill.img
+	MaxMobs     int   // per team
+	Shared      bool  // the teams are not on sides of their own (isBlueCPQMap)
 }
 
 // GuardianSpot is where a guardian can stand. Team is -1 for either.
@@ -137,6 +138,7 @@ type Map struct {
 	Areas     []Rect
 	Seats     int
 	HasClock  bool
+	BackTypes map[int]int // of the background layers, by number
 	HasBoat   bool
 
 	DropMinX int
@@ -308,6 +310,7 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 		VRLeft:           data.GetIntPath("VRLeft", infoNode),
 		VRRight:          data.GetIntPath("VRRight", infoNode),
 		HasClock:         bodyNode.Child("clock") != nil,
+		BackTypes:        backTypes(bodyNode),
 		HasBoat:          bodyNode.Child("shipObj") != nil,
 		portalsByID:      make(map[int]*Portal),
 		portalsByName:    make(map[string]*Portal),
@@ -342,6 +345,11 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 					Pos:  data.Point{X: data.GetIntConvertPath("x", n, 0), Y: data.GetIntConvertPath("y", n, 0)},
 					Team: data.GetIntConvertPath("team", n, -1),
 				})
+			}
+		}
+		if skills := mc.Child("skill"); skills != nil {
+			for _, n := range skills.Children() {
+				m.Carnival.Skills = append(m.Carnival.Skills, data.GetIntConvert(n, 0))
 			}
 		}
 		if mobs := mc.Child("mob"); mobs != nil {
@@ -499,4 +507,17 @@ func isBlueCarnival(mapID int) bool {
 		return true
 	}
 	return false
+}
+
+// backTypes is what MapFactory.java keeps of a map's "back" layers, for the night effect.
+func backTypes(bodyNode *data.Node) map[int]int {
+	types := map[int]int{}
+	if back := bodyNode.Child("back"); back != nil {
+		for _, layer := range back.Children() {
+			if n, err := strconv.Atoi(layer.Name()); err == nil {
+				types[n] = data.GetIntConvertPath("type", layer, 0)
+			}
+		}
+	}
+	return types
 }

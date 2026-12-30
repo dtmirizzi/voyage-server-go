@@ -25,10 +25,10 @@ import (
 //
 // What players do to them is in mobdamage.go and mobaggro.go.
 //
-// Not ported yet: their skills, statuses (but those that scripts give, see host_maps_mobs.go),
-// puppets, and monsters that go away by themselves
-// (removeAfter). Neither are events,
-// the Monster Carnival, monsters of the plife table, and the preference for players over bots.
+// Their skills are in mobskills.go, their statuses in mobstatus.go.
+//
+// Not ported yet: puppets, monsters of the plife table, and the preference for players over
+// bots.
 
 const (
 	respawnInterval = 10 * time.Second // RESPAWN_INTERVAL in config.yaml
@@ -66,6 +66,15 @@ type MobInfo struct {
 
 	Explodes   bool // what it drops is anyone's, and spread further
 	FreeForAll bool // what it drops is anyone's
+
+	Skills   []*MobSkill
+	Hits     []MobHit     // what its attacks do besides damage
+	Elements map[byte]int // how elements fare against it
+	// RemoveAfter is after how many seconds it goes away by itself, 0 for never. For one
+	// that destroys itself, SelfDestructAfter counts instead.
+	RemoveAfter       int32
+	HasSelfDestruct   bool
+	SelfDestructAfter int32
 }
 
 // Banish is where a monster sends players. Port of server/life/LifeFactory.java BanishInfo.
@@ -111,6 +120,7 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 			m.SelfDestructs = m.SelfDestructHP > -1
 			m.SelfDestructPlays = data.GetIntConvertPath("action", sd, 0)
 		}
+		a.mobCombat(root, &m)
 		// Of one that links to another only the attacks are the other's too, unless it has
 		// its own.
 		if link := get("link"); link != 0 {
@@ -199,9 +209,10 @@ type mob struct {
 	point      *spawnPoint // nil for one that does not come back
 	fake       bool        // it cannot be hit yet, see host_maps_mobs.go
 	statuses   []mobStatus // what skills have done to it
-	mobExtra               // what only scripts change, see host_events_objects.go
-	hurtBy     []hurt      // the players who hit it, in the order they first did
-	anger      []*anger    // at them, the worst first
+	mobFight
+	mobExtra          // what only scripts change, see host_events_objects.go
+	hurtBy   []hurt   // the players who hit it, in the order they first did
+	anger    []*anger // at them, the worst first
 
 	dropEvery time.Duration // see dropsForFriends, 0 unless a blow makes it start over
 	nextDrop  time.Time
@@ -254,6 +265,9 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 		srv.fields[key] = f
 		for _, r := range f.reactors {
 			srv.enterState(f, r)
+		}
+		for _, m := range f.mobs {
+			srv.removeAfter(f, m)
 		}
 	}
 }
@@ -378,6 +392,7 @@ func (srv *Server) showNewMob(f *field, m *mob) {
 	srv.showBossHP(f, m)
 	srv.dropsForFriends(f, m)
 	srv.buffNewMob(f, m)
+	srv.removeAfter(f, m)
 }
 
 // removeMob kills a monster without a killer. Its place is free again after its mobTime, or
@@ -397,6 +412,9 @@ func (f *field) take(m *mob, now time.Time) {
 			f.mobs = append(f.mobs[:i:i], f.mobs[i+1:]...)
 			break
 		}
+	}
+	if m.caller != nil {
+		m.caller.called--
 	}
 	if p := m.point; p != nil {
 		wait := m.info.DeathTime
@@ -516,9 +534,9 @@ func (m *mob) release() {
 
 // handleMoveMob moves a monster as its controller says, and shows it to the others.
 //
-// The controller gets an answer to every move, or it would let the monster stand still. As
-// there are no monster skills yet, it is never told to use one. An attack that the monster
-// lacks the MP for is not shown to the others.
+// The controller gets an answer to every move, or it would let the monster stand still. The
+// answer may tell it to use a skill, see mobskills.go. An attack that the monster lacks the MP
+// for is not shown to the others.
 //
 // Port of net/server/channel/handlers/MoveLifeHandler.java handlePacket.
 func (s *session) handleMoveMob(p *packet.Reader) error {
@@ -556,10 +574,16 @@ func (s *session) handleMoveMob(p *packet.Reader) error {
 	isSkill := act >= firstSkill
 	if act < firstAttack {
 		target = [2]byte{}
-	} else if !isSkill && !m.attack(int(act-firstAttack)/2) {
+	} else if isSkill {
+		s.srv.castMobSkill(f, m, me.member, int32(target[0]), int32(target[1]))
+	} else if !m.attack(int(act-firstAttack) / 2) {
 		act, option = -1, 0
 	}
-	s.send(mobMoveAnswer(m, moveID))
+	var next *MobSkill
+	if !isSkill && flags == 0 {
+		next = m.nextMobSkill()
+	}
+	s.send(mobMoveAnswer(m, moveID, next))
 
 	m.at = movement.ApplyOffset(m.at, cmds, movement.MonsterYOffset)
 	if errors.Is(pathErr, movement.ErrEmpty) {
@@ -652,14 +676,19 @@ func killMob(oid int32, animation int) *packet.Writer {
 }
 
 // mobMoveAnswer lets a controller go on moving a monster, says whether it is after the player,
-// and lets it use no skill. Port of tools/PacketCreator.java moveMonsterResponse.
-func mobMoveAnswer(m *mob, moveID int16) *packet.Writer {
+// and which skill it is to use, if any. Port of tools/PacketCreator.java moveMonsterResponse.
+func mobMoveAnswer(m *mob, moveID int16, next *MobSkill) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MOVE_MONSTER_RESPONSE)
 	w.WriteInt(m.oid)
 	w.WriteShort(int(moveID))
 	w.WriteBool(m.angry)
 	w.WriteShort(int(m.mp))
-	w.WriteZeroBytes(2)
+	if next == nil {
+		w.WriteZeroBytes(2)
+	} else {
+		w.WriteByteInt(int(next.ID))
+		w.WriteByteInt(int(next.Level))
+	}
 	return w
 }
 

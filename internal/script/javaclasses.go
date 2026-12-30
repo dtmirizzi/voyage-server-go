@@ -19,6 +19,8 @@ import (
 type InventoryHost interface {
 	// Slots is how many slots of a tab are taken, and how many it has.
 	Slots(t character.InventoryType) (used, limit int32)
+	// NextFreeSlot is client/inventory/Inventory.java getNextFreeSlot: -1 if full.
+	NextFreeSlot(t character.InventoryType) int16
 }
 
 // BuffHost knows a player's buffs.
@@ -119,8 +121,13 @@ func inventoryMethods(host InventoryHost, t character.InventoryType) methods {
 		used, limit := host.Slots(t)
 		return used+margin >= limit
 	}
-	return notPorted([]string{"getItem", "listById"}).extend(methods{
-		"isFull": {func() bool { return full(0) }, full},
+	h := notPorted([]string{"getItem", "listById"})
+	if locator, ok := host.(ItemLocator); ok {
+		h["getItem"] = []any{func(slot int16) handle { return itemHandle(locator.ItemInSlot(t, slot)) }}
+	}
+	return h.extend(methods{
+		"getNextFreeSlot": {func() int16 { return host.NextFreeSlot(t) }},
+		"isFull":          {func() bool { return full(0) }, full},
 		"getNumFreeSlot": {func() int16 {
 			used, limit := host.Slots(t)
 			return int16(max(limit-used, 0))
@@ -373,13 +380,17 @@ func channelClass(env javaEnv) javaClass {
 // Port of net/server/guild/Guild.java getIncreaseGuildCost.
 func guildClass(env javaEnv) javaClass {
 	return javaClass{statics: methods{"getIncreaseGuildCost": {func(size int32) int32 {
-		s := env.settings()
-		cost := s.GuildExpandBase + max(0, (size-15)/5)*s.GuildExpandTier
-		if size > 30 {
-			return min(s.GuildExpandMax, max(cost, 5000000))
-		}
-		return cost
+		return env.settings().IncreaseGuildCost(size)
 	}}}}
+}
+
+// IncreaseGuildCost is what a guild of that capacity pays for five more members.
+func (s Settings) IncreaseGuildCost(size int32) int32 {
+	cost := s.GuildExpandBase + max(0, (size-15)/5)*s.GuildExpandTier
+	if size > 30 {
+		return min(s.GuildExpandMax, max(cost, 5000000))
+	}
+	return cost
 }
 
 // Port of net/server/Server.java. Its worlds are not ported.

@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"time"
@@ -275,6 +276,11 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	}
 	s.leaveArena(false) // Port of client/Character.java leaveMap
 	s.cancelStat(buffPuppet)
+	// Port of client/Character.java closePlayerInteractions in changeMapInternal
+	if err := s.piHandleExit(context.Background(), economyOf(srv)); err != nil {
+		return err
+	}
+	dragon := me.hasDragon()
 	warp := warpToMap(me, to.ID(), portal, srv.now())
 	from := me.field()
 	me.chasing, me.mapLoaded, me.shop = false, false, nil
@@ -282,6 +288,8 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	me.instance = number
 	me.Foothold = 0 // the stance stays
 	me.placePets()
+	me.placeDragon()
+	me.dragonOnMap = me.hasDragon()
 	if isFreeMarketRoom(to.ID()) {
 		me.chat.chalkboard = "" // MapleMap.java:2439
 	}
@@ -297,6 +305,9 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	srv.onField(from, func(o *member, _ *view) {
 		if o != me.member {
 			o.send(removePlayer(me.Char.ID))
+			if dragon {
+				o.send(removeDragon(me.Char.ID))
+			}
 		}
 	})
 	me.member.now.Store(now) // from here on the others see it on the new map
