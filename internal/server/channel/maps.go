@@ -83,12 +83,6 @@ type Groups interface {
 	PartyOnline(p *Player, online bool)
 }
 
-type noGroups struct{}
-
-func (noGroups) FamilyInfo(*Player) *packet.Writer  { return nil }
-func (noGroups) GuildInfo(*Player) []*packet.Writer { return nil }
-func (noGroups) PartyOnline(*Player, bool)          {}
-
 // GameData is what entering the world needs of the game's data files.
 // It must be safe for concurrent use.
 type GameData interface {

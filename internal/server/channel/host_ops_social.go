@@ -415,21 +415,6 @@ func (srv *Server) saveRanks(guilds ...int32) {
 	}
 }
 
-// allianceGuildsOf lists the guilds of the alliance a guild is in, with the guild.
-func (srv *Server) allianceGuildsOf(guild int32) []int32 {
-	hub := srv.social()
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	out := []int32{guild}
-	if g := hub.guilds[guild]; g != nil {
-		if a := hub.alliances[g.allianceID]; a != nil {
-			out = append(out, a.guilds...)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
 // socialGroups tells a player entering the world about its family and guild. Its methods
 // are called with srv.mu held, by the player's session.
 type socialGroups struct{ srv *Server }
@@ -441,7 +426,10 @@ func (s socialGroups) FamilyInfo(p *Player) *packet.Writer {
 	defer hub.mu.Unlock()
 	e := hub.familyByChar[p.Char.ID]
 	if e == nil || hub.families[e.familyID] == nil {
-		p.Char.FamilyID = -1
+		// only of a family that is held: one that could not be read must not be erased
+		if hub.families[p.Char.FamilyID] != nil {
+			p.Char.FamilyID = -1
+		}
 		return nil
 	}
 	f := hub.families[e.familyID]
@@ -471,8 +459,9 @@ func (s socialGroups) GuildInfo(p *Player) []*packet.Writer {
 		m = g.memberByID(c.ID)
 	}
 	if m == nil {
-		// Character.java deleteGuild: the guild is gone, or has put the member out.
-		if c.GuildID > 0 {
+		// Character.java deleteGuild: the guild has put the member out. A guild that is
+		// not held, as when the guilds could not be read, is left alone.
+		if hub.guilds[c.GuildID] != nil {
 			c.GuildID, c.GuildRank = 0, 5
 			p.unsaved = true
 		}

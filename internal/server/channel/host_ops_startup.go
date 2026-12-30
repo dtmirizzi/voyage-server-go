@@ -128,7 +128,7 @@ func (d *DB) applyNameChanges(ctx context.Context, log *slog.Logger) error {
 	return nil
 }
 
-// transferRefused is why a waiting world transfer is cancelled, "" if it may be made.
+// transferRefused is why a waiting world transfer is canceled, "" if it may be made.
 func (d *DB) transferRefused(ctx context.Context, allowed bool, c pendingChange) (string, error) {
 	if !allowed {
 		return "World transfers disabled.", nil
@@ -187,7 +187,7 @@ func (d *DB) applyWorldTransfers(ctx context.Context, allowed bool, log *slog.Lo
 		case err != nil:
 			log.Error("could not check a world transfer", "character", c.character, "err", err)
 		case reason != "":
-			log.Info("world transfer cancelled", "character", c.character, "reason", reason)
+			log.Info("world transfer canceled", "character", c.character, "reason", reason)
 			if _, err := d.sql.ExecContext(ctx, "DELETE FROM worldtransfers WHERE id = ?", c.id); err != nil {
 				log.Error("could not delete a world transfer", "character", c.character, "err", err)
 			}
