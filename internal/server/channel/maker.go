@@ -4,13 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"math"
 	"slices"
+	"strconv"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // The Maker skill.
@@ -126,43 +127,26 @@ func pickReagents(itemID int32, chosen []int32) (kept []int32, ok bool) {
 	return kept, true
 }
 
-// makerRoom reports whether what is made fits once what it takes is gone.
+// makerRoom reports whether what is made fits once what it takes is gone
+// (canHoldAllAfterRemoving).
 func (s *session) makerRoom(r makerRecipe) bool {
-	c, book := s.player.Char, s.srv.book()
-	for kind := character.InventoryEquip; kind <= character.InventoryCash; kind++ {
-		inv := c.Inventory(kind)
-		free, wanted := int(inv.SlotLimit())-inv.Len(), 0
-		for _, n := range r.need {
-			if character.ItemInventoryType(n.id) != kind {
-				continue
-			}
-			left := n.n
-			for _, it := range inv.ListByID(n.id) {
-				if int32(it.Quantity) <= left {
-					left -= int32(it.Quantity)
-					free++
-				}
-			}
+	stacks := func(counts []itemCount) []script.ItemStack {
+		out := make([]script.ItemStack, len(counts))
+		for i, c := range counts {
+			out[i] = script.ItemStack{ID: c.id, Quantity: int16(c.n)}
 		}
-		for _, g := range r.gain {
-			if character.ItemInventoryType(g.id) != kind {
-				continue
-			}
-			slotMax := max(int(book.itemInfo(g.id).slotMax), 1)
-			if kind == character.InventoryEquip {
-				slotMax = 1
-			}
-			left := int(g.n)
-			for _, it := range inv.ListByID(g.id) {
-				left -= max(slotMax-int(it.Quantity), 0)
-			}
-			wanted += (max(left, 0) + slotMax - 1) / slotMax
-		}
-		if wanted > free {
-			return false
-		}
+		return out
 	}
-	return true
+	return s.npcTalk().canHoldAfterRemoving(stacks(r.gain), stacks(r.need))
+}
+
+// withCommas is GameConstants.java numberWithCommas, for the mesos of a refusal.
+func withCommas(n int32) string {
+	digits := strconv.Itoa(int(n))
+	for i := len(digits) - 3; i > 0 && digits[i-1] != '-'; i -= 3 {
+		digits = digits[:i] + "," + digits[i:]
+	}
+	return digits
 }
 
 func makerReply(values ...int32) *packet.Writer { return ints(opcodes.Send_MAKER_RESULT, values...) }
@@ -183,6 +167,10 @@ func (s *session) handleMaker(ctx context.Context, p *packet.Reader) error {
 	if book == nil {
 		return refuse("")
 	}
+	name := func(item int32) string {
+		n, _ := book.ItemName(item)
+		return n
+	}
 	var r makerRecipe
 	var reagents []int32
 	stimulant, pos := int32(0), int16(0)
@@ -201,7 +189,7 @@ func (s *session) handleMaker(ctx context.Context, p *packet.Reader) error {
 			}
 		}
 		if crystal < 0 {
-			return refuse("This item is unavailable for Monster Crystal conversion.")
+			return refuse(name(id) + " is unavailable for Monster Crystal conversion.")
 		}
 		r = makerRecipe{makerLevel: 1, need: []itemCount{{id, 100}}, gain: []itemCount{{crystal, 1}}}
 	case makerDisassemble:
@@ -216,15 +204,16 @@ func (s *session) handleMaker(ctx context.Context, p *packet.Reader) error {
 		}
 		var gain []itemCount
 		for _, n := range full.need {
-			if n.id >= 4260000 && n.id < 4270000 && n.n/2 > 0 {
+			if n.id >= 4260000 && n.id < 4270000 {
 				gain = append(gain, itemCount{n.id, n.n / 2}) // half of the crystals come back
 			}
 		}
 		if full.level < 0 || len(gain) == 0 {
-			return refuse("This item is unavailable for Monster Crystal disassembly.")
+			return refuse(name(id) + " is unavailable for Monster Crystal disassembly.")
 		}
-		fee := int32(float32(float64(full.cost)*0.13636363636364)/1000) * 1000
-		r = makerRecipe{cost: fee, makerLevel: 1, need: []itemCount{{id, 1}}, gain: gain}
+		// Java works out a fee of 13.6% of the recipe's price but never asks it: a
+		// MakerItemCreateEntry's cost is 0 until trimCost, which only making an item calls.
+		r = makerRecipe{makerLevel: 1, need: []itemCount{{id, 1}}, gain: gain}
 	default:
 		wantStimulant, count := false, int32(0)
 		if character.ItemInventoryType(id) == character.InventoryEquip {
@@ -258,7 +247,7 @@ func (s *session) handleMaker(ctx context.Context, p *packet.Reader) error {
 		if wantStimulant && r.stimulant > 0 && s.has(r.stimulant) {
 			stimulant = r.stimulant
 		}
-		if r.level >= 0 && (stimulant != 0 || len(reagents) > 0) {
+		if r.level >= 0 {
 			cost := float64(r.cost)
 			if stimulant != 0 {
 				cost += makerFee(id, level, 0)
@@ -279,9 +268,9 @@ func (s *session) handleMaker(ctx context.Context, p *packet.Reader) error {
 	case r.level < 0:
 		return refuse("The requested item could not be crafted on this operation.")
 	case lacks:
-		return refuse("You don't have all required items in your inventory to make this.")
+		return refuse("You don't have all required items in your inventory to make " + name(id) + ".")
 	case c.Meso < r.cost:
-		return refuse(fmt.Sprintf("You don't have enough mesos (%d) to complete this operation.", r.cost))
+		return refuse("You don't have enough mesos (" + withCommas(r.cost) + ") to complete this operation.")
 	case c.Level < r.level:
 		return refuse("You don't have enough level to complete this operation.")
 	case int32(skill.Level) < r.makerLevel:
@@ -309,7 +298,9 @@ func (s *session) handleMaker(ctx context.Context, p *packet.Reader) error {
 	made := true
 	if stimulant == 0 && len(reagents) == 0 {
 		for _, g := range r.gain {
-			s.give(g.id, int16(g.n))
+			if g.n > 0 {
+				s.give(g.id, int16(g.n))
+			}
 		}
 	} else {
 		var err error
@@ -361,6 +352,11 @@ func (s *session) handleMaker(ctx context.Context, p *packet.Reader) error {
 	shown.WriteByteInt(16)
 	shown.WriteInt(int32(btoi(!made)))
 	s.showOthers(shown)
+
+	// the quest of making a first Monster Crystal
+	if t := s.npcTalk(); kind == makerCrystal && r.gain[0].id == 4260003 && t.QuestStatus(6033) == script.QuestStarted {
+		t.SetQuestProgress(6033, 0, "1")
+	}
 	return nil
 }
 

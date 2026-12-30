@@ -73,8 +73,8 @@ func TestMakerMakesAndRefuses(t *testing.T) {
 	refused := wire(makerReply(0, 0, 0, 0))
 	for id, why := range map[int32]string{
 		4260009: "The requested item could not be crafted on this operation.",
-		4260001: "You don't have all required items in your inventory to make this.",
-		4260002: "You don't have enough mesos (2000000) to complete this operation.",
+		4260001: "You don't have all required items in your inventory to make .",
+		4260002: "You don't have enough mesos (2,000,000) to complete this operation.",
 		4260003: "You don't have enough level to complete this operation.",
 		4260004: "You don't have enough Maker level to complete this operation.",
 	} {
@@ -125,13 +125,14 @@ func TestMakerDisassembly(t *testing.T) {
 	if got := apart(1302000, 2); !slices.Equal(got, want) {
 		t.Errorf("the wrong slot: %v", got)
 	}
-	want = []string{popupText("This item is unavailable for Monster Crystal disassembly."), refused}
+	want = []string{popupText(" is unavailable for Monster Crystal disassembly."), refused}
 	if got := apart(1002000, 2); !slices.Equal(got, want) {
 		t.Errorf("nothing to get back: %v", got)
 	}
 	apart(1302000, 1)
-	// half of the crystals come back, for 13.6% of the price, in thousands
-	if owned(t, d, 1302000) != 0 || owned(t, d, 4260000) != 4 || mesos(t, d) != 1_000_000-13_000 {
+	// half of the crystals come back. It costs nothing: MakerItemCreateEntry.getCost is 0
+	// for an entry that was not trimmed.
+	if owned(t, d, 1302000) != 0 || owned(t, d, 4260000) != 4 || mesos(t, d) != 1_000_000 {
 		t.Errorf("after: %d swords, %d crystals, %d mesos", owned(t, d, 1302000), owned(t, d, 4260000), mesos(t, d))
 	}
 }
@@ -173,5 +174,18 @@ func TestMakerStimulantAndGems(t *testing.T) {
 	spent := 1_000_000 - mesos(t, d)
 	if fee := int32((1000+makerFee(1302000, 0, 0)+makerFee(1302000, 0, 1))/1000) * 1000; spent != tries*fee {
 		t.Errorf("spent %d, want %d each", spent, fee)
+	}
+}
+
+// MakerItemFactory.java trimCost: the price of making is in whole thousands. MakerProcessor.java
+// marks quest 6033 when a crystal 4260003 comes of leftovers, not of a recipe.
+func TestMakerPriceInThousands(t *testing.T) {
+	t.Parallel()
+	d := crafting(t, map[int32]makerRecipe{
+		4260000: {level: 1, makerLevel: 1, cost: 1999, need: []itemCount{{4000000, 1}}, gain: []itemCount{{4260000, 1}}},
+	})
+	sends(d.evan, req(opcodes.Recv_MAKER_SKILL, int32(1), int32(4260000)))
+	if owned(t, d, 4260000) != 1 || mesos(t, d) != 999_000 {
+		t.Errorf("made %d with %d mesos left", owned(t, d, 4260000), mesos(t, d))
 	}
 }
