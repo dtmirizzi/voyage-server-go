@@ -284,7 +284,7 @@ func TestSpawnPet(t *testing.T) {
 	if got := out(); got != [3]int32{31} {
 		t.Errorf("out: %v", got)
 	}
-	p.change(t, 200, func(p *Player) { p.Char.Skills.Change(skillFollowTheLead, character.Skill{Level: 1}) })
+	p.change(t, 200, func(p *Player) { p.Char.Skills.Change(skillFollowTheLead, character.Skill{Level: 1, Expiration: -1}) })
 	spawn(1, 1) // to lead
 	if got := out(); got != [3]int32{30, 31} {
 		t.Errorf("out: %v", got)
@@ -301,7 +301,7 @@ func TestSummons(t *testing.T) {
 	t.Parallel()
 	p := newDuo(t, miscMobs{}, newMobMap(1, snail(0, 0)), func(p *Player) {
 		p.Char.Job, p.Char.HP = 1320, 500
-		p.Char.Skills.Change(skillAuraOfBeholder, character.Skill{Level: 1})
+		p.Char.Skills.Change(skillAuraOfBeholder, character.Skill{Level: 1, Expiration: -1})
 	})
 	p.change(t, 200, func(p *Player) {
 		p.misc.summons = []*summon{{oid: 77, skill: skillBeholder, level: 1, hp: 10}, {oid: 78, skill: 3111002, level: 1}}

@@ -13,9 +13,9 @@ func TestCov3FightingStats(t *testing.T) {
 	ts := startServer(t, storeOn(1, func(p *Player) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 20
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
-			p.Char.Skills.Change(3220004, character.Skill{Level: 1, MasterLevel: 10})
-			p.Char.Skills.Change(12, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
+			p.Char.Skills.Change(3220004, character.Skill{Level: 1, MasterLevel: 10, Expiration: -1})
+			p.Char.Skills.Change(12, character.Skill{Level: 1, Expiration: -1})
 		}
 	}), maps, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
@@ -31,7 +31,7 @@ func TestCov3MaxBaseDamagePirate(t *testing.T) {
 		if p.Char.ID == 200 {
 			p.Char.Job = 500
 			p.Char.Level = 20
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 		}
 	}), maps, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
@@ -47,7 +47,7 @@ func TestCov3RangedAttackWithBow(t *testing.T) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 20
 			p.Char.Job = 310
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 			bow := character.NewEquip(1452000, weaponSlot, 7)
 			p.Char.Inventory(character.InventoryEquipped).AddItemFromDB(bow)
 			p.Char.Inventory(character.InventoryUse).AddItemFromDB(character.NewItem(2060000, 1, 100))
@@ -66,7 +66,7 @@ func TestCov3RangedAttackThrowingStars(t *testing.T) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 20
 			p.Char.Job = 410
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 			claw := character.NewEquip(1472000, weaponSlot, 7)
 			p.Char.Inventory(character.InventoryEquipped).AddItemFromDB(claw)
 			p.Char.Inventory(character.InventoryUse).AddItemFromDB(character.NewItem(2070000, 1, 500))
@@ -101,7 +101,7 @@ func TestCov3WeaponMasteryRanged(t *testing.T) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 20
 			p.Char.Job = 310
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 			bow := character.NewEquip(1452000, weaponSlot, 7)
 			p.Char.Inventory(character.InventoryEquipped).AddItemFromDB(bow)
 			p.Char.Inventory(character.InventoryUse).AddItemFromDB(character.NewItem(2060000, 1, 100))
@@ -120,7 +120,7 @@ func TestCov3ShootAranCombo(t *testing.T) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 120
 			p.Char.Job = 2110
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 		}
 	}), maps, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
@@ -136,7 +136,7 @@ func TestCov3ShootStormBreak(t *testing.T) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 120
 			p.Char.Job = 520
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 			gun := character.NewEquip(1492000, weaponSlot, 7)
 			p.Char.Inventory(character.InventoryEquipped).AddItemFromDB(gun)
 			p.Char.Inventory(character.InventoryUse).AddItemFromDB(character.NewItem(2330000, 1, 500))

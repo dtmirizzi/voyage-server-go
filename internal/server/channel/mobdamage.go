@@ -3,9 +3,11 @@ package channel
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
@@ -125,7 +127,7 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 	srv.showBossHP(f, m)
 	srv.onField(f.key, func(o *member, _ *view) {
 		if o.boss == m {
-			o.boss, o.bossAt = nil, time.Time{}
+			endBossBar(o)
 		}
 	})
 	rewards := srv.rewardsFor(f, m, p)
@@ -252,6 +254,11 @@ func (srv *Server) reviveLater(f *field, dead *mob, killer *Player) {
 		return
 	}
 	controller, angry := dead.controller, dead.angry
+	// A monster of the hour is announced. Port of the timeMob part of killBy.
+	if m := f.land; m != nil && m.TimeMob != nil && slices.Contains(dead.info.Revives, int32(m.TimeMob.ID)) {
+		notice := chat.ServerNotice(chat.NoticeLightBlue, m.TimeMob.Message)
+		srv.onField(f.key, func(o *member, _ *view) { o.send(notice) })
+	}
 	time.AfterFunc(dead.info.DeathTime, func() {
 		for _, id := range dead.info.Revives {
 			info, ok := srv.data.Mob(id)
@@ -286,7 +293,7 @@ func (srv *Server) reviveLater(f *field, dead *mob, killer *Player) {
 func (m *mob) hasBossBar() bool { return !m.barHidden && m.info.Boss && m.info.TagColor > 0 }
 
 // showBossHP shows a boss's HP to everyone on the map, except those who saw another boss's a
-// moment ago. Java also hides the scrolling message at the top, which is in the way.
+// moment ago. The scrolling message at the top, which is in the way, is hidden.
 // Port of server/maps/MapleMap.java broadcastBossHpMessage and client/Client.java
 // announceBossHpBar.
 func (srv *Server) showBossHP(f *field, m *mob) {
@@ -299,6 +306,7 @@ func (srv *Server) showBossHP(f *field, m *mob) {
 			return
 		}
 		o.boss, o.bossAt = m, now
+		hideServerMessage(o)
 		o.send(w)
 	})
 }

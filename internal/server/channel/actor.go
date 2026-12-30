@@ -57,6 +57,11 @@ type member struct {
 	// The boss whose HP bar it was last sent, and when. Guarded by Server.mu.
 	boss   *mob
 	bossAt time.Time
+
+	// The scrolling message is away, for so many runs of the task that brings it back.
+	// Guarded by Server.mu.
+	quiet    bool
+	quietFor int
 }
 
 // view is what others see of a player at one moment. Nothing in it is changed once it is

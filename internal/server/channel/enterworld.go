@@ -105,6 +105,9 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	}
 	groups := srv.groupsEntering(p)
 
+	// Java's expirationTask first runs at once. It is deferred before the lock is, so
+	// that it runs after srv.mu is released.
+	defer s.expireItemsAndSkills()
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	srv.players = append(srv.players, p.member)
