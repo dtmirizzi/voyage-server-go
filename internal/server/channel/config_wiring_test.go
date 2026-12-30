@@ -34,7 +34,7 @@ func switched(change func(*config.ServerConfig)) func(*Server) {
 	return func(s *Server) { s.cfg.Game = &yaml.Server }
 }
 
-// The switches that config.yaml has off: what levelling up adds, and what is announced.
+// The switches that config.yaml has off: what leveling up adds, and what is announced.
 func TestSwitchedOnExtras(t *testing.T) {
 	t.Parallel()
 	p := &duo{store: storeOn(1, func(p *Player) { p.Char.Level = 40 })}

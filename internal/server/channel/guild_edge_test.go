@@ -298,9 +298,9 @@ func TestSocialGuildCreateNameExists(t *testing.T) {
 	ss.drain(ss.alice)
 
 	// A name is found to be taken when the guild is founded, as in Java's createGuild.
-	ss.Server.mu.Lock()
-	bob := ss.Server.player(0, 602)
-	ss.Server.mu.Unlock()
+	ss.mu.Lock()
+	bob := ss.player(0, 602)
+	ss.mu.Unlock()
 	made, err := ask(t.Context(), bob.session, func(*Player) bool {
 		return bob.session.establishGuild(t.Context(), "voyagers") != nil
 	})
