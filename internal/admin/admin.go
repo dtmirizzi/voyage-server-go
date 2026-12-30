@@ -343,27 +343,6 @@ type logLine struct {
 	Text  string `json:"text"`
 }
 
-// appendLog adds a line to the ring, keeping at most 2000 like AdminLog.
-func (s *Server) appendLog(level, text string) logLine {
-	if len(text) > 4000 {
-		text = text[:4000]
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var next uint64
-	if n := len(s.logs); n > 0 {
-		next = s.logs[n-1].N + 1
-	} else {
-		next = 1
-	}
-	l := logLine{N: next, T: time.Now().UnixMilli(), Level: level, Text: text}
-	s.logs = append(s.logs, l)
-	if len(s.logs) > 2000 {
-		s.logs = s.logs[len(s.logs)-2000:]
-	}
-	return l
-}
-
 // wireError carries a verbatim message for the API response (Java's exact text),
 // without Go's error-string style constraints.
 type wireError string

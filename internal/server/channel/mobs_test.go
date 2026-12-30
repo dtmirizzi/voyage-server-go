@@ -332,9 +332,9 @@ func TestMobRespawn(t *testing.T) {
 	kill()
 	_ = c.conn.Close()
 	waitFor(t, func() bool { return store.state(20) == database.NotLoggedIn })
-	ts.mu.Lock()
+	clock.Lock()
 	now = now.Add(time.Hour)
-	ts.mu.Unlock()
+	clock.Unlock()
 	ts.updateFields(ts.ch)
 	ts.fieldOf(t, 1, func(f *field) {
 		if len(f.mobs) != 0 {

@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/chat"
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/server/coordinator"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
@@ -32,6 +34,14 @@ type Config struct {
 	// ChannelAddr returns where a client at an address reaches another channel. Without it
 	// nobody can change channels.
 	ChannelAddr func(remoteIP string, world, channel int) (net.IP, int, error)
+
+	// Game holds the other switches of config.yaml; nil is the shipped file.
+	Game *config.ServerConfig
+	// Worlds are the worlds being served; none is one world.
+	Worlds []*world.World
+	// Coordinator holds DETERRED_MULTICLIENT and USE_IP_VALIDATION; the login server
+	// shares it. nil is both off.
+	Coordinator *coordinator.Coordinator
 }
 
 // DefaultConfig returns the values of the Java server's config.yaml.
@@ -151,9 +161,17 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	srv.loadPlayerNPCs()
+	srv.loadSocial()
 	srv.loadFamilies()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
+	// the connections end after the merchants have closed
+	clients, disconnect := context.WithCancel(context.WithoutCancel(ctx))
+	defer disconnect()
+	shutdown := func() {
+		srv.closeMerchants(channelKey{ch.WorldID(), ch.ID()})
+		disconnect()
+	}
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails
 	defer stopTimers()
 	sessions.Go(func() { srv.autosave(timers, ch) })
@@ -164,6 +182,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 			if err == nil {
 				_ = conn.Close()
 			}
+			shutdown()
 			return nil
 		}
 		if errors.Is(err, net.ErrClosed) {
@@ -174,7 +193,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		sessions.Go(func() { newSession(srv, ch, conn).run(ctx) })
+		sessions.Go(func() { newSession(srv, ch, conn).run(clients) })
 	}
 }
 

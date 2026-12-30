@@ -83,5 +83,6 @@ func (s *session) changeChannel(ctx context.Context, to int) {
 	s.moved = true
 	s.leaveAs(ctx, database.ServerTransition)
 	s.srv.handoff.Put(s.remoteIP, s.hwid)
+	s.srv.cfg.Coordinator.SetTransition(s.remoteIP, me.Char.ID)
 	s.send(w)
 }

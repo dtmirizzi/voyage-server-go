@@ -124,7 +124,6 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 		return nil
 	}
 
-	// COLLECTIVE_CHARSLOT is false in config.yaml: slots are counted per world.
 	world := s.world
 	chars, err := s.srv.store.Characters(ctx, s.accountID, world)
 	if err != nil {
@@ -134,7 +133,11 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 	if err != nil {
 		return err
 	}
-	if int32(len(chars)) >= int32(slots) {
+	used := len(chars)
+	if s.srv.cfg.CollectiveCharSlot { // the slots are the account's, not each world's
+		used = s.accountCharacters(ctx)
+	}
+	if used >= int(slots) {
 		s.send(newCharEntry(nil, 9))
 		return nil
 	}

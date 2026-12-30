@@ -36,11 +36,15 @@ func TestEnterMap10000UnlocksUI(t *testing.T) {
 	c, _ := ts.enter(t, 20, 200)
 	c.receiveAll(quietPeriod)
 	c.send(mapLoaded())
-	got, _ := c.receiveAll(3 * time.Second) // a real script compiles slowly under -race
-
+	var got [][]byte
 	seen := map[opcodes.SendOpcode]bool{}
-	for _, p := range got {
-		seen[opcodes.SendOpcode(uint16(p[0])|uint16(p[1])<<8)] = true
+	// Under -race the first run of a script outlasts quietPeriod, so wait for what it sends.
+	for end := time.Now().Add(30 * time.Second); (!seen[opcodes.Send_DISABLE_UI] || !seen[opcodes.Send_LOCK_UI]) && time.Now().Before(end); {
+		more, _ := c.receiveAll(quietPeriod)
+		got = append(got, more...)
+		for _, p := range more {
+			seen[opcodes.SendOpcode(uint16(p[0])|uint16(p[1])<<8)] = true
+		}
 	}
 	if !seen[opcodes.Send_DISABLE_UI] || !seen[opcodes.Send_LOCK_UI] {
 		t.Errorf("entering map 10000 did not unlock the UI; opcodes seen:")

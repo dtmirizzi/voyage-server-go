@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
@@ -441,7 +442,7 @@ func (c *cashShopper) buyNameChange() error {
 		c.send(showCashShopMessagePacket(0))
 		return c.showCash()
 	}
-	if entry.SN != nameChangeSN || srvCfg().CashShop.AllowNameChange != 1 {
+	if entry.SN != nameChangeSN || !c.srv.cfg.game().AllowCashShopNameChange {
 		return c.showCash()
 	}
 	c.r.ReadLengthPrefixedString() // the old name
@@ -451,7 +452,8 @@ func (c *cashShopper) buyNameChange() error {
 		return err
 	}
 	if free && p.Char.Level >= 10 {
-		pending, recent, err := c.srv.store.NameChangeHistory(c.ctx, p.Char.ID)
+		pending, recent, err := c.srv.store.NameChangeHistory(c.ctx, p.Char.ID,
+			time.Duration(c.srv.cfg.game().NameChangeCooldown)*time.Millisecond)
 		if err != nil {
 			return err
 		}

@@ -42,7 +42,10 @@ func TestStorageRefusals(t *testing.T) {
 	refused("another thing", store(1, 4000001, 1), storageRefused)
 	refused("no mesos to take", do(int8(7), int32(0)), storageRefused)
 	refused("more than held", do(int8(7), int32(-151)), storageNoMesos)
-	refused("arrange", do(int8(6)), storageRefused)
+	// arranging an empty storage is answered with what it holds (USE_STORAGE_ITEM_SORT)
+	if got := do(int8(6)); len(got) == 0 || !strings.HasPrefix(got[0], pkt(opcodes.Send_STORAGE, "0f")) {
+		t.Errorf("arrange: %v", got)
+	}
 	if n, meso := held(); n != 10 || meso != 150 {
 		t.Fatalf("refusals moved things: %d, %d", n, meso)
 	}

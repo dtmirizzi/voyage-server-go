@@ -15,6 +15,7 @@ import (
 
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/server/coordinator"
 )
 
 // Login results: what getLoginFailed tells the client, except the last two.
@@ -116,6 +117,9 @@ func (s *session) handleLoginPassword(ctx context.Context, p *packet.Reader) err
 		s.send(loginFailed(loginAlreadyIn))
 		return nil
 	}
+	if s.srv.cfg.CharacterAccountCheck && s.srv.cfg.KickAccount != nil {
+		s.srv.cfg.KickAccount(s.accountID) // Client.java checkChar
+	}
 	s.sendAuthSuccess(ctx)
 	s.idleSince = time.Now()
 	return nil
@@ -136,9 +140,36 @@ func (s *session) banReason(ctx context.Context) int8 {
 // A bot account logs in with a one-use token from the BotTokens store, or gets
 // loginWrongPassword. Port of BotApi.useToken in Java.
 //
-// Port of client/Client.java login; and of SessionCoordinator.java attemptLoginSession,
-// which with DETERRED_MULTICLIENT off only takes the hardware id.
+// Port of client/Client.java login, with SessionCoordinator.java attemptLoginSession.
 func (s *session) login(ctx context.Context, name, password, hwid string) (int, error) {
+	result, err := s.checkLogin(ctx, name, password, hwid)
+	if err != nil || result != loginOK && result != loginWrongPassword {
+		return result, err
+	}
+	attempt := s.srv.cfg.Coordinator.AttemptLogin(ctx, s.accountID, hwid, result == loginWrongPassword)
+	if attempt != coordinator.Success {
+		s.hwid = ""
+		return antiMulticlientFailure(attempt), nil
+	}
+	return result, nil
+}
+
+// antiMulticlientFailure is the answer of client/Client.java login to a refused attempt.
+func antiMulticlientFailure(r coordinator.Result) int {
+	switch r {
+	case coordinator.RemoteLoggedIn:
+		return 17
+	case coordinator.RemoteReachedLimit:
+		return 13
+	case coordinator.RemoteProcessing:
+		return 10
+	case coordinator.ManyAccountAttempts:
+		return 16
+	}
+	return 8
+}
+
+func (s *session) checkLogin(ctx context.Context, name, password, hwid string) (int, error) {
 	s.loginAttempts++
 	if s.loginAttempts > maxLoginAttempts {
 		s.loggedIn = false

@@ -63,6 +63,7 @@ type shopVisitor struct {
 }
 
 type playerShop struct {
+	at          channelKey // where it stands
 	objID       int32
 	mapID       int32
 	pos         packet.Point
@@ -84,6 +85,7 @@ type pastVisitor struct {
 }
 
 type hiredMerchant struct {
+	at            channelKey // where it stands
 	objID         int32
 	mapID         int32
 	pos           packet.Point
@@ -109,6 +111,7 @@ type hiredMerchant struct {
 }
 
 type miniGame struct {
+	at          channelKey // where it stands
 	objID       int32
 	mapID       int32
 	isOmok      bool
@@ -243,14 +246,14 @@ func (hub *economyHub) isBusyLocked(charID int32) bool {
 	return false
 }
 
-func (hub *economyHub) checkShopProximityLocked(mapID int32, pos packet.Point) bool {
+func (hub *economyHub) checkShopProximityLocked(at channelKey, mapID int32, pos packet.Point) bool {
 	for _, sh := range hub.playerShops {
-		if sh.mapID == mapID && distSq(sh.pos, pos) <= 23000 {
+		if sh.at == at && sh.mapID == mapID && distSq(sh.pos, pos) <= 23000 {
 			return false
 		}
 	}
 	for _, hm := range hub.hiredMerchants {
-		if hm.mapID == mapID && distSq(hm.pos, pos) <= 23000 {
+		if hm.at == at && hm.mapID == mapID && distSq(hm.pos, pos) <= 23000 {
 			return false
 		}
 	}
@@ -303,12 +306,13 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 			return nil
 		}
 		hub.mu.Lock()
-		if hub.isBusyLocked(p.Char.ID) || !hub.checkShopProximityLocked(p.Map.ID(), p.Position) {
+		if hub.isBusyLocked(p.Char.ID) || !hub.checkShopProximityLocked(channelKey{p.world, p.channel}, p.Map.ID(), p.Position) {
 			hub.mu.Unlock()
 			s.send(miniRoomErrorPacket(13))
 			return nil
 		}
 		shop := &playerShop{
+			at:          channelKey{p.world, p.channel},
 			objID:       hub.nextObjID.Add(1),
 			mapID:       p.Map.ID(),
 			pos:         p.Position,
@@ -350,12 +354,13 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 			return nil
 		}
 		hub.mu.Lock()
-		if hub.isBusyLocked(p.Char.ID) || hub.merchantByOwner[p.Char.ID] != nil || !hub.checkShopProximityLocked(p.Map.ID(), p.Position) {
+		if hub.isBusyLocked(p.Char.ID) || hub.merchantByOwner[p.Char.ID] != nil || !hub.checkShopProximityLocked(channelKey{p.world, p.channel}, p.Map.ID(), p.Position) {
 			hub.mu.Unlock()
 			s.send(miniRoomErrorPacket(13))
 			return nil
 		}
 		hm := &hiredMerchant{
+			at:            channelKey{p.world, p.channel},
 			objID:         hub.nextObjID.Add(1),
 			mapID:         p.Map.ID(),
 			pos:           p.Position,
@@ -394,6 +399,7 @@ func (s *session) piHandleCreate(ctx context.Context, hub *economyHub, r *packet
 			return nil
 		}
 		g := &miniGame{
+			at:          channelKey{p.world, p.channel},
 			objID:       hub.nextObjID.Add(1),
 			mapID:       p.Map.ID(),
 			isOmok:      createType == 1,
@@ -473,7 +479,7 @@ func (s *session) piHandleInvite(hub *economyHub, r *packet.Reader) error {
 		return nil
 	}
 	tv := target.now.Load()
-	if tv == nil || tv.mapID != p.Map.ID() {
+	if tv == nil || tv.mapID != p.Map.ID() || target.channel != p.channel {
 		s.send(tradeResultPacket(0, 12))
 		return nil
 	}
@@ -557,7 +563,7 @@ func (s *session) piHandleVisit(hub *economyHub, r *packet.Reader) error {
 	}
 
 	// 2. PlayerShop
-	if shop, ok := hub.playerShops[objID]; ok && shop.mapID == p.Map.ID() {
+	if shop, ok := hub.playerShops[objID]; ok && shop.mapID == p.Map.ID() && shop.at == (channelKey{p.world, p.channel}) {
 		if !shop.open {
 			hub.mu.Unlock()
 			s.send(miniRoomErrorPacket(1))
@@ -597,7 +603,7 @@ func (s *session) piHandleVisit(hub *economyHub, r *packet.Reader) error {
 	}
 
 	// 3. HiredMerchant
-	if hm, ok := hub.hiredMerchants[objID]; ok && hm.mapID == p.Map.ID() {
+	if hm, ok := hub.hiredMerchants[objID]; ok && hm.mapID == p.Map.ID() && hm.at == (channelKey{p.world, p.channel}) {
 		if hm.ownerID == p.Char.ID {
 			// Owner re-entering maintenance mode
 			hm.inMaintenance = true
@@ -646,7 +652,7 @@ func (s *session) piHandleVisit(hub *economyHub, r *packet.Reader) error {
 	}
 
 	// 4. MiniGame
-	if g, ok := hub.miniGames[objID]; ok && g.mapID == p.Map.ID() {
+	if g, ok := hub.miniGames[objID]; ok && g.mapID == p.Map.ID() && g.at == (channelKey{p.world, p.channel}) {
 		if g.visitorMember != nil {
 			hub.mu.Unlock()
 			s.send(miniRoomErrorPacket(2))

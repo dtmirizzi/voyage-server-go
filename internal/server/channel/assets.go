@@ -16,6 +16,7 @@ import (
 // A file that can't be read is logged and counts as empty.
 type Assets struct {
 	log        *slog.Logger
+	dir        string            // ASSETS_PATH
 	equipPaths map[string]string // by file name
 	character  *data.Provider
 	quest      *data.Provider
@@ -36,7 +37,7 @@ type Assets struct {
 
 // OpenAssets indexes the files below dir, the server's ASSETS_PATH.
 func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
-	a := &Assets{log: log, equipPaths: make(map[string]string)}
+	a := &Assets{log: log, dir: dir, equipPaths: make(map[string]string)}
 	for name, p := range map[string]**data.Provider{"Character": &a.character, "Quest": &a.quest, "Skill": &a.skill, "Mob": &a.mob} {
 		provider, err := data.NewProvider(filepath.Join(dir, name))
 		if err != nil {

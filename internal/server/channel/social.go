@@ -80,6 +80,9 @@ type socialHub struct {
 	familyByChar  map[int32]*socialFamilyEntry
 	familyInvites map[int32]socialInvite
 	summonInvites map[int32]socialSummonInvite
+
+	load   sync.Mutex // held while the records are read
+	loaded bool
 }
 
 type socialInvite struct {

@@ -696,7 +696,7 @@ func (s *Server) handleGetLog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"lines": lines})
+	writeJSON(w, http.StatusOK, lines) // the page takes a bare list, as AdminServer.java sends
 }
 
 // ---- notice ----

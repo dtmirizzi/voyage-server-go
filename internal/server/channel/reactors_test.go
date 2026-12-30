@@ -125,12 +125,14 @@ func TestMapleIslandBox(t *testing.T) {
 
 	both := func(what string, want ...string) {
 		t.Helper()
-		for who, c := range map[string]*testClient{what: evan, what + ", for someone else": spouse} {
-			// real scripts compile slowly under -race
-			if got, _ := c.receiveAll(3 * time.Second); !slices.Equal(hexes(got), append([]string{}, want...)) {
-				t.Fatalf("%s\n got %v\nwant %v", who, hexes(got), want)
+		// Under -race the first run of a script outlasts quietPeriod, so wait for each packet.
+		for _, c := range []*testClient{evan, spouse} {
+			for _, w := range want {
+				c.expect(w)
 			}
 		}
+		expectHexes(t, what, evan)
+		expectHexes(t, what+", for someone else", spouse)
 	}
 	evan.send(touchRequest(oid, 1)) // its script does not care
 	both("a touch")

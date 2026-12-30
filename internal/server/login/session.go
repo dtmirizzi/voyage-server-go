@@ -122,6 +122,9 @@ func (s *session) run(ctx context.Context) {
 	defer stop()
 	// logging out must still reach the database when ctx is done
 	work := context.WithoutCancel(ctx)
+	if !s.srv.cfg.Coordinator.CanStartLogin(s.remoteIP) { // LoginServerInitializer.java
+		return
+	}
 
 	keyRequired := s.srv.cfg.AuthenticatedClient
 	if keyRequired {
@@ -366,6 +369,7 @@ func (s *session) endSession() {
 	only := s
 	if s.hwid != "" {
 		only = nil
+		s.srv.cfg.Coordinator.CloseGame(s.hwid)
 	}
 	s.hwid = ""
 	s.srv.online.remove(s.accountID, only)
@@ -411,6 +415,7 @@ func (s *session) forceDisconnect() {
 // connectionEnded logs the account out unless it is moving to a channel server.
 // Port of client/Client.java closeMapleSession and SessionCoordinator.java closeLoginSession.
 func (s *session) connectionEnded(ctx context.Context) {
+	s.srv.cfg.Coordinator.CloseLogin(s.remoteIP, s.hwid)
 	if s.hwid != "" {
 		s.srv.online.remove(s.accountID, s)
 	}

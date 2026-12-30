@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
+	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
 const (
@@ -412,6 +414,7 @@ func newQuester(t *testing.T, change func(*Player)) quester {
 	srv := New(DefaultConfig(), newFakeStore(), testMaps, questGame(t, t.TempDir()), &Handoff{}, discard)
 	srv.now = func() time.Time { return testNow }
 	s := &session{srv: srv, out: make(chan []byte, 100), log: discard, inbox: make(chan func(*Player), 10)}
+	s.ch = world.FromConfig(config.Default())[0].Channel(1)
 	c := character.New()
 	c.ID, c.Level, c.Job, c.HP, c.MaxHP, c.Meso = 5, 10, noblesse, 50, 50, 1000
 	p := NewPlayer(c)

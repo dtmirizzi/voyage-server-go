@@ -40,10 +40,10 @@ type MiscStore interface {
 	// NameChangeHistory returns whether a character has a pending or recent name change
 	// request (within the cooldown).  Port of the namechanges table query in
 	// TransferNameHandler.java.
-	NameChangeHistory(ctx context.Context, charID int32) (pending, recent bool, err error)
+	NameChangeHistory(ctx context.Context, charID int32, cooldown time.Duration) (pending, recent bool, err error)
 	// WorldTransferHistory returns whether a character has a pending or recent world
 	// transfer request.  Port of the worldtransfers table.
-	WorldTransferHistory(ctx context.Context, charID int32) (pending, recent bool, err error)
+	WorldTransferHistory(ctx context.Context, charID int32, cooldown time.Duration) (pending, recent bool, err error)
 	// CharNameExists returns true when a character with the given name already exists.
 	CharNameExists(ctx context.Context, name string) (bool, error)
 	// RecordNameChange inserts a pending name-change row.

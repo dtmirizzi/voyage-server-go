@@ -151,8 +151,13 @@ func (s *session) handleStorage(p *packet.Reader) {
 			me.unsaved = true
 			storage.SendStored(t.client, inv.Type())
 		}
-	case 6: // arrange; Storage has no arrangeItems, so nothing moves
-		s.storageError(storageRefused)
+	case 6: // arrange
+		if s.srv.cfg.game().UseStorageItemSort {
+			storage.Arrange(t.client, s.arrangeStored)
+			me.unsaved = true
+		} else {
+			s.storageError(storageRefused)
+		}
 		s.enableActions()
 	case 7: // mesos: more than 0 takes out
 		meso, have, held := int64(p.ReadInt()), int64(storage.Meso()), int64(c.Meso)

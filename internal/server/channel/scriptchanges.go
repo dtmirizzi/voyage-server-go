@@ -345,6 +345,8 @@ func (t *npcTalk) CreateAlliance(name string) *script.Alliance {
 		}
 	}
 
+	t.s.srv.saveRanks(guildIDs...)
+
 	// Broadcast alliance creation packets to all members.
 	hub.mu.Lock()
 	asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
@@ -380,6 +382,7 @@ func (t *npcTalk) DisbandAlliance(allianceID int32) {
 	delete(hub.alliances, allianceID)
 	hub.mu.Unlock()
 	t.s.srv.deleteAlliance(allianceID)
+	t.s.srv.saveRanks(guildIDs...)
 
 	// Broadcast disband packet to all members.
 	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, disbandAlliancePacket(allianceID))

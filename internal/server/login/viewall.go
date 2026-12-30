@@ -110,7 +110,7 @@ func (s *session) handleViewAllPICRegister(ctx context.Context, p *packet.Reader
 func (s *session) pickChannel(characterID int32) bool {
 	s.world = int(s.characterWorlds[characterID])
 	w := s.srv.cfg.world(s.world)
-	if w == nil || w.capacityStatus(s.srv.cfg.ChannelLoad) == 2 {
+	if w == nil || s.srv.cfg.worldStatus(s.world) == 2 {
 		s.send(afterLoginError(10))
 		return false
 	}

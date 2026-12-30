@@ -415,10 +415,10 @@ func TestChannelAddr(t *testing.T) {
 }
 
 func TestWorldCapacity(t *testing.T) {
-	if got := (&World{Channels: 3}).capacityStatus(100); got != 0 {
+	if got := (&World{Channels: 3}).capacityStatus(100, 0); got != 0 {
 		t.Errorf("empty world: %d", got)
 	}
-	if got := (&World{}).capacityStatus(100); got != 2 {
+	if got := (&World{}).capacityStatus(100, 0); got != 2 {
 		t.Errorf("world without channels: %d", got)
 	}
 }

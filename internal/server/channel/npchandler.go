@@ -420,8 +420,15 @@ func (srv *Server) leadsPartyByID(charID int32) bool {
 	return party != nil && party.leaderID == charID
 }
 
-// QuestExpRate is 1, as in config.yaml.
-func (t *npcTalk) QuestExpRate() int32 { return 1 }
+// QuestExpRate is what a quest's exp is multiplied by: the world's exp rate, and with
+// USE_QUEST_RATE its quest rate too. Port of server/quest/actions/ExpAction.java.
+func (t *npcTalk) QuestExpRate() int32 {
+	rates := t.s.ch.World().Rates()
+	if t.s.srv.cfg.game().UseQuestRate {
+		return int32(rates.Exp * rates.Quest)
+	}
+	return int32(rates.Exp)
+}
 
 // QuestMesoRate is 1, as in config.yaml.
 func (t *npcTalk) QuestMesoRate() int32 { return 1 }

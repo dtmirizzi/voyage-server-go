@@ -700,7 +700,8 @@ func (l *loot) drop(p *Player) {
 	fall := func(answers map[*member]answer) {
 		var rows, visible, hidden []MobDrop
 		for i, d := range table {
-			relevant := d.Quest <= 0
+			// USE_SPAWN_RELEVANT_LOOT off: every row falls, wanted or not
+			relevant := d.Quest <= 0 || !srv.cfg.game().UseSpawnRelevantLoot
 			mine := false
 			for o, a := range answers {
 				relevant = relevant || a.lacks[i]

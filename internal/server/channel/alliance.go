@@ -99,9 +99,11 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 	op := p.ReadUnsignedByte()
 	// Java saves the alliance after what was done to it.
 	changed := int32(0)
+	var ranked []int32
 	defer func() {
 		if changed != 0 {
 			s.srv.saveAlliance(changed)
+			s.srv.saveRanks(ranked...)
 		}
 	}()
 
@@ -144,7 +146,7 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 	}
 
 	if alliance != nil && op != 0x01 {
-		changed = alliance.id
+		changed, ranked = alliance.id, slices.Clone(alliance.guilds)
 	}
 
 	switch op {
@@ -247,7 +249,7 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 		}
 		a.guilds = append(a.guilds, gid)
 		g.allianceID = a.id
-		changed = a.id
+		changed, ranked = a.id, slices.Clone(a.guilds)
 		for _, m := range g.members {
 			if m.id == g.leaderID {
 				m.allianceRank = 2

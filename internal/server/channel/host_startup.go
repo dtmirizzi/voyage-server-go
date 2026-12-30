@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/dtmirizzi/voyage-go/internal/config"
 )
 
 // What the server does to the database before it is open. Port of the database part of
@@ -15,13 +17,22 @@ import (
 // load, as the database numbers pets and rings.
 
 // Maintain tidies the database. It is for when the server starts, before anyone can log in.
-func (d *DB) Maintain(ctx context.Context, now time.Time, log *slog.Logger) error {
+// game holds config.yaml's switches; without it they are the shipped file's.
+func (d *DB) Maintain(ctx context.Context, now time.Time, log *slog.Logger, game ...*config.ServerConfig) error {
+	switches := &shippedGame
+	if len(game) > 0 {
+		switches = game[0]
+	}
+	var coupons error
+	if switches.UseClearOutdatedCoupons {
+		coupons = cleanNxcodeCoupons(ctx, d.sql, now)
+	}
 	return errors.Join(
 		execute(ctx, d.sql, "log everyone out", "UPDATE accounts SET loggedin = 0"),
 		execute(ctx, d.sql, "close the merchants", "UPDATE characters SET HasMerchant = 0"),
-		cleanNxcodeCoupons(ctx, d.sql, now),
+		coupons,
 		applyNameChanges(ctx, d.sql, now, log),
-		applyWorldTransfers(ctx, d.sql, now, log),
+		applyWorldTransfers(ctx, d.sql, now, switches.AllowCashShopWorldTransfer, log),
 		resetFamilyUse(ctx, d.sql, now),
 	)
 }
@@ -36,7 +47,7 @@ func execute(ctx context.Context, db *sql.DB, what, query string, args ...any) e
 // nxcodeKept is how long after it expired a code is deleted, with what it gave.
 const nxcodeKept = 14 * day
 
-// Port of Server.java cleanNxcodeCoupons. USE_CLEAR_OUTDATED_COUPONS is on in config.yaml.
+// Port of Server.java cleanNxcodeCoupons, for USE_CLEAR_OUTDATED_COUPONS.
 func cleanNxcodeCoupons(ctx context.Context, db *sql.DB, now time.Time) error {
 	before := now.Add(-nxcodeKept).UnixMilli()
 	if err := execute(ctx, db, "delete the items of old codes",
@@ -105,7 +116,7 @@ type worldMove struct{ id, cid, from, to int32 }
 // applyWorldTransfers moves the characters that asked for it, and drops the requests of those
 // who may no longer move.
 // Port of Server.java applyAllWorldTransfers and client/Character.java doWorldTransfer.
-func applyWorldTransfers(ctx context.Context, db *sql.DB, now time.Time, log *slog.Logger) error {
+func applyWorldTransfers(ctx context.Context, db *sql.DB, now time.Time, allowed bool, log *slog.Logger) error {
 	rows, err := db.QueryContext(ctx, "SELECT id, characterid, `from`, `to` FROM worldtransfers WHERE completionTime IS NULL")
 	if err != nil {
 		return fmt.Errorf("channel: pending world transfers: %w", err)
@@ -123,7 +134,10 @@ func applyWorldTransfers(ctx context.Context, db *sql.DB, now time.Time, log *sl
 		return fmt.Errorf("channel: pending world transfers: %w", err)
 	}
 	for _, m := range pending {
-		why, err := transferRefusal(ctx, db, m)
+		why, err := "World transfers disabled.", error(nil) // ALLOW_CASHSHOP_WORLD_TRANSFER
+		if allowed {
+			why, err = transferRefusal(ctx, db, m)
+		}
 		switch {
 		case err != nil:
 			log.Error("could not check a world transfer", "character", m.cid, "err", err)
@@ -145,7 +159,6 @@ func applyWorldTransfers(ctx context.Context, db *sql.DB, now time.Time, log *sl
 
 // transferRefusal is why a character may not move, or "".
 // Port of client/Character.java checkWorldTransferEligibility with the connection.
-// ALLOW_CASHSHOP_WORLD_TRANSFER is on in config.yaml.
 func transferRefusal(ctx context.Context, db *sql.DB, m worldMove) (string, error) {
 	var account, level, guild, guildRank, partner, family int32
 	err := db.QueryRowContext(ctx, "SELECT accountid, level, guildid, guildrank, partnerId, familyId FROM characters WHERE id = ?", m.cid).

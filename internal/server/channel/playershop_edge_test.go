@@ -211,7 +211,7 @@ func TestShopProximityTooClose(t *testing.T) {
 
 	// No shops -> should return true (space available)
 	hub.mu.Lock()
-	available := hub.checkShopProximityLocked(910000001, packet.Point{X: 100, Y: 0})
+	available := hub.checkShopProximityLocked(channelKey{}, 910000001, packet.Point{X: 100, Y: 0})
 	hub.mu.Unlock()
 	if !available {
 		t.Fatal("expected space available with no shops")
@@ -223,17 +223,17 @@ func TestShopProximityTooClose(t *testing.T) {
 		objID: 1, mapID: 910000001, pos: packet.Point{X: 100, Y: 0},
 	}
 	// Same position -> too close
-	available = hub.checkShopProximityLocked(910000001, packet.Point{X: 100, Y: 0})
+	available = hub.checkShopProximityLocked(channelKey{}, 910000001, packet.Point{X: 100, Y: 0})
 	if available {
 		t.Fatal("expected no space at same position")
 	}
 	// Far away -> should be available
-	available = hub.checkShopProximityLocked(910000001, packet.Point{X: 400, Y: 0})
+	available = hub.checkShopProximityLocked(channelKey{}, 910000001, packet.Point{X: 400, Y: 0})
 	if !available {
 		t.Fatal("expected space available far away")
 	}
 	// Different map -> should be available
-	available = hub.checkShopProximityLocked(100000000, packet.Point{X: 100, Y: 0})
+	available = hub.checkShopProximityLocked(channelKey{}, 100000000, packet.Point{X: 100, Y: 0})
 	if !available {
 		t.Fatal("expected space available on different map")
 	}
