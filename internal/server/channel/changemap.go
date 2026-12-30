@@ -275,6 +275,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 		defer s.eventHook(func() { in.AfterChangedMap(c, to.ID()) })
 	}
 	s.leaveArena(false) // Port of client/Character.java leaveMap
+	s.cancelStat(buffPuppet)
 	// Port of client/Character.java closePlayerInteractions in changeMapInternal
 	if err := s.piHandleExit(context.Background(), economyOf(srv)); err != nil {
 		return err
@@ -292,9 +293,10 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	if isFreeMarketRoom(to.ID()) {
 		me.chat.chalkboard = "" // MapleMap.java:2439
 	}
-	now := srv.viewOf(me)
 	srv.loadField(me.field(), to)
 	srv.attachInstance(me.field())
+	s.moveSummons(at)
+	now := srv.viewOf(me)
 
 	defer s.exchangePartyHP()               // once srv.mu is free, and after the next
 	defer s.updatePartyMemberAndBroadcast() // once srv.mu is free
@@ -335,6 +337,12 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 // Port of net/server/channel/handlers/PlayerMapTransitionHandler.java.
 func (s *session) handleMapLoaded() {
 	s.player.mapLoaded = true
+	// a beacon's mark does not come along, see PlayerMapTransitionHandler.java
+	if b := s.player.best(buffHomingBeacon); b != nil {
+		id := b.source
+		s.cancelStat(buffHomingBeacon)
+		s.send(giveHomingBeacon(id, 0))
+	}
 	s.srv.mu.Lock()
 	s.srv.showMobsAgain(s.player)
 	s.srv.mu.Unlock()

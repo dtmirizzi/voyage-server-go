@@ -13,8 +13,7 @@ import (
 // Port of those parts of net/server/channel/handlers/AbstractDealDamageHandler.java
 // applyAttack and of server/StatEffect.java applyMonsterBuff.
 //
-// Not ported: what takes a buff that is not there yet (Hamstring, Blind, Evan's Slow and the
-// charges of knights and Arans).
+// What the player's buffs add to a hit is in buffstatus.go.
 
 // strike is what an attack may do to each monster. It is read before srv.mu is taken, as it
 // comes from the data files.
@@ -28,6 +27,9 @@ type strike struct {
 	flame        bool
 	weaken       byte // the element that the monster gets weak to
 	weakFor      time.Duration
+	extra        []hitStatus // of the player's buffs
+	charged      byte        // the element a knight's charge weakens the monster to
+	chargedFor   time.Duration
 }
 
 // monsterSkillStatus returns what a skill of the player does to monsters, at its level.
@@ -78,6 +80,7 @@ func (s *session) planStrike(a *attack) *strike {
 	case skillFlameThrower:
 		k.flame = k.status != nil
 	}
+	s.buffHits(k)
 	return k
 }
 
@@ -124,6 +127,7 @@ func (srv *Server) affect(f *field, m *mob, p *Player, k *strike, damage int32) 
 	if damage > 0 && k.status != nil && len(k.status.stati) > 0 && k.status.chance() {
 		srv.applyStatus(f, m, by, k.skill, k.level, *k.status, k.status.poison, false)
 	}
+	srv.buffAffect(f, m, by, k, damage)
 }
 
 // reflected is what a monster that reflects sends back to who hit it, after the hit.
