@@ -209,13 +209,29 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 			s.send(chat.ServerNotice(chat.NoticePinkText, "Your alliance cannot comport any more guilds at the moment."))
 			return nil
 		}
-		tgid := hub.guildByName[strings.ToLower(guildName)]
-		tg := hub.guilds[tgid]
-		if tg == nil || tg.allianceID != 0 {
+		refuse := func(why string) {
 			hub.mu.Unlock()
+			s.send(chat.ServerNotice(chat.NoticePinkText, why))
+		}
+		tg := hub.guilds[hub.guildByName[strings.ToLower(guildName)]]
+		if tg == nil { // Alliance.java sendInvitation
+			refuse("The entered guild does not exist.")
+			return nil
+		}
+		if tg.allianceID > 0 {
+			refuse("The entered guild is already registered on a guild alliance.")
 			return nil
 		}
 		targetLeaderID := tg.leaderID
+		leader, _ := s.srv.findOnlineByID(me.world, targetLeaderID)
+		if leader == nil {
+			refuse("The master of the guild that you offered an invitation is currently not online.")
+			return nil
+		}
+		if _, waiting := hub.allianceInvites[targetLeaderID]; waiting {
+			refuse("The master of the guild that you offered an invitation is currently managing another invite.")
+			return nil
+		}
 		aid := alliance.id
 		hub.allianceInvites[targetLeaderID] = socialInvite{
 			groupID:   aid,
@@ -225,9 +241,7 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 		}
 		hub.mu.Unlock()
 
-		if tm, _ := s.srv.findOnlineByID(me.world, targetLeaderID); tm != nil {
-			tm.send(allianceInvitePacket(aid, me.Char.Name))
-		}
+		leader.send(allianceInvitePacket(aid, me.Char.Name))
 
 	case 0x04: // accept invite
 		allianceID := p.ReadInt()
@@ -296,6 +310,7 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 		s.srv.broadcastToIDs(me.world, remIDs, 0, getGuildAlliancesPacket(gsnaps))
 		s.srv.broadcastToIDs(me.world, remIDs, 0, allianceNoticePacket(asnap.id, asnap.notice))
 		s.srv.broadcastToIDs(me.world, egIDs, 0, disbandAlliancePacket(allianceID))
+		s.srv.allianceSays(me.world, remIDs, "["+egSnap.name+"] guild has been expelled from the union.")
 		if db := s.srv.socialDB(); db != nil {
 			_, _ = db.sql.ExecContext(ctx, "UPDATE guilds SET allianceId = 0 WHERE guildid = ?", expelGID)
 		}
@@ -323,10 +338,12 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 			oldLeader.allianceRank = 2
 		}
 		newLeader.allianceRank = 1
+		appointed := newLeader.name
 		_, gsnaps, allIDs := hub.allianceSnapshotLocked(alliance)
 		hub.mu.Unlock()
 
 		s.srv.broadcastToIDs(me.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
+		s.srv.allianceSays(me.world, allIDs, "'"+appointed+"' has been appointed as the new head of this Alliance.")
 
 	case 0x08: // change rank titles
 		var titles [5]string
@@ -365,10 +382,12 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 			return nil
 		}
 		target.allianceRank = nextRank
+		reassigned := "'" + target.name + "' has been reassigned to '" + alliance.rankTitles[nextRank-1] + "' in this Alliance."
 		_, gsnaps, allIDs := hub.allianceSnapshotLocked(alliance)
 		hub.mu.Unlock()
 
 		s.srv.broadcastToIDs(me.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
+		s.srv.allianceSays(me.world, allIDs, reassigned)
 
 	case 0x0A: // change notice
 		notice := p.ReadLengthPrefixedString()
@@ -382,8 +401,14 @@ func (s *session) handleAllianceOperation(ctx context.Context, p *packet.Reader)
 
 	default:
 		hub.mu.Unlock()
+		s.send(chat.ServerNotice(chat.NoticeBlue, "Feature not available"))
 	}
 	return nil
+}
+
+// allianceSays is Alliance.java dropMessage, to the members of its guilds.
+func (srv *Server) allianceSays(world int, ids []int32, text string) {
+	srv.broadcastToIDs(world, ids, 0, chat.ServerNotice(chat.NoticePinkText, text))
 }
 
 // handleDenyAllianceRequest ports net/server/channel/handlers/DenyAllianceRequestHandler.java.
@@ -407,7 +432,7 @@ func (s *session) handleDenyAllianceRequest(p *packet.Reader) error {
 	hub.mu.Unlock()
 
 	if matched {
-		inviter.send(chat.ServerNotice(chat.NoticePinkText, "["+guildName+"] has declined the Alliance invitation."))
+		inviter.send(chat.ServerNotice(chat.NoticePinkText, "["+guildName+"] guild has denied your guild alliance invitation."))
 	}
 	return nil
 }

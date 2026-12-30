@@ -122,6 +122,10 @@ func TestAllianceRanksNoticeAndExpulsion(t *testing.T) {
 	if guilds, ranks, _ := allianceState(s); !slices.Equal(guilds, []int32{11, 12}) || ranks[2] != 5 {
 		t.Errorf("after expelling: %v %v", guilds, ranks)
 	}
+	// Alliance.java dropMessage, to who is left
+	if got := said(s.bob); !slices.Contains(got, pinkText("[Gamma] guild has been expelled from the union.")) {
+		t.Errorf("bob was not told of the expelling: %v", got)
+	}
 	if got := said(s.carol); !slices.Contains(got, wire(disbandAlliancePacket(5))) {
 		t.Errorf("carol still sees the alliance: %v", got)
 	}
@@ -131,6 +135,9 @@ func TestAllianceRanksNoticeAndExpulsion(t *testing.T) {
 	sends(s.alice, allianceOp(7, int32(bob)))
 	if _, ranks, _ := allianceState(s); ranks != [3]int8{2, 1, 5} {
 		t.Errorf("after passing the lead: %v", ranks)
+	}
+	if got := said(s.bob); !slices.Contains(got, pinkText("'Bob' has been appointed as the new head of this Alliance.")) {
+		t.Errorf("the new head: %v", got)
 	}
 }
 
@@ -156,7 +163,15 @@ func TestAllianceInviting(t *testing.T) {
 	t.Parallel()
 	s := threeGuilds(t, 1)
 	full := wire(chat.ServerNotice(chat.NoticePinkText, "Your alliance cannot comport any more guilds at the moment."))
-	sends(s.alice, allianceOp(3, "Nothing"))
+	// Alliance.java sendInvitation
+	want := []string{pinkText("The entered guild does not exist.")}
+	if got := sends(s.alice, allianceOp(3, "Nothing")); !slices.Equal(got, want) {
+		t.Errorf("a wrong name: %v", got)
+	}
+	want = []string{pinkText("The entered guild is already registered on a guild alliance.")}
+	if got := sends(s.alice, allianceOp(3, "Alpha")); !slices.Equal(got, want) {
+		t.Errorf("a guild that is in one: %v", got)
+	}
 	if got := said(s.bob); len(got) != 0 {
 		t.Error("invited by a wrong name", got)
 	}
@@ -164,10 +179,14 @@ func TestAllianceInviting(t *testing.T) {
 	if got := said(s.bob); !slices.Equal(got, []string{wire(allianceInvitePacket(5, "Alice"))}) {
 		t.Fatalf("invitation: %v", got)
 	}
+	want = []string{pinkText("The master of the guild that you offered an invitation is currently managing another invite.")}
+	if got := sends(s.alice, allianceOp(3, "Beta")); !slices.Equal(got, want) {
+		t.Errorf("invited twice: %v", got)
+	}
 	// refusing tells the inviter, once
 	deny := req(opcodes.Recv_DENY_ALLIANCE_REQUEST, int8(0), "Alice", "Beta")
 	sends(s.bob, deny)
-	declined := pinkText("[Beta] has declined the Alliance invitation.")
+	declined := pinkText("[Beta] guild has denied your guild alliance invitation.")
 	if got := said(s.alice); !slices.Equal(got, []string{declined}) {
 		t.Errorf("declined: %v", got)
 	}
