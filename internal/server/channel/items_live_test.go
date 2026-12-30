@@ -512,3 +512,79 @@ func TestPendantOfTheSpirit(t *testing.T) {
 		t.Errorf("taken off: %d", got)
 	}
 }
+
+// carnivalItems is a game with a carnival's skill and items of its own.
+type carnivalItems struct {
+	*NPCs
+	debuff carnivalSkill
+}
+
+func (d carnivalItems) carnivalSkill(int32) (carnivalSkill, bool) { return d.debuff, true }
+
+func TestCarnivalPickupItems(t *testing.T) {
+	game := miscGame(t, t.TempDir(), `{
+		"2022157": {"info": {"slotMax": 1}, "spec": {"consumeOnPickup": 1, "cp": 5}},
+		"2022158": {"info": {"slotMax": 1}, "spec": {"consumeOnPickup": 1, "nuffSkill": 1}}
+	}`)
+	const cpq = 980000101
+	store := storeOn(cpq, nil)
+	ts := startServer(t, store, mobMaps{cpq: newMobMap(cpq)}, game, nil)
+	p := &duo{store: store, testServer: ts}
+	p.evan, _ = p.enter(t, 20, 200)
+	p.spouse, _ = p.enter(t, 21, 210)
+	partyOf(&socialServer{testServer: ts}, 200)
+	match := &carnival{members: [2][]int32{{200}, {210}}}
+	p.change(t, 200, func(p *Player) {
+		p.misc.carnival = &carnivalPlayer{match: match, team: 0, cp: 1, total: 1}
+		p.session.consumeDrop(2022157)
+		if p.misc.carnival.cp != 6 {
+			t.Errorf("%d CP", p.misc.carnival.cp)
+		}
+	})
+	// Its nuff skill dispels the buffs of the other team.
+	p.change(t, 210, func(p *Player) {
+		p.session.addBuff(1001, time.Minute, []statup{{buffSpeed, 10}})
+	})
+	p.change(t, 200, func(p *Player) {
+		p.session.srv.data = carnivalItems{game, carnivalSkill{all: true}}
+		p.session.useNuffSkill(1)
+	})
+	waitFor(t, func() (gone bool) {
+		p.change(t, 210, func(p *Player) { gone = len(p.buffs) == 0 })
+		return gone
+	})
+}
+
+func TestElementalEquipLevels(t *testing.T) {
+	b := newBagger(t, nil)
+	withItems(t, b.s.srv.data.(*NPCs), `{"1302099": {"info": {"islot": "Wp", "tuc": 7, "level": {"info": {
+		"1": {"incSTRMin": 2, "incSTRMax": 3, "incDEXMin": 1, "incDEXMax": 1},
+		"2": {"incSTRMin": 1, "incSTRMax": 1, "incMHPMin": 5, "incMHPMax": 5}}}}}}`)
+	if elemental, most := b.s.srv.book().equipLevels(1302099); !elemental || most != 3 {
+		t.Fatalf("elemental %v up to %d", elemental, most)
+	}
+	setGame(b.s.srv, func(g *config.ServerConfig) { g.UseEquipmentLvlupSlot = true })
+	it := b.put(character.InventoryEquipped, -11, 1302099, 1)
+	it.Equip.ItemLevel, it.Equip.Vicious, it.Equip.UpgradeSlots = 1, 2, 7
+	it.Equip.ItemExp = float32(character.EquipExpNeededForLevel(1))
+	// No luck: each stat takes its least, and a slot and a use of the hammer come.
+	b.s.increaseEquipExp(1)
+	e := it.Equip
+	if e.ItemLevel != 2 || e.Str != 2 || e.Dex != 1 || e.UpgradeSlots != 8 || e.Vicious != 1 {
+		t.Errorf("level %d, %d STR, %d DEX, %d slots, vicious %d", e.ItemLevel, e.Str, e.Dex, e.UpgradeSlots, e.Vicious)
+	}
+}
+
+func TestRidingAsItWasKept(t *testing.T) {
+	b := newBagger(t, nil)
+	b.put(character.InventoryEquipped, mountSlot, 1902000, 1)
+	b.s.resumeMount()
+	// A Noblesse rides by the Noblesse's Monster Rider.
+	if b.p.gear.mountItem != 1902000 || b.p.gear.mountSkill != 10001004 {
+		t.Errorf("rides %d by %d", b.p.gear.mountItem, b.p.gear.mountSkill)
+	}
+	got := hexes([][]byte{giveRiding(itemBattleship, skillBattleship, nil, 0).Bytes()})[0]
+	if !strings.HasPrefix(got, le16(int(opcodes.Send_GIVE_BUFF))) || !strings.Contains(got, le32(itemBattleship)+le32(skillBattleship)) {
+		t.Errorf("got %s", got)
+	}
+}
