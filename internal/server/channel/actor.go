@@ -52,6 +52,8 @@ type member struct {
 
 	mobs int // how many monsters it controls; guarded by Server.mu
 
+	hp atomic.Uint64 // the HP and most HP its party sees, see hpBar; stored by the owner only
+
 	// The boss whose HP bar it was last sent, and when. Guarded by Server.mu.
 	boss   *mob
 	bossAt time.Time

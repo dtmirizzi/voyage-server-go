@@ -288,6 +288,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	srv.loadField(me.field(), to)
 	srv.attachInstance(me.field())
 
+	defer s.exchangePartyHP()               // once srv.mu is free, and after the next
 	defer s.updatePartyMemberAndBroadcast() // once srv.mu is free
 	srv.mu.Lock()
 	defer srv.mu.Unlock()

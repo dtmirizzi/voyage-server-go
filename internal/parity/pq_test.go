@@ -271,6 +271,21 @@ func formPartyInGame(ctx context.Context, sessions []*pqSession) (int32, error) 
 				return 0, fmt.Errorf("join broadcast name %q, want %q", name, member.name)
 			}
 		}
+
+		// Those on the joiner's map are shown each other's HP: the joiner is sent its own and
+		// that of everyone there, then everyone there is sent the joiner's.
+		// See client/Character.java receivePartyMemberHP and updatePartyMemberHP.
+		for _, s := range []*pqSession{leader, member} {
+			bars := 1
+			if s == member {
+				bars = i + 2
+			}
+			for range bars {
+				if _, _, err := s.client.Expect(ctx, opcodes.Send_UPDATE_PARTYMEMBER_HP); err != nil {
+					return 0, fmt.Errorf("wait HP bar for %q: %w", s.name, err)
+				}
+			}
+		}
 	}
 
 	return partyID, nil
