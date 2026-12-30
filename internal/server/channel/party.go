@@ -98,53 +98,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		s.partyCreate(hub)
 
 	case 2: // leave / disband
-		hub.mu.Lock()
-		pid := hub.partyByChar[me.Char.ID]
-		party := hub.parties[pid]
-		if party == nil {
-			hub.mu.Unlock()
-			return nil
-		}
-		target := party.memberByID(me.Char.ID)
-		if target == nil {
-			hub.mu.Unlock()
-			return nil
-		}
-		targetCopy := *target
-		if party.leaderID == me.Char.ID {
-			ids := party.memberIDs()
-			for _, id := range ids {
-				delete(hub.partyByChar, id)
-			}
-			delete(hub.parties, pid)
-			snap := party.clone()
-			hub.mu.Unlock()
-
-			s.eventPartyLeft(true)
-			me.Char.PartyID = -1
-			for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
-				if m.id != me.Char.ID {
-					m.session.post(func(pl *Player) { pl.Char.PartyID = -1 })
-				}
-				m.send(updatePartyPacket(m.channel, snap, partyOpDisband, targetCopy))
-			}
-			others := slices.DeleteFunc(ids, func(id int32) bool { return id == me.Char.ID })
-			s.srv.partyDoorsChanged(me.world, others, me.Char.ID, true)
-		} else {
-			party.members = slices.DeleteFunc(party.members, func(pm *partyMember) bool { return pm.id == me.Char.ID })
-			delete(hub.partyByChar, me.Char.ID)
-			remainingIDs := party.memberIDs()
-			snap := party.clone()
-			hub.mu.Unlock()
-
-			s.eventPartyLeft(false)
-			me.Char.PartyID = -1
-			s.send(updatePartyPacket(me.channel, snap, partyOpLeave, targetCopy))
-			for _, m := range s.srv.onlineMembersByIDs(me.world, remainingIDs) {
-				m.send(updatePartyPacket(m.channel, snap, partyOpLeave, targetCopy))
-			}
-			s.srv.partyDoorsChanged(me.world, remainingIDs, me.Char.ID, false)
-		}
+		s.partyLeave(hub)
 
 	case 3: // join
 		partyID := p.ReadInt()
@@ -273,31 +227,119 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		s.srv.partyDoorsChanged(me.world, remainingIDs, cid, false)
 
 	case 6: // change leader
-		newLeaderID := p.ReadInt()
-		hub.mu.Lock()
-		pid := hub.partyByChar[me.Char.ID]
-		party := hub.parties[pid]
-		if party == nil || party.leaderID != me.Char.ID {
-			hub.mu.Unlock()
-			return nil
-		}
-		nl := party.memberByID(newLeaderID)
-		if nl == nil {
-			hub.mu.Unlock()
-			return nil
-		}
-		party.leaderID = newLeaderID
-		nlCopy := *nl
+		s.partyPassLeader(hub, p.ReadInt())
+	}
+	return nil
+}
+
+// partyLeave has the player leave its party, or disband the one it leads.
+func (s *session) partyLeave(hub *socialHub) {
+	me := s.player
+	hub.mu.Lock()
+	pid := hub.partyByChar[me.Char.ID]
+	party := hub.parties[pid]
+	if party == nil {
+		hub.mu.Unlock()
+		return
+	}
+	target := party.memberByID(me.Char.ID)
+	if target == nil {
+		hub.mu.Unlock()
+		return
+	}
+	targetCopy := *target
+	if party.leaderID == me.Char.ID {
 		ids := party.memberIDs()
+		for _, id := range ids {
+			delete(hub.partyByChar, id)
+		}
+		delete(hub.parties, pid)
 		snap := party.clone()
 		hub.mu.Unlock()
 
+		s.eventPartyLeft(true)
+		me.Char.PartyID = -1
 		for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
-			m.send(updatePartyPacket(m.channel, snap, partyOpChangeLeader, nlCopy))
+			if m.id != me.Char.ID {
+				m.session.post(func(pl *Player) { pl.Char.PartyID = -1 })
+			}
+			m.send(updatePartyPacket(m.channel, snap, partyOpDisband, targetCopy))
 		}
-		s.leaderPassedOn(nlCopy)
+		others := slices.DeleteFunc(ids, func(id int32) bool { return id == me.Char.ID })
+		s.srv.partyDoorsChanged(me.world, others, me.Char.ID, true)
+	} else {
+		party.members = slices.DeleteFunc(party.members, func(pm *partyMember) bool { return pm.id == me.Char.ID })
+		delete(hub.partyByChar, me.Char.ID)
+		remainingIDs := party.memberIDs()
+		snap := party.clone()
+		hub.mu.Unlock()
+
+		s.eventPartyLeft(false)
+		me.Char.PartyID = -1
+		s.send(updatePartyPacket(me.channel, snap, partyOpLeave, targetCopy))
+		for _, m := range s.srv.onlineMembersByIDs(me.world, remainingIDs) {
+			m.send(updatePartyPacket(m.channel, snap, partyOpLeave, targetCopy))
+		}
+		s.srv.partyDoorsChanged(me.world, remainingIDs, me.Char.ID, false)
 	}
-	return nil
+}
+
+// partyPassLeader makes another member the leader of the player's party.
+func (s *session) partyPassLeader(hub *socialHub, newLeaderID int32) {
+	me := s.player
+	hub.mu.Lock()
+	pid := hub.partyByChar[me.Char.ID]
+	party := hub.parties[pid]
+	if party == nil || party.leaderID != me.Char.ID {
+		hub.mu.Unlock()
+		return
+	}
+	nl := party.memberByID(newLeaderID)
+	if nl == nil {
+		hub.mu.Unlock()
+		return
+	}
+	party.leaderID = newLeaderID
+	nlCopy := *nl
+	ids := party.memberIDs()
+	snap := party.clone()
+	hub.mu.Unlock()
+
+	for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
+		m.send(updatePartyPacket(m.channel, snap, partyOpChangeLeader, nlCopy))
+	}
+	s.leaderPassedOn(nlCopy)
+}
+
+// leaveOwnParty leaves the player's party, and hands it on first if it leads it, so that it
+// stays. It reports whether the player was in one.
+// Port of client/Character.java leaveParty and Party.java assignNewLeader.
+func (s *session) leaveOwnParty() bool {
+	me, hub := s.player, s.srv.social()
+	hub.mu.Lock()
+	party := hub.parties[hub.partyByChar[me.Char.ID]]
+	if party == nil {
+		hub.mu.Unlock()
+		return false
+	}
+	var next *partyMember
+	if party.leaderID == me.Char.ID {
+		for _, m := range party.members {
+			if m.id != me.Char.ID && (next == nil || next.level < m.level) {
+				next = m
+			}
+		}
+	}
+	nextID := int32(0)
+	if next != nil {
+		nextID = next.id
+	}
+	hub.mu.Unlock()
+	if nextID != 0 {
+		s.partyPassLeader(hub, nextID)
+	}
+	s.partyLeave(hub)
+	return true
 }
 
 func (s *session) partyCreate(hub *socialHub) {

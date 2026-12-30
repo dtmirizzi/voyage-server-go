@@ -325,7 +325,7 @@ func (l *liveMap) SpawnItemDrop(from script.Point, owner *script.Client, item sc
 			d.kind = dropGone
 			f.lastID++
 			d.oid = f.lastID
-			srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o.id, dropVanishes, start, 0, srv.now())) })
+			srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o, dropVanishes, start, 0, srv.now())) })
 			return
 		}
 		if freeForAll {

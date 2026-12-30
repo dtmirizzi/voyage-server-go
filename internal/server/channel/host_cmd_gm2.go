@@ -777,6 +777,7 @@ func (c *cmdCall) lookUpID() {
 // party's, however far it lies.
 func (c *cmdCall) loot() {
 	key, me := c.p.field(), c.p.Char
+	members := c.srv.party(me.ID)
 	var mine []*drop
 	func() {
 		c.srv.mu.Lock()
@@ -789,7 +790,7 @@ func (c *cmdCall) loot() {
 			if d.owner != me.ID && (me.PartyID <= 0 || d.owner != me.PartyID) {
 				continue
 			}
-			if now := c.srv.now(); !d.taken && now.Sub(d.since) >= pickupAfter && (d.owner == me.ID || d.free(now)) {
+			if now := c.srv.now(); !d.taken && now.Sub(d.since) >= pickupAfter && d.claim(me.ID, me.PartyID, members, d.free(now)) {
 				d.taken = true
 				mine = append(mine, d)
 			}

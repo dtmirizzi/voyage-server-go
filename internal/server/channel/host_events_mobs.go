@@ -149,6 +149,8 @@ func (srv *Server) dropForFriends(f *field, m *mob) {
 		}
 		srv.mu.Lock()
 		l := srv.lootOf(f, m, p, 0)
+		// MapleMap.java dropFromFriendlyMonster: for the first on the map, at no rate.
+		l.owner, l.looter, l.baseRate = p.Char.ID, p.member, true
 		srv.mu.Unlock()
 		l.drop(p)
 	})

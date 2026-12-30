@@ -80,6 +80,8 @@ type attack struct {
 	charge                   int32
 	targets                  []attackTarget
 	bomb                     *packet.Point // where a Poison Bomb fell
+	exploded                 []int32       // the mesos that a Meso Explosion blew up
+	delay                    int16         // until it hits, of a Meso Explosion
 	strike                   *strike       // what it does to monsters besides damage
 }
 
@@ -193,7 +195,18 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 		at := p.ReadPos()
 		a.bomb = &at
 	}
-	return a, nil // of Meso Explosion the mesos follow, but there are no drops yet
+	if exploding {
+		p.Skip(4)
+		for range max(p.ReadSignedByte(), 0) {
+			a.exploded = append(a.exploded, p.ReadInt())
+			p.Skip(1)
+		}
+		a.delay = p.ReadShort()
+		for i := range a.targets {
+			a.targets[i].delay = a.delay
+		}
+	}
+	return a, nil
 }
 
 // criticalOver returns the damage above which a blow must be a critical one, which only some
@@ -582,6 +595,7 @@ func (s *session) applyAttack(a *attack) {
 	if !alive {
 		return
 	}
+	s.beforeHits(a)
 	healed := int32(0)
 	maxHP, _ := me.maxPools()
 	a.strike = s.planStrike(a)
