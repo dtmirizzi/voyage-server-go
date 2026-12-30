@@ -67,7 +67,8 @@ func (s *session) handleChangeMap(p *packet.Reader) error {
 		s.close()
 		return nil
 	}
-	p.Skip(1) // 1 after dying
+	from := me.field() // of the portal
+	p.Skip(1)          // 1 after dying
 	target := p.ReadInt()
 	portal := mapData(me.Map).PortalByName(p.ReadLengthPrefixedString())
 	p.Skip(2) // the second one: use a Wheel of Fortune
@@ -84,11 +85,14 @@ func (s *session) handleChangeMap(p *packet.Reader) error {
 		}
 	}
 	// Java goes on after that, with the portal of the map the player was on.
+	if portal != nil && !s.srv.portalOpen(from, portal) {
+		s.send(blockedMap(1))
+		s.send(chat.EnableActions())
+		return nil
+	}
+	s.finishEventRun()
 	switch {
 	case portal == nil:
-		s.send(chat.EnableActions())
-	case !portal.Status:
-		s.send(blockedMap(1))
 		s.send(chat.EnableActions())
 	case distanceSq(portal, me.Position) > portalReach:
 		s.send(chat.EnableActions())

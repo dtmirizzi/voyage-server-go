@@ -99,8 +99,7 @@ func (a *chatPlayerAdapter) joinEvent() {
 	}
 }
 
-// Port of client/command/commands/gm0/LeaveEventCommand.java. The ola ola and fitness
-// events, whose times it also resets, are not ported.
+// Port of client/command/commands/gm0/LeaveEventCommand.java.
 func (a *chatPlayerAdapter) leaveEvent() {
 	s, p := a.s, a.p
 	back := p.takeLocation("EVENT")
@@ -108,6 +107,9 @@ func (a *chatPlayerAdapter) leaveEvent() {
 		s.tell(chat.NoticePinkText, "You are not currently in an event.")
 		return
 	}
+	p.ola.reset()
+	p.fitness.reset()
+	p.ola, p.fitness = nil, nil
 	p.rememberOnWarp()
 	if err := s.changeMap(back, randomSpawnPoint); err != nil {
 		s.log.Warn("cannot leave an event", "map", back, "err", err)

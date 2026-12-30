@@ -30,6 +30,7 @@ type Assets struct {
 	reactorFiles func() (*data.Provider, error)
 
 	quests func() (check, info *data.Node)
+	oxQuiz func() *data.Node // Etc/OXQuiz.img, nil if it can't be read
 	book   func() *questBook // of the items, nil if it can't be opened
 }
 
@@ -61,6 +62,14 @@ func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
 			return n.ChildByPath("MobGage/Mob")
 		}
 		return nil
+	})
+	a.oxQuiz = sync.OnceValue(func() *data.Node {
+		etc, err := data.NewProvider(filepath.Join(dir, "Etc"))
+		if err != nil {
+			log.Error("there is no Ox quiz", "err", err)
+			return nil
+		}
+		return a.read(etc, "OXQuiz.img")
 	})
 	a.reactorFiles = sync.OnceValues(func() (*data.Provider, error) {
 		p, err := data.NewProvider(filepath.Join(dir, "Reactor"))
