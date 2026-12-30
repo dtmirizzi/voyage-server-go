@@ -27,10 +27,8 @@ import (
 // scripts of items that run when they are picked up.
 
 const (
-	ownedFor     = 15 * time.Second       // by whoever killed the monster
-	dropLifetime = 180 * time.Second      // ITEM_EXPIRE_TIME in config.yaml
-	dropsPerMap  = 200                    // ITEM_LIMIT_ON_MAP
-	pickupAfter  = 400 * time.Millisecond // so that one can't take what is still falling
+	ownedFor    = 15 * time.Second       // by whoever killed the monster
+	pickupAfter = 400 * time.Millisecond // so that one can't take what is still falling
 
 	// How far one can be from what one picks up.
 	pickupReachX = 800
@@ -110,7 +108,7 @@ func (f *field) drop(oid int32) *drop {
 // falls from. If there are too many the oldest goes. srv.mu must be held.
 // Port of server/maps/MapleMap.java spawnDrop, spawnMesoDrop and instantiateItemDrop.
 func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
-	for len(f.drops) >= dropsPerMap {
+	for len(f.drops) >= srv.cfg.game().ItemLimitOnMap {
 		i := slices.IndexFunc(f.drops, func(o *drop) bool { return !o.taken })
 		if i < 0 {
 			break
@@ -170,9 +168,9 @@ func (srv *Server) expireDrops(f *field) {
 	if f.land != nil && f.land.Everlast {
 		return
 	}
-	now := srv.now()
+	now, life := srv.now(), time.Duration(srv.cfg.game().ItemExpireTime)*time.Millisecond
 	for _, d := range slices.Clone(f.drops) {
-		if !d.taken && now.Sub(d.since) > dropLifetime {
+		if !d.taken && now.Sub(d.since) > life {
 			srv.removeDrop(f, d, dropRemoved(d.oid, 0, 0))
 		}
 	}
@@ -228,7 +226,7 @@ func dropRemoved(oid int32, how int, characterID int32) *packet.Writer {
 // mayDrop reports whether the player's rank allows it to drop things, and tells it if not.
 func (s *session) mayDrop(what string) bool {
 	c := s.player.Char
-	if c.IsGM() && c.GMLevel < gmLevelToDrop {
+	if c.IsGM() && c.GMLevel < s.srv.cfg.game().MinGMLevelToDrop {
 		s.tell(chat.NoticePinkText, "You cannot drop "+what+" at your GM level.")
 		return false
 	}

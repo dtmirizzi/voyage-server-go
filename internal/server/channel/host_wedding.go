@@ -19,11 +19,10 @@ import (
 // net/server/channel/Channel.java and net/server/world/World.java, and of
 // net/server/task/WeddingReservationTask.java.
 
-const (
-	weddingInterval = 60 * time.Minute // WEDDING_RESERVATION_INTERVAL
-	weddingDelay    = 3                // WEDDING_RESERVATION_DELAY
-	weddingTimeout  = 10 * time.Minute // WEDDING_RESERVATION_TIMEOUT
-)
+// weddingInterval is WEDDING_RESERVATION_INTERVAL.
+func (srv *Server) weddingInterval() time.Duration {
+	return time.Duration(srv.cfg.game().WeddingReservationInterval) * time.Minute
+}
 
 // The two places to marry, as indexes.
 const (
@@ -101,7 +100,7 @@ func (srv *Server) openHall(ch *world.Channel) (stop func()) {
 	defer hub.mu.Unlock()
 	hub.channelHall(srv, key)
 	if w := hub.hallOf(key.world); w.task == nil {
-		w.task = srv.after(weddingInterval, func() { srv.weddingTick(key.world) })
+		w.task = srv.after(srv.weddingInterval(), func() { srv.weddingTick(key.world) })
 	}
 	return func() {
 		hub.mu.Lock()
@@ -133,7 +132,7 @@ func (srv *Server) weddingTick(worldID int) {
 		return
 	}
 	w.task.Stop() // when it is not what brought us here
-	w.task = srv.after(weddingInterval, func() { srv.weddingTick(worldID) })
+	w.task = srv.after(srv.weddingInterval(), func() { srv.weddingTick(worldID) })
 	ids := slices.Sorted(maps.Keys(w.channels))
 	hub.mu.Unlock()
 	for _, channel := range ids {
@@ -165,7 +164,7 @@ func (srv *Server) startNextWedding(key channelKey, venue int) {
 	c.start = srv.now()
 	if next.id != 0 {
 		var mine *time.Timer
-		mine = srv.after(weddingTimeout, func() {
+		mine = srv.after(time.Duration(srv.cfg.game().WeddingReservationTimeout)*time.Minute, func() {
 			hub.mu.Lock()
 			defer hub.mu.Unlock()
 			// not if the couple came, or another wedding has the place
@@ -422,7 +421,7 @@ func (t *npcTalk) WeddingReservationTimeLeft(weddingID int32) (left *string) {
 		}
 		text := venueNames[venue] + " - RIGHT NOW"
 		if status > 0 {
-			at := c.start.Add(time.Duration(status) * weddingInterval)
+			at := c.start.Add(time.Duration(status) * t.s.srv.weddingInterval())
 			text = venueNames[venue] + " - " + weddingTimeLeft(at.Sub(t.s.srv.now())) + " from now"
 		}
 		left = &text
@@ -476,7 +475,7 @@ func (t *npcTalk) PushWeddingReservation(weddingID int32, isCathedral, premium b
 		}
 		w.queued[weddingID] = &queuedMarriage{cathedral: isCathedral, premium: premium, groom: groom, bride: bride, guests: map[int32]bool{}}
 		venue := venueOf(isCathedral)
-		for range weddingDelay - 1 - len(c.queue[venue]) {
+		for range t.s.srv.cfg.game().WeddingReservationDelay - 1 - len(c.queue[venue]) {
 			c.queue[venue] = append(c.queue[venue], 0) // empty slots to fill the waiting time
 		}
 		c.queue[venue] = append(c.queue[venue], weddingID)

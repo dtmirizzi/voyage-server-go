@@ -53,8 +53,6 @@ const (
 	storageNoSpace   = 0x0A
 	storageHasUnique = 0x0C
 	storageRefused   = 0x12
-
-	minStorageGM = 4 // MINIMUM_GM_LEVEL_TO_USE_STORAGE
 )
 
 func (s *session) storageError(code int) {
@@ -82,7 +80,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 		s.enableActions()
 		return
 	}
-	blocked := c.IsGM() && c.GMLevel < minStorageGM
+	blocked := c.IsGM() && c.GMLevel < s.srv.cfg.game().MinGMLevelToUseStorage
 	if blocked && (mode == 4 || mode == 5 || mode == 7) {
 		s.popup("You cannot use the storage as a GM of this level.")
 		s.storageError(storageRefused)

@@ -56,7 +56,7 @@ func TestFamilyUseAndJoinRefusals(t *testing.T) {
 	said(s.bob)
 	hub.mu.Lock()
 	for _, f := range hub.families {
-		f.generations = familyMaxGen
+		f.generations = shippedGame.FamilyMaxGenerations
 	}
 	hub.mu.Unlock()
 	got := sends(s.bob, req(opcodes.Recv_ACCEPT_FAMILY, int32(alice), "x", int8(1)))

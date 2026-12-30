@@ -86,6 +86,8 @@ func (w *WorldConfig) UnmarshalYAML(value *yaml.Node) error {
 // Java config.yaml are ignored by yaml.v3.
 // Ported from config/ServerConfig.java.
 type ServerConfig struct {
+	Gameplay `yaml:",inline"`
+
 	// Ports
 	LoginPort int `yaml:"LOGIN_PORT"`
 
@@ -197,6 +199,7 @@ func Default() *Config {
 			},
 		},
 		Server: ServerConfig{
+			Gameplay:                   defaultGameplay(),
 			LoginPort:                  DefaultLoginPort,
 			DBURLFormat:                fmt.Sprintf("jdbc:mysql://%%s:%d/%s", DefaultDBPort, DefaultDBName),
 			DBHost:                     DefaultDBHost,

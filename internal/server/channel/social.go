@@ -31,11 +31,8 @@ import (
 const (
 	partyMaxMembers     = 6
 	guildDefaultCap     = 10
-	guildCreateCost     = 1500000 // config.yaml CREATE_GUILD_COST
-	guildEmblemCost     = 5000000 // config.yaml CHANGE_EMBLEM_COST
 	messengerMaxMembers = 3
 	familyMaxJuniors    = 2
-	familyMaxGen        = 1000 // config.yaml FAMILY_MAX_GENERATIONS
 )
 
 var (
@@ -68,6 +65,7 @@ type socialHub struct {
 	guildByChar  map[int32]int32
 	guildByName  map[string]int32 // lowercase guild name -> guildID
 	guildInvites map[int32]socialInvite
+	guildMatches map[int32]*guildMatch // foundings, by everyone asked
 
 	alliances       map[int32]*socialAlliance
 	allianceInvites map[int32]socialInvite // target guild leader charID -> invite

@@ -62,7 +62,7 @@ func (s *session) invite(ctx context.Context, marriageID, guest int32, name, bri
 		return
 	}
 	// Channel.java getWeddingTicketExpireTime of the slot after the wedding's
-	expires := start.Add(time.Duration(status+1) * weddingInterval).UnixMilli()
+	expires := start.Add(time.Duration(status+1) * srv.weddingInterval()).UnixMilli()
 	welcome := "You've been invited to " + me.Char.Name + " and " + bride + "'s Wedding!"
 	online, _ := srv.findOnlineByID(me.world, guest)
 	if online != nil && s.handOver(ctx, online, invitation, expires, "[Wedding] "+welcome) {

@@ -126,6 +126,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
+	cfg.applyScriptSettings(data)
 	srv.registerCommands()
 	if book := srv.book(); book != nil {
 		book.canName = srv.scriptCanName

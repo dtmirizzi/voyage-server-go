@@ -35,7 +35,6 @@ const (
 	dueyRemoved = 0x17
 
 	itemQuickTicket = 5330000
-	minDueyGM       = 4 // MINIMUM_GM_LEVEL_TO_USE_DUEY
 )
 
 type parcel struct {
@@ -259,7 +258,7 @@ func (s *session) sendParcel(ctx context.Context, hub *misc2Hub, p *packet.Reade
 		s.send(dueyMsg(code))
 		return nil
 	}
-	if c.IsGM() && c.GMLevel < minDueyGM {
+	if c.IsGM() && c.GMLevel < s.srv.cfg.game().MinGMLevelToUseDuey {
 		s.tell(chat.NoticePinkText, "You cannot use Duey to send items at your GM level.")
 		return answer(dueyBad)
 	}

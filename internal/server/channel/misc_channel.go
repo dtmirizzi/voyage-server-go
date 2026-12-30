@@ -46,17 +46,23 @@ func (s *session) handleChangeChannel(ctx context.Context, p *packet.Reader) {
 		s.hangUp("the channel it is on already", "channel", to)
 		return
 	}
+	// not from the cash shop, a minigame or a player's shop
+	hub := economyOf(s.srv)
+	hub.mu.Lock()
+	id := s.player.Char.ID
+	busy := hub.miniGameByChar[id] != nil || hub.playerShopByChar[id] != nil
+	hub.mu.Unlock()
+	if busy {
+		s.blockedServer(1)
+		return
+	}
 	s.changeChannel(ctx, to)
 }
 
 // changeChannel is client/Client.java changeChannel.
 func (s *session) changeChannel(ctx context.Context, to int) {
 	me := s.player
-	refuse := func() {
-		w := packet.NewOpcodeWriter(opcodes.Send_BLOCKED_SERVER)
-		w.WriteByteInt(1)
-		s.send(w)
-	}
+	refuse := func() { s.blockedServer(1) }
 	m := mapData(me.Map)
 	if me.chat.inCashShop || me.Char.HP <= 0 || m != nil && m.HasFieldLimit(gamemap.FieldLimitCannotMigrate) {
 		refuse()
@@ -84,5 +90,13 @@ func (s *session) changeChannel(ctx context.Context, to int) {
 	s.leaveAs(ctx, database.ServerTransition)
 	s.srv.handoff.Put(s.remoteIP, s.hwid)
 	s.srv.cfg.Coordinator.SetTransition(s.remoteIP, me.Char.ID)
+	s.send(w)
+}
+
+// blockedServer tells the client why it does not move, which frees its transfer lock.
+// Port of tools/PacketCreator.java blockedMessage2.
+func (s *session) blockedServer(reason int) {
+	w := packet.NewOpcodeWriter(opcodes.Send_BLOCKED_SERVER)
+	w.WriteByteInt(reason)
 	s.send(w)
 }

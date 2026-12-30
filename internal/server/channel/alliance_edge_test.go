@@ -32,10 +32,7 @@ func TestSocialAllianceChangeRankTitles(t *testing.T) {
 	bob := h.join(312, 912)
 	h.drain(alice, bob)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	alice.client.send(w)
+	foundAlone(t, h.srv, alice.charID, "Voyagers")
 	r := waitPacketMatch(t, alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -45,10 +42,7 @@ func TestSocialAllianceChangeRankTitles(t *testing.T) {
 	h.drain(alice)
 	h.drain(bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Beta")
-	bob.client.send(w)
+	foundAlone(t, h.srv, bob.charID, "Beta")
 	_ = waitPacketMatch(t, bob, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -58,7 +52,7 @@ func TestSocialAllianceChangeRankTitles(t *testing.T) {
 	alliance := h.srv.createAlliance("Union", g1)
 	roomFor(h.srv, alliance.id, 5) // as after upgrades
 
-	w = request(opcodes.Recv_ALLIANCE_OPERATION)
+	w := request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x03)
 	w.WriteMapleString("Beta")
 	alice.client.send(w)
@@ -109,16 +103,13 @@ func TestSocialAllianceNotInGuild(t *testing.T) {
 func TestSocialAllianceNotInAlliance(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	ss.drain(ss.alice)
 
-	w = request(opcodes.Recv_ALLIANCE_OPERATION)
+	w := request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x01)
 	ss.alice.send(w)
 
@@ -130,20 +121,14 @@ func TestSocialAllianceNotInAlliance(t *testing.T) {
 func TestSocialAllianceAlreadyInAlliance(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
 	g1 := r.ReadInt()
 	ss.drain(ss.alice)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Beta")
-	ss.bob.send(w)
+	foundAlone(t, ss.Server, 602, "Beta")
 	ss.recvOpMatch(t, ss.bob, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -151,7 +136,7 @@ func TestSocialAllianceAlreadyInAlliance(t *testing.T) {
 
 	ss.createAlliance("Union", g1)
 
-	w = request(opcodes.Recv_ALLIANCE_OPERATION)
+	w := request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x04)
 	w.WriteInt(999)
 	ss.alice.send(w)
@@ -166,10 +151,7 @@ func TestSocialAllianceAlreadyInAlliance(t *testing.T) {
 func TestSocialAllianceChangeMemberRank(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -177,10 +159,7 @@ func TestSocialAllianceChangeMemberRank(t *testing.T) {
 	ss.drain(ss.alice)
 	ss.drain(ss.bob)
 
-	w = request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Beta")
-	ss.bob.send(w)
+	foundAlone(t, ss.Server, 602, "Beta")
 	ss.recvOpMatch(t, ss.bob, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -190,7 +169,7 @@ func TestSocialAllianceChangeMemberRank(t *testing.T) {
 	alliance := ss.createAlliance("Union", g1)
 	roomFor(ss.Server, alliance.id, 5) // as after upgrades
 
-	w = request(opcodes.Recv_ALLIANCE_OPERATION)
+	w := request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x03)
 	w.WriteMapleString("Beta")
 	ss.alice.send(w)
@@ -225,10 +204,7 @@ func TestSocialAllianceChangeMemberRank(t *testing.T) {
 func TestSocialAllianceChangeNotice(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -237,7 +213,7 @@ func TestSocialAllianceChangeNotice(t *testing.T) {
 
 	ss.createAlliance("Union", g1)
 
-	w = request(opcodes.Recv_ALLIANCE_OPERATION)
+	w := request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x0A)
 	w.WriteMapleString("Raid tonight!")
 	ss.alice.send(w)
@@ -254,10 +230,7 @@ func TestSocialAllianceChangeNotice(t *testing.T) {
 func TestSocialAllianceGuildLeave(t *testing.T) {
 	ss := newSocialServer(t)
 
-	w := request(opcodes.Recv_GUILD_OPERATION)
-	w.WriteByteInt(0x02)
-	w.WriteMapleString("Voyagers")
-	ss.alice.send(w)
+	foundAlone(t, ss.Server, 601, "Voyagers")
 	r := ss.recvOpMatch(t, ss.alice, opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 		return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 	})
@@ -266,7 +239,7 @@ func TestSocialAllianceGuildLeave(t *testing.T) {
 
 	ss.createAlliance("Union", g1)
 
-	w = request(opcodes.Recv_ALLIANCE_OPERATION)
+	w := request(opcodes.Recv_ALLIANCE_OPERATION)
 	w.WriteByteInt(0x02)
 	ss.alice.send(w)
 

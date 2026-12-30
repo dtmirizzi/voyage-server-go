@@ -619,6 +619,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	if err := s.piHandleExit(ctx, economyOf(s.srv)); err != nil {
 		s.log.Warn("closing the player's rooms", "err", err)
 	}
+	s.leaveMessenger()
 	s.eventLeft(state != database.NotLoggedIn)
 	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
 	s.endNPCTalk()

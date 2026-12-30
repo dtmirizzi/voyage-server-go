@@ -3,7 +3,6 @@ package channel
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
@@ -30,8 +29,7 @@ func TestPartySearchStartStop(t *testing.T) {
 // 1. PARTY — remaining uncovered branches
 // =============================================================================
 
-// TestSocialPartyCreateAlreadyInParty: partyCreate when already in a party
-// returns silently (line 473-476 uncovered).
+// TestSocialPartyCreateAlreadyInParty: creating a party when already in one.
 func TestSocialPartyCreateAlreadyInParty(t *testing.T) {
 	h := newChatHarness(t)
 	h.store.players[701] = charN(701, 111, "Alice", 30, 10_000_000, 20, 130020000)
@@ -47,20 +45,13 @@ func TestSocialPartyCreateAlreadyInParty(t *testing.T) {
 	})
 	h.drain(alice)
 
-	// Alice creates party again → silent (already in party).
+	// Alice creates party again: status 16, as createParty of Party.java answers.
 	w = request(opcodes.Recv_PARTY_OPERATION)
 	w.WriteByteInt(1)
 	alice.client.send(w)
-	packets, closed := alice.client.receiveAll(50 * time.Millisecond)
-	if closed {
-		t.Fatal("alice closed unexpectedly")
-	}
-	for _, pkt := range packets {
-		r := packet.NewReader(pkt)
-		if r.Available() >= 2 && opcodes.SendOpcode(r.ReadShort()) == opcodes.Send_PARTY_OPERATION {
-			t.Fatal("received party operation after creating party when already in one")
-		}
-	}
+	waitPacketMatch(t, alice, opcodes.Send_PARTY_OPERATION, func(p *packet.Reader) bool {
+		return p.Available() >= 1 && p.ReadUnsignedByte() == 16
+	})
 }
 
 // TestSocialPartyJoinPartyNil: Bob has an invite but the party was disbanded

@@ -28,9 +28,6 @@ const (
 	itemMoveCooldown = 300 * time.Millisecond
 	petFoodCooldown  = 500 * time.Millisecond
 
-	// gmLevelToDrop is MINIMUM_GM_LEVEL_TO_DROP in config.yaml. Players may drop, too.
-	gmLevelToDrop = 4
-
 	// Port of constants/id/ItemId.java.
 	itemSpikesScroll    = 2040727
 	itemColdScroll      = 2041058

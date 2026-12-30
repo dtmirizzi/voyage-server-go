@@ -165,7 +165,7 @@ func TestWeddingFromReservationToRings(t *testing.T) {
 	expect("priest", talk(200, groom, 9201002), "ready to get married")
 	expect("too early", answer(groom, 4, 0), "Have patience")
 
-	for range weddingDelay {
+	for range shippedGame.WeddingReservationDelay {
 		ts.weddingTick(0)
 	}
 	drain()

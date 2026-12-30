@@ -95,7 +95,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 
 	switch op {
 	case 1: // create
-		s.partyCreate(hub)
+		s.createParty(hub, false)
 
 	case 2: // leave / disband
 		s.partyLeave(hub)
@@ -110,41 +110,20 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 			return nil
 		}
 		delete(hub.partyInvites, me.Char.ID)
-		if hub.partyByChar[me.Char.ID] > 0 {
-			hub.mu.Unlock()
-			s.send(partyStatusMessage(16, ""))
-			return nil
-		}
-		party := hub.parties[partyID]
-		if party == nil {
-			hub.mu.Unlock()
-			s.send(partyStatusMessage(19, ""))
-			return nil
-		}
-		if len(party.members) >= partyMaxMembers {
-			hub.mu.Unlock()
-			s.send(partyStatusMessage(17, ""))
-			return nil
-		}
-		pm := partyMemberFromPlayer(me)
-		party.members = append(party.members, pm)
-		hub.partyByChar[me.Char.ID] = party.id
-		ids := party.memberIDs()
-		snap := party.clone()
 		hub.mu.Unlock()
-
-		me.Char.PartyID = party.id
-		for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
-			m.send(updatePartyPacket(m.channel, snap, partyOpJoin, *pm))
-		}
-		s.exchangePartyHP()
-		s.srv.partyDoorsChanged(me.world, ids, 0, false)
+		s.joinParty(hub, partyID, false)
 
 	case 4: // invite
 		name := p.ReadLengthPrefixedString()
-		target, _ := s.srv.findOnlineByName(me.world, name)
+		target, v := s.srv.findOnlineByName(me.world, name)
 		if target == nil {
 			s.send(partyStatusMessage(19, ""))
+			return nil
+		}
+		// those under level 10 party only with each other, and only if the server lets them
+		if starters := s.srv.cfg.game().PartyForStarters; v.level < 10 && (!starters || me.Char.Level >= 10) ||
+			starters && v.level >= 10 && me.Char.Level < 10 {
+			s.tell(chat.NoticePinkText, "The player you have invited does not meet the requirements.")
 			return nil
 		}
 		hub.mu.Lock()
@@ -157,6 +136,11 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		party := hub.parties[pid]
 		created := false
 		if party == nil {
+			if status := s.partyRefusal(); status != nil {
+				hub.mu.Unlock()
+				s.send(status)
+				return nil
+			}
 			hub.nextPartyID++
 			party = &socialParty{
 				id:       hub.nextPartyID,
@@ -267,6 +251,12 @@ func (s *session) partyLeave(hub *socialHub) {
 		}
 		others := slices.DeleteFunc(ids, func(id int32) bool { return id == me.Char.ID })
 		s.srv.partyDoorsChanged(me.world, others, me.Char.ID, true)
+		hub.mu.Lock()
+		founding := hub.guildMatches[me.Char.ID]
+		hub.mu.Unlock()
+		if founding != nil && founding.leader == me.Char.ID {
+			s.srv.dismissGuildCreation(me.Char.ID)
+		}
 	} else {
 		party.members = slices.DeleteFunc(party.members, func(pm *partyMember) bool { return pm.id == me.Char.ID })
 		delete(hub.partyByChar, me.Char.ID)
@@ -342,17 +332,36 @@ func (s *session) leaveOwnParty() bool {
 	return true
 }
 
-func (s *session) partyCreate(hub *socialHub) {
-	me := s.player
+// partyRefusal is why the player may not found a party, or nil.
+// Port of the refusals of net/server/world/Party.java createParty.
+func (s *session) partyRefusal() *packet.Writer {
+	if s.player.Char.Level < 10 && !s.srv.cfg.game().PartyForStarters {
+		return partyStatusMessage(10, "")
+	}
 	if s.npc != nil && s.npc.arena != nil {
-		s.send(chat.ServerNotice(5, "You cannot request a party creation while participating the Ariant Battle Arena."))
-		return
+		return chat.ServerNotice(5, "You cannot request a party creation while participating the Ariant Battle Arena.")
+	}
+	return nil
+}
+
+// createParty is net/server/world/Party.java createParty. silent keeps quiet about being
+// in a party already.
+func (s *session) createParty(hub *socialHub, silent bool) bool {
+	me := s.player
+	hub.mu.Lock()
+	in := hub.partyByChar[me.Char.ID] > 0
+	hub.mu.Unlock()
+	if in {
+		if !silent {
+			s.send(partyStatusMessage(16, ""))
+		}
+		return false
+	}
+	if status := s.partyRefusal(); status != nil {
+		s.send(status)
+		return false
 	}
 	hub.mu.Lock()
-	if hub.partyByChar[me.Char.ID] > 0 {
-		hub.mu.Unlock()
-		return
-	}
 	hub.nextPartyID++
 	party := &socialParty{
 		id:       hub.nextPartyID,
@@ -368,6 +377,50 @@ func (s *session) partyCreate(hub *socialHub) {
 	me.Char.PartyID = pid
 	s.send(partyCreatedPacket(pid))
 	s.srv.partyDoorsChanged(me.world, []int32{me.Char.ID}, 0, false)
+	return true
+}
+
+// joinParty is net/server/world/Party.java joinParty.
+func (s *session) joinParty(hub *socialHub, partyID int32, silent bool) bool {
+	me := s.player
+	hub.mu.Lock()
+	refuse := func(w *packet.Writer) bool {
+		hub.mu.Unlock()
+		if w != nil {
+			s.send(w)
+		}
+		return false
+	}
+	if hub.partyByChar[me.Char.ID] > 0 {
+		if silent {
+			return refuse(nil)
+		}
+		return refuse(partyStatusMessage(16, ""))
+	}
+	party := hub.parties[partyID]
+	if party == nil {
+		return refuse(partyStatusMessage(19, ""))
+	}
+	if len(party.members) >= partyMaxMembers {
+		if silent {
+			return refuse(nil)
+		}
+		return refuse(partyStatusMessage(17, ""))
+	}
+	pm := partyMemberFromPlayer(me)
+	party.members = append(party.members, pm)
+	hub.partyByChar[me.Char.ID] = party.id
+	ids := party.memberIDs()
+	snap := party.clone()
+	hub.mu.Unlock()
+
+	me.Char.PartyID = party.id
+	for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
+		m.send(updatePartyPacket(m.channel, snap, partyOpJoin, *pm))
+	}
+	s.exchangePartyHP()
+	s.srv.partyDoorsChanged(me.world, ids, 0, false)
+	return true
 }
 
 // handleDenyPartyRequest ports net/server/channel/handlers/DenyPartyRequestHandler.java.

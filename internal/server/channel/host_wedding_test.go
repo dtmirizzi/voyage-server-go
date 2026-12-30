@@ -173,10 +173,7 @@ func TestScriptsRunAGuild(t *testing.T) {
 	h.drain(alice, bob, carol)
 	guilds := map[int32]int32{}
 	for id, name := range map[int32]string{521: "Alpha", 522: "Beta", 523: "Gamma"} {
-		w := request(opcodes.Recv_GUILD_OPERATION)
-		w.WriteByteInt(0x02)
-		w.WriteMapleString(name)
-		clients[id].client.send(w)
+		foundAlone(t, h.srv, clients[id].charID, name)
 		r := waitPacketMatch(t, clients[id], opcodes.Send_GUILD_OPERATION, func(p *packet.Reader) bool {
 			return p.Available() >= 2 && p.ReadUnsignedByte() == 0x1A && p.ReadUnsignedByte() == 1
 		})
@@ -319,8 +316,8 @@ func TestWeddingHall(t *testing.T) {
 	if !reserved(5) || reserved(9) {
 		t.Error("reserved")
 	}
-	for range weddingDelay {
-		if later.ring(weddingInterval) != 1 {
+	for range shippedGame.WeddingReservationDelay {
+		if later.ring(60*time.Minute) != 1 {
 			t.Fatal("no next round")
 		}
 	}
@@ -337,7 +334,7 @@ func TestWeddingHall(t *testing.T) {
 		t.Error("only the first accepts")
 	}
 	// who does not show up loses the place
-	later.ring(weddingTimeout)
+	later.ring(10 * time.Minute)
 	if ongoing(true) != 5 || ongoing(false) != 0 {
 		t.Errorf("after the timeout: %d %d", ongoing(true), ongoing(false))
 	}
@@ -345,7 +342,7 @@ func TestWeddingHall(t *testing.T) {
 	if ongoing(true) != 0 {
 		t.Error("not closed")
 	}
-	later.ring(weddingInterval) // nothing left: the places stay free
+	later.ring(60 * time.Minute) // nothing left: the places stay free
 	if ongoing(true) != 0 || ongoing(false) != 0 {
 		t.Error("a wedding out of nowhere")
 	}
