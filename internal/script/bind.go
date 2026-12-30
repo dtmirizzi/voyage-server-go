@@ -157,6 +157,11 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 			return goja.Null()
 		}
 		return vm.ToValue(*v)
+	case *int32:
+		if v == nil {
+			return goja.Null()
+		}
+		return vm.ToValue(*v)
 	}
 	return vm.ToValue(value)
 }

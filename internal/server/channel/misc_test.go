@@ -62,7 +62,7 @@ func TestShownSkills(t *testing.T) {
 	p.says(t, req(opcodes.Recv_SKILL_EFFECT, 1000, []byte{1, 2, 3, 4}), nil, nil)
 	p.says(t, req(opcodes.Recv_LEFT_KNOCKBACK), []string{pkt(opcodes.Send_LEFT_KNOCK_BACK), enabled}, nil)
 	p.says(t, req(opcodes.Recv_USE_HAMMER), []string{pkt(opcodes.Send_VICIOUS_HAMMER, "3d", le32(0))}, nil)
-	p.says(t, req(opcodes.Recv_WEDDING_TALK), []string{pkt(opcodes.Send_WEDDING_CEREMONY_END, le32(0), le32(0)), enabled}, nil)
+	p.says(t, req(opcodes.Recv_WEDDING_TALK, int8(0)), []string{pkt(opcodes.Send_WEDDING_CEREMONY_END, le32(0), le32(0)), enabled}, nil)
 	p.says(t, req(opcodes.Recv_CUSTOM_PACKET, 7), nil, nil) // no game master
 	for _, op := range []opcodes.RecvOpcode{opcodes.Recv_USE_INNER_PORTAL, opcodes.Recv_CANCEL_DEBUFF, opcodes.Recv_ADMIN_LOG} {
 		p.says(t, req(op), nil, nil)

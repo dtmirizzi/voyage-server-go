@@ -642,14 +642,6 @@ func (i *interaction) extraPlayerMethods() methods {
 		h["getDojoPoints"], h["setDojoPoints"] = []any{host.DojoPoints}, []any{host.SetDojoPoints}
 		h["addDojoPointsByMap"] = []any{func(mapID int32) int32 { return addDojoPoints(host, mapID, p.MapID()) }}
 	}
-	if host, ok := p.(EventHost); ok {
-		h["getMarriageInstance"] = []any{func() handle {
-			if host.EventInstance() != nil {
-				panic("weddings are not ported yet") // and any other event fails in Java
-			}
-			return handle{}
-		}}
-	}
 	if host, ok := p.(TamenessGainer); ok {
 		h["gainTameness"] = []any{host.GainTameness}
 	}
@@ -794,6 +786,9 @@ func (cm *Conversation) extraMethods() methods {
 				}
 			}
 		}}
+	}
+	if host, ok := p.(TamenessGainer); ok {
+		h["gainTameness"] = []any{host.GainTameness} // NPCConversationManager has it
 	}
 	if host, ok := p.(Contender); ok {
 		h["answerCPQChallenge"] = []any{host.AnswerChallenge}

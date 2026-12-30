@@ -59,8 +59,7 @@ func (s *session) handleRingAction(ctx context.Context, p *packet.Reader) error 
 			return nil
 		}
 	case 6: // Open wedding invitation
-		// Java looks for the wedding the guest is invited to. No wedding can be reserved here,
-		// so there is never one to show.
+		s.openWeddingInvitation(p)
 	case 9: // Wishlist
 		s.handleWeddingWishlist(p)
 	default:
@@ -295,52 +294,4 @@ func (s *session) handleEngageResponse(ctx context.Context, p *packet.Reader) {
 	s.send(window)
 	source.send(partnerMoved(myID, myMap))
 	s.send(partnerMoved(source.id, done.mapID))
-}
-
-// handleWeddingInvite invites a guest to a wedding, and reports whether the client is to be
-// let on. Port of RingActionHandler.java, mode 5.
-func (s *session) handleWeddingInvite(ctx context.Context, p *packet.Reader) bool {
-	name := p.ReadLengthPrefixedString()
-	p.ReadInt() // marriageId
-	slot := p.ReadSignedByte()
-
-	item := s.player.Char.Inventory(character.InventoryEtc).Item(int16(slot))
-	if item == nil || item.ItemID != invitationChapel && item.ItemID != invitationCathedral {
-		return true
-	}
-	_, bride := s.partnerOf(s.player.Char.PartnerID)
-	guestID, _, err := s.srv.store.CharacterID(ctx, name)
-	if err != nil || guestID <= 0 || bride == "" {
-		s.tell(chat.NoticePinkText, "Unable to find "+name+"!")
-		return false
-	}
-	// Java sends the invitation if the marriage has a reservation. No wedding can be reserved
-	// here, so this is what it does without one; it takes the invitation all the same.
-	s.tell(chat.NoticePinkText, "Invitation was not sent to '"+name+
-		"'. Either the time for your marriage reservation already came or it was not found.")
-	s.takeByID(character.InventoryEtc, item.ItemID, 1, false)
-	return true
-}
-
-// handleWeddingWishlist keeps the wishes of the groom or the bride, the first time they are
-// made. Port of RingActionHandler.java, mode 9.
-func (s *session) handleWeddingWishlist(p *packet.Reader) {
-	me, hub := s.player, misc2Of(s.srv)
-	hub.mu.Lock()
-	defer hub.mu.Unlock()
-	w := hub.weddings[channelKey{me.world, me.channel}]
-	if w == nil || me.Char.ID != w.bride && me.Char.ID != w.groom {
-		return
-	}
-	side := 0 // the bride's
-	if me.Char.ID == w.groom {
-		side = 1
-	}
-	var wishes []string
-	for range min(int(p.ReadShort()), 10) {
-		wishes = append(wishes, p.ReadLengthPrefixedString())
-	}
-	if len(w.wishes[side]) == 0 {
-		w.wishes[side] = wishes
-	}
 }

@@ -81,7 +81,7 @@ func TestScriptAlliances(t *testing.T) {
 
 func TestScriptWishlists(t *testing.T) {
 	t.Parallel()
-	d := newDuo(t, fakeData{}, newMobMap(1), nil)
+	d := newDuo(t, withWeddingEvent(t, miscGame(t, "testdata", engageItems)), newMobMap(1), nil)
 	open := func(who int32) bool {
 		return onSession(t, d.testServer, who, func(se *session) bool { return se.npcTalk().CreateMarriageWishlist() })
 	}
@@ -92,7 +92,9 @@ func TestScriptWishlists(t *testing.T) {
 	if open(200) || len(show(200, d.evan, true)) != 0 {
 		t.Fatal("a wishlist without a wedding")
 	}
-	w := d.startWedding(channelKey{0, 1}, 200, 999)
+	in := d.startWedding(t, 200, 999, 200, 210)
+	d.evan.receiveAll(quietPeriod)
+	d.spouse.receiveAll(quietPeriod)
 	ask := wire(packet.NewOpcodeWriter(opcodes.Send_MARRIAGE_REQUEST)) + "09"
 	if !open(200) {
 		t.Error("the groom gets no window")
@@ -103,20 +105,19 @@ func TestScriptWishlists(t *testing.T) {
 	if open(210) {
 		t.Error("a guest may wish")
 	}
-	hub := misc2Of(d.Server)
-	hub.mu.Lock()
-	w.wishes = [2][]string{{"cake"}, {"a horse"}}
-	w.gifts[1] = []*character.Item{item(4000000, 0, 3)}
-	hub.mu.Unlock()
+	in.SetProperty("groomWishlist", "cake\r\n")
+	in.SetProperty("brideWishlist", "a horse\r\n")
+	in.SetObjectProperty("groomGiftlist", []*character.Item{item(4000000, 0, 3)})
 	if open(200) {
 		t.Error("wishes are made once")
 	}
 	result := wire(packet.NewOpcodeWriter(opcodes.Send_WEDDING_GIFT_RESULT))
-	// a guest sees the wishes of one side
-	for side, want := range map[bool]string{true: "a horse", false: "cake"} {
-		if got := show(210, d.spouse, side); !slices.Equal(got, []string{result + "0901" + mapleString(want)}) {
-			t.Errorf("groom %t: %v", side, got)
-		}
+	// a guest sees the wishes of one side, if that one is there
+	if got := show(210, d.spouse, true); !slices.Equal(got, []string{result + "0901" + mapleString("cake")}) {
+		t.Errorf("the groom's wishes: %v", got)
+	}
+	if got := show(210, d.spouse, false); len(got) != 0 {
+		t.Errorf("wishes of an absent bride: %v", got)
 	}
 	// the groom sees his own presents
 	got := show(200, d.evan, true)
