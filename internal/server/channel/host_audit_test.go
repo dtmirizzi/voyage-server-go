@@ -20,6 +20,7 @@ type audited struct {
 	calls     []string
 	gifts     []*character.Item
 	marriages map[int32][2]int32 // husband and wife by marriage id
+	votes     map[int32]int32    // by account
 }
 
 var audits sync.Map // of *fakeStore
