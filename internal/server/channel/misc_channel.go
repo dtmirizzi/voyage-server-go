@@ -27,6 +27,7 @@ func (s *session) handleSpecialPortal(p *packet.Reader) error {
 		s.send(chat.EnableActions())
 		return nil
 	}
+	s.cancelTrade(economyOf(s.srv), tradeAnotherMap, tradeAnotherMap)
 	return s.enterPortal(portal)
 }
 

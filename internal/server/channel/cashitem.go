@@ -20,6 +20,8 @@ const (
 	itemNameTag     = 5060000
 	itemSealingLock = 5060001
 
+	itemViciousHammer = 5570000
+
 	travelStore = 1338 // the shop of MiuMiu
 
 	slotMedal = -49
@@ -33,8 +35,8 @@ var sealDays = map[int32]int64{itemSealingLock: 0, 5061000: 7, 5061001: 30, 5061
 // Java leaves the client waiting after some requests that a changed client makes. Here all
 // have an answer.
 //
-// Not ported: the incubator, which gives nothing in Java (it asks for an amount that it has
-// none of). It is not used up.
+// Not ported: the incubator. Java asks for an amount of its prizes that is always none, so
+// it takes the egg and the incubator and gives nothing. Here both are kept.
 //
 // Port of net/server/channel/handlers/UseCashItemHandler.java.
 func (s *session) handleCashItem(p *packet.Reader) {
@@ -377,7 +379,8 @@ func (s *session) allowTrade(p *packet.Reader) bool {
 func (s *session) hammer(p *packet.Reader) bool {
 	p.Skip(4)
 	it := s.player.Char.Inventory(character.InventoryEquip).Item(int16(p.ReadInt()))
-	if it == nil || it.Equip == nil || it.Equip.Vicious >= 2 {
+	hammers := s.player.Char.Inventory(character.InventoryCash).FindByID(itemViciousHammer)
+	if it == nil || it.Equip == nil || it.Equip.Vicious >= 2 || hammers == nil {
 		return false
 	}
 	it.Equip.Vicious++
