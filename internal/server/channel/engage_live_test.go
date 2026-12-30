@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -27,7 +28,7 @@ const (
 // gender on one map.
 func courting(t *testing.T) *duo {
 	t.Helper()
-	return newDuo(t, miscGame(t, "testdata", engageItems), newMobMap(1), func(p *Player) {
+	return newDuo(t, withWeddingEvent(t, miscGame(t, "testdata", engageItems)), newMobMap(1), func(p *Player) {
 		p.Char.Level = 50
 		p.Char.PartnerID, p.Char.MarriageItemID, p.RelationshipID, p.MarriageRing = 0, 0, 0, nil
 		for _, kind := range []character.InventoryType{character.InventoryUse, character.InventoryEtc} {
@@ -320,20 +321,22 @@ func TestWeddingWishlist(t *testing.T) {
 		}
 	}
 	wish(d.evan, "too early")
-	w := d.startWedding(channelKey{0, 1}, 200, 210)
-	wishes := func() [2][]string {
-		hub := misc2Of(d.Server)
-		hub.mu.Lock()
-		defer hub.mu.Unlock()
-		return w.wishes
+	in := d.startWedding(t, 200, 210, 200, 210)
+	wishes := func(key string) string {
+		if value := in.Property(key); value != nil {
+			return *value
+		}
+		return ""
 	}
 	many := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"}
 	wish(d.evan, many...)
 	wish(d.evan, "a second list")
 	wish(d.spouse, "a pony")
-	got := wishes()
-	if !slices.Equal(got[1], many[:10]) || !slices.Equal(got[0], []string{"a pony"}) {
-		t.Errorf("wishes %q", got)
+	if got := wishes("groomWishlist"); got != strings.Join(many[:10], "\r\n")+"\r\n" {
+		t.Errorf("groom wishes %q", got)
+	}
+	if got := wishes("brideWishlist"); got != "a pony\r\n" {
+		t.Errorf("bride wishes %q", got)
 	}
 }
 

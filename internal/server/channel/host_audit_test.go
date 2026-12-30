@@ -16,9 +16,10 @@ import (
 
 // audited is what the fake store is told of skills, pets, marriages and gifts.
 type audited struct {
-	mu    sync.Mutex
-	calls []string
-	gifts []*character.Item
+	mu        sync.Mutex
+	calls     []string
+	gifts     []*character.Item
+	marriages map[int32][2]int32 // husband and wife by marriage id
 }
 
 var audits sync.Map // of *fakeStore

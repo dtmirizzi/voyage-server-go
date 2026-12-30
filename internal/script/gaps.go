@@ -85,7 +85,14 @@ func (m *Manager) handles(c *Client) []methods {
 		all = append(all, m.mapHandle(host.Map()).methods)
 	}
 	if host, ok := c.Player.(EventHost); ok {
-		all = append(all, m.managerHandle(host.EventManager("")).methods, notPorted(eventNotPorted))
+		manager := m.managerHandle(host.EventManager("")).methods
+		// The unscripted manager that stands in here has no queue; scripted events do.
+		for _, name := range []string{"addGuildToQueue", "getQueueSize", "isQueueFull"} {
+			if manager != nil {
+				manager[name] = []any{func() {}}
+			}
+		}
+		all = append(all, manager, notPorted(eventNotPorted))
 	}
 	return all
 }
