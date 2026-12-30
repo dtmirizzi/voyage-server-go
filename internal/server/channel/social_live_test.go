@@ -164,6 +164,18 @@ func TestAllianceInviting(t *testing.T) {
 	s := threeGuilds(t, 1)
 	full := wire(chat.ServerNotice(chat.NoticePinkText, "Your alliance cannot comport any more guilds at the moment."))
 	// Alliance.java sendInvitation
+	lead := func(id int32) {
+		hub := s.social()
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		hub.guilds[12].leaderID = id
+	}
+	lead(999)
+	away := []string{pinkText("The master of the guild that you offered an invitation is currently not online.")}
+	if got := sends(s.alice, allianceOp(3, "Beta")); !slices.Equal(got, away) {
+		t.Errorf("a master who is away: %v", got)
+	}
+	lead(bob)
 	want := []string{pinkText("The entered guild does not exist.")}
 	if got := sends(s.alice, allianceOp(3, "Nothing")); !slices.Equal(got, want) {
 		t.Errorf("a wrong name: %v", got)

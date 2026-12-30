@@ -44,4 +44,31 @@ func TestOwlWarpInto(t *testing.T) {
 		stock[0].bundles = 0
 	})
 	wantIn(t, "sold out", warp(), pkt(opcodes.Send_SHOP_LINK_RESULT, "03"))
+
+	// a merchant of the same owner, with the item
+	hm := &hiredMerchant{objID: 12, mapID: fm, at: at, itemID: 5030000, ownerID: 300, ownerName: "Away", open: true,
+		items:     []*shopItem{{item: item(4000000, 0, 1), bundles: 1, perBundle: 1, price: 1}},
+		blacklist: map[string]bool{"Evan": true}}
+	p.change(t, 210, func(*Player) {
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		hub.hiredMerchants[12], hub.merchantByOwner[300] = hm, hm
+		for i := range hm.visitors {
+			hm.visitors[i] = &shopVisitor{charID: int32(500 + i)}
+		}
+	})
+	wantIn(t, "full merchant", warp(), pkt(opcodes.Send_SHOP_LINK_RESULT, "02"))
+	p.change(t, 210, func(*Player) {
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		hm.visitors = [3]*shopVisitor{}
+	})
+	warp() // the blacklist is not asked
+	if !read(t, p.testServer, 200, func(*Player) bool {
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		return hub.merchantByChar[200] == hm
+	}) {
+		t.Error("not let into the merchant")
+	}
 }

@@ -2,6 +2,8 @@ package channel
 
 import (
 	"encoding/hex"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -129,8 +131,15 @@ func TestNoteActionSend(t *testing.T) {
 	}
 
 	// Send a note reply.
+	ts.change(t, 200, func(p *Player) { p.chat.inCashShop = true })
 	c.send(noteActionRequest(0, "Admin", "Thanks!"))
 	packets, closed := c.receiveAll(quietPeriod)
+	// NoteActionHandler.java shows the locker again to one in the cash shop
+	want := wire(showCashInventoryPacket(nil, 20, 4, 3))[:6]
+	if !slices.ContainsFunc(hexes(packets), func(h string) bool { return strings.HasPrefix(h, want) }) {
+		t.Errorf("no locker in %v", hexes(packets))
+	}
+	ts.change(t, 200, func(p *Player) { p.chat.inCashShop = false })
 	if closed {
 		t.Fatal("connection closed after note send")
 	}
