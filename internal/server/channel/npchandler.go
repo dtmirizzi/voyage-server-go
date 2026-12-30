@@ -430,8 +430,15 @@ func (t *npcTalk) QuestExpRate() int32 {
 	return int32(rates.Exp)
 }
 
-// QuestMesoRate is 1, as in config.yaml.
-func (t *npcTalk) QuestMesoRate() int32 { return 1 }
+// QuestMesoRate is what a quest's mesos are multiplied by: the world's meso rate, and with
+// USE_QUEST_RATE its quest rate too. Port of server/quest/actions/MesoAction.java.
+func (t *npcTalk) QuestMesoRate() int32 {
+	rates := t.s.ch.World().Rates()
+	if t.s.srv.cfg.game().UseQuestRate {
+		return int32(rates.Meso * rates.Quest)
+	}
+	return int32(rates.Meso)
+}
 
 // ItemQuantity is the port of client/Character.java getItemQuantity.
 func (t *npcTalk) ItemQuantity(itemID int32, checkEquipped bool) int32 {

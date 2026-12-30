@@ -523,8 +523,6 @@ func TestQuestForfeitAndTimeLimit(t *testing.T) {
 	if len(q.timers) != 1 || q.p.quest(102).ExpiresAt != testNow.UnixMilli()+60000 {
 		t.Errorf("%d timers, %+v", len(q.timers), q.p.quest(102))
 	}
-	// its reward has something that is not ported, so it can't be completed by half
-	q.do(questAt(questComplete, 102, at), pinkText(cannotYet), enabled)
 	stopped := "d300" + "07" + "0100" + le16(102)
 	q.do(questRequest(questForfeit, 102), stopped, "2700"+"01"+le16(102)+"00")
 	if got := q.p.quest(102); got.Status != 0 || got.Forfeited != 1 {
