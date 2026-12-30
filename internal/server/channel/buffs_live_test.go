@@ -125,6 +125,10 @@ func TestPartyBuffsAndHyperBody(t *testing.T) {
 			if hp, mp := p.maxPools(); hp != want[0] || mp != want[1] {
 				t.Errorf("%d: %d HP and %d MP", p.Char.ID, hp, mp)
 			}
+			// the party's HP bar shows that maximum too
+			if most := uint32(p.hpBar()); most != uint32(want[0]) {
+				t.Errorf("%d: the bar says %d", p.Char.ID, most)
+			}
 			p.Char.HP = want[0]
 			p.session.cancelBuffs(func(*buff) bool { return true })
 			// enforceMaxHpMp

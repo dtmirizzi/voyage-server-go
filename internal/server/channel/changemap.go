@@ -298,6 +298,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	s.moveSummons(at)
 	now := srv.viewOf(me)
 
+	defer s.exchangePartyHP()               // once srv.mu is free, and after the next
 	defer s.updatePartyMemberAndBroadcast() // once srv.mu is free
 	srv.mu.Lock()
 	defer srv.mu.Unlock()

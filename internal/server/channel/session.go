@@ -203,9 +203,11 @@ func (s *session) loop(ctx context.Context, packets <-chan []byte) {
 			}
 			idle.Reset(s.srv.timing.idle)
 			s.within(ctx, func(ctx context.Context) { s.dispatch(ctx, payload) })
+			s.watchPartyHP()
 		case do := <-s.inbox: // only a player in the world is known to anyone
 			if s.player != nil { // it may have left for another channel
 				do(s.player)
+				s.watchPartyHP()
 			}
 		case <-idle.C:
 			// Port of client/Client.java checkIfIdle.
@@ -620,6 +622,9 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	if state == database.ServerTransition {
 		s.srv.keepBuffs(p)
 	}
+	if state == database.NotLoggedIn { // not for a change of channel
+		s.groupsLeft()
+	}
 	s.player = nil
 	close(s.leaving)
 	func() {
@@ -634,7 +639,6 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		if partner := s.srv.partner(p); partner != nil {
 			partner.send(partnerMoved(p.Char.ID, -1))
 		}
-		s.srv.groups.PartyOnline(p, false)
 		s.srv.othersOnMap(p, func(o *member, _ *view) {
 			o.send(removePlayer(p.Char.ID))
 			if p.hasDragon() {

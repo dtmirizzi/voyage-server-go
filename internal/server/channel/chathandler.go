@@ -82,8 +82,8 @@ func (s *session) handleWhisper(r *packet.Reader) error {
 // handleMultiChat handles Recv_MULTI_CHAT (0x0077).
 //
 // Buddy chat (mode 0) is fully delivered to online mutual buddies via
-// chat.DeliverBuddyChat. Party (mode 1), guild (mode 2), and alliance (mode 3)
-// chat remain documented gaps until Groups exposes member rosters.
+// chat.DeliverBuddyChat, and party (mode 1), guild (mode 2) and alliance (mode 3)
+// chat to the members of the group.
 //
 // Ported from net/server/channel/handlers/MultiChatHandler.java.
 func (s *session) handleMultiChat(r *packet.Reader) error {
@@ -185,8 +185,7 @@ func (a *chatPlayerAdapter) MapMuted() bool {
 }
 
 func (a *chatPlayerAdapter) AllianceID() int32 {
-	// Alliance IDs are not tracked yet (Groups stub).
-	return 0
+	return a.s.srv.allianceOf(a.p.Char.ID)
 }
 
 func (a *chatPlayerAdapter) HasVisibleBuddy(charID int32) bool { return a.p.buddy(charID) != nil }
@@ -343,8 +342,7 @@ func (l worldPlayerLookup) FindByID(id int32) chat.WhisperPlayer {
 	return remotePlayer{m, m.now.Load()}
 }
 
-// channelMultiChatRouter delivers buddy chat; party/guild/alliance chat are left
-// as documented no-ops until channel.Groups exposes member rosters.
+// channelMultiChatRouter delivers buddy chat; groups.go has the other kinds.
 type channelMultiChatRouter struct {
 	srv    *Server
 	world  int
@@ -354,10 +352,6 @@ type channelMultiChatRouter struct {
 func (r channelMultiChatRouter) BuddyChat(recipients []int32, senderID int32, senderName, text string) {
 	chat.DeliverBuddyChat(r.lookup, recipients, senderID, senderName, text)
 }
-
-func (channelMultiChatRouter) PartyChat(int32, string, string)           {}
-func (channelMultiChatRouter) GuildChat(int32, int32, string, string)    {}
-func (channelMultiChatRouter) AllianceChat(int32, int32, string, string) {}
 
 // worldOnlineProvider implements chat.OnlineProvider for the @online command.
 type worldOnlineProvider struct {

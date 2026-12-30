@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"maps"
 	"slices"
 	"strings"
 
@@ -39,6 +40,7 @@ type socialParty struct {
 	world    int
 	leaderID int32
 	members  []*partyMember
+	doors    map[int32]partyDoorInfo // by owner, see groups_doors.go
 }
 
 func (p *socialParty) memberByID(id int32) *partyMember {
@@ -64,6 +66,7 @@ func (p *socialParty) clone() *socialParty {
 		world:    p.world,
 		leaderID: p.leaderID,
 		members:  make([]*partyMember, len(p.members)),
+		doors:    maps.Clone(p.doors),
 	}
 	for i, m := range p.members {
 		mc := *m
@@ -125,6 +128,8 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 				}
 				m.send(updatePartyPacket(m.channel, snap, partyOpDisband, targetCopy))
 			}
+			others := slices.DeleteFunc(ids, func(id int32) bool { return id == me.Char.ID })
+			s.srv.partyDoorsChanged(me.world, others, me.Char.ID, true)
 		} else {
 			party.members = slices.DeleteFunc(party.members, func(pm *partyMember) bool { return pm.id == me.Char.ID })
 			delete(hub.partyByChar, me.Char.ID)
@@ -138,6 +143,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 			for _, m := range s.srv.onlineMembersByIDs(me.world, remainingIDs) {
 				m.send(updatePartyPacket(m.channel, snap, partyOpLeave, targetCopy))
 			}
+			s.srv.partyDoorsChanged(me.world, remainingIDs, me.Char.ID, false)
 		}
 
 	case 3: // join
@@ -177,6 +183,8 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		for _, m := range s.srv.onlineMembersByIDs(me.world, ids) {
 			m.send(updatePartyPacket(m.channel, snap, partyOpJoin, *pm))
 		}
+		s.exchangePartyHP()
+		s.srv.partyDoorsChanged(me.world, ids, 0, false)
 
 	case 4: // invite
 		name := p.ReadLengthPrefixedString()
@@ -227,6 +235,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		if created {
 			me.Char.PartyID = partyID
 			s.send(partyCreatedPacket(partyID))
+			s.srv.partyDoorsChanged(me.world, []int32{me.Char.ID}, 0, false)
 		}
 		target.send(partyInvitePacket(partyID, me.Char.Name))
 
@@ -261,6 +270,7 @@ func (s *session) handlePartyOperation(p *packet.Reader) error {
 		for _, m := range s.srv.onlineMembersByIDs(me.world, remainingIDs) {
 			m.send(updatePartyPacket(m.channel, snap, partyOpExpel, victimCopy))
 		}
+		s.srv.partyDoorsChanged(me.world, remainingIDs, cid, false)
 
 	case 6: // change leader
 		newLeaderID := p.ReadInt()
@@ -315,6 +325,7 @@ func (s *session) partyCreate(hub *socialHub) {
 
 	me.Char.PartyID = pid
 	s.send(partyCreatedPacket(pid))
+	s.srv.partyDoorsChanged(me.world, []int32{me.Char.ID}, 0, false)
 }
 
 // handleDenyPartyRequest ports net/server/channel/handlers/DenyPartyRequestHandler.java.
@@ -411,11 +422,15 @@ func writePartyStatus(w *packet.Writer, forChannel int, party *socialParty) {
 			w.WriteInt(0)
 		}
 	}
-	for range slots {
-		w.WriteInt(noMap)
-		w.WriteInt(noMap)
-		w.WriteInt(0)
-		w.WriteInt(0)
+	for i := range slots {
+		d, ok := party.doors[slots[i].id]
+		if !ok || slots[i].channel != forChannel {
+			d = partyDoorInfo{town: noMap, area: noMap}
+		}
+		w.WriteInt(d.town)
+		w.WriteInt(d.area)
+		w.WriteInt(d.at.X)
+		w.WriteInt(d.at.Y)
 	}
 }
 

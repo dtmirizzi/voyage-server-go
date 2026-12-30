@@ -57,7 +57,6 @@ type Server struct {
 	store   Store
 	maps    Maps
 	data    GameData
-	groups  Groups
 	handoff *Handoff
 	log     *slog.Logger
 	timing  timing
@@ -98,7 +97,6 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		store:   store,
 		maps:    maps,
 		data:    data,
-		groups:  noGroups{},
 		handoff: handoff,
 		log:     log,
 		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second, respawn: respawnInterval},

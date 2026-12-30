@@ -1,6 +1,8 @@
 package channel
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/data"
@@ -170,7 +172,7 @@ func TestPartyDoor(t *testing.T) {
 	g := newDoorGame(t)
 	hub := g.social()
 	hub.mu.Lock()
-	hub.parties[7] = &socialParty{id: 7, leaderID: 210, members: []*partyMember{{id: 210}, {id: 200}}}
+	hub.parties[7] = &socialParty{id: 7, leaderID: 210, members: []*partyMember{{id: 210, channel: 1, online: true}, {id: 200, channel: 1, online: true}}}
 	hub.partyByChar[200], hub.partyByChar[210] = 7, 7
 	hub.mu.Unlock()
 
@@ -181,8 +183,18 @@ func TestPartyDoor(t *testing.T) {
 		partyPortal(1, doorTown, doorField, x, y), doorPortal(doorField, doorTown, x, y),
 		pkt(opcodes.Send_SPAWN_DOOR, "00", le32(200), le16(int(at.X)), le16(int(at.Y))),
 	}
-	expectHexes(t, "who casts it", g.evan, want...)
-	expectHexes(t, "its party", g.spouse, want...)
+	// The party is first sent the list with the door on it, Evan being second of it.
+	none := le32(noMap) + le32(noMap) + le32(0) + le32(0)
+	listed := none + le32(doorTown) + le32(doorField) + le32(town.X) + le32(town.Y) + strings.Repeat(none, 4)
+	for who, c := range map[string]*testClient{"who casts it": g.evan, "its party": g.spouse} {
+		got := said(c)
+		if len(got) == 0 || !strings.HasPrefix(got[0], pkt(opcodes.Send_PARTY_OPERATION, "07", le32(7))) || !strings.HasSuffix(got[0], listed) {
+			t.Fatalf("%s: no list with the door in %v", who, got)
+		}
+		if !slices.Equal(got[1:], want) {
+			t.Fatalf("%s\n got %v\nwant %v", who, got[1:], want)
+		}
+	}
 
 	g.spouse.send(useDoor(200))
 	waitFor(t, func() bool { return g.mapOf(t, 210) == doorTown })
@@ -193,8 +205,10 @@ func TestPartyDoor(t *testing.T) {
 
 	// Another door takes the place of the first.
 	g.open("")
-	expectHexes(t, "in town", g.spouse, partyPortal(1, noMap, noMap, 0, 0), doorPortal(noMap, noMap, 0, 0)[:20],
-		partyPortal(1, doorTown, doorField, x, y), doorPortal(doorTown, doorField, int(at.X), int(at.Y)))
+	if got, want := said(g.spouse), []string{partyPortal(1, noMap, noMap, 0, 0), doorPortal(noMap, noMap, 0, 0)[:20],
+		partyPortal(1, doorTown, doorField, x, y), doorPortal(doorTown, doorField, int(at.X), int(at.Y))}; len(got) == 0 || !slices.Equal(got[1:], want) { // the list again, then the doors
+		t.Fatalf("in town\n got %v\nwant %v", got, want)
+	}
 	g.settle()
 
 	// And it goes with its owner.
