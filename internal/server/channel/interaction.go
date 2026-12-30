@@ -483,6 +483,11 @@ func (s *session) piHandleInvite(hub *economyHub, r *packet.Reader) error {
 		s.send(tradeResultPacket(0, 12))
 		return nil
 	}
+	if why := s.mayTradeWith(target); why != "" {
+		s.send(chat.ServerNotice(chat.NoticePinkText, why))
+		s.cancelTrade(hub, tradeNoResponse, tradeNoResponse)
+		return nil
+	}
 	hub.mu.Lock()
 	tr := hub.trades[p.Char.ID]
 	if tr == nil || tr.a.charID != p.Char.ID || tr.b != nil || hub.isBusyLocked(targetID) {
@@ -784,9 +789,6 @@ func (s *session) piHandleSetItems(hub *economyHub, r *packet.Reader) error {
 	slot := r.ReadShort()
 	quantity := r.ReadShort()
 	targetSlot := r.ReadUnsignedByte()
-	if quantity <= 0 || targetSlot < 1 || targetSlot > 9 {
-		return nil
-	}
 
 	hub.mu.Lock()
 	tr := hub.trades[p.Char.ID]
@@ -794,28 +796,48 @@ func (s *session) piHandleSetItems(hub *economyHub, r *packet.Reader) error {
 		hub.mu.Unlock()
 		return nil
 	}
-	selfSide, otherSide := tr.a, tr.b
-	if tr.b.charID == p.Char.ID {
-		selfSide, otherSide = tr.b, tr.a
-	}
-	if selfSide.confirmed || len(selfSide.items) >= 9 {
+	selfSide, otherSide, _ := tr.tradeSides(p.Char.ID)
+	isCashTrade, full := tr.isCash, len(selfSide.items) >= 9
+	if selfSide.confirmed || full || slices.ContainsFunc(selfSide.items, func(it *character.Item) bool { return it.Position == int16(targetSlot) }) {
 		hub.mu.Unlock()
 		return nil
 	}
-	isCashTrade := tr.isCash
 	hub.mu.Unlock()
 
+	refuse := func(why string) error {
+		s.popup(why)
+		s.enableActions()
+		return nil
+	}
+	most := byte(9)
+	if isCashTrade {
+		most = 5
+	}
 	it := p.Char.Inventory(invType).Item(slot)
-	if it == nil || it.Quantity < quantity {
+	switch {
+	case targetSlot < 1 || targetSlot > most:
+		s.enableActions()
 		return nil
+	case it == nil:
+		return refuse("Invalid item description.")
+	case isCashTrade:
+		// only Cash Shop items that may still be traded: not sealed, and no pets
+		if !s.srv.isCash(it.ItemID) || character.IsPet(it.ItemID) || !hasKarma(it) || it.Flag&character.FlagLock != 0 {
+			return refuse("That item is untradeable.")
+		}
+	case s.srv.isCash(it.ItemID) && character.IsPet(it.ItemID):
+		return refuse("Pets are not allowed to be traded.")
+	case s.srv.isCash(it.ItemID):
+		return refuse("Cash items are not allowed to be traded.")
 	}
-	if it.Flag&character.FlagUntradeable != 0 || it.Flag&character.FlagLock != 0 {
-		s.send(chat.EnableActions())
-		return nil
+	if quantity < 1 || quantity > it.Quantity {
+		return refuse("You don't have enough quantity of the item.")
 	}
-	if s.srv.isCash(it.ItemID) && !isCashTrade {
-		s.send(chat.EnableActions())
-		return nil
+	if !isCashTrade && (it.Flag&(character.FlagUntradeable|character.FlagLock) != 0 || s.srv.isUntradeable(it)) {
+		return refuse("That item is untradeable.")
+	}
+	if character.IsRechargeable(it.ItemID) {
+		quantity = it.Quantity
 	}
 	removed, ok := s.removePlayerItemSlot(invType, slot, quantity)
 	if !ok {
@@ -871,118 +893,22 @@ func (s *session) piHandleSetMeso(hub *economyHub, r *packet.Reader) error {
 	return nil
 }
 
-// piHandleConfirm commits a trade atomically without cross-goroutine deadlock.
-// Port of server/Trade.java completeTrade.
-func (s *session) piHandleConfirm(hub *economyHub) error {
-	p := s.player
-	hub.mu.Lock()
-	tr := hub.trades[p.Char.ID]
-	if tr == nil || tr.done || tr.b == nil {
-		hub.mu.Unlock()
-		return nil
-	}
-	selfSide, otherSide := tr.a, tr.b
-	if tr.b.charID == p.Char.ID {
-		selfSide, otherSide = tr.b, tr.a
-	}
-	selfSide.confirmed = true
-	if !otherSide.confirmed {
-		otherMember := otherSide.member
-		hub.mu.Unlock()
-		otherMember.send(tradeConfirmationPacket())
-		return nil
-	}
-	// Both sides confirmed: complete trade atomically.
-	tr.done = true
-	delete(hub.trades, tr.a.charID)
-	delete(hub.trades, tr.b.charID)
-
-	selfRecvItems := slices.Clone(otherSide.items)
-	selfRecvMeso := otherSide.meso - tradeFee(otherSide.meso)
-	otherRecvItems := slices.Clone(selfSide.items)
-	otherRecvMeso := selfSide.meso - tradeFee(selfSide.meso)
-	otherMember := otherSide.member
-	hub.mu.Unlock()
-
-	// Deliver to caller synchronously on caller's goroutine.
-	for _, it := range selfRecvItems {
-		s.givePlayerItem(it)
-	}
-	if selfRecvMeso > 0 {
-		s.playerGainMeso(selfRecvMeso, false)
-	}
-	s.send(tradeResultPacket(0, 7))
-
-	// Deliver to partner asynchronously via non-blocking inbox post.
-	otherMember.session.post(func(op *Player) {
-		for _, it := range otherRecvItems {
-			op.session.givePlayerItem(it)
-		}
-		if otherRecvMeso > 0 {
-			op.session.playerGainMeso(otherRecvMeso, false)
-		}
-		op.session.send(tradeResultPacket(0, 7))
-	})
-	return nil
-}
-
 func (s *session) piHandleExit(ctx context.Context, hub *economyHub) error {
 	p := s.player
-	hub.mu.Lock()
 
 	// 1. Trade cancel
-	if tr := hub.trades[p.Char.ID]; tr != nil {
-		if tr.done {
-			delete(hub.trades, p.Char.ID)
-			hub.mu.Unlock()
-			return nil
-		}
-		tr.done = true
-		delete(hub.trades, tr.a.charID)
-		if tr.b != nil {
-			delete(hub.trades, tr.b.charID)
-		}
-		for tid, inv := range hub.pendingTradeInvite {
-			if inv.trade == tr {
-				delete(hub.pendingTradeInvite, tid)
-			}
-		}
-		selfSide := tr.a
-		var otherSide *tradeSide
-		if tr.b != nil && tr.b.charID == p.Char.ID {
-			selfSide, otherSide = tr.b, tr.a
-		} else {
-			otherSide = tr.b
-		}
-		selfItems, selfMeso := slices.Clone(selfSide.items), selfSide.meso
-		var otherMember *member
-		var otherItems []*character.Item
-		var otherMeso int32
-		if otherSide != nil {
-			otherMember = otherSide.member
-			otherItems, otherMeso = slices.Clone(otherSide.items), otherSide.meso
-		}
-		hub.mu.Unlock()
-
-		for _, it := range selfItems {
-			s.givePlayerItem(it)
-		}
-		if selfMeso > 0 {
-			s.playerGainMeso(selfMeso, false)
-		}
-		if otherMember != nil {
-			otherMember.session.post(func(op *Player) {
-				for _, it := range otherItems {
-					op.session.givePlayerItem(it)
-				}
-				if otherMeso > 0 {
-					op.session.playerGainMeso(otherMeso, false)
-				}
-				op.session.send(tradeResultPacket(0, 2))
-			})
-		}
+	hub.mu.Lock()
+	trading := hub.trades[p.Char.ID] != nil
+	hub.mu.Unlock()
+	if trading {
+		s.cancelTrade(hub, tradeNoResponse, tradePartnerCancel)
+	}
+	// also what the partner's ending of a trade has left here
+	s.collectTrade()
+	if trading {
 		return nil
 	}
+	hub.mu.Lock()
 
 	// 2. PlayerShop exit
 	if shop := hub.playerShopByChar[p.Char.ID]; shop != nil {

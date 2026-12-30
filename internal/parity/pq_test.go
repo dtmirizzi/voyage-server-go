@@ -111,6 +111,7 @@ func createPQAccounts(ctx context.Context, db *sql.DB, n int, tag byte, mapID in
 		c.Name = name
 		c.MapID = mapID
 		c.SpawnPoint = 0
+		c.Level = 10 // below it no party can be made, in Java too
 		query, args := character.InsertCharacterSQL(c)
 		res, err = db.ExecContext(ctx, query, args...)
 		if err != nil {

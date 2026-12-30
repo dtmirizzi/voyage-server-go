@@ -238,7 +238,7 @@ func (s *session) buyFriendshipRing(ctx context.Context, r *packet.Reader, cat *
 	if err != nil {
 		return errors.Join(err, hub.store.ModifyCash(ctx, p.Char.AccountID, payment, entry.Price))
 	}
-	it := makeCashShopItem(entry, s.srv.now(), "")
+	it := s.srv.newCashItem(ctx, entry, "")
 	it.Equip.RingID = mine
 	if err := s.lockerAdd(ctx, st, it); err != nil {
 		return err
@@ -246,7 +246,7 @@ func (s *session) buyFriendshipRing(ctx context.Context, r *packet.Reader, cat *
 	s.send(showBoughtCashRingPacket(it, partner.name, p.Char.AccountID, 0x91))
 	// Java adds the partner's ring when it next enters the shop (CashShop.loadGifts). Here,
 	// as for every gift, it goes into the locker now and the gift only tells of it.
-	other := makeCashShopItem(entry, s.srv.now(), p.Char.Name)
+	other := s.srv.newCashItem(ctx, entry, p.Char.Name)
 	other.Equip.RingID = theirs
 	giver := &cashShopper{session: s, ctx: ctx}
 	if err := giver.hand(partnerJob, partnerAccount, other); err != nil {
@@ -313,7 +313,7 @@ func (s *session) buyWorldTransfer(ctx context.Context, r *packet.Reader, cat *c
 		s.send(showCashShopMessagePacket(0))
 		return true, nil
 	}
-	it := makeCashShopItem(entry, s.srv.now(), "")
+	it := s.srv.newCashItem(ctx, entry, "")
 	s.send(showWorldTransferSuccessPacket(it, p.Char.AccountID))
 	return true, s.lockerAdd(ctx, st, it)
 }

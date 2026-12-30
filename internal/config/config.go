@@ -152,6 +152,7 @@ type ServerConfig struct {
 	UseAutosave           bool   `yaml:"USE_AUTOSAVE"`
 	UseDebug              bool   `yaml:"USE_DEBUG"`
 	UseDebugShowPacket    bool   `yaml:"USE_DEBUG_SHOW_PACKET"`
+	MinimumGMLevelToTrade int    `yaml:"MINIMUM_GM_LEVEL_TO_TRADE"`
 	UseFamilySystem       bool   `yaml:"USE_FAMILY_SYSTEM"`
 	UseIPValidation       bool   `yaml:"USE_IP_VALIDATION"`
 	UseQuestRate          bool   `yaml:"USE_QUEST_RATE"`
@@ -246,6 +247,7 @@ func Default() *Config {
 			UseAutosave:                true,
 			UseDebug:                   false,
 			UseDebugShowPacket:         false,
+			MinimumGMLevelToTrade:      4,
 			UseFamilySystem:            true,
 			UseIPValidation:            false,
 			UseQuestRate:               false,

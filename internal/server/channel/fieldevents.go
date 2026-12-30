@@ -57,7 +57,7 @@ func (s *session) handleCashSurprise(ctx context.Context, p *packet.Reader) erro
 			return
 		}
 		box = st.locker[i]
-		reward = makeCashShopItem(pool[s.srv.random(int32(len(pool)))], s.srv.now(), "")
+		reward = s.srv.buildCashItem(pool[s.srv.random(int32(len(pool)))], "")
 		box.Quantity--
 		left = box.Quantity
 		if left <= 0 {
@@ -70,6 +70,7 @@ func (s *session) handleCashSurprise(ctx context.Context, p *packet.Reader) erro
 		failed()
 		return nil
 	}
+	s.srv.givePetRow(ctx, reward) // out of the hub's lock
 	if err := hub.store.SaveCashLocker(ctx, store, me.Char.AccountID, snapshot); err != nil {
 		return err
 	}

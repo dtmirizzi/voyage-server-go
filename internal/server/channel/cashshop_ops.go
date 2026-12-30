@@ -25,6 +25,7 @@ const (
 	csOpPackageGift    = 0x1F
 	csOpNameChange     = 0x2E
 	nameChangeSN       = 50600000
+	maxGiftMessage     = 73
 	slotPrice          = 4000 // of the slots that have no item of their own
 	cashPackageItemsOf = 910  // ItemId / 10000
 )
@@ -313,7 +314,7 @@ func (c *cashShopper) crushRing() error {
 	if err != nil || !paid {
 		return err
 	}
-	ring := makeCashShopItem(e, c.srv.now(), "")
+	ring := c.srv.newCashItem(c.ctx, e, "")
 	ring.Equip.RingID = mine
 	if err := c.keep(ring); err != nil {
 		return err
@@ -325,7 +326,7 @@ func (c *cashShopper) crushRing() error {
 	w.WriteInt(ring.ItemID)
 	w.WriteShort(1)
 	c.send(w)
-	other := makeCashShopItem(e, c.srv.now(), p.Char.Name)
+	other := c.srv.newCashItem(c.ctx, e, p.Char.Name)
 	other.Equip.RingID = theirs
 	if err := c.hand(partnerJob, partnerAccount, other); err != nil {
 		return err
@@ -373,7 +374,7 @@ func (c *cashShopper) givePackage() error {
 	sn := c.r.ReadInt()
 	recipient, message := c.r.ReadLengthPrefixedString(), c.r.ReadLengthPrefixedString()
 	entry, known := c.cat.items[sn]
-	if !known || entry.ItemID/10000 != cashPackageItemsOf || len(message) > 73 {
+	if !known || entry.ItemID/10000 != cashPackageItemsOf || len(message) > maxGiftMessage {
 		return c.packageRefused(0)
 	}
 	if _, ok := c.item(sn, cashNXPrepaid); !ok {
@@ -397,7 +398,7 @@ func (c *cashShopper) givePackage() error {
 		if !ok { // Java fails on such a package
 			return c.packageRefused(0)
 		}
-		parts = append(parts, makeCashShopItem(e, c.srv.now(), p.Char.Name))
+		parts = append(parts, c.srv.buildCashItem(e, p.Char.Name))
 	}
 	paid, err := c.pay(cashNXPrepaid, entry.Price)
 	if err != nil || !paid {
@@ -466,7 +467,7 @@ func (c *cashShopper) buyNameChange() error {
 				if err := c.srv.store.RecordNameChange(c.ctx, p.Char.ID, p.Char.Name, name); err != nil {
 					return err
 				}
-				it := makeCashShopItem(entry, c.srv.now(), "")
+				it := c.srv.newCashItem(c.ctx, entry, "")
 				w := packet.NewOpcodeWriter(opcodes.Send_CASHSHOP_OPERATION)
 				w.WriteByteInt(0x9E)
 				addCashItemInformation(w, it, p.Char.AccountID, nil)

@@ -94,6 +94,21 @@ func TestMessengerIsLeftOnLogoff(t *testing.T) {
 	waitFor(t, func() bool { return !in() })
 }
 
+// Port of closePlayerInteractions, which entering the Cash Shop calls.
+func TestMessengerIsLeftForTheCashShop(t *testing.T) {
+	t.Parallel()
+	p := inGuildHQ(t, nil)
+	p.evan.send(req(opcodes.Recv_MESSENGER, int8(0), 0))
+	p.evan.receiveAll(quietPeriod)
+	p.evan.send(req(opcodes.Recv_ENTER_CASHSHOP))
+	hub := p.social()
+	waitFor(t, func() bool {
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		return hub.messengerByChar[200] == 0
+	})
+}
+
 // Port of ChangeChannelHandler.java: not while a minigame or a shop is open.
 func TestChannelChangeRefusedInMiniGame(t *testing.T) {
 	t.Parallel()

@@ -203,7 +203,7 @@ func inVicinity(a, b int32) bool {
 func (s *session) offerParty(k *partySeeker) {
 	me, hub, social := s.player, misc2Of(s.srv), s.srv.social()
 	c := me.Char
-	if c.Level < k.low || c.Level > k.high || !slices.Contains(k.jobs, searchJob(int32(c.Job))) || !inVicinity(k.mapID, me.Map.ID()) {
+	if me.chat.inCashShop || c.Level < k.low || c.Level > k.high || !slices.Contains(k.jobs, searchJob(int32(c.Job))) || !inVicinity(k.mapID, me.Map.ID()) {
 		return
 	}
 	hub.mu.Lock()
