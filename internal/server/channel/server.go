@@ -148,6 +148,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	srv.loadPlayerNPCs()
+	srv.loadFamilies()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails

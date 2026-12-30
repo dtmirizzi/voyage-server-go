@@ -205,6 +205,7 @@ func (r reward) give() {
 // server/life/Monster.java.
 func (s *session) gainFromMob(r reward) {
 	c := s.player.Char
+	defer s.familyKillRep(r.mob) // after the EXP, dead or alive
 	if c.HP <= 0 {
 		return
 	}

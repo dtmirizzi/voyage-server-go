@@ -35,7 +35,7 @@ const (
 	guildEmblemCost     = 5000000 // config.yaml CHANGE_EMBLEM_COST
 	messengerMaxMembers = 3
 	familyMaxJuniors    = 2
-	familyMaxGen        = 100
+	familyMaxGen        = 1000 // config.yaml FAMILY_MAX_GENERATIONS
 )
 
 var (
@@ -58,6 +58,7 @@ type socialHub struct {
 	nextAllianceID  int32
 	nextMessengerID int32
 	nextFamilyID    int32
+	familiesLoaded  bool
 
 	parties      map[int32]*socialParty
 	partyByChar  map[int32]int32
@@ -94,6 +95,8 @@ type socialSummonInvite struct {
 	fromName   string
 	familyName string
 	mapID      int32
+	channel    int   // of the one who summons
+	instance   int32 // of its map
 	ticks      int
 }
 

@@ -159,6 +159,7 @@ func (s *session) announceJob() {
 	}
 	hub.mu.Unlock()
 	job := int32(me.Char.Job)
+	srv.familySeen(me.Char)
 	srv.broadcastToIDs(me.world, guild, me.Char.ID, jobMessage(0, job, me.Char.Name))
 	srv.broadcastToIDs(me.world, family, me.Char.ID, jobMessage(1, job, me.Char.Name))
 }

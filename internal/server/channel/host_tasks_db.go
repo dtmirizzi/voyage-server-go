@@ -327,6 +327,9 @@ func (srv *Server) resetFamiliesDaily(ctx context.Context) {
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
 	for _, e := range hub.familyByChar {
+		if e.todayRep != 0 || e.repsToSenior != 0 {
+			e.repChanged = true
+		}
 		e.todayRep, e.repsToSenior = 0, 0
 		clear(e.used[:])
 	}

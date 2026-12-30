@@ -67,7 +67,7 @@ func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 }
 
 // levelUp is the port of client/Character.java levelUp(true) with the settings of
-// config.yaml. Guilds, families and the news of a highest level are not ported.
+// config.yaml. Guilds and the news of a highest level are not ported.
 func (t *npcTalk) levelUp() { t.levelUpTaking(true) }
 
 // levelUpTaking is levelUp, which takes the EXP of the level if asked to.
@@ -146,6 +146,7 @@ func (t *npcTalk) levelUpTaking(takeExp bool) {
 	t.s.srv.publish(t.p)
 	t.showOthers(effectLevelUp)
 	t.s.updatePartyMemberAndBroadcast() // setMPC and silentPartyUpdate
+	t.s.familyLevelUp()
 }
 
 // gainFame is the port of client/Character.java gainFame(int).
