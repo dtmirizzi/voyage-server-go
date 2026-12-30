@@ -43,13 +43,14 @@ type parcel struct {
 	from  string
 	mesos int32
 	sent  time.Time
+	quick bool
 	msg   sql.NullString
 	item  *character.Item // nil for only mesos
 }
 
 // parcels returns those for a character, or the one with an id if that is not 0.
 func (h *misc2Hub) parcels(ctx context.Context, receiver, id int32) (all []parcel, err error) {
-	rows, err := h.db.QueryContext(ctx, "SELECT PackageId, SenderName, Mesos, TimeStamp, Message FROM dueypackages "+
+	rows, err := h.db.QueryContext(ctx, "SELECT PackageId, SenderName, Mesos, TimeStamp, Message, Type FROM dueypackages "+
 		"WHERE ReceiverId = ? AND (? = 0 OR PackageId = ?) ORDER BY PackageId", receiver, id, id)
 	if err != nil {
 		return nil, err
@@ -57,7 +58,7 @@ func (h *misc2Hub) parcels(ctx context.Context, receiver, id int32) (all []parce
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var d parcel
-		if err := rows.Scan(&d.id, &d.from, &d.mesos, &d.sent, &d.msg); err != nil {
+		if err := rows.Scan(&d.id, &d.from, &d.mesos, &d.sent, &d.msg, &d.quick); err != nil {
 			return nil, err
 		}
 		all = append(all, d)
@@ -129,7 +130,7 @@ func (srv *Server) parcelList(p *Player, all []parcel) *packet.Writer {
 		w.WriteInt(d.id)
 		writePadded(w, d.from, 13)
 		w.WriteInt(d.mesos)
-		w.WriteLong(fileTime(d.sent.AddDate(0, 1, 0).UnixMilli()))
+		w.WriteLong(fileTime(d.shownUntil(srv.now()).UnixMilli()))
 		w.WriteInt(int32(btoi(d.msg.Valid)))
 		writePadded(w, d.msg.String, 200)
 		w.WriteByteInt(0)
@@ -140,6 +141,28 @@ func (srv *Server) parcelList(p *Player, all []parcel) *packet.Writer {
 	}
 	w.WriteByteInt(0)
 	return w
+}
+
+// shownUntil is the time the parcel list gives for a parcel: a month after it was sent, or
+// a day less for one sent by quick delivery within the last day. Port of server/DueyPackage.java
+// setSentTime and sentTimeInMilliseconds.
+func (d parcel) shownUntil(now time.Time) time.Time {
+	at := d.sent
+	if d.quick && now.Sub(at) < 24*time.Hour {
+		at = at.AddDate(0, 0, -1)
+	}
+	next := at.AddDate(0, 1, 0)
+	if next.Day() != at.Day() { // Java's calendar stops at the end of a shorter month
+		next = next.AddDate(0, 0, -next.Day())
+	}
+	return next
+}
+
+// isUnmerchable says that an item may not be sent or sold to another: a Cash Shop item or a
+// pet. Port of ItemInformationProvider.java isUnmerchable, with config.yaml's
+// USE_ENFORCE_UNMERCHABLE_CASH and _PET as shipped.
+func (srv *Server) isUnmerchable(itemID int32) bool {
+	return srv.isCash(itemID) || itemID/1000 == 5000
 }
 
 func btoi(b bool) int {
@@ -181,6 +204,12 @@ func (s *session) handleDuey(ctx context.Context, p *packet.Reader) error {
 	}
 	switch op {
 	case dueyOpen:
+		talk := s.npcTalk()
+		if s.srv.now().Sub(talk.cooldown) < npcCooldown {
+			s.enableActions()
+			return nil
+		}
+		talk.cooldown = s.srv.now()
 		all, err := hub.parcels(ctx, me.Char.ID, 0)
 		if err != nil {
 			return err
@@ -209,7 +238,8 @@ func (s *session) handleDuey(ctx context.Context, p *packet.Reader) error {
 			return nil
 		}
 		if d.item != nil && !s.hasSpace(d.item.ItemID, d.item.Quantity, d.item.Owner) {
-			if s.srv.book().itemInfo(d.item.ItemID).only && s.has(d.item.ItemID) {
+			if s.srv.book().itemInfo(d.item.ItemID).only &&
+				me.Char.Inventory(d.item.InventoryType()).FindByID(d.item.ItemID) != nil {
 				s.send(dueyMsg(dueyUnique))
 			} else {
 				s.send(dueyMsg(dueyNoSlots))
@@ -222,11 +252,9 @@ func (s *session) handleDuey(ctx context.Context, p *packet.Reader) error {
 			return err
 		}
 		if d.item != nil {
-			s.addFromDrop(d.item.Copy())
+			s.putFromDrop(d.item.Copy())
 		}
-		if d.mesos != 0 {
-			s.addMeso(d.mesos, false, false)
-		}
+		s.addMeso(d.mesos, false, false)
 		s.send(parcelGone(id, false))
 	}
 	return nil
@@ -300,7 +328,7 @@ func (s *session) sendParcel(ctx context.Context, hub *misc2Hub, p *packet.Reade
 			return answer(dueyBad)
 		}
 		it = inv.Item(slot)
-		if it == nil || it.Quantity < amount || s.srv.isUntradeable(it) || it.PetID > -1 {
+		if it == nil || it.Quantity < amount || s.srv.isUntradeable(it) || it.PetID > -1 || s.srv.isUnmerchable(it.ItemID) {
 			return answer(dueyBad)
 		}
 		d.item = it.Copy()
@@ -322,20 +350,33 @@ func (s *session) sendParcel(ctx context.Context, hub *misc2Hub, p *packet.Reade
 	}
 	s.addMeso(int32(-cost), false, false)
 	s.send(dueyMsg(dueySent))
-	s.srv.tellOfParcel(receiver, c.Name, quick)
+	s.srv.tellOfParcel(ctx, receiver, c.Name)
 	return nil
 }
 
-// tellOfParcel tells a receiver who is online. Port of showDueyNotification.
-func (srv *Server) tellOfParcel(receiver int32, from string, quick bool) {
+// tellOfParcel tells a receiver who is online, and not away in the Cash Shop, of the parcels
+// it has not heard of. Port of DueyProcessor.java showDueyNotification.
+func (srv *Server) tellOfParcel(ctx context.Context, receiver int32, from string) {
+	srv.mu.Lock()
+	var here *member
+	for _, m := range srv.players {
+		if m.id == receiver && !m.now.Load().inCashShop {
+			here = m
+		}
+	}
+	srv.mu.Unlock()
+	if here == nil {
+		return
+	}
+	arrived, quick, err := srv.store.TakeParcelNotice(ctx, receiver)
+	if err != nil {
+		srv.log.Error("could not look for parcels", "character", receiver, "err", err)
+	}
+	if !arrived {
+		return
+	}
 	w := dueyMsg(0x19)
 	w.WriteMapleString(from)
 	w.WriteBool(quick)
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
-	for _, m := range srv.players {
-		if m.id == receiver {
-			m.send(w)
-		}
-	}
+	here.send(w)
 }

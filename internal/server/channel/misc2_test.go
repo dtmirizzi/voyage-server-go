@@ -253,6 +253,46 @@ func TestDuey(t *testing.T) {
 	})
 }
 
+// Whoever is online is told of a parcel at once, by the sender's name, and only once.
+func TestParcelToSomeoneOnline(t *testing.T) {
+	t.Parallel()
+	p := misc2Duo(t, nil)
+	tell := func() {
+		p.store.mu.Lock()
+		p.store.parcels[210] = true
+		p.store.mu.Unlock()
+		p.tellOfParcel(t.Context(), 210, "Evan")
+	}
+	tell()
+	wantIn(t, "told", strings.Join(said(p.spouse), " "), pkt(opcodes.Send_PARCEL, "19", mapleString("Evan"), "01"))
+	p.tellOfParcel(t.Context(), 210, "Evan")
+	if got := said(p.spouse); len(got) != 0 {
+		t.Error("told again", got)
+	}
+}
+
+func TestParcelTimes(t *testing.T) {
+	t.Parallel()
+	sent := time.Date(2026, 1, 31, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		quick bool
+		age   time.Duration
+		want  time.Time
+	}{
+		{false, time.Hour, time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)},
+		{true, time.Hour, time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)}, // the 30th
+		{true, 25 * time.Hour, time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)},
+	} {
+		if got := (parcel{sent: sent, quick: c.quick}).shownUntil(sent.Add(c.age)); !got.Equal(c.want) {
+			t.Error(c, got)
+		}
+	}
+	mid := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	if got := (parcel{sent: mid, quick: true}).shownUntil(mid.Add(time.Hour)); !got.Equal(time.Date(2026, 4, 9, 0, 0, 0, 0, time.UTC)) {
+		t.Error("quick, just sent", got)
+	}
+}
+
 func TestBBS(t *testing.T) {
 	db := openTestDB(t)
 	_, id := addThrowaway(t, db)
