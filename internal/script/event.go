@@ -176,6 +176,12 @@ type EventHooks struct {
 	Record func(c *Client, quest int32, cleared bool, took time.Duration) bool
 }
 
+// openedGate is an object of a map and the state it was put in.
+type openedGate struct {
+	object string
+	state  int32
+}
+
 // EventInstance is a running event: its players, maps, timer and state. It is the part of
 // scripting/event/EventInstanceManager.java that NPCs, portals and quests use, and is safe
 // for use by several goroutines.
@@ -189,7 +195,7 @@ type EventInstance struct {
 	leader   int32 // -1 for none
 	props    map[string]string
 	grid     map[int32]int32
-	gates    map[int32]string // by map, for whoever comes later
+	gates    map[int32]openedGate // by map, for whoever comes later
 	cleared  bool
 	disposed bool
 
@@ -235,7 +241,7 @@ func (em *EventManager) NewInstance(name string, hooks EventHooks) *EventInstanc
 	in := &EventInstance{
 		em: em, name: name, hooks: hooks, leader: -1,
 		players: map[int32]*Client{}, props: map[string]string{}, grid: map[int32]int32{},
-		gates: map[int32]string{}, rewards: map[int32]eventReward{},
+		gates: map[int32]openedGate{}, rewards: map[int32]eventReward{},
 		objectProps: map[string]any{}, exclusiveItems: map[int32]bool{},
 		clearedBefore: map[int32]bool{}, killCount: map[int32]int32{},
 	}
@@ -472,6 +478,11 @@ func (in *EventInstance) StartTimer(milliseconds int64) {
 		return
 	}
 	in.ends = time.Now().Add(length)
+	in.timer = in.timeout(length)
+}
+
+// timeout is the event timer, which ends after so long. in.mu must be held.
+func (in *EventInstance) timeout(length time.Duration) *time.Timer {
 	var timer *time.Timer
 	timer = time.AfterFunc(length, func() {
 		in.mu.Lock()
@@ -482,7 +493,7 @@ func (in *EventInstance) StartTimer(milliseconds int64) {
 			in.hooks.Invoke("scheduledTimeout", in, nil)
 		}
 	})
-	in.timer = timer
+	return timer
 }
 
 // StopTimer stops the timer and takes the clock away.
@@ -620,7 +631,9 @@ func (in *EventInstance) GiveEventPlayersClearExp(gain int32) {
 			exp = int32(float64(gain) * in.repeatExpShare)
 		}
 		in.mu.Unlock()
-		c.Player.GainExp(exp)
+		if host, ok := c.Player.(EventHost); ok {
+			c.Player.GainExp(exp * host.ExpRate())
+		}
 	}
 }
 
@@ -767,7 +780,7 @@ func (in *EventInstance) stageReward(stage int32) (exp, meso int32) {
 
 func (in *EventInstance) giveStageReward(stage int32) {
 	exp, meso := in.stageReward(stage)
-	in.giveExp(exp, -1)
+	in.GiveEventPlayersClearExp(exp)
 	in.giveMeso(meso, -1)
 }
 
@@ -846,7 +859,7 @@ func (in *EventInstance) showClear(mapID int32, gate string, state int32) {
 	if gate != "" {
 		where.Broadcast(environmentChange(gate, state).Bytes())
 		in.mu.Lock()
-		in.gates[mapID] = gate
+		in.gates[mapID] = openedGate{gate, state}
 		in.mu.Unlock()
 	}
 }

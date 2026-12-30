@@ -1,6 +1,7 @@
 package script
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -25,7 +26,11 @@ func TestAddEventTimer(t *testing.T) {
 		// Add event timer when one is running: extends it
 		in.StartTimer(30_000)
 		time.Sleep(10 * time.Second)
+		g.events = nil
 		in.AddEventTimer(20_000)
+		if len(g.events) != 0 { // Java shows no new clock
+			t.Errorf("told of the time added: %s", g.events)
+		}
 		if left := in.TimeLeft(); left < 38_000 || left > 42_000 {
 			t.Errorf("expected ~40000ms left, got %d", left)
 		}
@@ -171,7 +176,7 @@ func TestRecoverOpenedGate(t *testing.T) {
 
 	// Store a gate
 	in.mu.Lock()
-	in.gates[g.mapID] = "gate"
+	in.gates[g.mapID] = openedGate{"gate", 2}
 	in.mu.Unlock()
 
 	g.events = nil
@@ -343,3 +348,25 @@ func fmtBytes(data []byte) string {
 
 // Ensure the imports are used
 var _ = character.InventoryType(0)
+
+// A stage's reward counts the player's rate and, for who has cleared the quest before, only
+// a share of the EXP; a late player sees the gate as it was left.
+// EventInstanceManager.java giveEventPlayersStageReward and recoverOpenedGate.
+func TestStageRewardShareAndGate(t *testing.T) {
+	g, _ := eventGame(t)
+	in := g.event
+	in.SetStageRewards([]int32{100}, []int32{10})
+	in.SetRepeatExpShare(0.5)
+	in.clearedBefore[g.ID()] = true
+	g.events = nil
+	in.giveStageReward(1)
+	if got := strings.Join(g.events, " "); !strings.Contains(got, "exp 500 ") || !strings.Contains(got, "friend exp 100") {
+		t.Errorf("rewards: %s", got)
+	}
+	in.showClear(g.mapID, "g1", 3)
+	g.events = nil
+	in.RecoverOpenedGate(g.c, g.mapID)
+	if got := strings.Join(g.events, " "); !strings.Contains(got, fmt.Sprintf("%x", environmentChange("g1", 3).Bytes())) {
+		t.Errorf("gate: %s", got)
+	}
+}
