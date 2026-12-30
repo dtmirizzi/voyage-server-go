@@ -70,8 +70,7 @@ func banned(reason int8, until int64) *packet.Writer {
 	return w
 }
 
-// authSuccess leaves out the GM flags, which are 0 with USE_ENFORCE_ADMIN_ACCOUNT off:
-// the other way to get them, the fly command, needs a channel server.
+// authSuccess tells the client it is a game master's when admin is set; see adminAccount.
 // Port of tools/PacketCreator.java getAuthSuccess.
 func authSuccess(accountID int32, gender int8, accountName string, pinMode, picMode int, admin bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_LOGIN_STATUS)
@@ -126,8 +125,7 @@ func wrongPIC() *packet.Writer {
 	return w
 }
 
-// Port of tools/PacketCreator.java getServerList. A channel's load is 0, as in
-// World.capacityStatus.
+// Port of tools/PacketCreator.java getServerList. capacity is a channel's load, of 800.
 func serverList(id int, world *World, capacity func(channel int) int) *packet.Writer {
 	name := worldNames[id]
 	w := packet.NewOpcodeWriter(opcodes.Send_SERVERLIST)
