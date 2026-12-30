@@ -88,6 +88,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.resumeDiseases()
 
 	p.placePets()
+	p.placeDragon()
 	p.member = newMember(p)
 	p.member.hp.Store(p.hpBar())
 	srv.publish(p)
@@ -187,6 +188,10 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.log.Info("player entered", "character", c.ID, "name", c.Name, "map", c.MapID)
 }
 
+// placeDragon puts a dragon where the player is; its stance stays.
+// Port of the part of server/maps/MapleMap.java addPlayer that does so.
+func (p *Player) placeDragon() { p.dragon.X, p.dragon.Y = p.Position.X, p.Position.Y }
+
 // placePets puts the summoned pets where the player is.
 // Port of the part of server/maps/MapleMap.java addPlayer that does so.
 func (p *Player) placePets() {
@@ -214,6 +219,9 @@ func (srv *Server) enterMap(p *Player) {
 	me, mine := p.member, p.member.now.Load()
 	srv.witnesses(p, func(o *member, v *view) {
 		o.send(spawnPlayer(v, me, mine, me.look(mine), true)) // 2450
+		if mine.dragon.job != 0 {
+			o.send(dragonPacket(me.id, mine.dragon)) // 2484
+		}
 	})
 	if p.chat.hidden {
 		p.send(adminResult(adminHide, 1)) // 2445
@@ -223,6 +231,9 @@ func (srv *Server) enterMap(p *Player) {
 		if !v.hidden || me.gmLevel.Load() > 1 {
 			p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
 		}
+		if v.dragon.job != 0 {
+			p.send(dragonPacket(o.id, v.dragon)) // 2453
+		}
 	})
 	srv.showDiseases(p)  // 2535
 	p.session.showNPCs() // 2453
@@ -230,8 +241,15 @@ func (srv *Server) enterMap(p *Player) {
 	srv.showDrops(p)
 	srv.showReactors(p)
 	srv.showDoors(p)
-	srv.showMapState(p)
+	srv.showBoxes(p)   // 2453
+	showForcedEquip(p) // 2464
+	srv.showMapEffect(p)
 	p.send(resetForcedStats()) // 2497
+	if isGodlyStatMap(p.Map.ID()) {
+		p.send(aranGodlyStats()) // 2505
+	}
+	srv.showMapClock(p) // 2522
+	srv.showBoat(p)
 }
 
 // sendExclusions sends what the summoned pets do not pick up.
