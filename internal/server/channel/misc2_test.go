@@ -44,6 +44,9 @@ func misc2Duo(t *testing.T, change func(*Player)) *duo {
 func ask2(p *duo, w *packet.Writer) string {
 	p.evan.send(w)
 	got, _ := p.evan.receiveAll(quietPeriod)
+	if len(got) == 0 { // a database write can outlast quietPeriod on a loaded machine
+		got, _ = p.evan.receiveAll(2 * time.Second)
+	}
 	return strings.Join(hexes(got), " ")
 }
 

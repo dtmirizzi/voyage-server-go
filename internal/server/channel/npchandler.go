@@ -423,11 +423,11 @@ func (srv *Server) leadsPartyByID(charID int32) bool {
 // QuestExpRate is what a quest's exp is multiplied by: the world's exp rate, and with
 // USE_QUEST_RATE its quest rate too. Port of server/quest/actions/ExpAction.java.
 func (t *npcTalk) QuestExpRate() int32 {
-	rates := t.s.ch.World().Rates()
-	if t.s.srv.cfg.game().UseQuestRate {
+	if t.s.srv.cfg.game().UseQuestRate { // getQuestExpRate has no coupon
+		rates := t.s.ch.World().Rates()
 		return int32(rates.Exp * rates.Quest)
 	}
-	return int32(rates.Exp)
+	return t.s.expRate()
 }
 
 // QuestMesoRate is what a quest's mesos are multiplied by: the world's meso rate, and with

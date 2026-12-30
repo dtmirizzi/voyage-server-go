@@ -22,7 +22,7 @@ const (
 // gainExp is the port of client/Character.java gainExp(int, true, true).
 func (t *npcTalk) gainExp(gain int32) { t.gainExpShown(gain, true, true) }
 
-// gainExpShown is gainExpParty without a party's bonus. Nobody has a pendant's bonus yet.
+// gainExpShown is gainExpParty without a party's bonus.
 func (t *npcTalk) gainExpShown(gain int32, inChat, white bool) {
 	t.gainExpParty(gain, 0, inChat, white)
 }
@@ -30,21 +30,21 @@ func (t *npcTalk) gainExpShown(gain int32, inChat, white bool) {
 // gainExpParty is the port of client/Character.java gainExp(int, int, true, boolean,
 // boolean), gainExpInternal and announceExpGain.
 func (t *npcTalk) gainExpParty(gain, party int32, inChat, white bool) {
-	t.addExp(gain, party, func(gain, party int32) {
+	t.addExp(gain, party, func(gain, equip, party int32) {
 		if gain == 0 {
 			if party == 0 {
 				return
 			}
 			gain, party, white = party, 0, false
 		}
-		t.s.send(showExpGain(gain, party, inChat, white))
+		t.s.send(showExpGain(gain, equip, party, inChat, white))
 	})
 }
 
 // gainExpSilently is gainExpShown without a message.
-func (t *npcTalk) gainExpSilently(gain int32) { t.addExp(gain, 0, func(int32, int32) {}) }
+func (t *npcTalk) gainExpSilently(gain int32) { t.addExp(gain, 0, func(int32, int32, int32) {}) }
 
-func (t *npcTalk) addExp(gain, party int32, announce func(gain, party int32)) {
+func (t *npcTalk) addExp(gain, party int32, announce func(gain, equip, party int32)) {
 	c := t.p.Char
 	// gainExpInternal: who has turned EXP off with @toggleexp gets none outside events.
 	if t.p.chat.expDisabled && t.s.eventInstance() == nil {
@@ -60,12 +60,13 @@ func (t *npcTalk) addExp(gain, party int32, announce func(gain, party int32)) {
 		party = math.MaxInt32
 	}
 	limit := c.Job.MaxLevel(false)
-	for show, left := true, int64(gain)+int64(party); c.Level < limit; show = false {
+	equip := t.p.pendantBonus(gain)
+	for show, left := true, int64(gain)+int64(equip)+int64(party); c.Level < limit; show = false {
 		add := min(left, int64(math.MaxInt32-c.Exp))
 		c.Exp += int32(add)
 		t.s.send(statChanged(t.p, false, statValue{character.StatExp, c.Exp}))
 		if show {
-			announce(gain, party)
+			announce(gain, equip, party)
 		}
 		for c.Exp >= character.ExpNeededForLevel(c.Level) {
 			t.levelUp()
@@ -494,7 +495,7 @@ func addRemainingSP(w *packet.Writer, c *character.Character) {
 
 // showExpGain is the port of tools/PacketCreator.java getShowExpGain, with the party's
 // bonus and no other.
-func showExpGain(gain, party int32, inChat, white bool) *packet.Writer {
+func showExpGain(gain, equip, party int32, inChat, white bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO)
 	w.WriteByteInt(3)
 	w.WriteBool(white)
@@ -506,7 +507,8 @@ func showExpGain(gain, party int32, inChat, white bool) *packet.Writer {
 	}
 	w.WriteZeroBytes(1)
 	w.WriteInt(party)
-	w.WriteZeroBytes(3 * 4)
+	w.WriteInt(equip)
+	w.WriteZeroBytes(2 * 4)
 	return w
 }
 

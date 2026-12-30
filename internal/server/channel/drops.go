@@ -412,6 +412,13 @@ func (s *session) pickUp(d *drop) bool {
 		s.showFull()
 		return false
 	}
+	if npc, script, runs := s.srv.runsOnPickup(d.id); runs {
+		if !s.mayHave(d) {
+			return false
+		}
+		s.runPickedUp(npc, script)
+		return true
+	}
 	took := s.mayHave(d) && s.addFromDrop(it)
 	if took && d.id == ariantJewel {
 		s.updateAriantScore(0)
@@ -507,15 +514,6 @@ func (s *session) takeNX(card int32) bool {
 		}
 	}
 	return true
-}
-
-// consumeDrop uses an item that is never in an inventory: food, and cards of the monster
-// book. Port of client/Character.java applyConsumeOnPickup, without its buffs.
-func (s *session) consumeDrop(id int32) {
-	s.applyItem(s.srv.book().use(id).effect)
-	if id/10000 == 238 {
-		s.addCard(id)
-	}
 }
 
 // addCard is the port of client/MonsterBook.java addCard.
@@ -645,6 +643,9 @@ type loot struct {
 	showdown int32   // the monster's, in percent
 	baseRate bool    // no rate applies, as for what friendly monsters are given
 	stolen   bool    // it is one thing taken from a living monster, see attackmesos.go
+
+	coupon int32             // the looter's drop coupon, 0 for none
+	cards  map[int32]float32 // by item id, what the looter's cards raise
 }
 
 // lootOf returns the loot of a monster that a player has killed. It belongs to who did the
@@ -692,10 +693,15 @@ func (l *loot) drop(p *Player) {
 	type answer struct {
 		lacks, needs []bool // by row
 		mesoUp       int32  // Meso Up, 0 for none
+		coupon       int32
+		cards        map[int32]float32
 	}
 	answerOf := func(p *Player) (a answer) {
 		a.mesoUp, _ = p.buffValue(buffMesoup)
+		_, a.coupon = p.session.couponRates()
+		a.cards = map[int32]float32{}
 		for _, d := range table {
+			a.cards[d.ItemID] = p.cardRate(d.ItemID)
 			a.lacks = append(a.lacks, d.Quest <= 0 || p.session.lacks(d.Quest, d.ItemID))
 			a.needs = append(a.needs, p.session.needs(d.Quest, d.ItemID))
 		}
@@ -725,7 +731,7 @@ func (l *loot) drop(p *Player) {
 			mesoUp := int32(0)
 			for o, a := range answers {
 				if o == l.looter {
-					mesoUp = a.mesoUp
+					mesoUp, l.coupon, l.cards = a.mesoUp, a.coupon, a.cards
 				}
 			}
 			l.fall(rows, visible, hidden, mesoUp)
@@ -785,7 +791,7 @@ func (l *loot) fall(rows, visible, hidden []MobDrop, mesoUp int32) {
 		for _, d := range table {
 			chance := d.Chance // what all drop anywhere has no rate
 			if !global {
-				chance = dropChance(d.Chance, rate)
+				chance = dropChance(d.Chance, rate, l.cardRate(d.ItemID))
 			}
 			if srv.random(999999) >= chance || global && d.ItemID == 0 {
 				continue

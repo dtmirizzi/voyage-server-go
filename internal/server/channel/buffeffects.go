@@ -32,7 +32,11 @@ func (s *session) every(b *buff, interval time.Duration, do func()) {
 // buffBegan does what a new buff does besides telling its owner.
 func (s *session) buffBegan(b *buff, length time.Duration) {
 	me := s.player
-	if w := foreignBuffShown(me.Char, b.source, length, b.stats); w != nil {
+	w := foreignBuffShown(me.Char, b.source, length, b.stats)
+	if _, ok := b.value(buffMonsterRiding); ok {
+		w = showMonsterRiding(me.Char.ID, me.gear.mountItem, me.gear.mountSkill)
+	}
+	if w != nil && !b.inactive {
 		s.showBuffToOthers(w)
 	}
 	s.tickBuff(b)

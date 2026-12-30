@@ -59,6 +59,12 @@ func (s *session) giveBackBuffs() {
 // resumeBuff starts again what a buff does over time, and brings back its summon.
 func (s *session) resumeBuff(b *buff) {
 	s.tickBuff(b)
+	if b.card = s.srv.cardOf(b.source); b.card != nil {
+		b.inactive = !s.cardActive(b.card)
+	}
+	if _, ok := b.value(buffMonsterRiding); ok {
+		s.resumeMount()
+	}
 	moves := summonMovement(b.source)
 	if b.source <= 0 || moves == summonNone || moves == summonStationary {
 		return

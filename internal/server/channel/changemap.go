@@ -322,6 +322,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 
 	defer s.exchangePartyHP()               // once srv.mu is free, and after the next
 	defer s.updatePartyMemberAndBroadcast() // once srv.mu is free
+	defer s.updateCards()                   // once srv.mu is free
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	s.send(warp)

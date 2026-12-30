@@ -241,13 +241,14 @@ func (s *session) gainFromMob(r reward) {
 	if r.showdown != 0 {
 		multiplier = float32(float64(multiplier) * (1 + float64(r.showdown)/100))
 	}
-	rate := float32(s.ch.World().Rates().Exp)
+	rate := float32(s.expRate())
 	personal := float32(float32(r.exp*multiplier) * rate)
 	if x, ok := s.player.buffValue(buffExpIncrease); ok {
 		personal += float32(x)
 	}
 	party := float32(float32(float32(r.bonus*multiplier)*rate) * s.srv.cfg.game().PartyBonusExpRate)
 	s.npcTalk().gainExpParty(roundExp(personal), roundExp(party), false, r.white)
+	s.increaseEquipExp(roundExp(personal))
 	s.countForQuests(r.mob)
 }
 

@@ -155,5 +155,6 @@ func (s *session) steal(t attackTarget) {
 		i++
 	}
 	mesoUp, _ := s.player.buffValue(buffMesoup)
+	_, l.coupon = s.couponRates()
 	l.fall([]MobDrop{table[i]}, nil, nil, mesoUp)
 }

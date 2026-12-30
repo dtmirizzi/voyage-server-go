@@ -193,7 +193,7 @@ var skillStats = []struct {
 }{
 	{buffRecovery, statX, []int32{1001, 10001001, 20001001, 20011001}},
 	{buffEcho, statX, []int32{1005, 10001005, 20001005, 20011005}},
-	{buffMonsterRiding, statSource, []int32{5221006}},
+	{buffMonsterRiding, statSource, mountSkills},
 	{buffDivineBody, statOne, []int32{1010, 10001010, 20001010, 20011010}},
 	{buffPowerguard, statX, []int32{1101007, 1201007}},
 	{buffHyperbodyhp, statX, []int32{1301007, 9001008, 9101008}},

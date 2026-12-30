@@ -85,6 +85,7 @@ type Server struct {
 	mutedMaps   map[int32]bool // where only game masters may talk
 	fields      map[fieldKey]*field
 	doors       []*door
+	upkeep      upkeep                 // coupons, pet hunger and mount tiredness
 	keptBuffs   map[buffKey][]keptBuff // of those on their way to another channel
 	expeditions expeditions
 	open        map[channelKey]bool // the channels being served
