@@ -206,10 +206,12 @@ func (s *session) handleMoveDragon(p *packet.Reader) error {
 	if !me.Char.Job.HasSPTable() || me.Char.Job == evanBeginner {
 		return nil
 	}
-	_, path, err := readPath(p)
+	cmds, path, err := readPath(p)
 	if path == nil {
 		return err
 	}
+	me.dragon = movement.Apply(me.dragon, cmds)
+	me.publishPosition()
 	w := ints(opcodes.Send_MOVE_DRAGON, me.Char.ID)
 	w.WritePos(start)
 	w.WriteBytes(path)
