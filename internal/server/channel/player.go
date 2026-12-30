@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/movement"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
@@ -51,8 +52,12 @@ type Player struct {
 	Map      MapHandle
 	instance int32 // of the event whose maps the player is on
 	Position packet.Point
-	Stance   int8  // as its last move left it
-	Foothold int16 // the one it stands on, 0 in the air or before its first move
+	dragon   movement.Position // an Evan's, see dragonNow
+	// dragonOnMap is true once a change of map has put the dragon among what the map
+	// shows: at login Java makes it after addPlayer (PlayerLoggedinHandler.java).
+	dragonOnMap bool
+	Stance      int8  // as its last move left it
+	Foothold    int16 // the one it stands on, 0 in the air or before its first move
 
 	session *session
 	member  *member // what the others have; nil until it enters the world

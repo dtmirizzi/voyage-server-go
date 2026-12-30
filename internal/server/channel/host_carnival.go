@@ -218,7 +218,10 @@ func (srv *Server) toMapOf(where channelKey, mapID int32, w *packet.Writer) {
 func (t *npcTalk) Team() int8 { return int8(t.p.misc2.team) }
 
 // SetTeam is client/Character.java setTeam.
-func (t *npcTalk) SetTeam(team int8) { t.p.misc2.team = int(team) }
+func (t *npcTalk) SetTeam(team int8) {
+	t.p.misc2.team = int(team)
+	t.s.srv.publish(t.p)
+}
 
 // SetChallenged is client/Character.java setChallenged.
 func (t *npcTalk) SetChallenged(on bool) { t.s.srv.pq.setChallenged(t.p.Char.ID, on) }
@@ -727,7 +730,10 @@ func (s *session) carnivalDeath() bool {
 
 func (o *otherPlayer) Team() int8 { return get(o, (*npcTalk).Team) }
 func (o *otherPlayer) SetTeam(team int8) {
-	o.m.session.post(func(p *Player) { p.misc2.team = int(team) })
+	o.m.session.post(func(p *Player) {
+		p.misc2.team = int(team)
+		o.m.session.srv.publish(p)
+	})
 }
 func (o *otherPlayer) LeaveLobby()           { o.m.session.srv.pq.setLobbyTimer(o.m.id, nil) }
 func (o *otherPlayer) InColiseum() bool      { return get(o, (*npcTalk).InColiseum) }
