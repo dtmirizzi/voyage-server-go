@@ -12,7 +12,7 @@ import (
 // has hurt it the most of late becomes the controller.
 //
 // Port of net/server/coordinator/world/MonsterAggroCoordinator.java and the aggro methods of
-// server/life/Monster.java, without puppets.
+// server/life/Monster.java. See puppets.go.
 
 const (
 	angerInterval    = 5 * time.Second // MOB_STATUS_AGGRO_INTERVAL in config.yaml
@@ -49,9 +49,11 @@ func (srv *Server) provoke(f *field, m *mob, by *member, damage int32) {
 	}
 	if m.controller != by && srv.leads(f, m, by) {
 		m.control(by, true)
+		srv.showPuppet(f, m)
 		return
 	}
 	m.angry = m.controller != nil
+	srv.showPuppet(f, m)
 }
 
 func (a *anger) hit(damage int32) {
@@ -65,6 +67,12 @@ func (a *anger) hit(damage int32) {
 // leads reports whether nobody before this player, among the five worst, still fights.
 // Port of isLeadingCharacterAggro.
 func (srv *Server) leads(f *field, m *mob, by *member) bool {
+	if m.controller != nil && nearPuppet(f, m, m.controller) {
+		return false
+	}
+	if nearPuppet(f, m, by) {
+		return true
+	}
 	for _, a := range m.anger[:min(len(m.anger), 5)] {
 		if a.character == by.id {
 			return true

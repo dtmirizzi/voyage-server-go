@@ -27,7 +27,7 @@ import (
 //
 // Their skills are in mobskills.go, their statuses in mobstatus.go.
 //
-// Not ported yet: puppets, monsters of the plife table, and the preference for players over
+// Not ported yet: monsters of the plife table, and the preference for players over
 // bots.
 
 const (
@@ -67,9 +67,11 @@ type MobInfo struct {
 	Explodes   bool // what it drops is anyone's, and spread further
 	FreeForAll bool // what it drops is anyone's
 
-	Skills   []*MobSkill
-	Hits     []MobHit     // what its attacks do besides damage
-	Elements map[byte]int // how elements fare against it
+	Skills []*MobSkill
+	Hits   []MobHit // what its attacks do besides damage
+	// LoseItems are what its blows knock out of a bag.
+	LoseItems []loseItem
+	Elements  map[byte]int // how elements fare against it
 	// RemoveAfter is after how many seconds it goes away by itself, 0 for never. For one
 	// that destroys itself, SelfDestructAfter counts instead.
 	RemoveAfter       int32
@@ -121,6 +123,15 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 			m.SelfDestructPlays = data.GetIntConvertPath("action", sd, 0)
 		}
 		a.mobCombat(root, &m)
+		if lose := n.Child("loseItem"); lose != nil {
+			for _, c := range lose.Children() {
+				m.LoseItems = append(m.LoseItems, loseItem{
+					id:   int32(data.GetIntConvertPath("id", c, 0)),
+					prop: int32(data.GetIntConvertPath("prop", c, 0)),
+					x:    int32(data.GetIntConvertPath("x", c, 0)),
+				})
+			}
+		}
 		// Of one that links to another only the attacks are the other's too, unless it has
 		// its own.
 		if link := get("link"); link != 0 {
@@ -199,6 +210,7 @@ type spawnPoint struct {
 // mob is a monster on a map. Port of the fields of server/life/Monster.java that something
 // uses yet.
 type mob struct {
+	puppeted   bool // its controller was last shown it near a puppet
 	oid, id    int32
 	info       MobInfo
 	at         movement.Position
@@ -502,12 +514,17 @@ func (srv *Server) giveMob(f *field, m *mob) {
 		return
 	}
 	var next *member
-	var dead bool
+	var dead, found bool
 	srv.onField(f.key, func(o *member, v *view) {
 		if v.hidden {
 			return
 		}
-		if next == nil || dead && !v.dead || dead == v.dead && o.mobs < next.mobs {
+		if found {
+			return
+		}
+		if nearPuppet(f, m, o) { // a puppet settles it
+			next, found = o, true
+		} else if next == nil || dead && !v.dead || dead == v.dead && o.mobs < next.mobs {
 			next, dead = o, v.dead
 		}
 	})

@@ -900,7 +900,7 @@ func spawnEnd(p *Player) []byte {
 			w.WriteInt(card.ID)
 		}
 	}
-	w.WriteBool(false) // berserk
+	w.WriteBool(p.misc.berserk)
 	w.WriteByteInt(0)
 	w.WriteByteInt(p.misc2.team)
 	return w.Bytes()

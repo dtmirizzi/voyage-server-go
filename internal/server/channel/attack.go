@@ -396,7 +396,7 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 		return nil
 	}
 	if a.reached > 0 {
-		s.gainDojoEnergy(dojoEnergyAttack)
+		s.gainDojoEnergy(s.srv.cfg.game().DojoEnergyAttack)
 	}
 	if kind == attackRanged {
 		s.shoot(a)

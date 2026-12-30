@@ -30,6 +30,9 @@ type strike struct {
 	extra        []hitStatus // of the player's buffs
 	charged      byte        // the element a knight's charge weakens the monster to
 	chargedFor   time.Duration
+
+	kill                   *skillKill // the server's own damage, see skillkills.go
+	mortalHP, mortalChance int32      // of Mortal Blow, 0 without it
 }
 
 // monsterSkillStatus returns what a skill of the player does to monsters, at its level.
@@ -81,6 +84,7 @@ func (s *session) planStrike(a *attack) *strike {
 		k.flame = k.status != nil
 	}
 	s.buffHits(k)
+	s.planKill(a, k)
 	return k
 }
 

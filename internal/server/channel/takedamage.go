@@ -47,6 +47,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		oid       int32
 		direction int8
 		fake      int32
+		spared    bool
 		mpAttack  int32
 	)
 
@@ -81,8 +82,11 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		direction = p.ReadSignedByte()
 
 		if mobAttack {
-			mpAttack = s.mobHits(oid, int(damageFrom), damage)
+			mpAttack, spared = s.mobHits(oid, int(damageFrom), damage)
 			s.manaReflection(oid, damage)
+		}
+		if damage > 0 {
+			s.knockOutItems(oid) // after the blow has done its work
 		}
 	} else {
 		// Map/obstacle/environment damage (-2, -3, -4): no monster fields follow.
@@ -93,6 +97,10 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 	if damage == -1 {
 		// Shadow Shifter fake dodge skill ID (TakeDamageHandler.java:181-183).
 		fake = 4020002 + (int32(me.Char.Job)/10-40)*100000
+	}
+
+	if spared { // in the dojo there are no potions
+		damage, mpAttack = 0, 0
 	}
 
 	if damage > 0 && !me.chat.hidden {
@@ -130,7 +138,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		})
 	}
 	s.srv.mu.Unlock()
-	s.gainDojoEnergy(dojoEnergyHurt)
+	s.gainDojoEnergy(s.srv.cfg.game().DojoEnergyHurt)
 	return nil
 }
 
@@ -239,18 +247,18 @@ func damagePlayer(skill int8, monsterID, charID, damage, fake int32, direction i
 
 // mobHits is what a monster's attack does besides damage: it may give a disease, burn MP or
 // take all of it. It returns the MP to take.
-// Port of the MobAttackInfo part of TakeDamageHandler.java. USE_DEADLY_DOJO is on in
-// config.yaml, so deadly attacks count in the dojo too.
-func (s *session) mobHits(oid int32, attack int, damage int32) (mp int32) {
+// Port of the MobAttackInfo part of TakeDamageHandler.java. spared is a deadly attack in
+// the dojo with USE_DEADLY_DOJO off, which then does nothing.
+func (s *session) mobHits(oid int32, attack int, damage int32) (mp int32, spared bool) {
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()
 	f := s.srv.fields[s.player.field()]
 	if f == nil {
-		return 0
+		return 0, false
 	}
 	m := f.mob(oid)
 	if m == nil || attack >= len(m.info.Hits) {
-		return 0
+		return 0, false
 	}
 	hit := m.info.Hits[attack]
 	if hit.Deadly {
@@ -260,5 +268,5 @@ func (s *session) mobHits(oid int32, attack int, damage int32) (mp int32) {
 	if hit.Skill != nil && damage > 0 {
 		s.srv.applyMobSkill(f, m, hit.Skill, s.player.member, false)
 	}
-	return mp
+	return mp, hit.Deadly && isDojo(s.player.Map.ID()) && !s.srv.cfg.game().DeadlyDojo
 }
