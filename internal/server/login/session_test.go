@@ -424,7 +424,7 @@ func TestWorldCapacity(t *testing.T) {
 }
 
 func TestLoginBypassExpires(t *testing.T) {
-	var b loginBypass
+	var b Bypass
 	b.register("h", 1, true, 0)
 	if b.allowed("h", 1, false) {
 		t.Error("allowed with bypassing off")

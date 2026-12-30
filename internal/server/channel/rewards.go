@@ -33,6 +33,10 @@ func (t *npcTalk) gainExpSilently(gain int32) { t.addExp(gain, func(int32) {}) }
 
 func (t *npcTalk) addExp(gain int32, announce func(gain int32)) {
 	c := t.p.Char
+	// gainExpInternal: who has turned EXP off with @toggleexp gets none outside events.
+	if t.p.chat.expDisabled && t.s.eventInstance() == nil {
+		return
+	}
 	if t.p.ailment(diseaseCurse) != nil {
 		gain /= 2
 	}

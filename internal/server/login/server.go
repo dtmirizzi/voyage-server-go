@@ -70,7 +70,7 @@ type Server struct {
 	bcryptCost int // for new hashes; tests lower it
 
 	online onlineClients
-	bypass loginBypass
+	bypass Bypass
 }
 
 // New returns a server that is not listening yet.

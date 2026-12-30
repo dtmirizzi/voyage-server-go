@@ -41,11 +41,17 @@ func (s *session) handleSpecialPortal(p *packet.Reader) error {
 // Port of net/server/channel/handlers/ChangeChannelHandler.java and client/Client.java
 // changeChannel.
 func (s *session) handleChangeChannel(ctx context.Context, p *packet.Reader) {
-	me, to := s.player, int(p.ReadSignedByte())+1
+	to := int(p.ReadSignedByte()) + 1
 	if to == s.channel {
 		s.hangUp("the channel it is on already", "channel", to)
 		return
 	}
+	s.changeChannel(ctx, to)
+}
+
+// changeChannel is client/Client.java changeChannel.
+func (s *session) changeChannel(ctx context.Context, to int) {
+	me := s.player
 	refuse := func() {
 		w := packet.NewOpcodeWriter(opcodes.Send_BLOCKED_SERVER)
 		w.WriteByteInt(1)

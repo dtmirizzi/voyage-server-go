@@ -81,7 +81,11 @@ func ParseCommand(message string) (ParsedCommand, bool) {
 	var args []string
 	if hasSpace {
 		lower := strings.ToLower(rawArgs)
+		// As Java's String.split, which drops what is empty at the end.
 		split := strings.Split(lower, " ")
+		for len(split) > 0 && split[len(split)-1] == "" {
+			split = split[:len(split)-1]
+		}
 		if len(split) > 0 && split[0] != "" {
 			args = split
 		}
@@ -221,12 +225,6 @@ type OnlineProvider interface {
 	OnlineChannels() []OnlineChannel
 }
 
-// GameCommandStub handles gm0 commands that depend on full game/world subsystems
-// not yet wired into the chat package (@gacha, @ranks, @bosshp, @mobhp, etc.).
-type GameCommandStub interface {
-	HandleGameCommand(name string, ctx *CommandContext, args []string) bool
-}
-
 // CommandContext bundles the invoking player and optional server/game capabilities
 // passed to every command execution.
 type CommandContext struct {
@@ -240,7 +238,6 @@ type CommandContext struct {
 	Rates         RatesProvider
 	Drops         DropLimitProvider
 	Online        OnlineProvider
-	GameStub      GameCommandStub
 	MaxAP         int
 	ServerStarted time.Time
 	Now           func() time.Time
@@ -309,8 +306,9 @@ func NewDispatcher() *Dispatcher {
 	}
 }
 
-// NewDefaultDispatcher creates a Dispatcher pre-populated with all gm0 player
-// commands from CommandsExecutor.java:registerLv0Commands.
+// NewDefaultDispatcher creates a Dispatcher with the player commands of
+// CommandsExecutor.java:registerLv0Commands that need no more than a CommandContext.
+// The server registers the others.
 func NewDefaultDispatcher() *Dispatcher {
 	d := NewDispatcher()
 	d.RegisterDefaultGM0Commands()
@@ -403,10 +401,8 @@ func (d *Dispatcher) Execute(ctx *CommandContext, message string) CommandStatus 
 	return CommandExecuted
 }
 
-// RegisterDefaultGM0Commands registers all rank-0 player commands from
-// client/command/CommandsExecutor.java:registerLv0Commands.
+// RegisterDefaultGM0Commands registers the commands of NewDefaultDispatcher.
 func (d *Dispatcher) RegisterDefaultGM0Commands() {
-	// Pure-logic and cleanly interfaced gm0 commands (16 commands).
 	d.Register(0, "Show available commands.", d.cmdHelp, "help", "commands")
 	d.Register(0, "Check drop limit of current map.", cmdDropLimit, "droplimit")
 	d.Register(0, "Check the GM level of the current character.", cmdCheckGM, "checkgm")
@@ -423,20 +419,6 @@ func (d *Dispatcher) RegisterDefaultGM0Commands() {
 	d.Register(0, "Assign AP into INT.", makeStatCommand(StatInt), "int")
 	d.Register(0, "Assign AP into LUK.", makeStatCommand(StatLuk), "luk")
 	d.Register(0, "Toggle enable/disable all exp gain.", cmdToggleExp, "toggleexp")
-
-	// Commands requiring live game/world subsystems: registered with interface stubs.
-	d.Register(0, "Show Gachapon items.", makeGameStubCommand("gacha"), "gacha")
-	d.Register(0, "Change chat language.", makeGameStubCommand("changel"), "changel")
-	d.Register(0, "Show levels of all equipped items.", makeGameStubCommand("equiplv"), "equiplv")
-	d.Register(0, "Send a message to online GMs.", makeGameStubCommand("gm"), "gm")
-	d.Register(0, "Report a bug.", makeGameStubCommand("reportbug"), "reportbug")
-	d.Register(0, "Join an active event.", makeGameStubCommand("joinevent"), "joinevent")
-	d.Register(0, "Leave an active event.", makeGameStubCommand("leaveevent"), "leaveevent")
-	d.Register(0, "Show server rankings.", makeGameStubCommand("ranks"), "ranks")
-	d.Register(0, "Enable PIC code by resetting the cooldown.", makeGameStubCommand("enableauth"), "enableauth")
-	d.Register(0, "Claim map ownership.", makeGameStubCommand("mylawn"), "mylawn")
-	d.Register(0, "Show boss HP on the current map.", makeGameStubCommand("bosshp"), "bosshp")
-	d.Register(0, "Show monster HP on the current map.", makeGameStubCommand("mobhp"), "mobhp")
 }
 
 // cmdHelp ports client/command/commands/gm0/HelpCommand.java.
@@ -654,14 +636,5 @@ func cmdOnline(ctx *CommandContext, _ []string) {
 				ctx.Message(" >> " + MakeMapleReadable(p.Name) + " is at " + p.MapName + ".")
 			}
 		}
-	}
-}
-
-func makeGameStubCommand(name string) CommandFunc {
-	return func(ctx *CommandContext, args []string) {
-		if ctx.GameStub != nil && ctx.GameStub.HandleGameCommand(name, ctx, args) {
-			return
-		}
-		ctx.YellowMessage("Command '" + name + "' is not available yet.")
 	}
 }

@@ -66,6 +66,7 @@ type Server struct {
 	seeds   func() [3]int32                         // for the client's damage calculation
 
 	commands *chat.Dispatcher // only read
+	cmds     cmdState
 	started  time.Time
 
 	mu          sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
@@ -111,7 +112,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
-	srv.registerGMCommands()
+	srv.registerCommands()
 	if book := srv.book(); book != nil {
 		book.canName = srv.scriptCanName
 	}

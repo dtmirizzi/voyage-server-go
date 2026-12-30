@@ -40,6 +40,11 @@ const foreignJobChange = 8
 // as buffs), and CustomJobs.grantSkills (Go has no custom skills).
 func (t *npcTalk) ChangeJob(id int32) {
 	t.changing()
+	t.changeJob(id)
+}
+
+// changeJob is ChangeJob for what is not a script.
+func (t *npcTalk) changeJob(id int32) {
 	newJob, ok := character.JobByID(id)
 	if !ok {
 		return
@@ -332,6 +337,11 @@ func (d *DB) ForgetSkill(ctx context.Context, characterID, skillID int32) error 
 // Port of client/Character.java changeSkillLevel.
 func (t *npcTalk) ChangeSkill(id int32, skill script.Skill) {
 	t.changing()
+	t.changeSkill(id, skill)
+}
+
+// changeSkill is ChangeSkill for what is not a script.
+func (t *npcTalk) changeSkill(id int32, skill script.Skill) {
 	c := t.p.Char
 	next := character.Skill{Level: skill.Level, MasterLevel: skill.MasterLevel, Expiration: skill.Expiration}
 	c.Skills.Change(id, next)

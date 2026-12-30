@@ -43,6 +43,7 @@ type NPCs struct {
 	mobs    func() *data.Node // String/Mob.img, nil if it can't be read
 	book    *questBook
 	random  func(n int32) int32 // a number from 0 to below n
+	home    string              // the folder that holds scripts, and beside it handbook
 }
 
 // WithNPCs adds the conversations in scriptsDir, the Java server's scripts folder, to the
@@ -68,6 +69,7 @@ func WithNPCs(game GameData, assetsDir, scriptsDir string, log *slog.Logger) (*N
 		GameData: game,
 		scripts:  scripts,
 		book:     book,
+		home:     filepath.Dir(scriptsDir),
 		random:   rand.Int32N,
 		names: sync.OnceValue(func() *data.Node {
 			n, err := strs.GetData("Npc.img")

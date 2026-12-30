@@ -789,6 +789,20 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 // more than once is in it that often. The customs folder comes before the database.
 // Port of server/life/MonsterInformationProvider.java retrieveEffectiveDrop and retrieveDrop.
 func (srv *Server) mobDrops(id int32) []MobDrop {
+	table := srv.mobDropTable(id)
+	all := slices.Clone(table)
+	for _, d := range table {
+		if character.ItemInventoryType(d.ItemID) == character.InventoryEquip && d.Max > 1 {
+			for range srv.random(d.Max-d.Min+1) + d.Min - 1 {
+				all = append(all, d)
+			}
+		}
+	}
+	return all
+}
+
+// mobDropTable is MonsterInformationProvider.java retrieveDrop. It is not to be changed.
+func (srv *Server) mobDropTable(id int32) []MobDrop {
 	table, err := srv.loot.mobs.get(id, func() ([]MobDrop, error) {
 		if custom, ok := srv.book().customDrops(id); ok {
 			return custom, nil
@@ -804,15 +818,7 @@ func (srv *Server) mobDrops(id int32) []MobDrop {
 	if err != nil {
 		srv.log.Error("could not load what a monster drops", "monster", id, "err", err)
 	}
-	all := slices.Clone(table)
-	for _, d := range table {
-		if character.ItemInventoryType(d.ItemID) == character.InventoryEquip && d.Max > 1 {
-			for range srv.random(d.Max-d.Min+1) + d.Min - 1 {
-				all = append(all, d)
-			}
-		}
-	}
-	return all
+	return table
 }
 
 // globalDrops returns what every monster on a map can drop, in a list of its own.
