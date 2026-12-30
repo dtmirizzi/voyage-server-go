@@ -125,6 +125,8 @@ func TestBerserkIsShown(t *testing.T) {
 
 	// Healed, the next look is off, 3 seconds after the one before.
 	onSession(t, f.testServer, 200, func(s *session) bool { s.changePools(80, 0); return true })
+	// the look follows what was done, which this waits for
+	onSession(t, f.testServer, 200, func(*session) bool { return true })
 	if f.later.ring(5*time.Second) != 1 {
 		t.Fatal("the look does not start again")
 	}
