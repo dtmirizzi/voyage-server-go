@@ -24,7 +24,7 @@ const misc2Items = `{
 
 func misc2Duo(t *testing.T, change func(*Player)) *duo {
 	t.Helper()
-	return newDuo(t, miscGame(t, "testdata", misc2Items), newMobMap(1, snail(0, 0)), func(p *Player) {
+	return newDuo(t, withWeddingEvent(t, miscGame(t, "testdata", misc2Items)), newMobMap(1, snail(0, 0)), func(p *Player) {
 		if p.Char.ID == 200 {
 			// only what a test puts there
 			for _, kind := range []character.InventoryType{character.InventoryUse, character.InventoryEtc} {
@@ -483,20 +483,26 @@ func TestWedding(t *testing.T) {
 	if got := give(); got != enabled {
 		t.Errorf("no wedding: %s", got)
 	}
-	w := p.startWedding(channelKey{0, 1}, 999, 210) // Spouse marries someone else
+	in := p.startWedding(t, 999, 210, 200, 210) // Spouse marries someone else
+	if got := give(); got != "" {
+		t.Errorf("before looking at a registry: %s", got)
+	}
+	in.SetProperty("wishlistSelection", "1") // the bride's
 	wantIn(t, "gift", give(), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0b"))
 	wantIn(t, "one only", give(), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0c"))
 	p.spouse.send(req(opcodes.Recv_WEDDING_ACTION, int8(7), int8(4), int8(0)))
 	got, _ := p.spouse.receiveAll(quietPeriod)
 	wantIn(t, "collected", strings.Join(hexes(got), " "), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0f"))
 	p.change(t, 210, func(p *Player) {
-		if count(p, 4000000) != 2 || len(w.gifts[0]) != 0 {
-			t.Errorf("%d collected", count(p, 4000000))
+		left, _ := in.GetObjectProperty("brideGiftlist").([]*character.Item)
+		if count(p, 4000000) != 2 || len(left) != 0 {
+			t.Errorf("%d collected, %d left", count(p, 4000000), len(left))
 		}
 	})
 
 	bless := func() string { return ask2(p, req(opcodes.Recv_WEDDING_TALK_MORE)) }
-	p.change(t, 200, func(p *Player) { w.stage, w.blessings = 1, 1 })
+	in.SetProperty("weddingStage", "1")
+	in.SetProperty("guestBlessings", "1")
 	if got := bless(); got != "" {
 		t.Errorf("blessed from elsewhere: %s", got)
 	}

@@ -106,6 +106,9 @@ func (m *Manager) scriptedEventMethods(es *eventScript) methods {
 			}
 		}},
 	}
+	if closer, ok := world.(WeddingCloser); ok {
+		channel["closeOngoingWedding"] = []any{closer.CloseOngoingWedding}
+	}
 	if numbered, ok := world.(WorldNumbered); ok {
 		channel["getWorld"] = []any{numbered.WorldID}
 	}

@@ -39,7 +39,7 @@ type misc2Hub struct {
 	coconuts    map[fieldKey]*coconutEvent
 	snowballs   map[fieldKey]*snowballEvent
 	environment map[fieldKey]map[string]int
-	weddings    map[channelKey]*wedding
+	halls       map[int]*hallWorld // the weddings booked in each world
 	recipes     map[int32]makerRecipe
 }
 
@@ -53,7 +53,7 @@ func misc2Of(srv *Server) *misc2Hub {
 		coconuts:    map[fieldKey]*coconutEvent{},
 		snowballs:   map[fieldKey]*snowballEvent{},
 		environment: map[fieldKey]map[string]int{},
-		weddings:    map[channelKey]*wedding{},
+		halls:       map[int]*hallWorld{},
 		recipes:     map[int32]makerRecipe{},
 	}
 	if db, ok := srv.store.(*DB); ok && db != nil {

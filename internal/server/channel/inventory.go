@@ -581,7 +581,7 @@ func (s *session) itemInUse(p *packet.Reader) *character.Item {
 // handleUseItem uses a potion or a return scroll. The latter is only gone if it worked.
 //
 // Of buffs only the plain stats are ported, see skills.go, so what only gives others is not
-// used up. Nobody can be poisoned or cursed yet, and the cures do nothing.
+// used up. For the cures see diseases.go.
 //
 // Port of net/server/channel/handlers/UseItemHandler.java.
 func (s *session) handleUseItem(p *packet.Reader) {
@@ -593,7 +593,7 @@ func (s *session) handleUseItem(p *packet.Reader) {
 	}
 	id, use, inv := it.ItemID, s.srv.book().use(it.ItemID).effect, s.player.Char.Inventory(character.InventoryUse)
 	switch {
-	case id == itemAllCure, id == itemEyedrop, id == itemTonic, id == itemHolyWater:
+	case s.cure(id):
 		s.take(inv, it, 1, false)
 		s.enableActions()
 	case use.onlyBuffs() && !s.srv.hasItemBuff(id):
@@ -609,6 +609,7 @@ func (s *session) handleUseItem(p *packet.Reader) {
 		s.enableActions()
 		if s.applyItem(use) {
 			s.useItemBuff(id)
+			s.cureByData(id)
 		}
 		if id == itemHappyBirthday {
 			s.srv.mu.Lock()
@@ -630,7 +631,11 @@ func (e itemEffect) onlyBuffs() bool {
 func (s *session) applyItem(e itemEffect) bool {
 	c := s.player.Char
 	maxHP, maxMP := s.player.maxPools()
-	hp := s.alchemy(int32(e.hp)) + int32(float64(maxHP)*e.hpR)
+	hp, share := s.alchemy(int32(e.hp)), int32(float64(maxHP)*e.hpR)
+	if s.player.ailment(diseaseZombify) != nil { // it halves what heals
+		hp, share = hp/2, share/2
+	}
+	hp += share
 	mp := s.alchemy(int32(e.mp)) + int32(float64(maxMP)*e.mpR)
 	deadly := hp != 0 && c.HP+hp <= 0
 	if deadly || mp != 0 && c.MP+mp < 0 {

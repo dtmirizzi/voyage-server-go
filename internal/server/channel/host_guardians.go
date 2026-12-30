@@ -175,7 +175,7 @@ func (srv *Server) buffMob(f *field, m *mob, kind guardianKind) {
 	if other != 0 && m.hasStatus(other) {
 		return
 	}
-	srv.giveMobStatus(f, m, mobStatus{bit, info.x, kind.skill, kind.level, new(int)}, info.duration)
+	srv.giveMobStatus(f, m, mobStatus{bit: bit, x: info.x, skill: kind.skill, level: kind.level, gen: new(int)}, info.duration)
 }
 
 func (m *mob) hasStatus(bit int32) bool {

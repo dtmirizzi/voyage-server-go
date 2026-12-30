@@ -13,8 +13,8 @@ import (
 // The Monster Carnival: two teams earn points (CP) by killing monsters, and spend them on
 // monsters for the other side.
 //
-// This is what goes on in one, see host_carnival.go for how one starts and ends. Not ported:
-// the debuffs that the second tab gives, which are diseases.
+// This is what goes on in one, see host_carnival.go for how one starts and ends, and
+// carnivaldebuffs.go for the second tab.
 //
 // Port of server/partyquest/MonsterCarnival.java and
 // net/server/channel/handlers/MonsterCarnivalHandler.java.
@@ -93,9 +93,12 @@ func (s *session) handleCarnival(p *packet.Reader) {
 		}
 		s.send(chat.EnableActions())
 		s.gainCP(-int32(wanted.Cost))
-	case carnivalDebuffs: // not ported: they give diseases, which nothing has
-		refuse(carnivalNoRoom)
-		return
+	case carnivalDebuffs:
+		cost, ok := s.carnivalDebuff(in, m, n, refuse)
+		if !ok {
+			return
+		}
+		s.gainCP(-cost)
 	case carnivalGuardians:
 		var kind guardianKind
 		known := false

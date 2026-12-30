@@ -151,6 +151,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	defer stop()
 	// the events end when the players have left
 	defer srv.startEvents(ch)()
+	defer srv.openHall(ch)()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
 	srv.loadPlayerNPCs()

@@ -73,6 +73,7 @@ func (i *interaction) playerMethods() methods {
 	})
 	h.extend(i.extraPlayerMethods())
 	h.extend(i.pqPlayerMethods())
+	h.extend(i.weddingPlayerMethods())
 	h["sendPacket"] = []any{func(sent packetRef) { i.client.Sink.SendPacket(sent.payload) }}
 	if host, ok := p.(DojoHost); ok {
 		h["setDojoStage"] = []any{host.SetDojoStage}
@@ -161,5 +162,5 @@ var playerNotPorted = []string{
 	"setBuddyCapacity", "setChalkboard", "setChallenged", "setDojoPoints",
 	"setDojoStage", "setFinishedDojoTutorial", "setMarriageItemId", "setName",
 	"setNpcCooldown", "setPartyQuest", "setPartyQuestItemObtained", "setVanquisherKills",
-	"setVanquisherStage", "showHint", "toggleRecvPartySearchInvite", "updateHp",
+	"setVanquisherStage", "showHint", "toggleRecvPartySearchInvite", "updateAreaInfo", "updateHp",
 }

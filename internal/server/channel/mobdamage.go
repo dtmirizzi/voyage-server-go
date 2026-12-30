@@ -59,11 +59,16 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 		if m == nil {
 			continue // someone else was faster
 		}
-		damage := dojoDamage(a.skill, m, t)
+		if a.skill == skillShadowMeso {
+			srv.debuff(f, m, a.skill)
+		}
+		damage := dojoDamage(a.skill, m, immune(m, a.kind, t))
 		total += int64(damage)
 		srv.provoke(f, m, p.member, damage)
 		hit(m.info.HP, total)
+		srv.affect(f, m, p, a.strike, damage)
 		rewards = append(rewards, srv.hurtMob(f, m, p, damage, t.delay)...)
+		rewards = append(rewards, srv.reflected(m, p, a.kind)...)
 	}
 	return rewards
 }

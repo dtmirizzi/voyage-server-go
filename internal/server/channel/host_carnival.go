@@ -639,6 +639,7 @@ func (srv *Server) endCarnival(c *carnival, to func(team int) (mapID, festival i
 				if err := n.s.changeMap(out, portalByID(0)); err != nil {
 					panic(err)
 				}
+				n.s.dispelDebuffs()
 			})
 		}
 	}

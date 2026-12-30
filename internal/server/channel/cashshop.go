@@ -113,6 +113,7 @@ func (s *session) handleEnterCashShop(ctx context.Context) error {
 	p := s.player
 	hub := economyOf(s.srv)
 
+	s.cancelAllDebuffs()
 	p.chat.inCashShop = true
 	s.srv.publish(p)
 	s.srv.mu.Lock()
