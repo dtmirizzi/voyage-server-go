@@ -62,7 +62,7 @@ func (s *session) prepare(p *Player) error {
 //
 // Not ported, each with nothing to send for a player who has none of it: buffs kept from
 // another channel, hiding game masters, map scripts, the rest of a
-// map's objects, clocks and boats, messengers, events, and the timers that end items. Families, guilds and parties go through Groups.
+// map's objects, clocks and boats, messengers, events, and the timers that end items.
 //
 // Port of net/server/channel/handlers/PlayerLoggedinHandler.java handlePacket from line
 // 228 on.
@@ -90,8 +90,10 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	p.placePets()
 	p.placeDragon()
 	p.member = newMember(p)
+	p.member.hp.Store(p.hpBar())
 	srv.publish(p)
 	srv.loadField(p.field(), p.Map)
+	groups := srv.groupsEntering(p)
 
 	// Java's expirationTask first runs at once. It is deferred before the lock is, so
 	// that it runs after srv.mu is released.
@@ -119,18 +121,23 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.send(buddyList(p.Buddies)) // 271
 
 	s.send(familyPrivileges()) // 273
-	if family := srv.groups.FamilyInfo(p); family != nil {
-		s.send(family) // 282
+	if groups.family != nil {
+		s.send(groups.family) // 282
+		for _, id := range groups.seniors {
+			if senior := srv.player(p.world, id); senior != nil {
+				senior.send(familyLoginNotice(c.Name)) // 284
+			}
+		}
 	} else {
 		s.send(noFamily()) // 292
 	}
-	for _, w := range srv.groups.GuildInfo(p) { // 295-327
+	for _, w := range groups.guild { // 295-327
 		s.send(w)
 	}
 	if len(notes) > 0 {
 		s.send(showNotes(notes)) // 329
 	}
-	srv.groups.PartyOnline(p, true) // 331-342
+	srv.partyOnline(p, groups.party) // 331-342
 
 	s.send(buddyList(p.Buddies)) // 354
 	if n := len(p.BuddyRequests); n > 0 {
