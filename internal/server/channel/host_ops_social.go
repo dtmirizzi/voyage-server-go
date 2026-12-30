@@ -459,12 +459,8 @@ func (s socialGroups) GuildInfo(p *Player) []*packet.Writer {
 		m = g.memberByID(c.ID)
 	}
 	if m == nil {
-		// Character.java deleteGuild: the guild has put the member out. A guild that is
-		// not held, as when the guilds could not be read, is left alone.
-		if hub.guilds[c.GuildID] != nil {
-			c.GuildID, c.GuildRank = 0, 5
-			p.unsaved = true
-		}
+		// Nothing is erased: expulsions and disbands are written to the database as they
+		// happen, and a server sharing it may have added members since the guilds were read.
 		return nil
 	}
 	c.GuildID, c.GuildRank, c.AllianceRank = g.id, int32(m.guildRank), int32(m.allianceRank)
