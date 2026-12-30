@@ -2,6 +2,7 @@ package channel
 
 import (
 	"encoding/hex"
+	"slices"
 	"testing"
 	"time"
 
@@ -181,4 +182,30 @@ func TestNXHintAndFullRespawn(t *testing.T) {
 			t.Errorf("%d monsters", len(f.mobs))
 		}
 	})
+}
+
+// !togglecoupon puts a rate coupon in force, or out of it.
+func TestToggleCoupon(t *testing.T) {
+	t.Parallel()
+	p := inGuildHQ(t, nil)
+	toggle := func(args ...string) []int32 {
+		return onSession(t, p.testServer, 200, func(s *session) []int32 {
+			(&cmdCall{srv: s.srv, s: s, args: args}).toggleCoupon()
+			held := &s.srv.upkeep.coupons
+			held.mu.Lock()
+			defer held.mu.Unlock()
+			return slices.Clone(held.active)
+		})
+	}
+	if got := toggle("5211000"); !slices.Equal(got, []int32{5211000}) {
+		t.Errorf("in force %v", got)
+	}
+	if got := toggle("4000000"); !slices.Equal(got, []int32{5211000}) {
+		t.Errorf("an item that is no coupon: %v", got)
+	}
+	if got := toggle("5211000"); len(got) != 0 {
+		t.Errorf("toggled twice %v", got)
+	}
+	toggle()
+	contains(t, received(p.evan), mapleString("Syntax: !togglecoupon <itemid>"), "Evan")
 }
