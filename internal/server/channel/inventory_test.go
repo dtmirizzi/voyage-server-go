@@ -391,6 +391,10 @@ func TestScrolls(t *testing.T) {
 	state(6, 1, 2, 5)
 	scroll(scrollRequest(5, -1, 0), 99, full) // nothing is lost now
 	scroll(scrollRequest(6, -1, 0), 99, full)
+	// a Clean Slate is refused where no slot is left, though one was lost
+	hat.Equip.UpgradeSlots = 0
+	scroll(scrollRequest(5, -1, 0), 99, full)
+	hat.Equip.UpgradeSlots = 6
 	shoes := b.put(worn, -7, 1072001, 1)
 	scroll(scrollRequest(6, -7, 0), 99, left(6, 8), "drawn", effect("01000000"))
 	if shoes.Flag&character.FlagSpikes == 0 || shoes.Equip.UpgradeSlots != 5 {

@@ -776,7 +776,8 @@ func isChaosScroll(id int32) bool    { return id >= 2049100 && id <= 2049103 }
 // takesScroll reports whether a scroll can be used on equipment.
 // Port of the checks in ScrollHandler.java handlePacket, and of its canScroll.
 func (b *questBook) takesScroll(it *character.Item, scroll int32) bool {
-	if isCleanSlate(scroll) && !b.takesCleanSlate(it) || !isCleanSlate(scroll) && !isModifierScroll(scroll) && it.Equip.UpgradeSlots < 1 {
+	// A Clean Slate too needs a slot left: ScrollHandler.java's second check does not except it.
+	if isCleanSlate(scroll) && !b.takesCleanSlate(it) || !isModifierScroll(scroll) && it.Equip.UpgradeSlots < 1 {
 		return false
 	}
 	if only := b.use(scroll).scrolls; len(only) > 0 && !slices.Contains(only, it.ItemID) {
