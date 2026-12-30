@@ -813,15 +813,14 @@ func spawnPlayer(viewer *view, m *member, v *view, look []byte, entering bool) *
 }
 
 // spawnStart is what spawnPlayer writes up to the position, with these items worn.
-func spawnStart(p *Player, worn []*character.Item) []byte {
+func spawnStart(p *Player, worn []*character.Item, srv *Server) []byte {
 	c := p.Char
 	w := packet.NewWriter()
 	w.WriteInt(c.ID)
 	w.WriteByteInt(int(c.Level))
 	w.WriteMapleString(c.Name)
-	w.WriteMapleString("") // guild
-	w.WriteZeroBytes(6)
-	addForeignBuffs(w)
+	srv.writeGuildInfo(w, p)
+	writeForeignBuffs(w, p)
 	w.WriteShort(int(c.Job))
 	addCharLook(w, p, worn)
 	w.WriteInt(int32(c.Inventory(character.InventoryCash).CountByID(heartShapedChocolate)))
@@ -832,7 +831,6 @@ func spawnStart(p *Player, worn []*character.Item) []byte {
 
 // spawnRest is what spawnPlayer writes between the foothold and the marriage ring.
 func spawnRest(p *Player) []byte {
-	c := p.Char
 	w := packet.NewWriter()
 	w.WriteByteInt(0)
 	for i, pet := range p.Pets {
@@ -841,11 +839,9 @@ func spawnRest(p *Player) []byte {
 		}
 	}
 	w.WriteByteInt(0)
-	w.WriteInt(c.Mount.Level)
-	w.WriteInt(c.Mount.Exp)
-	w.WriteInt(c.Mount.Tiredness)
-	w.WriteByteInt(0) // shop or minigame
-	w.WriteByteInt(0) // chalkboard
+	writeMountInfo(w, p)
+	writeShopBox(w, p)
+	writeChalkboardInfo(w, p)
 	addRingLook(w, p.CrushRings)
 	addRingLook(w, p.FriendshipRings)
 	return w.Bytes()
@@ -864,30 +860,12 @@ func spawnEnd(p *Player) []byte {
 	}
 	w.WriteBool(false) // berserk
 	w.WriteByteInt(0)
-	w.WriteByteInt(0) // team
+	writeTeamInfo(w, p)
 	return w.Bytes()
 }
 
 // heartShapedChocolate shows how many a character has. Port of constants/id/ItemId.java.
 const heartShapedChocolate = 5110000
-
-// addForeignBuffs writes a player without any buff.
-// Port of tools/PacketCreator.java writeForeignBuffs and twoState.
-func addForeignBuffs(w *packet.Writer) {
-	w.WriteInt(0)
-	w.WriteInt(0x01FC0000) // the states that are always written
-	w.WriteInt(0)
-	w.WriteInt(0)
-	w.WriteShort(0)
-	const state = 4 + 4 + 1 + 4
-	w.WriteZeroBytes(state + 2)         // Energy Charge
-	w.WriteZeroBytes(state + 2)         // Dash, speed
-	w.WriteZeroBytes(state + 2)         // Dash, jump
-	w.WriteZeroBytes(state)             // riding
-	w.WriteZeroBytes(state + 1 + 4 + 2) // Speed Infusion
-	w.WriteZeroBytes(state + 4)         // Homing Beacon
-	w.WriteZeroBytes(state + 2)
-}
 
 // Port of tools/PacketCreator.java addCharLook, with mega false.
 func addCharLook(w *packet.Writer, p *Player, worn []*character.Item) {

@@ -179,8 +179,8 @@ type looks struct {
 func (srv *Server) newLooks(p *Player) *looks {
 	l := new(looks)
 	checked, all := srv.wornEquips(p)
-	l.first = spawnStart(p, checked)
-	l.later = spawnStart(p, all)
+	l.first = spawnStart(p, checked, srv)
+	l.later = spawnStart(p, all, srv)
 	l.rest = spawnRest(p)
 	if r := p.MarriageRing; p.Char.PartnerID > 0 && r != nil && r.Worn {
 		ring := *r

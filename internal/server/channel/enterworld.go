@@ -219,7 +219,11 @@ func (srv *Server) enterMap(p *Player) {
 	srv.showReactors(p)
 	srv.showDoors(p)
 	srv.showMapState(p)
-	p.send(resetForcedStats()) // 2497
+	srv.showLateArrivalObjects(p) // sendObjectPlacement non-ranged
+	srv.showForcedMapEquip(p)     // 2464-2469
+	p.send(resetForcedStats())    // 2497
+	srv.showAranGodlyStats(p)     // 2505
+	srv.showMapClock(p)           // 2522
 }
 
 // sendExclusions sends what the summoned pets do not pick up.
