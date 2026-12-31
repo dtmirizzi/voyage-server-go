@@ -201,3 +201,24 @@ func TestIncubator(t *testing.T) {
 		t.Errorf("%d left", left)
 	}
 }
+
+// RespawnTask.java updates the channel's maps only, not an event's copies.
+func TestNoMPRecoveryOnEventMaps(t *testing.T) {
+	ts, em, logs := eventServer(t)
+	ts.enter(t, 20, 200)
+	startTestEvent(t, ts, em, logs, true)
+	ch := ts.eventsOf(0, 1).ch
+	mp := onSession(t, ts, 200, func(s *session) int32 {
+		s.srv.mu.Lock()
+		m := s.srv.fields[s.player.field()].mobs[0]
+		m.info.Level, m.info.MP, m.mp = 5, 100, 10
+		s.srv.mu.Unlock()
+		s.srv.updateFields(ch)
+		s.srv.mu.Lock()
+		defer s.srv.mu.Unlock()
+		return m.mp
+	})
+	if mp != 10 {
+		t.Errorf("MP %d", mp)
+	}
+}

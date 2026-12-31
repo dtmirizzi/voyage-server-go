@@ -355,7 +355,8 @@ func (srv *Server) respawnLoop(ctx context.Context, ch *world.Channel) {
 }
 
 // Port of server/maps/MapManager.java updateMaps and server/maps/MapleMap.java
-// mobMpRecovery.
+// mobMpRecovery. net/server/task/RespawnTask.java has only the channel's own maps updated:
+// an event's copy gets no monsters back and no MP, unless the event sees to it.
 func (srv *Server) updateFields(ch *world.Channel) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -363,10 +364,11 @@ func (srv *Server) updateFields(ch *world.Channel) {
 		if key.world != ch.WorldID() || key.channel != ch.ID() {
 			continue
 		}
-		if key.instance == 0 { // the event sees to those of its own maps
-			srv.respawnMobs(f)
-		}
 		srv.expireDrops(f)
+		if key.instance != 0 {
+			continue
+		}
+		srv.respawnMobs(f)
 		for _, m := range f.mobs {
 			m.mp = min(m.mp+m.info.Level, m.info.MP)
 		}
