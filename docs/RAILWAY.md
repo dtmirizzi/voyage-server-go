@@ -70,9 +70,9 @@ Each returns a `domain:port`. Set `VOYAGE_HOST` and `VOYAGE_CHANNEL_ADVERTISE_PO
 **channel** proxy, and note the **login** proxy for step 5. The server listens on 8485/7585; the
 public numbers are different and are only what you advertise.
 
-**One channel.** A TCP proxy forwards one port, so with `VOYAGE_CHANNEL_ADVERTISE_PORT`
-set only channel 1 of world 0 is served and listed. More channels need a host where
-their consecutive ports can all be reached.
+**One port.** A TCP proxy forwards one port, so with `VOYAGE_CHANNEL_ADVERTISE_PORT`
+set every world and channel is served by the one channel port (7585 here), and each
+client is taken to the channel it chose.
 
 **Restarts.** The admin page's Restart starts a new process in place; Railway's
 `ON_FAILURE` policy only has to cover crashes.

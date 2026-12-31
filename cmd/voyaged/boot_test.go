@@ -29,9 +29,9 @@ func TestConfigFileIsRead(t *testing.T) {
 	if err != nil || game.Server.ChannelLoad != 40 || game.Worlds[0].Channels != 2 {
 		t.Fatalf("%+v, %v", game, err)
 	}
-	// one proxied port carries one channel
+	// one proxied port carries every channel
 	t.Setenv("VOYAGE_CHANNEL_ADVERTISE_PORT", "4000")
-	if game, err = loadGame(); err != nil || game.Worlds[0].Channels != 1 {
+	if game, err = loadGame(); err != nil || game.Worlds[0].Channels != 2 {
 		t.Errorf("%+v, %v", game, err)
 	}
 	t.Setenv("VOYAGE_CONFIG", filepath.Join(t.TempDir(), "missing.yaml"))
@@ -98,5 +98,73 @@ func TestEveryChannelIsServed(t *testing.T) {
 	}
 	if err := serveChannels(t.Context(), srv, nil, base); err == nil {
 		t.Error("nothing to serve")
+	}
+}
+
+// !addchannel, !addworld and their removals change what is served and listed.
+func TestFleetDeploys(t *testing.T) {
+	game := config.Default()
+	game.Server.Worlds = 1
+	game.Worlds = append(game.Worlds[:1], game.Worlds[0])
+	game.Worlds[0].Channels, game.Worlds[1].Channels = 1, 2
+	worlds := world.FromConfig(game)
+	base := freeRun(t, 3)
+	cfg := channel.DefaultConfig()
+	cfg.Worlds = worlds
+	srv := channel.New(cfg, nil, nil, nil, nil, slog.New(slog.DiscardHandler))
+	// a port for each channel, and one for all of them
+	for _, one := range []bool{false, true} {
+		f := &fleet{srv: srv, game: game, worlds: world.FromConfig(game), base: base, one: one}
+		srv.SetWorlds(f.worlds)
+		if f.AddChannel(0) != channel.DeployFailed || f.RemoveChannel(0) || f.AddWorld() != -1 || f.RemoveWorld() {
+			t.Error("a fleet that is not serving deploys")
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- f.serve(ctx) }()
+		waitListening(t, base)
+		if n := f.AddChannel(0); n != 2 {
+			t.Fatalf("added channel %d", n)
+		}
+		if n := f.AddChannel(5); n != channel.DeployNoWorld {
+			t.Errorf("a channel of no world: %d", n)
+		}
+		if !one {
+			waitListening(t, base+1)
+		}
+		if got := srv.Worlds()[0].ChannelCount(); got != 2 {
+			t.Errorf("%d channels", got)
+		}
+		if !f.RemoveChannel(0) || srv.Worlds()[0].ChannelCount() != 1 {
+			t.Error("the channel stays")
+		}
+		if n := f.AddWorld(); n != 1 {
+			t.Fatalf("added world %d", n)
+		}
+		listed := loginWorlds(srv.Worlds())
+		if len(listed) != 2 || listed[1].Channels != 2 {
+			t.Errorf("listed %+v", listed)
+		}
+		if !f.RemoveWorld() || len(srv.Worlds()) != 1 {
+			t.Error("the world stays")
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func waitListening(t *testing.T, port int) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(port))
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("nothing on %d: %v", port, err)
+		}
 	}
 }

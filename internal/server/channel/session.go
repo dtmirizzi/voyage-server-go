@@ -36,7 +36,8 @@ const (
 // without waiting for its client.
 // Port of client/Client.java (Type.CHANNEL) and net/netty/ServerChannelInitializer.java.
 type session struct {
-	npc *npcTalk // its NPC conversations, nil before the first
+	routed bool     // it came by the port that serves every channel, see fleet.go
+	npc    *npcTalk // its NPC conversations, nil before the first
 
 	srv            *Server
 	ch             *world.Channel

@@ -180,13 +180,14 @@ func (s *session) handleRegisterPIN(ctx context.Context, p *packet.Reader) error
 
 // Port of net/server/handlers/login/ServerlistRequestHandler.java.
 func (s *session) handleServerList(context.Context, *packet.Reader) error {
-	for id := range s.srv.cfg.Worlds {
-		s.send(serverList(id, &s.srv.cfg.Worlds[id], func(ch int) int { return s.srv.cfg.channelCapacity(id, ch) }))
+	worlds := s.srv.cfg.worlds()
+	for id := range worlds {
+		s.send(serverList(id, &worlds[id], func(ch int) int { return s.srv.cfg.channelCapacity(id, ch) }))
 	}
 	s.send(endOfServerList())
 	s.send(selectWorld(0))
-	s.send(recommendedWorlds(s.srv.cfg.Worlds))
-	s.visibleWorlds = len(s.srv.cfg.Worlds) // client/Client.java requestedServerlist
+	s.send(recommendedWorlds(worlds))
+	s.visibleWorlds = len(worlds) // client/Client.java requestedServerlist
 	s.serverListAt = time.Now()
 	return nil
 }
@@ -325,6 +326,9 @@ func (s *session) enterChannel(ctx context.Context, characterID int32) error {
 	s.srv.cfg.Coordinator.SetTransition(s.remoteIP, characterID)
 	s.updateLoginState(ctx, database.ServerTransition)
 	s.inTransition = true
+	if s.srv.cfg.Routed != nil {
+		s.srv.cfg.Routed(characterID, s.world, s.channel)
+	}
 	s.send(serverIP(ip, port, characterID))
 	return nil
 }
@@ -383,7 +387,7 @@ func (s *session) sendAuthSuccess(ctx context.Context) {
 		s.log.Error("could not load the account's characters", "account", s.accountID, "err", err)
 	}
 	for id, world := range worlds {
-		if int(world) >= len(s.srv.cfg.Worlds) {
+		if int(world) >= len(s.srv.cfg.worlds()) {
 			delete(worlds, id)
 		}
 	}

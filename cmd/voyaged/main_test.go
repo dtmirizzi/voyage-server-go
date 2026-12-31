@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/dtmirizzi/voyage-go/internal/admin"
+	"github.com/dtmirizzi/voyage-go/internal/server/login"
 )
 
 func TestLoginConfigFromEnvDefaultPort(t *testing.T) {
@@ -102,8 +103,12 @@ func TestChannelAdvertisePortOverridesListenPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("loginConfigFromEnv: %v", err)
 	}
-	if cfg.ChannelPortOverride != 25140 {
-		t.Fatalf("ChannelPortOverride = %d, want the advertised 25140", cfg.ChannelPortOverride)
+	// every channel of every world is at the one advertised port
+	cfg.Worlds = []login.World{{Channels: 3}, {Channels: 2}}
+	for _, at := range [][2]int{{0, 1}, {0, 3}, {1, 2}} {
+		if _, port, err := cfg.ChannelAddr("127.0.0.1", at[0], at[1]); err != nil || port != 25140 {
+			t.Fatalf("world %d channel %d: port %d, %v", at[0], at[1], port, err)
+		}
 	}
 }
 

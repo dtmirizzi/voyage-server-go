@@ -253,6 +253,10 @@ func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admi
 	}
 	cfg.BotTokens = tokens
 	cfg.Coordinator = boot.coordinator
+	if boot.handoff != nil {
+		cfg.Live = func() []login.World { return loginWorlds(boot.live()) }
+		cfg.Routed = boot.handoff.Route
+	}
 	db, err := database.Open(ctx, boot.game.DSN())
 	if err != nil {
 		return err
@@ -379,6 +383,7 @@ func serveChannel(ctx context.Context, boot *shared, attach func(*channel.Server
 	if err != nil {
 		return err
 	}
+	loginCfg.Live = func() []login.World { return loginWorlds(boot.live()) }
 	cfg.ChannelAddr = loginCfg.ChannelAddr
 	var gameData channel.GameData = assets
 	npcs, err := channel.WithNPCs(assets, assetsPath, scriptsPath(assetsPath), slog.Default())
@@ -390,7 +395,8 @@ func serveChannel(ctx context.Context, boot *shared, attach func(*channel.Server
 	srv := channel.New(cfg, db, channel.GameMaps{Registry: maps}, gameData, boot.handoff, slog.Default())
 	boot.channels.set(srv)
 	attach(srv)
-	return serveChannels(ctx, srv, boot.worlds, base)
+	one := os.Getenv("VOYAGE_CHANNEL_ADVERTISE_PORT") != ""
+	return (&fleet{srv: srv, game: game, worlds: boot.worlds, base: base, one: one}).serve(ctx)
 }
 
 // lateBypass is the login server's bypass list, once that server is made. The channel
