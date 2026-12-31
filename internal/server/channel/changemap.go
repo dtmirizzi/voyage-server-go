@@ -219,9 +219,9 @@ func (s *session) enterPortal(portal *gamemap.Portal) error {
 	me := s.player
 	portal = s.srv.scripted(me.field(), portal)
 	target := int32(portal.TargetMap)
-	// A gate leads nowhere until its stage is cleared, which gives it its script. The guild
-	// quest's opens by itself. Port of isGateClosed in server/maps/GenericPortal.java.
-	if portal.Type == gamemap.PortalTypeGate && portal.Script == "" && portal.Name != "join00" {
+	// A gate leads nowhere until its stage is cleared, which gives it its script.
+	// Port of isGateClosed in server/maps/GenericPortal.java.
+	if portal.Type == gamemap.PortalTypeGate && portal.Script == "" {
 		s.send(blockedMap(1))
 		s.send(chat.EnableActions())
 		return nil
@@ -376,6 +376,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	}
 	s.send(movingObstacles(srv.fields[me.field()]))
 	s.enterCarnival()
+	s.showGuildBoss()
 	// Port of the clock and the gate in server/maps/MapleMap.java addPlayer.
 	if in := s.eventInstance(); in != nil {
 		if in.IsTimerStarted() {

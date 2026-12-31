@@ -74,6 +74,7 @@ func (i *interaction) playerMethods() methods {
 	h.extend(i.extraPlayerMethods())
 	h.extend(i.pqPlayerMethods())
 	h.extend(i.weddingPlayerMethods())
+	h.extend(i.upstreamPlayerMethods())
 	h["sendPacket"] = []any{func(sent packetRef) { i.client.Sink.SendPacket(sent.payload) }}
 	if host, ok := p.(DojoHost); ok {
 		h["setDojoStage"] = []any{host.SetDojoStage}

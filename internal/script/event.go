@@ -1164,7 +1164,6 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 		}
 		return travelTime
 	}}
-	h["attemptStartGuildInstance"] = notPortedOverloads // needs guild subsystem
 	h["cancel"] = []any{em.Cancel}
 	h["getIv"] = []any{func() handle { return m.invocable(em.script) }}
 	h["disposeInstance"] = []any{em.DisposeInstance}
@@ -1248,6 +1247,6 @@ var (
 		"spawnFakeMonster",  // needs Monster type
 	}
 	managerNotPorted = []string{
-		"addGuildToQueue", "getEligibleParty", "getQueueSize", "isQueueFull", "startInstance",
+		"getEligibleParty", "startInstance",
 	}
 )

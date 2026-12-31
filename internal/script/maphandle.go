@@ -221,6 +221,16 @@ func (m *Manager) mapHandle(where Map) handle {
 		"isCPQWinnerMap": {func() bool { return isCarnivalMap(where.ID(), 3) }},
 		"isCPQLoserMap":  {func() bool { return isCarnivalMap(where.ID(), 4) }},
 		"countPlayers":   {func() int32 { return int32(len(where.Players())) }},
+		"getGuildBoss": {func() handle {
+			boss, ok := where.(GuildBossMap)
+			if !ok {
+				panic("this method is not ported yet")
+			}
+			if !boss.HasGuildBoss() {
+				return handle{}
+			}
+			return handle{methods: methods{"start": {func(mob liveMobRef) { boss.StartGuildBoss(mob.OID) }}}}
+		}},
 		"getPlayers":     players,
 		"getAllPlayers":  players,
 		"getCharacters":  players,

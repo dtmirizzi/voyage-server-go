@@ -188,6 +188,7 @@ type field struct {
 	event    *script.EventInstance // of an instance's map, or nil
 	carnival *carnival             // the match on it, or nil
 	events   *channelEvents
+	boss     *guildBoss // the healer of the guild quest's boss, once a script started it
 }
 
 type fieldKey struct {

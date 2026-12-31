@@ -156,6 +156,8 @@ func (s *session) handleMisc(ctx context.Context, op opcodes.RecvOpcode, p *pack
 		s.handleMobBomb(p)
 	case opcodes.Recv_MOB_BANISH_PLAYER:
 		return s.handleBanish(p)
+	case opcodes.Recv_GUILD_BOSS_PULLEY_HIT:
+		s.handlePulleyHit()
 	case opcodes.Recv_MOB_DAMAGE_MOB:
 		s.handleMobHitsMob(p)
 	case opcodes.Recv_MOB_DAMAGE_MOB_FRIENDLY:

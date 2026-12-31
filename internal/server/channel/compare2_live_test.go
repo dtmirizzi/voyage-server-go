@@ -34,7 +34,7 @@ func madeMaps(t *testing.T, files map[string]string) GameMaps {
 	return GameMaps{r}
 }
 
-// A portal of type 5 without a script is closed, but for join00.
+// A portal of type 5 without a script is closed, join00 as well.
 // GenericPortal.java isGateClosed.
 func TestClosedGate(t *testing.T) {
 	t.Parallel()
@@ -57,8 +57,8 @@ func TestClosedGate(t *testing.T) {
 		t.Fatalf("through a closed gate to %d", at)
 	}
 	evan.send(req(opcodes.Recv_CHANGE_MAP_SPECIAL, int8(1), "join00", int16(0)))
-	evan.receiveAll(quietPeriod)
-	if at := ts.mapOf(t, 200); at != 2 {
+	expectHexes(t, "join00 too", evan, pkt(opcodes.Send_BLOCKED_MAP)+"01", enabled)
+	if at := ts.mapOf(t, 200); at != 1 {
 		t.Errorf("join00 led to %d", at)
 	}
 }

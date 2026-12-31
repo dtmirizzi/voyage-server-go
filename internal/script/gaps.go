@@ -87,7 +87,7 @@ func (m *Manager) handles(c *Client) []methods {
 	if host, ok := c.Player.(EventHost); ok {
 		manager := m.managerHandle(host.EventManager("")).methods
 		// The unscripted manager that stands in here has no queue; scripted events do.
-		for _, name := range []string{"addGuildToQueue", "getQueueSize", "isQueueFull"} {
+		for _, name := range []string{"callNextGuild", "registerGuild", "startGuildQuest"} {
 			if manager != nil {
 				manager[name] = []any{func() {}}
 			}

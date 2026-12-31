@@ -395,28 +395,6 @@ type guildKey struct {
 // WorldID is the id of the world, for the scripts that change it.
 func (ce *channelEvents) WorldID() int32 { return int32(ce.ch.WorldID()) }
 
-// QueueGuild is World.java isGuildQueued and putGuildQueued.
-func (ce *channelEvents) QueueGuild(guildID int32) bool {
-	_, waiting := ce.srv.events.queued.LoadOrStore(guildKey{ce.ch.WorldID(), guildID}, true)
-	return !waiting
-}
-
-// UnqueueGuild is removeGuildQueued.
-func (ce *channelEvents) UnqueueGuild(guildID int32) {
-	ce.srv.events.queued.Delete(guildKey{ce.ch.WorldID(), guildID})
-}
-
-// GuildNotice is net/server/guild/Guild.java dropMessage.
-func (ce *channelEvents) GuildNotice(guildID int32, message string) {
-	hub := ce.srv.social()
-	var ids []int32
-	hub.mu.Lock()
-	if g := hub.guilds[guildID]; g != nil && g.world == ce.ch.WorldID() {
-		ids = g.memberIDs()
-	}
-	hub.mu.Unlock()
-	ce.srv.broadcastToIDs(ce.ch.WorldID(), ids, 0, serverNoticePacket(6, message))
-}
 
 // worldControl changes a world for the scripts.
 type worldControl struct{ srv *Server }

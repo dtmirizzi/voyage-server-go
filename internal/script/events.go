@@ -67,10 +67,13 @@ type eventScript struct {
 	em   *EventManager
 
 	// What follows is guarded by the world's lock.
-	lobbies [maxLobbies]bool
+	lobbies []bool // grows for an event that asks for a lobby beyond the first few
 	locks   map[string]int // the lobby that an instance of that name holds
 	timers  map[*time.Timer]bool
-	queue   []queuedGuild // of the guild quest
+
+	// The guild quest's register: one guild plays (or is called in), the others wait.
+	queue []queuedGuild
+	turn  guildTurn
 }
 
 // EventNames lists the events that there are scripts for.
@@ -97,7 +100,8 @@ func (m *Manager) Events(world EventWorld) (*Events, error) {
 		if rt == nil {
 			continue
 		}
-		es := &eventScript{ev: ev, name: name, rt: rt, locks: map[string]int{}, timers: map[*time.Timer]bool{}}
+		es := &eventScript{ev: ev, name: name, rt: rt, lobbies: make([]bool, maxLobbies), locks: map[string]int{},
+			timers: map[*time.Timer]bool{}}
 		es.em = &EventManager{Name: name, Rater: world, script: es}
 		es.em.Start, es.em.Eligible = es.start, es.eligibleParty
 		if err := rt.Set("em", m.managerHandle(es.em)); err != nil {
@@ -307,7 +311,10 @@ func (es *eventScript) hook(function string, in *EventInstance, player *Client, 
 // ---- lobbies and starting ----
 
 func (es *eventScript) lockLobby(lobby int) bool {
-	lobby = min(max(lobby, 0), maxLobbies-1)
+	lobby = max(lobby, 0)
+	for len(es.lobbies) <= lobby { // an event may have more lobbies than most
+		es.lobbies = append(es.lobbies, false)
+	}
 	if es.lobbies[lobby] {
 		return false
 	}

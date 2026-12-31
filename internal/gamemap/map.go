@@ -69,6 +69,10 @@ type Carnival struct {
 	Shared      bool  // the teams are not on sides of their own (isBlueCPQMap)
 }
 
+// Healer is what hangs over the guild quest's boss. Port of the "healer" of a map in
+// server/maps/MapFactory.java.
+type Healer struct{ Top, Bottom, Fall, Rise, HealMin, HealMax int }
+
 // GuardianSpot is where a guardian can stand. Team is -1 for either.
 // Port of server/partyquest/GuardianSpawnPoint.java.
 type GuardianSpot struct {
@@ -121,6 +125,7 @@ type Map struct {
 	OnUserEnter      string
 	TimeMob          *TimeMob
 	Carnival         *Carnival // nil but for the fields of the Monster Carnival
+	Healer           *Healer   // nil but where the guild quest's boss has one over him
 
 	VRTop    int
 	VRBottom int
@@ -326,6 +331,14 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 		m.TimeMob = &TimeMob{
 			ID:      data.GetIntPath("id", tm),
 			Message: data.GetStringPath("message", tm),
+		}
+	}
+
+	if h := bodyNode.Child("healer"); h != nil {
+		m.Healer = &Healer{
+			Top: data.GetIntPath("yMin", h), Bottom: data.GetIntPath("yMax", h),
+			Fall: data.GetIntPath("fall", h), Rise: data.GetIntPath("rise", h),
+			HealMin: data.GetIntPath("healMin", h), HealMax: data.GetIntPath("healMax", h),
 		}
 	}
 
