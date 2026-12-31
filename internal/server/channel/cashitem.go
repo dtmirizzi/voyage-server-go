@@ -19,6 +19,7 @@ const (
 
 	itemNameTag     = 5060000
 	itemSealingLock = 5060001
+	itemIncubator   = 5060002
 
 	itemViciousHammer = 5570000
 
@@ -34,9 +35,6 @@ var sealDays = map[int32]int64{itemSealingLock: 0, 5061000: 7, 5061001: 30, 5061
 //
 // Java leaves the client waiting after some requests that a changed client makes. Here all
 // have an answer.
-//
-// Not ported: the incubator. Java asks for an amount of its prizes that is always none, so
-// it takes the egg and the incubator and gives nothing. Here both are kept.
 //
 // Port of net/server/channel/handlers/UseCashItemHandler.java.
 func (s *session) handleCashItem(p *packet.Reader) {
@@ -70,7 +68,11 @@ func (s *session) handleCashItem(p *packet.Reader) {
 			}
 		}
 	case 506:
-		used = s.markItem(id, p)
+		if id == itemIncubator {
+			used = s.incubate(p)
+		} else {
+			used = s.markItem(id, p)
+		}
 	case 507:
 		used = s.megaphone(id, p)
 	case 508:
@@ -100,11 +102,11 @@ func (s *session) handleCashItem(p *packet.Reader) {
 	case 524:
 		used = s.feedCashFood(id)
 	case 530:
-		if effect := s.srv.book().use(id).effect; effect.onlyBuffs() && !s.srv.hasItemBuff(id) {
-			s.tell(chat.NoticePinkText, "This item can't be used yet.")
-		} else if used = s.applyItem(effect); used {
+		// Java takes the card whatever its effect did.
+		if s.applyItem(s.srv.book().use(id).effect) {
 			s.useItemBuff(id)
 		}
+		used = true
 	case 533: // quick delivery: the ticket goes when a parcel does
 		s.send(dueyMsg(dueyQuickOpen))
 	case 537: // which is never used up
@@ -154,7 +156,7 @@ func (s *session) teleportRock(id int32, p *packet.Reader) bool {
 			(m.ForcedReturnMap == gamemap.MapIDNone || isMapleIsland(int32(m.ID)))
 	}
 	me, anywhere := s.player, id/1000 >= 5041
-	to, choose := int32(0), randomSpawnPoint
+	to, instance, choose := int32(0), int32(0), randomSpawnPoint // a map by its id is the channel's
 	why := illegal
 	if byName := p.ReadSignedByte() == 1; !byName {
 		to = p.ReadInt()
@@ -174,13 +176,14 @@ func (s *session) teleportRock(id int32, p *packet.Reader) bool {
 			return refuse(illegal)
 		}
 		v := o.now.Load()
-		to, choose, why = v.mapID, closestSpawn(v.position), "You cannot teleport to this map."
+		to, instance, why = v.mapID, v.instance, "You cannot teleport to this map."
+		choose = closestSpawn(v.position)
 	}
 	m, err := s.srv.maps.Map(to)
 	if err != nil || !allows(mapData(m)) {
 		return refuse(why)
 	}
-	if err := s.changeMap(to, choose); err != nil {
+	if err := s.forceChangeMap(to, instance, choose); err != nil {
 		s.log.Warn("a teleport rock leads nowhere", "map", to, "err", err)
 		return refuse(why)
 	}
@@ -229,6 +232,22 @@ func (s *session) markItem(id int32, p *packet.Reader) bool {
 		}
 	}
 	s.refresh(it)
+	return true
+}
+
+// incubate takes the egg that is pointed at, and reports whether the incubator goes too.
+// Java asks for an amount of its prizes that is always none, so nothing is given.
+// Port of the incubator of UseCashItemHandler.java and getIncubatedItem.
+func (s *session) incubate(p *packet.Reader) bool {
+	inv, slot := s.tab(int8(p.ReadInt())), int16(p.ReadInt())
+	if inv == nil {
+		return false
+	}
+	egg := inv.Item(slot)
+	if egg == nil || s.player.Char.Inventory(character.InventoryCash).IsFull(0) {
+		return false
+	}
+	s.take(inv, egg, 1, false)
 	return true
 }
 

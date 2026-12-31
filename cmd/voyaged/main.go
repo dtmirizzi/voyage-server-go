@@ -258,6 +258,16 @@ func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admi
 	} else {
 		cfg.ValidLooks = looks
 	}
+	if equips, err := login.LoadStartingEquips(resolveAssetsPath(boot.game.Server.AssetsPath)); err != nil {
+		slog.Warn("new characters get bare equipment", "err", err)
+	} else {
+		cfg.NewEquip = equips
+	}
+	cfg.CharacterCreated = func(world int, account, name string) {
+		if srv := boot.channels.get(); srv != nil {
+			srv.AnnounceNewCharacter(world, account, name)
+		}
+	}
 	db, err := database.Open(ctx, boot.game.DSN())
 	if err != nil {
 		return err

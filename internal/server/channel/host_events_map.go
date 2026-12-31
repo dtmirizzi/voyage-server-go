@@ -25,23 +25,17 @@ func (ce *channelEvents) ChannelMap(mapID int32) script.Map {
 // InstanceMap is an instance's copy of a map. The first time it is asked for, its monsters
 // appear.
 // Port of scripting/event/EventInstanceManager.java getMapInstance.
-func (ce *channelEvents) InstanceMap(in *script.EventInstance, mapID int32, shuffle bool) script.Map {
+func (ce *channelEvents) InstanceMap(in *script.EventInstance, mapID int32) script.Map {
 	number := ce.srv.instanceNumber(in)
 	if number == 0 { // it has ended
 		return ce.ChannelMap(mapID)
 	}
 	key := fieldKey{ce.ch.WorldID(), ce.ch.ID(), mapID, number}
-	ce.srv.mu.Lock()
-	known := ce.srv.fields[key] != nil
-	ce.srv.mu.Unlock()
 	where := ce.srv.liveMap(nil, key)
 	if where == nil {
 		return nil
 	}
 	ce.srv.attachInstance(key)
-	if shuffle && !known {
-		where.ShuffleReactors()
-	}
 	return where
 }
 

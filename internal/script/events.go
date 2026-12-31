@@ -31,9 +31,10 @@ type EventWorld interface {
 	Channel() int32
 	// ChannelMap is Channel.getMapFactory().getMap, or nil.
 	ChannelMap(mapID int32) Map
-	// InstanceMap is the event's own copy of a map, or nil. shuffle is whether the event
-	// moves its reactors around when a map is loaded.
-	InstanceMap(in *EventInstance, mapID int32, shuffle bool) Map
+	// InstanceMap is the event's own copy of a map, or nil.
+	// EventInstanceManager.java getMapInstance never shuffles its reactors, whatever the
+	// event's shuffleReactors property says: it asks isMapLoaded after it has loaded it.
+	InstanceMap(in *EventInstance, mapID int32) Map
 	// Disposed is told when an instance has ended.
 	Disposed(in *EventInstance)
 	// Adopt returns the player of c as a Client that any goroutine may use.
@@ -246,8 +247,7 @@ func (es *eventScript) newInstance(name string) *EventInstance {
 	var in *EventInstance
 	in = es.em.NewInstance(name, EventHooks{
 		Map: func(mapID int32) Map {
-			shuffle := es.em.Property("shuffleReactors")
-			return es.ev.world.InstanceMap(in, mapID, shuffle != nil && *shuffle == "true")
+			return es.ev.world.InstanceMap(in, mapID)
 		},
 		Invoke: func(function string, in *EventInstance, player *Client, args ...any) {
 			es.hook(function, in, player, args...)

@@ -263,6 +263,24 @@ func (p *Provider) LoadCount() int64 {
 	return p.loads.Load()
 }
 
+// Has reports whether the .img.json file of imgPath is there now, in the overlay or in
+// the root. Ported from provider/DataProvider.java:hasData.
+func (p *Provider) Has(imgPath string) bool {
+	rel := strings.TrimPrefix(pathpkg.Clean("/"+imgPath), "/")
+	if !strings.HasSuffix(rel, ".json") {
+		rel += ".json"
+	}
+	for _, root := range []string{p.custom, p.root} {
+		if root == "" {
+			continue
+		}
+		if info, err := os.Stat(filepath.Join(root, filepath.FromSlash(rel))); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 // GetData lazily reads and parses the .img.json file identified by imgPath
 // (e.g. "Commodity.img" or "Map/Map1/100000000.img"). If a custom overlay
 // directory is configured and holds the file, that file wins over root.

@@ -51,10 +51,7 @@ func (w *eventWorld) Channel() int32             { return 2 }
 func (w *eventWorld) ChannelMap(id int32) Map    { return w.g.where(id) }
 func (w *eventWorld) Adopt(c *Client) *Client    { return c }
 func (w *eventWorld) Disposed(in *EventInstance) { w.disposed = append(w.disposed, in.Name()) }
-func (w *eventWorld) InstanceMap(_ *EventInstance, id int32, shuffle bool) Map {
-	if shuffle {
-		w.g.note("shuffled")
-	}
+func (w *eventWorld) InstanceMap(_ *EventInstance, id int32) Map {
 	return w.g.where(id)
 }
 func (w *eventWorld) TransportationTime(t int32) int32 { return t / 2 }

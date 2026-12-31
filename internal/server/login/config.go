@@ -4,6 +4,7 @@ package login
 
 import (
 	"fmt"
+	"github.com/dtmirizzi/voyage-go/internal/character"
 	"net"
 	"os"
 	"regexp"
@@ -88,6 +89,13 @@ type Config struct {
 	// ValidLooks reports whether a new character may look so, see LoadLooks. Without it
 	// any look is taken.
 	ValidLooks func(Looks) bool
+
+	// NewEquip makes a piece of a new character's equipment, see LoadStartingEquips.
+	// Without it the equipment has no stats.
+	NewEquip func(itemID int32) *character.Item
+
+	// CharacterCreated tells the game masters of a world of a new character.
+	CharacterCreated func(world int, account, name string)
 
 	// BotTokens verifies a one-use bot token. Port of BotApi.useToken in Java.
 	BotTokens interface {

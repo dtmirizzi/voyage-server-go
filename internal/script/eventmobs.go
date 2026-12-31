@@ -39,11 +39,7 @@ func (m *Manager) MonsterKilled(in *EventInstance, mob EventMob, hasKiller bool)
 		in.mobs = slices.Delete(in.mobs, i, i+1)
 	}
 	started, last := in.eventStarted, len(in.mobs) == 0
-	expedition := in.expedition
 	in.mu.Unlock()
-	if expedition != nil && expedition.BossKilled != nil && hasKiller {
-		expedition.BossKilled(mob.ID)
-	}
 	if !started {
 		return
 	}
@@ -74,7 +70,8 @@ func (m *Manager) ReviveMonster(in *EventInstance, mob EventMob) {
 }
 
 // KilledBy counts a monster for the player who killed it, as much as the script's
-// monsterValue says. Port of monsterKilled(Character, Monster), without expeditions.
+// monsterValue says, and the event's expedition notes it. Port of
+// monsterKilled(Character, Monster).
 func (m *Manager) KilledBy(in *EventInstance, c *Client, mobID int32) {
 	var n int32
 	switch v := in.query("monsterValue", nil, m.eventHandle(in), mobID).(type) {
@@ -87,9 +84,13 @@ func (m *Manager) KilledBy(in *EventInstance, c *Client, mobID int32) {
 		return
 	}
 	in.mu.Lock()
-	defer in.mu.Unlock()
 	if !in.disposed {
 		in.killCount[c.Player.ID()] += n
+	}
+	expedition := in.expedition
+	in.mu.Unlock()
+	if expedition != nil && expedition.BossKilled != nil {
+		expedition.BossKilled(mobID)
 	}
 }
 

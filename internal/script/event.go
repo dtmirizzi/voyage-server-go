@@ -2,6 +2,7 @@ package script
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -90,7 +91,7 @@ func (em *EventManager) SetProperty(key, value string) {
 
 // ScheduleAtTimestamp schedules a script function to run at a specific timestamp
 // (milliseconds since epoch). Port of EventManager.java scheduleAtTimestamp.
-func (em *EventManager) ScheduleAtTimestamp(methodName string, timestamp int64) {
+func (em *EventManager) ScheduleAtTimestamp(methodName string, timestamp int64) (scheduled handle) {
 	now := em.Now
 	if now == nil {
 		now = time.Now
@@ -100,8 +101,7 @@ func (em *EventManager) ScheduleAtTimestamp(methodName string, timestamp int64) 
 		delay = 0
 	}
 	if em.script != nil {
-		em.script.schedule(methodName, nil, time.Duration(delay)*time.Millisecond)
-		return
+		return em.script.schedule(methodName, nil, time.Duration(delay)*time.Millisecond)
 	}
 	// Schedule on the event manager's own timer - stored as a goroutine
 	em.mu.Lock()
@@ -115,13 +115,12 @@ func (em *EventManager) ScheduleAtTimestamp(methodName string, timestamp int64) 
 			in.hooks.Invoke(methodName, in, nil)
 		}
 	})
+	return handle{}
 }
 
-// GetLobbyDelay returns the lobby delay in milliseconds.
-// Port of EventManager.java getLobbyDelay, which reads from config.
-func (em *EventManager) GetLobbyDelay() int64 {
-	return 10 * 1000 // 10 seconds, matches YamlConfig EVENT_LOBBY_DELAY default
-}
+// GetLobbyDelay returns the lobby delay in seconds: scripts multiply it themselves.
+// Port of EventManager.java getLobbyDelay; config.yaml has EVENT_LOBBY_DELAY 10.
+func (em *EventManager) GetLobbyDelay() int64 { return 10 }
 
 // Instance returns the running instance of that name, or nil.
 func (em *EventManager) Instance(name string) *EventInstance {
@@ -302,7 +301,13 @@ func (in *EventInstance) adopt(c *Client) *Client {
 
 // Register adds a player, unless they are in it already.
 // Port of EventInstanceManager.java registerPlayer.
-func (in *EventInstance) Register(c *Client) {
+func (in *EventInstance) Register(c *Client) { in.register(c, true) }
+
+// Rejoin is registerPlayer without the entry script, for one who is taken to the very place
+// that another player of the event is at.
+func (in *EventInstance) Rejoin(c *Client) { in.register(c, false) }
+
+func (in *EventInstance) register(c *Client, entry bool) {
 	if c == nil {
 		return
 	}
@@ -316,7 +321,9 @@ func (in *EventInstance) Register(c *Client) {
 	in.players[id] = c
 	in.mu.Unlock()
 	setEvent(c, in)
-	in.hooks.Invoke("playerEntry", in, c)
+	if entry {
+		in.hooks.Invoke("playerEntry", in, c)
+	}
 
 	in.mu.Lock()
 	quest := in.partyQuest
@@ -697,14 +704,10 @@ func (in *EventInstance) DisposeIfPlayerBelow(size int8, towarp int32) bool {
 	}
 	players := in.Players()
 	if int32(len(players)) < int32(size) {
-		var where Map
-		if towarp > 0 {
-			where = in.Map(towarp)
-		}
 		for _, c := range players {
 			in.Unregister(c)
-			if where != nil {
-				c.Player.ChangeMap(towarp)
+			if towarp > 0 { // they are out of the event, so this is the channel's map
+				c.Player.ChangeMapToPortal(towarp, 0)
 			}
 		}
 		in.Dispose()
@@ -989,7 +992,13 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		"dispose": {in.Dispose},
 
 		"getMapInstance": getMap,
-		"getInstanceMap": getMap,
+		// Java's getInstanceMap has none once the event has ended.
+		"getInstanceMap": {func(id int32) handle {
+			if in.IsEventDisposed() {
+				return handle{}
+			}
+			return m.mapHandle(in.Map(id))
+		}},
 		"dropMessage": {func(kind int32, message string) {
 			for _, c := range in.Players() {
 				c.send(serverNotice(kind, message))
@@ -1126,6 +1135,28 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 		}},
 	})
 	h["scheduleAtTimestamp"] = []any{em.ScheduleAtTimestamp}
+	h["getIntProperty"] = []any{func(key string) int32 {
+		value := em.Property(key)
+		if value == nil {
+			panic(fmt.Errorf("event %s has no property %q", em.Name, key)) // NumberFormatException
+		}
+		n, err := strconv.ParseInt(*value, 10, 32)
+		if err != nil {
+			panic(err)
+		}
+		return int32(n)
+	}}
+	// clearPQ calls the script's clearPQ, with the map to go to if one is given.
+	clearPQ := func(in eventRef, more ...any) {
+		if em.script != nil {
+			args := append([]any{m.eventHandle(in.EventInstance)}, more...)
+			em.script.log("clearPQ", em.script.invoke("clearPQ", args...))
+		}
+	}
+	h["clearPQ"] = []any{
+		func(in eventRef) { clearPQ(in) },
+		func(in eventRef, to any) { clearPQ(in, to) },
+	}
 	h["getLobbyDelay"] = []any{em.GetLobbyDelay}
 	h["getTransportationTime"] = []any{func(travelTime int32) int32 {
 		if rater := em.Rater; rater != nil {

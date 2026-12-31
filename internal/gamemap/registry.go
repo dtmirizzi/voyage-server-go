@@ -169,6 +169,12 @@ func (r *Registry) Reset(mapID int) (*Map, error) {
 	return m, nil
 }
 
+// Exists reports whether the game data has this map now.
+// Ported from server/maps/MapFactory.java:mapExists.
+func (r *Registry) Exists(mapID int) bool {
+	return r.mapProvider != nil && r.mapProvider.Has(MapPath(mapID))
+}
+
 // IsLoaded reports whether mapID is currently in the cache.
 // Ported from server/maps/MapManager.java:isMapLoaded.
 func (r *Registry) IsLoaded(mapID int) bool {

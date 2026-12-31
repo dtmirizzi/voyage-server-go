@@ -87,6 +87,14 @@ func (c *cmdCall) warp(mapID int32, portal func(*gamemap.Map) *gamemap.Portal) {
 	}
 }
 
+// forceWarp is saveLocationOnWarp and forceChangeMap.
+func (c *cmdCall) forceWarp(mapID, instance int32, portal func(*gamemap.Map) *gamemap.Portal) {
+	c.p.rememberOnWarp()
+	if err := c.s.forceChangeMap(mapID, instance, portal); err != nil {
+		c.s.log.Warn("could not change map", "map", mapID, "err", err)
+	}
+}
+
 // mobStrings is String/Mob.img, nil without game data.
 func (c *cmdCall) mobStrings() *data.Node {
 	if game, ok := c.srv.data.(*NPCs); ok {

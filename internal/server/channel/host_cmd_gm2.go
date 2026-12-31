@@ -920,7 +920,7 @@ func (c *cmdCall) reach() {
 		c.message("Player '" + v.name + "' is at channel " + strconv.Itoa(v.channel) + ".")
 	default:
 		there := v.now.Load()
-		c.warp(there.mapID, closestPortal(there.position))
+		c.forceWarp(there.mapID, there.instance, closestPortal(there.position))
 	}
 }
 
@@ -939,13 +939,16 @@ func (c *cmdCall) warpHere() {
 		c.drop(chat.NoticeLightBlue, "Unknown player.")
 		return
 	}
-	mapID, portal, channel := c.p.Map.ID(), closestPortal(c.p.Position), c.p.channel
+	mapID, instance, portal, channel := c.p.Map.ID(), c.p.instance, closestPortal(c.p.Position), c.p.channel
 	c.on(v, func(s *session, p *Player) {
+		// an event's map is of its channel; one from elsewhere gets the channel's own
+		move := func() error { return s.forceChangeMap(mapID, instance, portal) }
 		if p.channel != channel {
 			s.tell(chat.NoticeBlue, "Changing channel, please wait a moment.")
+			move = func() error { return s.changeMap(mapID, portal) }
 		}
 		p.rememberOnWarp()
-		if err := s.changeMap(mapID, portal); err != nil {
+		if err := move(); err != nil {
 			s.log.Warn("could not be summoned", "map", mapID, "err", err)
 			return
 		}

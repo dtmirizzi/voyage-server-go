@@ -296,11 +296,17 @@ func (s *session) showNewCharacter(c *character.Character, account string) {
 	}
 	s.send(w)
 
-	tip := chat.YellowTip("[New Char]: " + account + " has created a new character with IGN " + c.Name)
-	s.srv.mu.Lock()
-	defer s.srv.mu.Unlock()
-	for _, m := range s.srv.players {
-		if m.world == s.world && m.gmLevel.Load() > 1 {
+	s.srv.AnnounceNewCharacter(s.world, account, c.Name)
+}
+
+// AnnounceNewCharacter tells the game masters of a world, as the login server does of one
+// that it made. Port of the end of client/creator/CharacterFactory.java.
+func (srv *Server) AnnounceNewCharacter(world int, account, name string) {
+	tip := chat.YellowTip("[New Char]: " + account + " has created a new character with IGN " + name)
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	for _, m := range srv.players {
+		if m.world == world && m.gmLevel.Load() > 1 {
 			m.send(tip)
 		}
 	}

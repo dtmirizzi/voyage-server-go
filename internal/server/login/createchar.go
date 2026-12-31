@@ -187,6 +187,12 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 	if weapon > 0 {
 		items = append(items, database.StartingItem{ItemID: weapon, InventoryType: -1, Position: -11, Quantity: 1})
 	}
+	if make := s.srv.cfg.NewEquip; make != nil {
+		for i := range items {
+			it := make(items[i].ItemID)
+			items[i].Equip, items[i].Flag = it.Equip, it.Flag
+		}
+	}
 	items = append(items, database.StartingItem{ItemID: recipe.guide, InventoryType: 4, Position: 1, Quantity: 1})
 
 	id, err := s.srv.store.CreateCharacter(ctx, c, items)
@@ -210,6 +216,11 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 		s.characterWorlds = map[int32]int8{}
 	}
 	s.characterWorlds[id] = int8(world)
+	defer func() { // after the entry, as in CharacterFactory.java
+		if tell := s.srv.cfg.CharacterCreated; tell != nil {
+			tell(world, s.accountName, name)
+		}
+	}()
 
 	for i := range chars {
 		if chars[i].ID == id {

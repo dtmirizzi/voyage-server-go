@@ -31,9 +31,6 @@ func (s *session) handleViewAllChar(ctx context.Context, _ *packet.Reader) error
 	var worlds []worldCharacters
 	total := 0
 	for world := range min(s.visibleWorlds, len(s.srv.cfg.Worlds)) {
-		if total == viewAllLimit {
-			break
-		}
 		chars, err := s.srv.store.Characters(ctx, s.accountID, world)
 		if err != nil {
 			return err
@@ -42,9 +39,17 @@ func (s *session) handleViewAllChar(ctx context.Context, _ *packet.Reader) error
 			continue
 		}
 		slices.SortFunc(chars, func(a, b database.Character) int { return int(a.ID - b.ID) })
-		chars = chars[:min(len(chars), viewAllLimit-total)]
+		// Java cuts the world that goes over the limit and counts it, even when none of
+		// its characters fit.
+		over := total+len(chars) > viewAllLimit
+		if over {
+			chars = chars[:viewAllLimit-total]
+		}
 		total += len(chars)
 		worlds = append(worlds, worldCharacters{world, chars})
+		if over {
+			break
+		}
 	}
 
 	// The client does not show a last row that is short once the list scrolls, so the

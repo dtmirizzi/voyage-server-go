@@ -165,6 +165,9 @@ func (srv *Server) itemBuff(itemID int32) (time.Duration, []statup) {
 	if morph := data.GetIntConvertPath("morph", spec, 0); morph > 0 { // as the cash shop's 530
 		stats = append(stats, statup{buffMorph, int32(morph)})
 	}
+	if ghost := data.GetIntConvertPath("ghost", spec, 0); ghost > 0 {
+		stats = append(stats, statup{buffGhostMorph, int32(ghost)})
+	}
 	// Port of the isExpIncrease part of server/StatEffect.java loadFromData.
 	if itemID >= 2022450 && itemID <= 2022452 {
 		if v := int32(data.GetIntConvertPath("expinc", spec, 0)); v != 0 {

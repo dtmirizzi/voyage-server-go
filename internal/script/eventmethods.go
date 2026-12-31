@@ -217,7 +217,7 @@ func (em *EventManager) Cancel() {
 // Port of EventManager.java disposeInstance.
 func (em *EventManager) DisposeInstance(name string) {
 	delay := em.GetLobbyDelay()
-	time.AfterFunc(time.Duration(delay)*time.Millisecond, func() {
+	time.AfterFunc(time.Duration(delay)*time.Second, func() {
 		em.mu.Lock()
 		delete(em.instances, name)
 		em.mu.Unlock()

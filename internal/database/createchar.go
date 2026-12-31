@@ -14,6 +14,8 @@ type StartingItem struct {
 	InventoryType int32
 	Position      int16
 	Quantity      int16
+	Flag          int16
+	Equip         *character.Equip // its stats, nil for none
 }
 
 // CharNameInUse reports whether any character already uses name.
@@ -47,12 +49,11 @@ func (d *DB) CreateCharacter(ctx context.Context, c *character.Character, items 
 		return 0, err
 	}
 
-	// Equip items go to inventoryequipment too; without a starting-stat source here
-	// the stats columns default to 0, which the item reader loads as an unmodified item.
+	// Equip items go to inventoryequipment too.
 	for _, it := range items {
 		r, err := tx.ExecContext(ctx,
-			"INSERT INTO inventoryitems (type, characterid, itemid, inventorytype, position, quantity, owner, petid, flag, expiration, giftFrom) VALUES (1, ?, ?, ?, ?, ?, '', -1, 0, -1, '')",
-			cid, it.ItemID, it.InventoryType, it.Position, it.Quantity)
+			"INSERT INTO inventoryitems (type, characterid, itemid, inventorytype, position, quantity, owner, petid, flag, expiration, giftFrom) VALUES (1, ?, ?, ?, ?, ?, '', -1, ?, -1, '')",
+			cid, it.ItemID, it.InventoryType, it.Position, it.Quantity, it.Flag)
 		if err != nil {
 			return 0, err
 		}
@@ -61,7 +62,11 @@ func (d *DB) CreateCharacter(ctx context.Context, c *character.Character, items 
 			if err != nil {
 				return 0, err
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO inventoryequipment (inventoryitemid) VALUES (?)", iid); err != nil {
+			query, values := "INSERT INTO inventoryequipment (inventoryitemid) VALUES (?)", []any{iid}
+			if it.Equip != nil {
+				query, values = character.InsertEquipSQL(int32(iid), it.Equip)
+			}
+			if _, err := tx.ExecContext(ctx, query, values...); err != nil {
 				return 0, err
 			}
 		}

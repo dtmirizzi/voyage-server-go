@@ -53,7 +53,7 @@ func (t *npcTalk) WarpMap(id int32) script.Map { return t.s.warpMap(t.s, id) }
 func (s *session) warpMap(by *session, id int32) script.Map {
 	if in := s.eventInstance(); in != nil {
 		if ce := s.srv.eventsOf(s.world, s.channel); ce != nil {
-			where, ok := ce.InstanceMap(in, id, false).(*liveMap)
+			where, ok := ce.InstanceMap(in, id).(*liveMap)
 			if !ok {
 				return nil
 			}
