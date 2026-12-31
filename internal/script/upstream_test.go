@@ -8,7 +8,7 @@ import (
 type newest struct{ *rich }
 
 func (n newest) AddHP(d int32)             { n.note("hp %d", d) }
-func (n newest) CancelBuffStats(int64)     { n.note("cancelled") }
+func (n newest) CancelBuffStats(int64)     { n.note("canceled") }
 func (n newest) InMonsterCarnival() bool   { return n.full }
 func (n newest) FestivalPoints() int32     { return 3 }
 func (n newest) SetFestivalPoints(p int32) { n.note("points %d", p) }
