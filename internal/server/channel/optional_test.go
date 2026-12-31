@@ -361,6 +361,7 @@ func TestRecallEvent(t *testing.T) {
 		_ = evan.conn.Close()
 		waitFor(t, func() bool { return ts.playerCount() == 1 })
 		again, _ := ts.enter(t, 20, 200)
+		waitFor(t, func() bool { return ts.playerCount() == 2 }) // under load it can lag the packets
 		back := onSession(t, ts, 200, (*session).eventInstance)
 		if on != (back == in) {
 			t.Errorf("on %v: back in the event: %v\n%s", on, back == in, logs.String())
