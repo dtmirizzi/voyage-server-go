@@ -89,7 +89,7 @@ func (s *session) spawnGuardian(c *carnival, team int, num int32, kind guardianK
 		return guardianNoSpot
 	case len(c.buffs[team]) >= mostGuardianBuffs:
 		return guardianFull
-	case slices.Contains(c.buffs[team], num):
+	case srv.hasGuardian(c.buffs[team], kind): // Java compares what they do
 		return guardianStands
 	}
 	spot := c.guardianSpot(srv, team)
@@ -115,6 +115,15 @@ func (s *session) spawnGuardian(c *carnival, team int, num int32, kind guardianK
 		}
 	}
 	return guardianSpawned
+}
+
+// hasGuardian reports whether one of these guardians does what kind does.
+func (srv *Server) hasGuardian(nums []int32, kind guardianKind) bool {
+	d, ok := srv.data.(guardianData)
+	return ok && slices.ContainsFunc(nums, func(n int32) bool {
+		other, known := d.guardian(n)
+		return known && other == kind
+	})
 }
 
 // guardianSpot picks a place for a guardian, or -1. Port of getRandomGuardianSpawn.

@@ -24,7 +24,7 @@ func ariantMatch(t *testing.T) (p *pqServer) {
 		cm.sendOk(found.concat(arena.getAriantScore(me), arena.getAriantRewardTier(me)).join(" "));
 	}`}, func(pl *Player) { pl.Char.Level = 25 })
 	started := false
-	e := &script.Expedition{Members: []script.ExpeditionMember{{ID: 200}, {ID: 210}}, Start: func() { started = true }}
+	e := &script.Expedition{Members: []script.ExpeditionMember{{ID: 200}, {ID: 210}}, FinishRegistration: func() { started = true }}
 	p.do(t, 200, func(n *npcTalk) {
 		for _, wrong := range []string{
 			n.StartAriantBattle("ARIANT", e, 980010000+1),

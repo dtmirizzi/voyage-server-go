@@ -117,7 +117,8 @@ func (s *session) carnivalDebuff(in *carnivalPlayer, m *gamemap.Map, n int, refu
 	} else if len(enemies) > 0 {
 		o := enemies[rand.IntN(max(len(enemies)-1, 1))] // never the last, as Java picks
 		if slices.Contains(in.match.members[1-in.team], o.id) {
-			if at := o.now.Load(); isCPQMap(at.mapID) {
+			// Java looks for the one picked on the buyer's own map.
+			if at := o.now.Load(); at.mapID == me.Map.ID() && isCPQMap(at.mapID) {
 				give(o)
 			}
 		}

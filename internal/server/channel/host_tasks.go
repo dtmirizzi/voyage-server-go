@@ -72,6 +72,9 @@ func (srv *Server) timedTasks(now time.Time) []timedTask {
 		{"map damage", mapDamageEvery, mapDamageEvery, plain(srv.damageByMaps)},
 		{"item expiry", itemExpiryEvery, itemExpiryEvery, plain(srv.expireEveryonesItems)},
 		{"family reset", untilNextDay(now), 24 * time.Hour, srv.resetFamiliesDaily},
+		// Java does this at start, and then each midnight.
+		{"boss log at start", 0, 24 * time.Hour, srv.resetBossLogs},
+		{"boss log", untilNextDay(now), 24 * time.Hour, srv.resetBossLogs},
 		{"new year cards", 0, newYearRemindEvery, srv.remindNewYearCards},
 		{"coupons", untilNextHour(now), time.Duration(srv.cfg.game().CouponInterval) * time.Millisecond, srv.loadCoupons},
 		{"mount tiredness", hungerEvery, hungerEvery, plain(srv.tireMounts)},

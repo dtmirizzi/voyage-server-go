@@ -121,6 +121,9 @@ func (s *session) useNuffSkill(id int32) {
 	enemies := s.srv.onlineMembersByIDs(me.world, in.match.members[1-in.team])
 	if !k.all && len(enemies) > 0 {
 		enemies = []*member{enemies[rand.IntN(len(enemies))]}
+		if enemies[0].now.Load().mapID != me.Map.ID() {
+			return // Java looks for the one picked on the user's own map
+		}
 	}
 	for _, o := range enemies {
 		if !isCPQMap(o.now.Load().mapID) {

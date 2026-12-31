@@ -397,9 +397,9 @@ func TestRPS(t *testing.T) {
 
 func TestCarnival(t *testing.T) {
 	t.Parallel()
-	red, blue := snail(-50, 0), snail(50, 0)
-	red.Team, blue.Team = 0, 1
-	m := newMobMap(1, red, blue)
+	red, blue, second := snail(-50, 0), snail(50, 0), snail(70, 0)
+	red.Team, blue.Team, second.Team = 0, 1, 1
+	m := newMobMap(1, red, blue, second)
 	m.m.Carnival = &gamemap.Carnival{Mobs: []gamemap.CarnivalMob{{ID: 9300127, Cost: 7}, {ID: 9300128, Cost: 50}}, MaxMobs: 2}
 	p := newDuo(t, fakeData{}, m, nil)
 	refused := func(why string) []string {
@@ -430,6 +430,11 @@ func TestCarnival(t *testing.T) {
 	p.evan.send(buy(0, 0))
 	p.evan.receiveAll(quietPeriod)
 	p.spouse.receiveAll(quietPeriod)
+	p.fieldOf(t, 1, func(f *field) { // Java's getRandomSP: the next place that is not the first
+		if last := f.mobs[len(f.mobs)-1]; last.at.X != 70 {
+			t.Errorf("the second at %v", last.at)
+		}
+	})
 	p.says(t, buy(0, 0), refused("02"), nil) // two is the most
 	p.change(t, 200, func(p *Player) {
 		if p.misc.carnival.cp != 16 {

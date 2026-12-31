@@ -58,6 +58,7 @@ type Gameplay struct {
 	UseCPQ               bool `yaml:"USE_CPQ"`
 	SoloExpeditions      bool `yaml:"USE_ENABLE_SOLO_EXPEDITIONS"`
 	FastDojoUpgrade      bool `yaml:"USE_FAST_DOJO_UPGRADE"`
+	DailyExpeditions     bool `yaml:"USE_ENABLE_DAILY_EXPEDITIONS"`
 	FullAranSkillset     bool `yaml:"USE_FULL_ARAN_SKILLSET"`
 }
 

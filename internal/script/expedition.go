@@ -45,6 +45,12 @@ type Expedition struct {
 	BossKilled func(mobID int32)
 	// Dispose is dispose and removeChannelExpedition, when its event is over.
 	Dispose func(cleared bool)
+	// FinishRegistration is finishRegistration: it closes the registration and no more.
+	FinishRegistration func()
+	// Remove is removeMember. It reports whether the player was one.
+	Remove func(id int32) bool
+	// Withdraw is removeChannelExpedition: the channel forgets the expedition.
+	Withdraw func()
 }
 
 // ExpeditionMember is an entry of the members of an expedition.

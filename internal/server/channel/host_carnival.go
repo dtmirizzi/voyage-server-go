@@ -572,6 +572,7 @@ func (srv *Server) carnivalComplete(c *carnival) {
 		for _, m := range srv.onlineMembersByIDs(c.where.world, c.members[team]) {
 			m.send(carnivalEffect(carnivalEffectScreen, effect))
 			m.send(carnivalEffect(carnivalEffectSound, sound))
+			m.session.later(func(p *Player) { p.session.dispelDebuffs() })
 		}
 	}
 }
@@ -602,7 +603,7 @@ func (srv *Server) carnivalTimeUp(c *carnival) {
 	if c.cpq2 {
 		step = 100
 	}
-	srv.endCarnival(c, func(team int) (int32, int32) {
+	srv.endCarnival(c, true, func(team int) (int32, int32) {
 		if team == winner {
 			return c.mapID + 2*step, totals[team]
 		}
@@ -611,8 +612,9 @@ func (srv *Server) carnivalTimeUp(c *carnival) {
 }
 
 // endCarnival is MonsterCarnival.java dispose: the players leave the match, for the map that
-// to says for their team, with the festival points it says.
-func (srv *Server) endCarnival(c *carnival, to func(team int) (mapID, festival int32)) {
+// to says for their team, with the festival points it says. cured is for a match that was
+// played to its end, after which Java takes their debuffs away.
+func (srv *Server) endCarnival(c *carnival, cured bool, to func(team int) (mapID, festival int32)) {
 	srv.mu.Lock()
 	if c.over {
 		srv.mu.Unlock()
@@ -642,7 +644,9 @@ func (srv *Server) endCarnival(c *carnival, to func(team int) (mapID, festival i
 				if err := n.s.changeMap(out, portalByID(0)); err != nil {
 					panic(err)
 				}
-				n.s.dispelDebuffs()
+				if cured {
+					n.s.dispelDebuffs()
+				}
 			})
 		}
 	}
@@ -663,7 +667,7 @@ func (srv *Server) carnivalLeft(c *carnival, character int32) {
 	}
 	srv.toMapOf(c.where, c.mapID, chat.ServerNotice(5, name+cpqPlayerExit))
 	out := cpqGames[c.cpq2].disband
-	srv.endCarnival(c, func(int) (int32, int32) { return out, 0 })
+	srv.endCarnival(c, false, func(int) (int32, int32) { return out, 0 })
 }
 
 // pqPartyLeft is what the party quests do when a player leaves its party.
@@ -708,17 +712,22 @@ func (s *session) enterCarnival() {
 }
 
 // carnivalDeath is what dying on a carnival map costs, in place of all else that dying does.
-// It reports false for a player that is in no match there.
+// It reports false on other maps. One who is on such a map but in no match has no points
+// to lose, and loses nothing else either.
 // Port of the part of client/Character.java playerDead.
 func (s *session) carnivalDeath() bool {
 	me := s.player
-	in, m := me.misc.carnival, mapData(me.Map)
-	if in == nil || m == nil || m.Carnival == nil || !isCPQMap(me.Map.ID()) {
+	m := mapData(me.Map)
+	if m == nil || m.Carnival == nil || !isCPQMap(me.Map.ID()) {
 		return false
 	}
-	lost := max(min(int32(m.Carnival.DeathCP), in.cp), 0)
+	team, cp := me.misc2.team, int32(0)
+	if in := me.misc.carnival; in != nil {
+		team, cp = in.team, in.cp
+	}
+	lost := min(int32(m.Carnival.DeathCP), cp)
 	w := packet.NewOpcodeWriter(opcodes.Send_MONSTER_CARNIVAL_DIED)
-	w.WriteByteInt(in.team)
+	w.WriteByteInt(team)
 	w.WriteMapleString(me.Char.Name)
 	w.WriteByteInt(int(lost))
 	s.toMap(w)

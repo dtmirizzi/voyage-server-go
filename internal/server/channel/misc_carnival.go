@@ -36,6 +36,9 @@ type carnival struct {
 	over    bool
 
 	// The guardians, see host_guardians.go.
+	// Java's takenSpawns: the place of the first monster that was summoned.
+	firstSpawn *data.Point
+
 	buffs [2][]int32   // the numbers of the guardians that stand
 	taken map[int]bool // the places that a guardian has had
 }
@@ -128,10 +131,9 @@ func (s *session) handleCarnival(p *packet.Reader) {
 			refuse(carnivalNoRoom)
 			return
 		}
-		s.send(chat.EnableActions())
-		s.gainCP(-kind.cost)
-	default:
-		return
+		s.gainCP(-kind.cost) // Java does not free the client here
+	default: // Java tells of it all the same
+		s.gainCP(0)
 	}
 	w := packet.NewOpcodeWriter(opcodes.Send_MONSTER_CARNIVAL_SUMMON)
 	w.WriteByteInt(tab)
@@ -161,7 +163,10 @@ func (s *session) summonForTeam(in *carnivalPlayer, m *gamemap.Map, wanted gamem
 	if f == nil || len(places) == 0 || team.summoned >= m.Carnival.MaxMobs {
 		return false
 	}
-	at := places[team.summoned%len(places)] // each in turn; Java means to do that
+	at, ok := in.match.spawnPlace(places)
+	if !ok {
+		return false // Java fails here
+	}
 	team.summoned++
 	where := packet.Point{X: int32(at.X), Y: int32(at.Y)}
 	if below, ok := m.CalcPointBelow(at); ok {
@@ -180,6 +185,24 @@ func (s *session) summonForTeam(in *carnivalPlayer, m *gamemap.Map, wanted gamem
 }
 
 const carnivalRespawn = time.Second
+
+// spawnPlace picks where a summoned monster comes, of the team's places. The first of a
+// match comes to the first of them. Java notes that one place only, so each later monster
+// comes to the first of them that is another. Server.mu must be held.
+// Port of server/maps/MapleMap.java getRandomSP.
+func (c *carnival) spawnPlace(places []data.Point) (data.Point, bool) {
+	if c.firstSpawn == nil {
+		first := places[0]
+		c.firstSpawn = &first
+		return first, true
+	}
+	for _, p := range places {
+		if p != *c.firstSpawn {
+			return p, true
+		}
+	}
+	return data.Point{}, false
+}
 
 // gainCP gives a player and its team points, or takes them.
 // Port of client/Character.java gainCP.

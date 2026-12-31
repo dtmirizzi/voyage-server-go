@@ -45,7 +45,7 @@ type arena struct {
 	srv   *Server
 	where channelKey
 	mapID int32
-	end   func() // forgets the expedition
+	exp   *script.Expedition
 
 	members []int32 // those still in it
 	score   map[int32]int32
@@ -95,17 +95,12 @@ func (t *npcTalk) StartAriantBattle(_ string, e *script.Expedition, lobby int32)
 	for i, m := range e.Members {
 		ids[i] = m.ID
 	}
-	var players []*member // those of the expedition that are here
-	for _, m := range srv.onlineMembersByIDs(where.world, ids) {
-		if m.channel == where.channel {
-			players = append(players, m)
-		}
-	}
+	players := srv.onlineMembersByIDs(where.world, ids)
 	if len(players) < ariantFewest || len(players) > ariantMost {
 		return fmt.Sprintf("Make sure there are between #r%d ~ %d players#k in this room to start the battle.", ariantFewest, ariantMost)
 	}
 	for _, m := range players {
-		if m.now.Load().mapID != t.p.Map.ID() {
+		if m.channel != where.channel || m.now.Load().mapID != t.p.Map.ID() {
 			return "All competing players should be on this area to start the battle."
 		}
 		if srv.partyOf(m.id) != 0 {
@@ -124,18 +119,11 @@ func (t *npcTalk) StartAriantBattle(_ string, e *script.Expedition, lobby int32)
 		srv.log.Error("no arena", "map", mapID, "error", err)
 		return "" // Java fails
 	}
-	if e.Start != nil {
-		e.Start()
+	if e.FinishRegistration != nil {
+		e.FinishRegistration()
 	}
 	a := &arena{srv: srv, where: where, mapID: mapID, score: map[int32]int32{}, tier: map[int32]int32{}}
-	starter := t.p.member
-	a.end = func() {
-		srv.changeMember(starter, func(n *npcTalk) {
-			if host, ok := any(n).(script.ExpeditionHost); ok {
-				host.EndExpedition(e)
-			}
-		})
-	}
+	a.exp = e
 	for _, m := range players {
 		a.members = append(a.members, m.id)
 		a.score[m.id], a.tier[m.id] = 0, 0
@@ -157,6 +145,10 @@ func (t *npcTalk) StartAriantBattle(_ string, e *script.Expedition, lobby int32)
 			n.s.updateAriantScore(0)
 		})
 	}
+	// Java sends the ranking once at the start, and again with the first update.
+	var first map[int32]int32
+	a.do(func() { first = maps.Clone(a.score) })
+	a.sendScores(first)
 	board := srv.after(ariantBoardAt, a.showResults)
 	finish := srv.after(ariantLength, a.finish)
 	a.do(func() { a.timers = []*time.Timer{board, finish} })
@@ -286,7 +278,9 @@ func (a *arena) finish() {
 	if !on {
 		return
 	}
-	a.end()
+	if a.exp.Withdraw != nil {
+		a.exp.Withdraw()
+	}
 	for _, m := range a.srv.membersOn(fieldKey{a.where.world, a.where.channel, a.mapID, 0}) {
 		a.srv.changeMember(m, func(n *npcTalk) {
 			if err := n.s.changeMap(ariantKingsRoom, portalByID(0)); err != nil {
@@ -330,13 +324,20 @@ func (s *session) leaveArena(disconnected bool) {
 		return
 	}
 	t.arena = nil
+	if a.exp.Remove != nil {
+		a.exp.Remove(id)
+	}
 	if n := s.player.Char.Inventory(character.InventoryEtc).CountByID(ariantJewel); n > 0 {
 		s.takeByID(character.InventoryEtc, ariantJewel, int32(n), true)
 	}
 	if !disposed {
 		return
 	}
-	a.end()
+	// Java keeps a given-up expedition on the channel until the match's time is up, and for
+	// good if that is more than 5 minutes off; here it is gone at once.
+	if a.exp.Dispose != nil {
+		a.exp.Dispose(false)
+	}
 	for _, m := range a.srv.onlineMembersByIDs(a.where.world, rest) {
 		a.srv.changeMember(m, func(n *npcTalk) {
 			if n.arena != a {

@@ -3,9 +3,6 @@ package channel
 // Expeditions: the groups that register with an NPC to fight a boss.
 // Port of server/expeditions/Expedition.java, and of the expeditions of
 // net/server/channel/Channel.java.
-//
-// ExpeditionBossLog.java is not ported: USE_ENABLE_DAILY_EXPEDITIONS is off in config.yaml,
-// so nobody runs out of attempts.
 
 import (
 	"fmt"
@@ -170,6 +167,11 @@ func (e *expedition) since() string {
 // start is start.
 func (e *expedition) start() {
 	e.registering = false
+	for _, one := range e.members { // registerExpeditionAttempt, of those who are online
+		if m, _ := e.srv.findOnlineByID(e.key.channel.world, one.ID); m != nil {
+			e.srv.attemptBoss(one.ID, e.key.kind, true)
+		}
+	}
 	e.broadcast(stopClock())
 	if !e.silent {
 		e.broadcast(expeditionNotice("The expedition has started! Good luck, brave heroes!"))
@@ -178,8 +180,9 @@ func (e *expedition) start() {
 	e.tellGMs("[Expedition] " + e.key.kind + " Expedition started with leader: " + e.leaderName)
 }
 
-// add is addMemberInt: 0 if the player is registered now.
-func (e *expedition) add(id int32, name string) int32 {
+// add is addMemberInt: 0 if the player is registered now. allowed is addMember's look at
+// the boss log: 4 is its no.
+func (e *expedition) add(id int32, name string, allowed func() bool) int32 {
 	switch {
 	case !e.registering:
 		return 1
@@ -187,6 +190,8 @@ func (e *expedition) add(id int32, name string) int32 {
 		return 2
 	case len(e.members) >= int(e.maxSize):
 		return 3
+	case allowed != nil && !allowed():
+		return 4
 	}
 	if !e.has(id) {
 		e.members = append(e.members, script.ExpeditionMember{ID: id, Name: name})
@@ -198,8 +203,23 @@ func (e *expedition) add(id int32, name string) int32 {
 	return 0
 }
 
-// ban is ban. Java also sends a banned player of an Ariant expedition to its lobby, which
-// takes moving a player in another session.
+// remove is removeMember.
+func (e *expedition) remove(id int32) bool {
+	i := slices.IndexFunc(e.members, func(one script.ExpeditionMember) bool { return one.ID == id })
+	if i < 0 {
+		return false
+	}
+	name := e.members[i].Name
+	e.members = slices.Delete(e.members, i, i+1)
+	e.sendTo(id, stopClock())
+	if !e.silent {
+		e.broadcast(expeditionNotice(name + " has left the expedition."))
+		e.sendTo(id, expeditionNotice("You have left this expedition."))
+	}
+	return true
+}
+
+// ban is ban.
 func (e *expedition) ban(id int32) {
 	if slices.Contains(e.banned, id) {
 		return
@@ -218,6 +238,15 @@ func (e *expedition) ban(id int32) {
 	e.sendTo(id, stopClock())
 	if !e.silent {
 		e.sendTo(id, expeditionNotice("You have been banned from this expedition."))
+	}
+	if strings.HasPrefix(e.key.kind, "ARIANT") {
+		if m, _ := e.srv.findOnlineByID(e.key.channel.world, id); m != nil {
+			e.srv.changeMember(m, func(n *npcTalk) {
+				if err := n.s.changeMap(ariantLobbyMap, portalByID(0)); err != nil {
+					panic(err)
+				}
+			})
+		}
 	}
 }
 
@@ -244,13 +273,15 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 		Add: func(c *script.Client) (told string) {
 			id, name := c.Player.ID(), c.Player.Name()
 			locked(func() {
-				switch e.add(id, name) {
+				switch e.add(id, name, func() bool { return e.srv.attemptBoss(id, e.key.kind, false) }) {
 				case 1:
 					told = "Sorry, this expedition is already underway. Registration is closed!"
 				case 2:
 					told = "Sorry, you've been banned from this expedition by #b" + e.leaderName + "#k."
 				case 3:
 					told = "Sorry, this expedition is full!"
+				case 4:
+					told = "Sorry, you've already reached the quota of attempts for this expedition! Try again another day..."
 				default:
 					told = "You have registered for the expedition successfully!"
 				}
@@ -259,10 +290,20 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 		},
 		AddInt: func(c *script.Client) (code int32) {
 			id, name := c.Player.ID(), c.Player.Name()
-			locked(func() { code = e.add(id, name) })
+			locked(func() { code = e.add(id, name, nil) })
 			return code
 		},
-		Ban:   func(id int32) { locked(func() { e.ban(id) }) },
+		Ban:                func(id int32) { locked(func() { e.ban(id) }) },
+		FinishRegistration: func() { locked(func() { e.registering = false }) },
+		Remove:             func(id int32) (was bool) { locked(func() { was = e.remove(id) }); return was },
+		Withdraw: func() {
+			locked(func() {
+				if all.all[e.key] == e {
+					delete(all.all, e.key)
+					e.timer.Stop()
+				}
+			})
+		},
 		Start: func() { locked(e.start) },
 		Property: func(key string) (value string, ok bool) {
 			locked(func() { value, ok = e.props[key] })
@@ -270,9 +311,14 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 		},
 		SetProperty: func(key, value string) { locked(func() { e.props[key] = value }) },
 		BossKilled: func(id int32) {
+			name := "MISSINGNO"
+			if game, ok := e.srv.data.(*NPCs); ok {
+				name = game.mobName(id)
+			}
 			locked(func() {
 				if expeditionBoss(id) {
-					e.bossLog = append(e.bossLog, fmt.Sprintf("monster %d was killed after %s", id, e.since()))
+					e.bossLog = append(e.bossLog, fmt.Sprintf(">%s was killed after %s - %s\r\n",
+						name, e.since(), e.srv.now().Format("15:04:05")))
 				}
 			})
 		},
@@ -307,8 +353,8 @@ func (t *npcTalk) Expedition(kind string) *script.Expedition {
 	return nil
 }
 
-// CreateExpedition has the player lead a new one, and returns 0, or -1 if there is one
-// already. Port of scripting/AbstractPlayerInteraction.java createExpedition.
+// CreateExpedition has the player lead a new one, and returns 0, 1 if the player has no
+// attempts left, or -1 if there is one already. Port of scripting/AbstractPlayerInteraction.java createExpedition.
 func (t *npcTalk) CreateExpedition(kind string, silent bool, minPlayers, maxPlayers int32) int32 {
 	me := t.s.player
 	all, key := &t.s.srv.expeditions, t.expeditionKey(kind)
@@ -331,6 +377,9 @@ func (t *npcTalk) CreateExpedition(kind string, silent bool, minPlayers, maxPlay
 		maxPlayers = sizes[1]
 	}
 	name := me.Char.Name
+	if !t.s.srv.attemptBoss(me.Char.ID, kind, false) {
+		return 1
+	}
 	all.mu.Lock()
 	defer all.mu.Unlock()
 	if all.all[key] != nil {
