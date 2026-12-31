@@ -25,8 +25,6 @@ if stage main; then
   "$E" restart
   "$E" cov dump boot
   h -per-group "$LIMITS" -out "$OUT/results.jsonl" ${RESUME:+-resume}
-  "$E" cov dump all
-  "$E" cov report all
   docker stop -t 30 eval-go >/dev/null # a clean exit writes Go's coverage
   (cd "$ROOT" && go tool covdata textfmt -i="$WORK/gocov" -o "$OUT/go.cov")
 fi
@@ -50,4 +48,11 @@ if stage clean; then
   h -from "$OUT/results.jsonl" -pick clean -mode java-only -out "$OUT/clean.jsonl"
   "$E" cov dump clean
   "$E" cov report clean
+  # what Java runs for all of it: the clean scenarios and then the differing ones, on their own
+  "$E" restart
+  "$E" cov dump boot3
+  h -from "$OUT/results.jsonl" -pick differ -mode java-only -out "$OUT/differ-java.jsonl"
+  "$E" cov dump differ
+  "$E" cov merge clean differ
+  "$E" cov report all
 fi

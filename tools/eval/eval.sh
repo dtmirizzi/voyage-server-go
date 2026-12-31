@@ -70,7 +70,7 @@ javarun() { # name, database, login port, channel ports, coverage port[, directo
     -p "127.0.0.1:$4:7575-7584" -p "127.0.0.1:$5:6300" \
     -e DB_HOST="$2" -e ASSETS_PATH=/assets \
     -v "$WORK/${6:-java}:/srv" -v "$WORK/lib:/lib2:ro" -v "$ASSETS:/assets:ro" -w /srv "${7:-eval-java-jar:spec}" \
-    java "-javaagent:/lib2/org.jacoco.agent-$JACOCO-runtime.jar=output=tcpserver,address=*,port=6300" \
+    java -Xmx1500m "-javaagent:/lib2/org.jacoco.agent-$JACOCO-runtime.jar=output=tcpserver,address=*,port=6300" \
     -jar voyage-server.jar >/dev/null
   until docker logs "$1" 2>&1 | grep -q 'is now online'; do
     docker ps -q -f "name=^$1\$" | grep -q . || { docker logs "$1" | tail -30; return 1; }
@@ -112,7 +112,8 @@ restart() {
 
 # aaup starts a second Java server on a third database, to measure what differs by itself.
 aaup() {
-  docker rm -f eval-java2 eval-db-aa >/dev/null 2>&1 || true
+  # the Docker VM has not room for three Java servers at once
+  docker rm -f eval-java3 eval-db-prev eval-java2 eval-db-aa >/dev/null 2>&1 || true
   mysqlup eval-db-aa 33306
   docker exec -i eval-db-aa mysql -uroot <"$WORK/seed.sql"
   javarun eval-java2 eval-db-aa 38484 37575-37584 36300
@@ -121,6 +122,7 @@ aaup() {
 # prevup starts the Java server as it was before the upstream release $PREV brought in, on
 # its own database, to tell what that release changed from what was different already.
 prevup() {
+  docker rm -f eval-java2 eval-db-aa >/dev/null 2>&1 || true
   local prev; prev=$(git -C "$SPEC_REPO" rev-parse "${PREV:-e2a6bbea}~1")
   snapshot "$prev" "$WORK/prevspec"
   echo "$prev" >"$WORK/prev_commit"
@@ -144,6 +146,7 @@ cov() {
     java -jar "/lib2/org.jacoco.cli-$JACOCO-nodeps.jar")
   case $1 in
   dump) rm -f "$WORK/out/$2.exec"; "${run[@]}" dump --address eval-java --port 6300 --destfile "/out/$2.exec" --reset --quiet ;;
+  merge) "${run[@]}" merge "/out/$2.exec" "/out/$3.exec" --destfile /out/all.exec --quiet ;;
   report) "${run[@]}" report "/out/$2.exec" --classfiles /jar/classes --xml "/out/$2.xml" --quiet ;;
   esac
 }
