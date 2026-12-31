@@ -435,3 +435,138 @@ func TestDebugOptions(t *testing.T) {
 	mustHear(t, "a monster hit", evan, pinkText(fmt.Sprintf("Hitted MOB %d, OID %d", snail(10, 0).ID, firstMob)))
 	_ = ts
 }
+
+// What a combo, a charge and the skill add to the most a blow does. The numbers are those
+// of AbstractDealDamageHandler.java parseDamage.
+func TestDamageBonuses(t *testing.T) {
+	ts, _, _ := optServer(t, newOptStore(1, nil), lawnMaps(), fakeData{}, func(*config.ServerConfig) {})
+	onSession(t, ts, 200, func(s *session) bool {
+		p, c := s.player, s.player.Char
+		orbs := func(n, skill int32) int64 {
+			p.buffs = []*buff{{source: 1111002, stats: []statup{{buffCombo, n}}}}
+			d := &damageCheck{s: s, a: &attack{skill: skill}, most: 1000}
+			d.combo()
+			return d.most
+		}
+		c.Job = 112
+		c.Skills.Change(1111002, character.Skill{Level: 30, Expiration: -1})
+		// over 6 orbs: floor(most*(damage+50)/100 + 0.20 + (orbs-5)*0.04), here without damage
+		if got := orbs(7, 0); got != 500 {
+			t.Errorf("7 orbs: %d", got)
+		}
+		// a finisher counts the orbs it spends
+		for _, f := range []struct {
+			orbs int32
+			most int64
+		}{{2, 500}, {3, 600}, {4, 770}, {5, 1000}, {6, 1250}} {
+			if got := orbs(f.orbs, 1111003); got != f.most {
+				t.Errorf("finisher with %d orbs: %d, want %d", f.orbs, got, f.most)
+			}
+		}
+		p.buffs = []*buff{{source: 1221003, stats: []statup{{buffWkCharge, 20}}}}
+		charged := func(seen mobSight, skill int32, element byte) int64 {
+			d := &damageCheck{s: s, a: &attack{skill: skill, level: 1}, most: 1000, element: element}
+			d.against(seen)
+			return d.most
+		}
+		weak := map[byte]int{elemHoly: effectWeak}
+		// 1.2 and 0.015 a level against what holy charge is strong on; unseen, half again
+		if got := charged(mobSight{found: true, elements: weak}, 0, elemNeutral); got != 1500 {
+			t.Errorf("holy charge: %d", got)
+		}
+		if got := charged(mobSight{}, 0, elemNeutral); got != 1500 {
+			t.Errorf("unseen: %d", got)
+		}
+		p.buffs = nil
+		if got := charged(mobSight{found: true, now: effectWeak}, 1000, elemFire); got != 1500 {
+			t.Errorf("weak to the skill: %d", got)
+		}
+		c.Skills.Change(skillShadowWeb, character.Skill{Level: 10, Expiration: -1})
+		if got := charged(mobSight{found: true, hp: 4000}, skillShadowWeb, elemNeutral); got != 100 {
+			t.Errorf("shadow web: %d", got)
+		}
+		return true
+	})
+	for job, skill := range map[character.Job]int32{
+		222: 2210001, 212: 2110001, 1211: 12110001, 2216: 22150000, 100: 0,
+	} {
+		if got := amplification(job); got != skill {
+			t.Errorf("job %d amplifies with %d", job, got)
+		}
+	}
+}
+
+// FishingTask runs for everybody with bait out; a catch is mesos, exp or an item.
+func TestFishingCatches(t *testing.T) {
+	const pier = 120010000
+	store := newOptStore(pier, func(p *Player) { p.Char.Level, p.Char.Meso = 30, 100000 })
+	game := questGame(t, t.TempDir())
+	var kind int32 // what a catch is: mesos or exp, in turn; the test data has none of the items
+	game.random = func(n int32) int32 {
+		if n == 3 {
+			kind = (kind + 1) % 2
+			return kind
+		}
+		return 0
+	}
+	ts, evan, _ := optServer(t, store, mobMaps{pier: newMobMap(pier)}, game,
+		func(g *config.ServerConfig) { g.UseFishing, g.UseDebug = true, true })
+	onSession(t, ts, 200, func(s *session) bool {
+		s.player.Position.Y, s.player.misc.chair = 100, fishingChair
+		return s.attemptCatchFish(1000)
+	})
+	ts.runFishing(context.Background())
+	mustHear(t, "debug", evan, pinkText("----- FISHING RESULT -----"))
+	gained := onSession(t, ts, 200, func(s *session) [2]bool {
+		c := s.player.Char
+		meso, exp, level := c.Meso, c.Exp, c.Level
+		for range 40 {
+			s.doFishing(math.MaxInt32, 0, 0) // bait enough to catch every time
+		}
+		return [2]bool{c.Meso > meso, c.Exp > exp || c.Level > level}
+	})
+	if gained != [2]bool{true, true} {
+		t.Errorf("mesos %v, exp %v", gained[0], gained[1])
+	}
+}
+
+// The rows that the optional features write.
+func TestOptionalRows(t *testing.T) {
+	db := openTestDB(t)
+	account, id := addThrowaway(t, db)
+	ctx := t.Context()
+	cleanup := func(query string, arg int32) {
+		t.Cleanup(func() { _, _ = db.sql.ExecContext(context.Background(), query, arg) })
+	}
+	cleanup("DELETE FROM bosslog_daily WHERE characterid = ?", id)
+	cleanup("DELETE FROM characterexplogs WHERE charid = ?", id)
+
+	if err := db.SetBanned(ctx, account, "why"); err != nil {
+		t.Fatal(err)
+	}
+	var banned int
+	var reason string
+	if err := db.sql.QueryRowContext(ctx, "SELECT banned, banreason FROM accounts WHERE id = ?", account).Scan(&banned, &reason); err != nil || banned != 1 || reason != "why" {
+		t.Errorf("banned %d, %q, %v", banned, reason, err)
+	}
+	if err := db.AddBossEntry(ctx, id, "ZAKUM"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.BossEntries(ctx, id, "ZAKUM"); n != 1 || err != nil {
+		t.Errorf("%d entries, %v", n, err)
+	}
+	// only those of the boss that are old enough go
+	if err := db.ResetBossEntries(ctx, time.Now().Add(-48*time.Hour), "ZAKUM"); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := db.BossEntries(ctx, id, "ZAKUM"); n != 1 {
+		t.Errorf("a new entry went: %d", n)
+	}
+	if err := db.SaveExpLog(ctx, []expLogRecord{{1, 2, 3, 4, time.Now().UTC(), id}}); err != nil {
+		t.Fatal(err)
+	}
+	var gained int64
+	if err := db.sql.QueryRowContext(ctx, "SELECT gained_exp FROM characterexplogs WHERE charid = ?", id).Scan(&gained); err != nil || gained != 3 {
+		t.Errorf("gained %d, %v", gained, err)
+	}
+}
