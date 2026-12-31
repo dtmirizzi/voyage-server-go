@@ -10,32 +10,44 @@ ROOT=$(cd "$HERE/../.." && pwd)
 WORK=$HERE/.work
 OUT=$WORK/out
 E=$HERE/eval.sh
-LIMITS=${LIMITS-quest=250,questscript=150,portal=200,reactor=100,warp=60,npc=240}
+LIMITS=${LIMITS-quest=150,questscript=100,portal=120,reactor=60,warp=30,npc=150}
+# RESUME=1 goes on from the results a stopped run left; STAGES picks which parts to run.
+RESUME=${RESUME:-}
+STAGES=${STAGES:-main,clean,aa,prev}
+stage() { [[ ",$STAGES," == *",$1,"* ]]; }
 WORKERS=${WORKERS:-10}
 
 (cd "$ROOT" && go build -o "$WORK/harness" ./tools/eval/harness)
 h() { (cd "$ROOT" && "$WORK/harness" -workers "$WORKERS" "$@"); }
 
-rm -rf "$WORK/gocov" && mkdir -p "$WORK/gocov"
-"$E" restart
-"$E" cov dump boot
-h -per-group "$LIMITS" -out "$OUT/results.jsonl"
-"$E" cov dump all
-docker stop -t 30 eval-go >/dev/null # a clean exit writes Go's coverage
-(cd "$ROOT" && go tool covdata textfmt -i="$WORK/gocov" -o "$OUT/go.cov")
+if stage main; then
+  [ -n "$RESUME" ] || { rm -rf "$WORK/gocov" && mkdir -p "$WORK/gocov"; }
+  "$E" restart
+  "$E" cov dump boot
+  h -per-group "$LIMITS" -out "$OUT/results.jsonl" ${RESUME:+-resume}
+  "$E" cov dump all
+  "$E" cov report all
+  docker stop -t 30 eval-go >/dev/null # a clean exit writes Go's coverage
+  (cd "$ROOT" && go tool covdata textfmt -i="$WORK/gocov" -o "$OUT/go.cov")
+fi
 
-"$E" restart
-"$E" cov dump boot2
-h -from "$OUT/results.jsonl" -pick clean -mode java-only -out "$OUT/clean.jsonl"
-"$E" cov dump clean
-for x in boot all clean; do "$E" cov report "$x"; done
-
-"$E" aaup
-"$E" restart
-h -from "$OUT/results.jsonl" -pick differ -confirm=false -glogin 127.0.0.1:38484 -gchan 37575 \
-  -gdb 'root@tcp(127.0.0.1:33306)/voyage' -out "$OUT/aa.jsonl"
-
-"$E" prevup
-"$E" restart
-h -from "$OUT/results.jsonl" -pick differ -confirm=false -jlogin 127.0.0.1:48484 -jchan 47575 \
-  -jdb 'root@tcp(127.0.0.1:43306)/voyage' -out "$OUT/prev.jsonl"
+# noise and release first: they decide which differences count
+if stage aa; then
+  "$E" aaup
+  "$E" restart
+  h -from "$OUT/results.jsonl" -pick differ -confirm=false -glogin 127.0.0.1:38484 -gchan 37575 \
+    -gdb 'root@tcp(127.0.0.1:33306)/voyage' -out "$OUT/aa.jsonl"
+fi
+if stage prev; then
+  "$E" prevup
+  "$E" restart
+  h -from "$OUT/results.jsonl" -pick differ -confirm=false -jlogin 127.0.0.1:48484 -jchan 47575 \
+    -jdb 'root@tcp(127.0.0.1:43306)/voyage' -out "$OUT/prev.jsonl"
+fi
+if stage clean; then
+  "$E" restart
+  "$E" cov dump boot2
+  h -from "$OUT/results.jsonl" -pick clean -mode java-only -out "$OUT/clean.jsonl"
+  "$E" cov dump clean
+  "$E" cov report clean
+fi

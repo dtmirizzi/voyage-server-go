@@ -3,12 +3,14 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,6 +154,7 @@ func main() {
 	assets := flag.String("assets", os.Getenv("HOME")+"/voyage-monorepo/voyage-assets", "")
 	glogin := flag.String("glogin", "127.0.0.1:28484", "the second server's login address")
 	gchan := flag.Int("gchan", 27575, "the second server's first channel port")
+	resume := flag.Bool("resume", false, "add to -out, skipping what it already holds")
 	from := flag.String("from", "", "results of an earlier run, to run a part of again")
 	pick := flag.String("pick", "differ", "with -from: differ, clean or all")
 	flag.Parse()
@@ -206,7 +209,15 @@ func main() {
 		}
 		return
 	}
-	f, err := os.Create(*out)
+	todo = interleave(todo)
+	flags := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	if *resume {
+		done := finished(*out)
+		todo, alone = without(todo, done), without(alone, done)
+		log.Printf("resuming: %d already run, %d to go", len(done), len(todo)+len(alone))
+		flags = os.O_CREATE | os.O_WRONLY | os.O_APPEND
+	}
+	f, err := os.OpenFile(*out, flags, 0o644)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -255,6 +266,40 @@ func earlier(file, pick string, todo, alone []Scenario) ([]Scenario, []Scenario)
 		}
 	}
 	return a, b
+}
+
+// interleave orders a list so that every group advances at the same pace: a run stopped
+// part way has an even sample of each.
+func interleave(list []Scenario) []Scenario {
+	total, seen := map[string]int{}, map[string]int{}
+	for _, sc := range list {
+		total[sc.Group]++
+	}
+	at := make(map[string]float64, len(list))
+	for _, sc := range list {
+		at[sc.ID] = (float64(seen[sc.Group]) + 0.5) / float64(total[sc.Group])
+		seen[sc.Group]++
+	}
+	out := slices.Clone(list)
+	slices.SortStableFunc(out, func(a, b Scenario) int { return cmp.Compare(at[a.ID], at[b.ID]) })
+	return out
+}
+
+// finished is the ids a results file holds.
+func finished(path string) map[string]bool {
+	done := map[string]bool{}
+	data, _ := os.ReadFile(path)
+	for _, line := range strings.Split(string(data), "\n") {
+		var r Result
+		if json.Unmarshal([]byte(line), &r) == nil && r.ID != "" {
+			done[r.ID] = true
+		}
+	}
+	return done
+}
+
+func without(list []Scenario, done map[string]bool) []Scenario {
+	return slices.DeleteFunc(slices.Clone(list), func(sc Scenario) bool { return done[sc.ID] })
 }
 
 // sample keeps at most n of each group named in limits, evenly spread over its list.
