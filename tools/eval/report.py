@@ -24,6 +24,16 @@ def load(name):
                 pass  # a line cut short by a stop
     return rows
 
+# Notices a server sends to everyone on it reach whichever other scenario is logged in at
+# that moment: what another player did is not a difference.
+def crosstalk(d):
+    text = (d.get("java") or "") + (d.get("go") or "")
+    op = text.split(" ", 1)[0]
+    logged_in = "686173206c6f6767656420696e"  # " has logged in"
+    other_name = "4576"  # the fixtures' names begin "Ev"
+    return (op == "SCRIPT_PROGRESS_MESSAGE" and logged_in in text
+            or d["kind"] in ("extra", "missing") and op == "SERVERMESSAGE" and other_name in text)
+
 def key(d):
     return (d["step"], d["kind"], d["what"])
 
@@ -43,6 +53,9 @@ def pct(a, b):
 for r in results:
     r["real"], r["noise"] = [], 0
     for d in r["Diffs"] or []:
+        if crosstalk(d):
+            r["noise"] += 1
+            continue
         if key(d) in aa.get(r["ID"], ()):
             r["noise"] += 1
             continue
