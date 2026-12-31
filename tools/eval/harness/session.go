@@ -255,6 +255,10 @@ func (s *Session) Chat(label, text string) Step {
 
 func (s *Session) Sleep(d time.Duration) { time.Sleep(d) }
 
+// Settle waits out the 400 ms a fresh drop cannot be picked up for, so that neither
+// server's answer turns on how long the steps before happened to take.
+func (s *Session) Settle() { s.Sleep(600 * time.Millisecond) }
+
 // OpenLogin dials the login server.
 func (s *Session) OpenLogin() {
 	k, err := dial(s.S.Login)
