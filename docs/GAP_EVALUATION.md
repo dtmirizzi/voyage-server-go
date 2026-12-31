@@ -61,7 +61,16 @@ The last five rows are string matching and have not yet been hand-checked.
 
 ## Differential numbers
 
-In progress.
+In progress (interim: 183 scenarios; noise and release attribution not yet run).
+
+- Opcode units run so far: 67 of 175; 42 equal (63%), 25 differ (37%) on the payloads sent.
+- Hand-written feature flows (148 scenarios, separate run): 43 differ. Confirmed by a repeat:
+  monsters are spawned with a zero in place of a foothold; party create and join packets differ;
+  opening a trade sends the room to the wrong side of the invite; picking up another player's drop
+  does nothing for that player; some potions restore less MP; `AUTO_DISTRIBUTE_AP` with a malformed
+  body disconnects in Go only; adding yourself as a buddy stores a row in Java only.
+- Entering a town: Java advances the area-exploration and title quests (`medalmaps`,
+  `queststatus` 29005 and 27010, `eventstats` rescueGaga); Go sends none of it.
 
 ## Not measured
 
