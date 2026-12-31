@@ -113,20 +113,20 @@ func TestBossVisits(t *testing.T) {
 	srv := d.server()
 	talk := &npcTalk{s: &session{srv: srv}}
 	for i, want := range []bool{true, true, false} {
-		if got := talk.AttemptBossByName(7, "PAPULATUS"); got != want {
+		if got := (bossLog{talk.s.srv}).AttemptBossByName(7, "PAPULATUS"); got != want {
 			t.Errorf("visit %d: %v", i, got)
 		}
 	}
-	if !talk.AttemptBossByName(7, "SHOWA") || talk.AttemptBossByName(7, "SHOWA") || !talk.AttemptBossByName(7, "NOBODY") {
+	if !(bossLog{talk.s.srv}).AttemptBossByName(7, "SHOWA") || (bossLog{talk.s.srv}).AttemptBossByName(7, "SHOWA") || !(bossLog{talk.s.srv}).AttemptBossByName(7, "NOBODY") {
 		t.Error("the Showa boss once a day, an unknown one always")
 	}
 	srv.resetBossLogs(t.Context())
 	d.want("SELECT COUNT(*) FROM bosslog_daily", 3)
 	d.add("UPDATE bosslog_daily SET attempttime = NOW() - INTERVAL 25 HOUR ORDER BY bosstype LIMIT 1")
-	if n := talk.BossAttempts(7, "PAPULATUS"); n != 2 {
+	if n := (bossLog{talk.s.srv}).BossAttempts(7, "PAPULATUS"); n != 2 {
 		t.Errorf("%d tries", n)
 	}
-	if !talk.AttemptBossByName(7, "PAPULATUS") || talk.BossAttempts(7, "PAPULATUS") != 1 {
+	if !(bossLog{talk.s.srv}).AttemptBossByName(7, "PAPULATUS") || (bossLog{talk.s.srv}).BossAttempts(7, "PAPULATUS") != 1 {
 		t.Error("a day after the first visit they start again")
 	}
 }

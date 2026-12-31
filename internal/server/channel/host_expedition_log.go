@@ -76,12 +76,16 @@ func (srv *Server) resetBossLogs(ctx context.Context) {
 	}
 }
 
-var _ script.BossLogHost = (*npcTalk)(nil)
+// bossLog is what scripts reach server.expeditions.ExpeditionBossLog with: it is of no
+// player, the class is asked about a character by id.
+type bossLog struct{ srv *Server }
+
+var _ script.BossLogHost = bossLog{}
 
 // AttemptBossByName is ExpeditionBossLog.java attemptBoss(cid, bossName), whose limits
 // always hold. The visits start again 24 hours after the first of them.
-func (t *npcTalk) AttemptBossByName(character int32, boss string) bool {
-	srv := t.s.srv
+func (b bossLog) AttemptBossByName(character int32, boss string) bool {
+	srv := b.srv
 	entries, known := bossEntries[boss]
 	db := srv.sqlDB()
 	if !known || db == nil {
@@ -94,7 +98,7 @@ func (t *npcTalk) AttemptBossByName(character int32, boss string) bool {
 		<= NOW() - INTERVAL 1 DAY`, character, boss, character, boss); err != nil {
 		srv.log.Error("could not clear the day's attempts", "character", character, "err", err)
 	}
-	if int(t.BossAttempts(character, boss)) >= entries {
+	if int(b.BossAttempts(character, boss)) >= entries {
 		return false
 	}
 	if _, err := db.ExecContext(ctx, "INSERT INTO bosslog_daily (characterid, bosstype) VALUES (?,?)", character, boss); err != nil {
@@ -104,8 +108,8 @@ func (t *npcTalk) AttemptBossByName(character int32, boss string) bool {
 }
 
 // BossAttempts is ExpeditionBossLog.java countAttempts; -1 if the count fails, as there.
-func (t *npcTalk) BossAttempts(character int32, boss string) int32 {
-	db := t.s.srv.sqlDB()
+func (b bossLog) BossAttempts(character int32, boss string) int32 {
+	db := b.srv.sqlDB()
 	if _, known := bossEntries[boss]; !known || db == nil {
 		return 0
 	}
@@ -113,7 +117,7 @@ func (t *npcTalk) BossAttempts(character int32, boss string) int32 {
 	defer cancel()
 	n := int32(-1)
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bosslog_daily WHERE characterid = ? AND bosstype = ?", character, boss).Scan(&n); err != nil {
-		t.s.srv.log.Error("could not count the attempts", "character", character, "err", err)
+		b.srv.log.Error("could not count the attempts", "character", character, "err", err)
 	}
 	return n
 }

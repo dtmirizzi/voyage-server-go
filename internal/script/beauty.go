@@ -58,7 +58,12 @@ func beautyMethods(v BeautyVisit) methods {
 		"offers": {func(from int32) list {
 			all := list{}
 			for _, one := range v.Offers(from) {
-				all = append(all, handle{offerRef{one}, methods{"ids": {func() list { return int32s(one.IDs) }}}})
+				all = append(all, handle{offerRef{one}, methods{
+					"ids":    {func() list { return int32s(one.IDs) }},
+					"gender": {func() int32 { return one.Gender }},
+					"coupon": {func() int32 { return one.Coupon }},
+					"meso":   {func() int32 { return one.Meso }},
+				}})
 			}
 			return all
 		}},

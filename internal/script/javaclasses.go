@@ -530,10 +530,10 @@ type BossLogHost interface {
 // expeditionBossLogClass is the Java class server.expeditions.ExpeditionBossLog.
 func expeditionBossLogClass(env javaEnv) javaClass {
 	var host BossLogHost
-	ported := false
-	if env.c != nil {
-		host, ported = env.c.Player.(BossLogHost)
+	if env.m != nil {
+		host = env.m.BossLog
 	}
+	ported := host != nil
 	return javaClass{statics: methods{
 		"attemptBoss":   static(ported, func(id int32, boss string) bool { return host.AttemptBossByName(id, boss) }),
 		"countAttempts": static(ported, func(id int32, boss string) int32 { return host.BossAttempts(id, boss) }),

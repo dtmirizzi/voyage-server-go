@@ -126,6 +126,8 @@ type Manager struct {
 	Settings Settings
 	// Worlds, if set before the first script runs, lets scripts change their world.
 	Worlds WorldControl
+	// BossLog, set as Worlds is, keeps how often characters have tried a boss.
+	BossLog BossLogHost
 	// Cannot names methods that the Player has but cannot carry out, see Unported.
 	Cannot []string
 

@@ -140,7 +140,7 @@ func (srv *Server) startEvents(ch *world.Channel) (stop func()) {
 		return func() {}
 	}
 	ce := &channelEvents{srv: srv, ch: ch, stored: map[int32]int32{}}
-	srv.events.worlds.Do(func() { game.scripts.Worlds = worldControl{srv} })
+	srv.events.worlds.Do(func() { game.scripts.Worlds, game.scripts.BossLog = worldControl{srv}, bossLog{srv} })
 	events, err := game.scripts.Events(ce)
 	var failed *script.EventInitError
 	switch {
