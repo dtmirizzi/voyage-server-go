@@ -43,6 +43,7 @@ type mobExtra struct {
 	effect     int32 // setSpawnEffect, while it is shown arriving
 	healed     int64 // what it has been healed, which its exp is shared over too
 	fight      *balrogFight
+	guard      *pinkBeanFight // it is a guardian of this one
 	// Of Horntail: whole takes what its parts lose, and restores what it is hit for itself.
 	restores bool
 	whole    *mob
@@ -87,6 +88,9 @@ func (srv *Server) healMob(f *field, m *mob, hp, mp int32) int32 {
 		srv.toField(f, w)
 	}
 	m.healed += int64(healed)
+	if m.guard != nil {
+		m.guard.healed(healed)
+	}
 	return healed
 }
 

@@ -930,7 +930,14 @@ func (cm *Conversation) extraMethods() methods {
 	h.extend(cm.lastMethods())
 	if names, ok := m.quests.(GameNames); ok {
 		h["itemExists"] = []any{func(id int32) bool { return itemExists(names, id) }}
-		h["getCosmeticItem"] = []any{func(id int32) int32 { return cosmeticItem(names, id) }}
+		h["getCosmeticItem"] = []any{func(id int32) int32 {
+			if eyes, ok := p.(interface{ EyesOf(int32) int32 }); ok && !itemExists(names, id) {
+				if own := eyes.EyesOf(id); own != 0 {
+					return own
+				}
+			}
+			return cosmeticItem(names, id)
+		}}
 		h["sendDefault"] = []any{func() {
 			cm.send(npcTalk(cm.npc, talkSay, names.DefaultTalk(cm.npc), buttonsOk, 0))
 		}}

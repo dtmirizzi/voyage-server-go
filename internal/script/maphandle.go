@@ -393,7 +393,15 @@ func changerMethods(where Map, change MapChanger) methods {
 				change.SpawnMonster(mob.id, at.Point)
 			},
 		},
-		"destroyNPC":  {change.DestroyNPC},
+		"destroyNPC": {change.DestroyNPC},
+		// spawnMonster leaves it where setPosition put it, in the air if need be.
+		"spawnMonster": {func(mob mobRef) {
+			host, ok := where.(AirSpawner)
+			if !ok || mob.options == nil || mob.options.at == nil {
+				panic("this method is not ported yet")
+			}
+			host.SpawnInAir(mob.id, *mob.options.at)
+		}},
 		"toggleDrops": {change.ToggleDrops},
 		"setMobGen": {func(mobID int32, on bool) {
 			if m, ok := where.(MobGenController); ok {
@@ -557,8 +565,16 @@ type mobRef struct {
 	options *mobOptions
 }
 
+// AirSpawner is a Map that can have a monster where it is put, above any floor.
+type AirSpawner interface {
+	SpawnInAir(mobID int32, at Point)
+}
+
 // mobOptions is what scripts have changed of a monster before it is on a map.
-type mobOptions struct{ noDrops bool }
+type mobOptions struct {
+	noDrops bool
+	at      *Point // what setPosition said
+}
 
 var mapNotPorted = []string{
 	"broadcastMessage", "spawnMonsterOnGroundBelow",

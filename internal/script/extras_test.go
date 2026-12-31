@@ -94,6 +94,9 @@ func (r *rich) EvolvePet(old Pet, id int32, life time.Duration) bool {
 	r.note("evolve %s to %d for %v", old.Name, id, life)
 	return !r.full
 }
+func (r *rich) EvolvingPet(quest int32) int32  { return quest - 4650 }
+func (r *rich) LevelToEvolve(slot int32) int32 { return 15 + slot }
+func (r *rich) EvolutionOf(slot int32) int32   { return 5000030 + slot }
 func (r *rich) UnclaimedGifts() []*character.Item {
 	return []*character.Item{character.NewItem(2000000, 0, 3)}
 }
@@ -144,6 +147,7 @@ func TestExtraQueries(t *testing.T) {
 		p+`.haveItem(1000000) && `+p+`.haveItemEquipped(1000000) && !`+p+`.haveItemEquipped(4000000)`,
 		p+`.canHold(4000000) && `+p+`.canHold(4000000, 3) && `+p+`.getQuestStatus(1) === 0`,
 		p+`.getPet(0) === null && `+p+`.getPet(1).getLevel() === 15 && `+p+`.getNoPets() === 1`,
+		`cm.evolvingPet(4659) === 9 && cm.levelToEvolve(1) === 16 && cm.evolutionOf(1) === 5000031`,
 		`cm.getDriedPets().get(0).getPosition() === 4`,
 		p+`.getGuild() === null && cm.getGuild() === null && `+p+`.getGuildId() === 0 && !cm.isGuildLeader()`,
 		p+`.getBuddylist().getCapacity() === 20 && `+p+`.getPartnerId() === 8 && `+p+`.isMarried()`,

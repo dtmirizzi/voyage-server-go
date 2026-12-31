@@ -55,6 +55,18 @@ type BalrogHost interface {
 	NewBalrogFight(wholeID, bodyID, rightClawID, sealedClawID int32, at Point) BalrogFight
 }
 
+// PinkBeanHost is a Map on which Pink Bean's guardians can be fought.
+type PinkBeanHost interface {
+	// NewPinkBeanFight is the constructor of server/life/PinkBeanFight.java.
+	NewPinkBeanFight(at Point) PinkBeanFight
+}
+
+// PinkBeanFight is what scripts call on server/life/PinkBeanFight.java.
+type PinkBeanFight interface {
+	Start()
+	Stop()
+}
+
 // BalrogFight is what scripts call on server/life/BalrogFight.java.
 type BalrogFight interface {
 	HeldDamage() int64
@@ -145,6 +157,18 @@ func balrogFightClass(env javaEnv) javaClass {
 			"finish":        {fight.Finish},
 			"stop":          {fight.Stop},
 		}
+	}}}
+}
+
+// Port of server/life/PinkBeanFight.java's constructor.
+func pinkBeanFightClass(javaEnv) javaClass {
+	return javaClass{construct: []any{func(where mapRef, at pointRef) methods {
+		host, ok := where.Map.(PinkBeanHost)
+		if !ok {
+			panic("this method is not ported yet")
+		}
+		fight := host.NewPinkBeanFight(at.Point)
+		return methods{"start": {fight.Start}, "stop": {fight.Stop}}
 	}}}
 }
 

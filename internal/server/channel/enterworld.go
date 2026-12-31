@@ -88,6 +88,7 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.resumeDiseases()
 
 	p.placePets()
+	s.loadHitNumbers(ctx)
 	s.giveBackBuffs()
 	for _, c := range p.misc.summons { // where their owner is
 		c.at.X, c.at.Y = p.Position.X, p.Position.Y
@@ -113,7 +114,13 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	srv.players = append(srv.players, p.member)
 	s.send(serverMessage(s.ch.ServerMessage())) // 228, in Channel.addPlayer
 
-	s.send(info)                                                        // 243
+	s.send(info) // 243
+	if on := s.shownHitNumbers(); on != 0 {
+		s.send(hitNumbersPacket(c.ID, on))
+	}
+	if srv.cfg.game().HolidayPQ {
+		s.send(openQuests(holidayQuests...))
+	}
 	s.send(keymap(p.Keys))                                              // 249
 	s.send(quickslots(p.Quickslots))                                    // 250
 	s.send(macros(c.Macros))                                            // 251
@@ -238,6 +245,9 @@ func (srv *Server) enterMap(p *Player) {
 	me, mine := p.member, p.member.now.Load()
 	srv.witnesses(p, func(o *member, v *view) {
 		o.send(spawnPlayer(v, me, mine, me.look(mine), true)) // 2450
+		if mine.hitNumbers != 0 {
+			o.send(hitNumbersPacket(me.id, mine.hitNumbers))
+		}
 		if mine.dragon.job != 0 {
 			o.send(dragonPacket(me.id, mine.dragon)) // 2484
 		}
@@ -249,6 +259,9 @@ func (srv *Server) enterMap(p *Player) {
 	srv.othersOnMap(p, func(o *member, v *view) {
 		if !v.hidden || me.gmLevel.Load() > 1 {
 			p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
+			if v.hitNumbers != 0 {
+				p.send(hitNumbersPacket(o.id, v.hitNumbers))
+			}
 		}
 		if v.dragon.job != 0 {
 			p.send(dragonPacket(o.id, v.dragon)) // 2453

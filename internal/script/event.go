@@ -62,6 +62,8 @@ type EventManager struct {
 	Eligible func(online []PartyMember) []PartyMember
 	// Rater provides world-level rates.
 	Rater WorldRater
+	// GuildTurn answers canEnterGuildQuest for a manager without an event runtime.
+	GuildTurn func(c *Client) int32
 
 	mu        sync.Mutex
 	props     map[string]string
@@ -1193,6 +1195,9 @@ func (m *Manager) managerHandle(em *EventManager) handle {
 	h["cancel"] = []any{em.Cancel}
 	h["getIv"] = []any{func() handle { return m.invocable(em.script) }}
 	h["disposeInstance"] = []any{em.DisposeInstance}
+	if em.script == nil && em.GuildTurn != nil {
+		h["canEnterGuildQuest"] = []any{func(c charRef) int32 { return em.GuildTurn(c.Client) }}
+	}
 	if em.script != nil {
 		h.extend(m.scriptedEventMethods(em.script))
 	}

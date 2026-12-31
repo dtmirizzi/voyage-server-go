@@ -42,8 +42,10 @@ type beautyCoupon struct {
 }
 
 type parlours struct {
-	salons  map[int32]salon
-	coupons map[int32]beautyCoupon
+	names       map[int32]string // of the hair and faces of the folder
+	expressions []int32          // its expression items
+	salons      map[int32]salon
+	coupons     map[int32]beautyCoupon
 }
 
 type beautyCache struct {
@@ -93,7 +95,9 @@ func beautyOffers(n *data.Node) (out []script.BeautyOffer) {
 }
 
 func readParlours(root *data.Node) parlours {
-	p := parlours{salons: map[int32]salon{}, coupons: map[int32]beautyCoupon{}}
+	p := parlours{names: map[int32]string{}, salons: map[int32]salon{}, coupons: map[int32]beautyCoupon{}}
+	numbered(root.ChildByPath("names"), func(id int32, d *data.Node) { p.names[id] = data.GetStringDefault(d, "") })
+	numbered(root.ChildByPath("expressions"), func(id int32, _ *data.Node) { p.expressions = append(p.expressions, id) })
 	numbered(root.ChildByPath("salons"), func(id int32, d *data.Node) {
 		p.salons[id] = salon{says: data.GetStringPathDefault("says", d, ""), closed: intOf(d, "closed", 0) != 0,
 			offers: beautyOffers(d.ChildByPath("styles"))}
@@ -112,8 +116,19 @@ func readParlours(root *data.Node) parlours {
 // parlours returns what the customs folder offers now.
 func (srv *Server) parlours() parlours {
 	book := srv.book()
-	if book == nil || book.customs == "" {
+	if book == nil {
 		return parlours{}
+	}
+	all, err := book.parlours()
+	if err != nil {
+		srv.log.Warn("the customs folder's hair, faces and salons can't be read", "err", err)
+	}
+	return all
+}
+
+func (book *questBook) parlours() (parlours, error) {
+	if book.customs == "" {
+		return parlours{}, nil
 	}
 	cache := &book.beauty
 	cache.mu.Lock()
@@ -122,7 +137,7 @@ func (srv *Server) parlours() parlours {
 	info, err := os.Stat(file)
 	if err != nil {
 		cache.all, cache.readAt = parlours{}, time.Time{}
-		return cache.all
+		return cache.all, nil
 	}
 	if at := info.ModTime(); !at.Equal(cache.readAt) {
 		src, err := os.ReadFile(file)
@@ -131,13 +146,27 @@ func (srv *Server) parlours() parlours {
 			root, err = data.Parse(src, "player.json")
 		}
 		if err != nil {
-			srv.log.Warn("the customs folder's hair, faces and salons can't be read", "file", file, "err", err)
 			cache.all, cache.readAt = parlours{}, time.Time{}
-			return cache.all
+			return cache.all, err
 		}
 		cache.all, cache.readAt = readParlours(root), at
 	}
-	return cache.all
+	return cache.all, nil
+}
+
+// EyesOf is BeautyParlour.java eyesOf: the same face in the eye colour that the item asks
+// for. A face of the customs folder has digits of its own, so a number with those is the
+// one worn. 0 when it isn't such a number, or there is no such colour.
+func (t *npcTalk) EyesOf(item int32) int32 {
+	face := t.p.Char.Face
+	if !isOwnStyle(face) || face >= 30000 || item < 20000 || item >= 22000 || item%100 != face%100 {
+		return 0
+	}
+	id := face/1000*1000 + item%1000
+	if t.s.srv.parlours().names[id] == "" {
+		return 0
+	}
+	return id
 }
 
 func (t *npcTalk) offersFor(all []script.BeautyOffer) (mine []script.BeautyOffer) {

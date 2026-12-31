@@ -29,6 +29,11 @@ func (b *questBook) stringsOf(name string) *data.Node {
 // ItemName returns an item's name from the game data.
 // Port of server/ItemInformationProvider.java getName and getStringData.
 func (b *questBook) ItemName(id int32) (name string, exists bool) {
+	if id < 40000 && isOwnStyle(id) { // these come and go while the server runs
+		all, _ := b.parlours()
+		name, exists = all.names[id]
+		return name, exists
+	}
 	file, category := itemStrings(id)
 	if file == "" {
 		return "", false

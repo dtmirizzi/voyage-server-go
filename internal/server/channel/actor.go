@@ -78,6 +78,7 @@ type view struct {
 	stance     int8
 	foothold   int16
 	partnerID  int32
+	hitNumbers int32
 	buddies    map[int32]bool
 	hidden     bool
 	inCashShop bool
@@ -109,6 +110,7 @@ func (srv *Server) publish(p *Player) { p.member.now.Store(srv.viewOf(p)) }
 // viewOf makes the view that publish shows.
 func (srv *Server) viewOf(p *Player) *view {
 	v := &view{
+		hitNumbers: p.shownHitNumbers(),
 		partnerID:  p.Char.PartnerID,
 		buddies:    make(map[int32]bool, len(p.Buddies)),
 		hidden:     p.chat.hidden,

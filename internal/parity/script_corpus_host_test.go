@@ -30,7 +30,7 @@ var (
 	reReactorSeries = regexp.MustCompile(`getReactorByName\("(\w+)" \+`)
 	// the maps that a script's NPC or portal is on, when it looks itself up by its map:
 	// a taxi's list of where it is, and the rooms of a portal
-	reOwnMaps = regexp.MustCompile(`var inMap = \[(\d{9})|const rooms = \{\s*(\d{9}):`)
+	reOwnMaps = regexp.MustCompile(`var inMap = \[(\d{9})|const (?:rooms|purified) = \{\s*(\d{9}):`)
 )
 
 // setUp gives the world what the script of that source expects there: the reactors that it
@@ -120,6 +120,8 @@ func (*corpusPlayer) EventManager(name string) *script.EventManager {
 		Name:     name,
 		Start:    func(script.EventStart) bool { return true },
 		Eligible: func(online []script.PartyMember) []script.PartyMember { return online },
+		// nobody's guild has its turn
+		GuildTurn: func(*script.Client) int32 { return 0 },
 	}
 }
 
@@ -228,6 +230,8 @@ func (*corpusPlayer) EvolvingPet(int32) int32                         { return -
 func (*corpusPlayer) LevelToEvolve(int32) int32                       { return 0 }
 func (*corpusPlayer) EvolutionOf(int32) int32                         { return -1 }
 func (*corpusPlayer) BeautyVisit() script.BeautyVisit                 { return nil }
+func (*corpusPlayer) ClearPartyQuest()                                {}
+func (*corpusPlayer) SpawnMonsterAt(int32, int32, int32)              {}
 func (*corpusPlayer) UnclaimedGifts() []*character.Item               { return nil }
 func (*corpusPlayer) GainAndEquip(int32, int16)                       {}
 func (*corpusPlayer) AvailableMasteryBooks() []int32                  { return nil }

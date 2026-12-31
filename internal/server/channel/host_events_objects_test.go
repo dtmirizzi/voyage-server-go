@@ -1,7 +1,6 @@
 package channel
 
 import (
-	"encoding/hex"
 	"io"
 	"log/slog"
 	"slices"
@@ -248,17 +247,18 @@ func TestScriptMapObjectsLive(t *testing.T) {
 	}
 }
 
-// The guild quest's queue and a wedding's instance.
+// The guild quest's register and a wedding's instance.
 func TestGuildQueueLive(t *testing.T) {
 	t.Parallel()
 	g := newScriptedMaps(t, `{}`, map[string]string{
 		"npc/9000000.js": steps(
+			`var em = cm.getEventManager("Quest"), p = cm.getPlayer();
+			see(em.registerGuild(p)); see(em.registerGuild(p)); see(em.getGuildQuestCount(7));
+			see(em.getGuildQuestCount(8)); see(em.getGuildQuestPlace(7)); see(em.canEnterGuildQuest(p));`,
 			`var em = cm.getEventManager("Quest");
-			see(em.getQueueSize()); see(em.isQueueFull()); see(em.addGuildToQueue(7, 200)); see(em.getQueueSize());
-			see(em.addGuildToQueue(8, 999)); see(em.addGuildToQueue(8, 999)); see(em.getQueueSize());`,
-			`var em = cm.getEventManager("Quest");
-			for (var i = 10; i < 25; i++) { var last = em.addGuildToQueue(i, 999); }
-			see(last); see(em.isQueueFull()); see(em.attemptStartGuildInstance()); see(em.getQueueSize());`,
+			see(em.registerGuild(cm.getPlayer())); see(em.getGuildQuestPlace(8));
+			see(em.cancelGuild(7)); see(em.cancelGuild(8)); see(em.getGuildQuestPlace(8));
+			em.endGuildTurn(); see(em.getGuildQuestPlace(7));`,
 			`var em = cm.getEventManager("Wedding"); em.startInstance(cm.getPlayer());
 			see(cm.getPlayer().getEventInstance().getName());`,
 		),
@@ -274,22 +274,32 @@ func TestGuildQueueLive(t *testing.T) {
 			function cancelSchedule() {}`,
 	})
 	hub := g.social()
-	hub.mu.Lock()
-	hub.guilds[7] = &socialGuild{id: 7, members: []*guildMember{{id: 210}}}
-	hub.mu.Unlock()
+	join := func(guild int32) {
+		hub.mu.Lock()
+		defer hub.mu.Unlock()
+		hub.guilds[guild] = &socialGuild{id: guild, members: []*guildMember{{id: 200}}}
+		hub.guildByChar[200] = guild
+	}
 
+	join(7)
 	g.evan.send(click(firstObjectID))
 	got := received(g.evan)
-	// The first starts at once. The next is not online, so its quest does not start.
-	if want := sayNext(keeperNPC, "0 false 2 0 1 -1 1"); !strings.Contains(got, want) {
-		t.Errorf("queue: want %s in%s", want, got)
+	// Registering calls the guild in at once: place 1 on channel 1.
+	notice := le16(int(opcodes.Send_GUILD_OPERATION)) + "4c" + "00" + le32(1)
+	for _, want := range []string{notice, sayNext(keeperNPC, "true false -1 1 0 1")} {
+		if !strings.Contains(got, want) {
+			t.Errorf("register: want %s in %s", want, got)
+		}
 	}
-	if other := received(g.spouse); !strings.Contains(other, hex.EncodeToString([]byte("HAS JUST STARTED"))) {
-		t.Errorf("the guild hears nothing:%s", other)
-	}
+	join(8)
 	g.evan.send(answerNPC(0, 1))
-	if got = received(g.evan); !strings.Contains(got, sayNext(keeperNPC, "0 true false 0")) {
-		t.Errorf("a full queue:%s", got)
+	got = received(g.evan)
+	// The second waits, and leaves the line; the first cannot, as it is its turn.
+	for _, want := range []string{le16(int(opcodes.Send_GUILD_OPERATION)) + "4c" + "00" + le32(2),
+		sayNext(keeperNPC, "true 1 false true -1 -1")} {
+		if !strings.Contains(got, want) {
+			t.Errorf("waiting: want %s in %s", want, got)
+		}
 	}
 	g.evan.send(answerNPC(0, 1))
 	got = received(g.evan)

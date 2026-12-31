@@ -99,6 +99,9 @@ func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32, delay int1
 	if m.fight != nil {
 		m.fight.partDamaged(m, p, damage)
 	}
+	if m.guard != nil {
+		m.guard.damaged(srv, f, p, damage)
+	}
 	srv.horntailHurt(f, m, p, damage)
 	switch {
 	case m.hasBossBar():
@@ -147,6 +150,9 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 		rewards = append(rewards, reward{after: hear})
 	}
 	srv.reviveLater(f, m, p)
+	if m.guard != nil {
+		m.guard.down(srv, m.info.DeathTime)
+	}
 	m.release()
 	w := killMob(m.oid, animation)
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })

@@ -102,6 +102,17 @@ func (l *liveMap) SpawnMonster(mobID int32, at script.Point) {
 	})
 }
 
+// SpawnInAir is MapleMap.java spawnMonster.
+func (l *liveMap) SpawnInAir(mobID int32, at script.Point) {
+	l.locked(func(srv *Server, f *field) {
+		m := srv.scriptMob(f, mobID, packet.Point{X: at.X, Y: at.Y})
+		m.at = standing(packet.Point{X: at.X, Y: at.Y}, 0)
+		if f.add(m) {
+			srv.showNewMob(f, m)
+		}
+	})
+}
+
 // SpawnFakeMonster is MapleMap.java spawnFakeMonsterOnGroundBelow, which does not look at
 // how full the map is.
 func (x *reactorScript) SpawnFakeMonster(id, atX, atY int32) {

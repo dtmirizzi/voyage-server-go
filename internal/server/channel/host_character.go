@@ -221,6 +221,9 @@ func (s *session) broadcastChangeJob() {
 			o.send(removePlayer(me.Char.ID))
 			if !me.chat.hidden || o.gmLevel.Load() > 1 {
 				o.send(spawnPlayer(v, me.member, now, me.member.look(now), false))
+				if now.hitNumbers != 0 {
+					o.send(hitNumbersPacket(me.Char.ID, now.hitNumbers))
+				}
 			}
 		})
 		if me.chat.hidden {

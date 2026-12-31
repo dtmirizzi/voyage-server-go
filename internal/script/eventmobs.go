@@ -12,6 +12,7 @@ type EventMob struct {
 	OID, ID, Level int32
 	Position       Point
 	Map            Map
+	Revives        []int32 // what comes in its place
 }
 
 // RegisterMonster counts a monster of the event, which must die before allMonstersDead.
@@ -127,5 +128,8 @@ func (m *Manager) eventMobHandle(mob EventMob) handle {
 		"getLevel":    {func() int32 { return mob.Level }},
 		"getPosition": {func() handle { return pointHandle(mob.Position) }},
 		"getMap":      {func() handle { return m.mapHandle(mob.Map) }},
+		"getStats": {func() methods {
+			return methods{"getRevives": {func() list { return int32s(mob.Revives) }}}
+		}},
 	}}
 }

@@ -248,6 +248,7 @@ func monsterHandle(id int32) handle {
 	}).extend(methods{
 		"getId":        {func() int32 { return id }},
 		"setBoss":      {func(boss bool) { *mob.boss = boss }},
+		"setPosition":  {func(at pointRef) { mob.options.at = &at.Point }},
 		"disableDrops": {func() { mob.options.noDrops = true }},
 		"enableDrops":  {func() { mob.options.noDrops = false }},
 	})

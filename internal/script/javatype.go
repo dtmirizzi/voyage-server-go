@@ -117,6 +117,7 @@ var javaClasses = map[string]func(javaEnv) javaClass{
 	"java.time.LocalDate":                  localDateClass,
 	"server.gachapon.Gachapon":             gachaponClass,
 	"server.life.LifeFactory":              lifeFactoryClass,
+	"server.life.PinkBeanFight":            pinkBeanFightClass,
 	"server.life.PlayerNPC":                playerNPCClass,
 	"tools.PacketCreator":                  packetCreatorClass,
 	"tools.packets.WeddingPackets":         weddingPacketsClass,

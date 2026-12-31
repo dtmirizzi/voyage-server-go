@@ -194,7 +194,7 @@ func TestEveryRealEventRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		runEvent(t, ts, ce, name, eventFunctions(t, file), reEmptySetup.Match(src))
+		runEvent(t, ts, ce, name, eventFunctions(t, file), reEmptySetup.Match(src) || eventFunctions(t, file)["setup"] == "" && !strings.Contains(string(src), "function setup"))
 		if lines := unexpected(logs.String()[before:], known[name]); len(lines) > 0 {
 			t.Errorf("%s:\n%s", name, strings.Join(lines, ""))
 		}

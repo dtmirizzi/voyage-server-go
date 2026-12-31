@@ -115,6 +115,7 @@ func (s *session) take(inv *character.Inventory, it *character.Item, quantity in
 	}
 	s.player.unsaved = true
 	s.send(s.srv.inventoryChange(s.player, enable, &character.ModifyInventory{Mode: mode, Item: it}))
+	s.hitNumbersGone(it.ItemID)
 }
 
 // takeByID takes one of an item, wherever it is. Port of

@@ -39,13 +39,17 @@ var sealDays = map[int32]int64{itemSealingLock: 0, 5061000: 7, 5061001: 30, 5061
 // Port of net/server/channel/handlers/UseCashItemHandler.java.
 func (s *session) handleCashItem(p *packet.Reader) {
 	me, now := s.player, s.srv.now()
+	slot, id := p.ReadShort(), p.ReadInt()
+	if isHitNumbers(id) { // put on and taken off as clothes are: no wait between two
+		s.useHitNumbers(slot, id)
+		return
+	}
 	if now.Sub(me.lastCashItem) < cashItemCooldown {
 		s.tell(chat.NoticePopup, "You have used a cash item recently. Wait a moment, then try again.")
 		s.enableActions()
 		return
 	}
 	me.lastCashItem = now
-	slot, id := p.ReadShort(), p.ReadInt()
 	inv := me.Char.Inventory(character.InventoryCash)
 	it := inv.Item(slot)
 	if it == nil || it.ItemID != id {

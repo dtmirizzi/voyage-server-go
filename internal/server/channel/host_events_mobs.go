@@ -44,7 +44,7 @@ func (srv *Server) eventHears(f *field, m *mob, hear func(*script.Manager, *scri
 	}
 	in := f.event
 	// the map may have to be loaded, which takes srv.mu, so it is added afterwards
-	mob := script.EventMob{Key: m, OID: m.oid, ID: m.id, Level: m.info.Level, Position: script.Point{X: m.at.X, Y: m.at.Y}}
+	mob := script.EventMob{Key: m, OID: m.oid, ID: m.id, Level: m.info.Level, Revives: m.info.Revives, Position: script.Point{X: m.at.X, Y: m.at.Y}}
 	ce, key := f.events, f.key
 	return func() {
 		mob.Map = ce.liveMap(key)
