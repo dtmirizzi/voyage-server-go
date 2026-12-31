@@ -75,8 +75,8 @@ type Diff struct {
 }
 
 func clip(s string) string {
-	if len(s) > 600 {
-		return s[:600] + "..."
+	if len(s) > 4000 {
+		return s[:4000] + "..."
 	}
 	return s
 }
