@@ -61,16 +61,25 @@ The last five rows are string matching and have not yet been hand-checked.
 
 ## Differential numbers
 
-In progress (interim: 183 scenarios; noise and release attribution not yet run).
+Being rerun. A first run was discarded: the headless client did not send `PLAYER_MAP_TRANSFER`
+after each field, which the Go server waits for before running map entry scripts, so it showed
+differences a real client would not see.
 
-- Opcode units run so far: 67 of 175; 42 equal (63%), 25 differ (37%) on the payloads sent.
-- Hand-written feature flows (148 scenarios, separate run): 43 differ. Confirmed by a repeat:
-  monsters are spawned with a zero in place of a foothold; party create and join packets differ;
-  opening a trade sends the room to the wrong side of the invite; picking up another player's drop
-  does nothing for that player; some potions restore less MP; `AUTO_DISTRIBUTE_AP` with a malformed
-  body disconnects in Go only; adding yourself as a buddy stores a row in Java only.
-- Entering a town: Java advances the area-exploration and title quests (`medalmaps`,
-  `queststatus` 29005 and 27010, `eventstats` rescueGaga); Go sends none of it.
+## Hand-check of the static "found nowhere" rows
+
+- Script methods: 16 of the 25 searched by hand, 14 truly absent, 2 present under another shape.
+  All 16 are called by shipped scripts.
+- Statement kind by table (8): `INSERT characters` and `INSERT skillmacros` are false (Go builds the
+  statement from a column list). `INSERT ipbans` is dead code in Java (`!ban` tests for a leading
+  `/` the address never has).
+
+## Confirmed by reading both sources
+
+- `applyHpMpChange`: Go's `changePools` caps HP at 30000 before the 16-bit cast but not MP
+  (`attack.go`), so MP above 32767 after a potion wraps and is set to 0.
+- Monster spawn packets: the release made Java send a second foothold (`Monster.settle`); Go sends 0.
+- Map `onFirstUserEnter`: Java runs it when the map was empty (`MapleMap.java`, `chrSize == 1`);
+  Go runs it the first time each session enters the map (`mapscript.go`).
 
 ## Not measured
 
