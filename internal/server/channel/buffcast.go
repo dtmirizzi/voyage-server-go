@@ -60,6 +60,9 @@ func healing(sp spell, maxHP int32, share int, zombie bool) int32 {
 func (s *session) handleSpecialMove(p *packet.Reader) error {
 	me := s.player
 	p.Skip(4) // the client's time
+	if s.setTimestamp(stampSpecialMove, 28) {
+		return nil
+	}
 	id := p.ReadInt()
 	claimed := int32(p.ReadSignedByte())
 	skill, _ := me.Char.Skills.Get(id)

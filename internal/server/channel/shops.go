@@ -277,6 +277,7 @@ func (s *session) shopAddItem(ctx context.Context, hub *economyHub, r *packet.Re
 	}
 	price := r.ReadInt()
 	if perBundle <= 0 || int(perBundle)*int(bundles) > shopStockLimit || bundles <= 0 || price <= 0 {
+		s.autobanAlert(abPacketEdit, p.Char.Name+" tried to packet edit with hired merchants.")
 		s.log.Warn("a bad shop item", "character", p.Char.ID, "perBundle", perBundle, "bundles", bundles, "price", price)
 		return nil
 	}
@@ -437,6 +438,7 @@ func (s *session) shopBuy(ctx context.Context, hub *economyHub, r *packet.Reader
 	index := int(r.ReadSignedByte())
 	quantity := r.ReadShort()
 	if quantity < 1 {
+		s.autobanAlert(abPacketEdit, p.Char.Name+" tried to packet edit with a hired merchant and or player shop.")
 		s.hangUp("buying a bad quantity from a shop", "item", index, "quantity", quantity)
 		return nil
 	}

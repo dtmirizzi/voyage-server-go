@@ -98,7 +98,7 @@ func TestExpeditionDailyAttempts(t *testing.T) {
 	}
 	d.want("SELECT COUNT(*) FROM bosslog_daily", 0)
 	game := *srv.cfg.game()
-	game.DailyExpeditions = true
+	game.UseDailyExpeditions = true
 	srv.cfg.Game = &game
 	for i, want := range []bool{true, true, false} {
 		if got := srv.attemptBoss(7, "ZAKUM", true); got != want {

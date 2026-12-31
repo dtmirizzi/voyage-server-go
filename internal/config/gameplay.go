@@ -5,7 +5,36 @@ package config
 type Gameplay struct {
 	PartyForStarters bool `yaml:"USE_PARTY_FOR_STARTERS"`
 
+	// Infraction detection (client/autoban). UseAutobanLog is on in config.yaml.
+	UseAutoban    bool `yaml:"USE_AUTOBAN"`
+	UseAutobanLog bool `yaml:"USE_AUTOBAN_LOG"`
+
 	// Off in config.yaml.
+	UseFishing          bool `yaml:"USE_FISHING_SYSTEM"`
+	UseMapOwnership     bool `yaml:"USE_MAP_OWNERSHIP_SYSTEM"`
+	UseDailyExpeditions bool `yaml:"USE_ENABLE_DAILY_EXPEDITIONS"`
+	UseRecallEvent      bool `yaml:"USE_ENABLE_RECALL_EVENT"`
+	UseChatLog          bool `yaml:"USE_ENABLE_CHAT_LOG"`
+	UseExpGainLog       bool `yaml:"USE_EXP_GAIN_LOG"`
+	UseChairExtraHeal   bool `yaml:"USE_CHAIR_EXTRAHEAL"`
+	UseAddRatesByLevel  bool `yaml:"USE_ADD_RATES_BY_LEVEL"`
+	UsePerfectScrolling bool `yaml:"USE_PERFECT_SCROLLING"`
+	UseEnhancedChaos    bool `yaml:"USE_ENHANCED_CHSCROLL"`
+
+	ChairExtraHealMultiplier int32 `yaml:"CHAIR_EXTRA_HEAL_MULTIPLIER"`
+	ChairExtraHealMaxDelay   int32 `yaml:"CHAIR_EXTRA_HEAL_MAX_DELAY"` // seconds
+
+	UsePerfectGMScroll bool  `yaml:"USE_PERFECT_GM_SCROLL"`
+	ScrollChanceRolls  int32 `yaml:"SCROLL_CHANCE_ROLLS"`
+	ChaosStatRolls     int32 `yaml:"CHSCROLL_STAT_RATE"`
+	ChaosStatRange     int32 `yaml:"CHSCROLL_STAT_RANGE"`
+
+	// Quest points; a requirement of 0 turns them off, as shipped.
+	QuestPointRepeatableInterval int32 `yaml:"QUEST_POINT_REPEATABLE_INTERVAL"` // hours
+	QuestPointRequirement        int32 `yaml:"QUEST_POINT_REQUIREMENT"`
+	QuestPointPerQuest           int32 `yaml:"QUEST_POINT_PER_QUEST_COMPLETE"`
+	QuestPointPerEventClear      int32 `yaml:"QUEST_POINT_PER_EVENT_CLEAR"`
+
 	UseAnnounceShopItemSold bool `yaml:"USE_ANNOUNCE_SHOPITEMSOLD"`
 	UseAnnounceChangeJob    bool `yaml:"USE_ANNOUNCE_CHANGEJOB"`
 	UseAnnounceNxCouponLoot bool `yaml:"USE_ANNOUNCE_NX_COUPON_LOOT"`
@@ -58,12 +87,23 @@ type Gameplay struct {
 	UseCPQ               bool `yaml:"USE_CPQ"`
 	SoloExpeditions      bool `yaml:"USE_ENABLE_SOLO_EXPEDITIONS"`
 	FastDojoUpgrade      bool `yaml:"USE_FAST_DOJO_UPGRADE"`
-	DailyExpeditions     bool `yaml:"USE_ENABLE_DAILY_EXPEDITIONS"`
 	FullAranSkillset     bool `yaml:"USE_FULL_ARAN_SKILLSET"`
 }
 
 func defaultGameplay() Gameplay {
 	return Gameplay{
+		UseAutobanLog: true,
+
+		ChairExtraHealMultiplier: 10,
+		ChairExtraHealMaxDelay:   21,
+
+		UsePerfectGMScroll: true,
+		ScrollChanceRolls:  1,
+		ChaosStatRolls:     1,
+		ChaosStatRange:     5,
+
+		QuestPointRepeatableInterval: 25,
+
 		CreateGuildMinPartners: 2,
 		CreateGuildCost:        1500000,
 		ChangeEmblemCost:       5000000,

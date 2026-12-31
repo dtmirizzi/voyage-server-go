@@ -106,6 +106,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 	case 4: // take out
 		kind, slot := character.InventoryType(p.ReadSignedByte()), p.ReadSignedByte()
 		if slot < 0 || slot > storage.Slots() {
+			s.autobanAlert(abPacketEdit, c.Name+" tried to packet edit with storage.")
 			s.hangUp("a bad storage slot", "slot", slot)
 			return
 		}
@@ -135,6 +136,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 		slot, id, quantity := p.ReadShort(), p.ReadInt(), p.ReadShort()
 		inv := c.Inventory(character.ItemInventoryType(id))
 		if inv == nil || slot < 1 || slot > int16(inv.SlotLimit()) {
+			s.autobanAlert(abPacketEdit, c.Name+" tried to packet edit with storage.")
 			s.hangUp("a bad inventory slot to store", "slot", slot)
 			return
 		}

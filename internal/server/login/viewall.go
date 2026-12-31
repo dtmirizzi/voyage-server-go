@@ -30,7 +30,7 @@ func (s *session) handleViewAllChar(ctx context.Context, _ *packet.Reader) error
 
 	var worlds []worldCharacters
 	total := 0
-	for world := range min(s.visibleWorlds, len(s.srv.cfg.Worlds)) {
+	for world := range min(s.visibleWorlds, len(s.srv.cfg.worlds())) {
 		chars, err := s.srv.store.Characters(ctx, s.accountID, world)
 		if err != nil {
 			return err

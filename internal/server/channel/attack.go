@@ -108,11 +108,12 @@ func (t attackTarget) total() int32 {
 // parseAttack reads an attack. It fails for a skill the character does not have, as Java
 // does.
 //
-// Damage is the client's business in this version of the game. Java only logs what is too
-// much; here a negative number, which Java would take for a huge one, counts as a miss.
+// Damage is the client's business in this version of the game: what is too much is only told
+// to the autoban, see damagecheck.go. A negative number, which Java would take for a huge
+// one, counts as a miss.
 //
 // Port of net/server/channel/handlers/AbstractDealDamageHandler.java parseDamage and
-// parseMesoExplosion, without the checks.
+// parseMesoExplosion.
 func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error) {
 	a := &attack{kind: kind, speed: 4}
 	p.Skip(1)
@@ -157,9 +158,9 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 		p.Skip(4)
 	}
 
-	limit := int64(math.MaxInt64)
-	if kind != attackMagic && !exploding {
-		limit = s.criticalOver(a)
+	var check *damageCheck
+	if !exploding {
+		check = s.newDamageCheck(a)
 	}
 	for range a.reached {
 		t := attackTarget{oid: p.ReadInt()}
@@ -170,16 +171,18 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 		} else {
 			t.delay = p.ReadShort()
 		}
+		var seen mobSight
+		if check != nil {
+			seen = check.see(t.oid)
+			check.against(seen)
+		}
 		for i := range blows {
-			damage, over := max(p.ReadInt(), 0), limit
-			if i > 3 && slices.Contains(barrages, a.skill) && limit < math.MaxInt32 {
-				over <<= i - 3
-			}
+			damage := max(p.ReadInt(), 0)
 			if a.skill == skillSnipe {
-				damage, over = 195000+rand.Int32N(5000), 0
+				damage = 195000 + rand.Int32N(5000)
 			}
-			if int64(damage) > over {
-				damage |= math.MinInt32
+			if check != nil {
+				damage = check.blow(i, damage, seen)
 			}
 			t.blows = append(t.blows, damage)
 		}
@@ -207,41 +210,6 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 		}
 	}
 	return a, nil
-}
-
-// criticalOver returns the damage above which a blow must be a critical one, which only some
-// jobs deal. The client does not say.
-//
-// Not ported: that monsters weak to a skill's element are hit harder without that, buffs, and
-// Shadow Web. It matters only to how the others see the number.
-//
-// Port of those parts of parseDamage that make up calcDmgMax for such a job.
-func (s *session) criticalOver(a *attack) int64 {
-	c := s.player.Char
-	switch job := c.Job; {
-	case job.IsA(character.Bowman), job.IsA(character.Thief), job.IsA(character.NightWalker1), job.IsA(character.WindArcher1),
-		job == character.Aran3, job == character.Aran4, job == character.Marauder, job == character.Buccaneer:
-	default:
-		return math.MaxInt64
-	}
-	str, dex, luk, watk := s.fightingStats()
-	limit := int64(0)
-	if slices.Contains(luckSkills, a.skill) {
-		limit = int64(float64(luk*5) * math.Ceil(float64(watk)/100))
-	} else {
-		limit = maxBaseDamage(c, str, dex, luk, watk)
-	}
-	if a.effect != nil {
-		switch {
-		case a.effect.FixDamage > 0:
-			limit = int64(a.effect.FixDamage)
-		case a.skill == skillShadowMeso:
-			limit = int64(a.effect.MoneyCon) * 15
-		default:
-			limit = limit * int64(a.effect.Damage) / 100
-		}
-	}
-	return limit
 }
 
 // fightingStats returns the character's stats with its equipment and what it shoots with.
@@ -568,8 +536,19 @@ func (s *session) startCooldown(a *attack) bool {
 // Port of net/server/channel/handlers/AbstractDealDamageHandler.java applyAttack.
 func (s *session) applyAttack(a *attack) {
 	me := s.player
+	if s.lawnRestricted() || me.autoban.banned {
+		return
+	}
 	alive := me.Char.HP > 0
 	if a.effect != nil {
+		if _, action := s.skillTraits(a.skill); int8(a.display) > 80 && !action {
+			s.autobanNow(abFastAttack, fmt.Sprintf("WZ Edit; adding action to a skill: %d", int8(a.display)))
+			s.send(chat.EnableActions())
+			return
+		}
+		if me.Char.MP < a.effect.MPCon {
+			s.autobanPoint(abMPCon, fmt.Sprintf("Skill: %d; Player MP: %d; MP Needed: %d", a.skill, me.Char.MP, a.effect.MPCon))
+		}
 		most := int(a.effect.MobCount)
 		switch {
 		case a.skill == skillHeal:
@@ -588,6 +567,7 @@ func (s *session) applyAttack(a *attack) {
 			}
 		}
 		if a.reached > most {
+			s.autobanNow(abMobCount, fmt.Sprintf("Skill: %d; Count: %d Max: %d", a.skill, a.reached, a.effect.MobCount))
 			s.log.Warn("an attack on too many monsters", "character", me.Char.ID, "skill", a.skill, "monsters", a.reached)
 			return
 		}
@@ -595,6 +575,7 @@ func (s *session) applyAttack(a *attack) {
 	if !alive {
 		return
 	}
+	s.checkReach(a)
 	s.beforeHits(a)
 	healed := int32(0)
 	maxHP, _ := me.maxPools()
@@ -613,6 +594,9 @@ func (s *session) applyAttack(a *attack) {
 	total := int64(0)
 	for _, t := range a.targets {
 		total += int64(max(t.total(), 0))
+		if e := a.effect; e != nil && e.FixDamage != -1 && t.total() != e.FixDamage && t.total() != 0 {
+			s.autobanNow(abFixDamage, fmt.Sprintf("%d damage", t.total()))
+		}
 	}
 	s.comboDrain(total)
 }

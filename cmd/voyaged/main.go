@@ -73,7 +73,7 @@ func main() {
 		}
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signalContext()
 	defer stop()
 	err := run(ctx, wantLogin, wantChannel, defaultLoginPort)
 	if errors.Is(err, errRestart) {
@@ -83,6 +83,17 @@ func main() {
 		slog.Error("voyaged stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+// signalContext ends when the process is asked to stop, so that the players are saved
+// first. With SHUTDOWNHOOK off a signal ends the process at once, as it does Java's.
+// Port of the shutdown hook of net/server/Server.java init.
+func signalContext() (context.Context, context.CancelFunc) {
+	// a config that cannot be read is reported by run
+	if game, err := loadGame(); err == nil && !game.Server.ShutdownHook {
+		return context.WithCancel(context.Background())
+	}
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
 // restartProcess starts the server again in this process's place, so that the admin
@@ -136,6 +147,12 @@ func run(ctx context.Context, runLogin, runChannel bool, defaultLoginPort int) e
 			page.SetPlaceNames(placeName)
 		}
 		defer closeDB()
+	}
+	database.SetPoolSize(game.Server.DBPoolSize)
+	if wait := time.Duration(game.Server.InitConnectionPoolTimeout) * time.Second; wait > 0 {
+		if err := database.Await(ctx, game.DSN(), wait); err != nil {
+			return err
+		}
 	}
 	coord, closeCoordinator, err := newCoordinator(ctx, game)
 	if err != nil {
@@ -253,6 +270,10 @@ func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admi
 	}
 	cfg.BotTokens = tokens
 	cfg.Coordinator = boot.coordinator
+	if boot.handoff != nil {
+		cfg.Live = func() []login.World { return loginWorlds(boot.live()) }
+		cfg.Routed = boot.handoff.Route
+	}
 	if looks, err := login.LoadLooks(resolveAssetsPath(boot.game.Server.AssetsPath)); err != nil {
 		slog.Warn("new characters are not checked", "err", err)
 	} else {
@@ -394,6 +415,7 @@ func serveChannel(ctx context.Context, boot *shared, attach func(*channel.Server
 	if err != nil {
 		return err
 	}
+	loginCfg.Live = func() []login.World { return loginWorlds(boot.live()) }
 	cfg.ChannelAddr = loginCfg.ChannelAddr
 	var gameData channel.GameData = assets
 	npcs, err := channel.WithNPCs(assets, assetsPath, scriptsPath(assetsPath), slog.Default())
@@ -405,7 +427,8 @@ func serveChannel(ctx context.Context, boot *shared, attach func(*channel.Server
 	srv := channel.New(cfg, db, channel.GameMaps{Registry: maps}, gameData, boot.handoff, slog.Default())
 	boot.channels.set(srv)
 	attach(srv)
-	return serveChannels(ctx, srv, boot.worlds, base)
+	one := os.Getenv("VOYAGE_CHANNEL_ADVERTISE_PORT") != ""
+	return (&fleet{srv: srv, game: game, worlds: boot.worlds, base: base, one: one}).serve(ctx)
 }
 
 // lateBypass is the login server's bypass list, once that server is made. The channel

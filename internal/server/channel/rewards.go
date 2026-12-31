@@ -64,6 +64,7 @@ func (t *npcTalk) addExp(gain, party int32, announce func(gain, equip, party int
 	for show, left := true, int64(gain)+int64(equip)+int64(party); c.Level < limit; show = false {
 		add := min(left, int64(math.MaxInt32-c.Exp))
 		c.Exp += int32(add)
+		t.p.expGained += add
 		t.s.send(statChanged(t.p, false, statValue{character.StatExp, c.Exp}))
 		if show {
 			announce(gain, equip, party)
@@ -77,6 +78,10 @@ func (t *npcTalk) addExp(gain, party int32, announce func(gain, equip, party int
 			}
 		}
 		if left -= add; left <= 0 {
+			if t.s.srv.cfg.game().UseExpGainLog {
+				t.s.logExp(t.p.expGained)
+			}
+			t.p.expGained = 0
 			break
 		}
 	}

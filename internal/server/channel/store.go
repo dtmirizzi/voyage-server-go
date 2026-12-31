@@ -87,8 +87,8 @@ func OpenDB(ctx context.Context, dsn string) (*DB, error) {
 		return nil, fmt.Errorf("channel: %w", err)
 	}
 	pool := sql.OpenDB(connector)
-	pool.SetMaxOpenConns(10)
-	pool.SetMaxIdleConns(10)
+	pool.SetMaxOpenConns(database.PoolSize())
+	pool.SetMaxIdleConns(database.PoolSize())
 	pool.SetConnMaxLifetime(30 * time.Minute)
 	return &DB{DB: accounts, sql: pool}, nil
 }

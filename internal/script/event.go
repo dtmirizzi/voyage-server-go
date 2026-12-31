@@ -230,6 +230,9 @@ type EventInstance struct {
 	mobs []any
 }
 
+// ClearRewarded is a Player that the server rewards for an event that is won.
+type ClearRewarded interface{ EventCleared() }
+
 type eventReward struct {
 	items []ItemStack
 	exp   int32
@@ -387,7 +390,7 @@ func (in *EventInstance) SetProperty(key, value string) {
 }
 
 // SetCleared marks the event as won. The event then has no instance of this name any more,
-// though its players are still in it. Port of setEventCleared, without quest points.
+// though its players are still in it. Port of setEventCleared.
 func (in *EventInstance) SetCleared() {
 	in.mu.Lock()
 	quest, took := in.partyQuest, time.Now().UnixMilli()-in.partyQuestStart
@@ -402,6 +405,11 @@ func (in *EventInstance) SetCleared() {
 	in.mu.Lock()
 	in.cleared = true
 	in.mu.Unlock()
+	for _, c := range in.Players() {
+		if rewarded, ok := c.Player.(ClearRewarded); ok {
+			rewarded.EventCleared() // QUEST_POINT_PER_EVENT_CLEAR
+		}
+	}
 	in.disposeExpedition()
 	if in.hooks.Cleared != nil {
 		in.hooks.Cleared(in)

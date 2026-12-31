@@ -2,6 +2,7 @@ package channel
 
 import (
 	"encoding/hex"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -322,7 +323,7 @@ func TestParseAttack(t *testing.T) {
 	c := character.New()
 	c.Job = character.Assassin
 	data := anySkill{}
-	s := &session{srv: New(DefaultConfig(), nil, nil, data, nil, discard), player: NewPlayer(c)}
+	s := &session{srv: New(DefaultConfig(), nil, nil, data, nil, discard), player: NewPlayer(c), log: discard}
 	for _, id := range []int32{skillMesoExplosion, 3121004, 2121001, skillSnipe} {
 		c.Skills.Change(id, character.Skill{Level: 2, Expiration: -1})
 	}
@@ -352,7 +353,8 @@ func TestParseAttack(t *testing.T) {
 	if a = parse(attackMagic, opcodes.Recv_MAGIC_ATTACK, 2121001, blows{5, []int32{99999}}); a.charge != 777 {
 		t.Errorf("charge %d", a.charge)
 	}
-	want(a, attackTarget{5, 0, []int32{99999}})
+	// A thief may deal critical blows with any skill, and this one does no damage of its own.
+	want(a, attackTarget{5, 0, []int32{99999 | math.MinInt32}})
 	// One named twice counts once.
 	want(parse(attackClose, opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{5, []int32{0}}, blows{5, []int32{1}}), attackTarget{5, 0, []int32{1}})
 	// Snipe's damage is the server's, and always critical.

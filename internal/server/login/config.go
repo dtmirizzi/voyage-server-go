@@ -57,6 +57,16 @@ type Config struct {
 	// first channel of the first world (VOYAGE_CHANNEL_PORT), and the others follow it
 	// as they follow 7575.
 	ChannelPortOverride int
+	// ShowPackets logs what goes over the wire (USE_DEBUG_SHOW_PACKET).
+	ShowPackets bool
+	// SharedChannelPort, when non-zero, is the one port of every channel of every world
+	// (VOYAGE_CHANNEL_ADVERTISE_PORT), which then routes each client by what Routed said.
+	SharedChannelPort int
+	// Routed, if not nil, hears which channel a character is sent to.
+	Routed func(characterID int32, world, channel int)
+	// Live, if not nil, returns the worlds as they are now: !addworld and the like change
+	// them.
+	Live func() []World
 
 	CollectiveCharSlot    bool // COLLECTIVE_CHARSLOT
 	CharacterAccountCheck bool // USE_CHARACTER_ACCOUNT_CHECK
@@ -142,6 +152,7 @@ func ConfigFrom(game *config.Config) (Config, error) {
 		cfg.Worlds[i] = World{Flag: w.Flag, EventMessage: w.EventMessage, Recommended: w.WhyAmIRecommended, Channels: w.Channels}
 	}
 	cfg.ChannelLoad = s.ChannelLoad
+	cfg.ShowPackets = s.UseDebugShowPacket
 	cfg.EnablePIC, cfg.EnablePIN = s.EnablePIC, s.EnablePIN
 	cfg.BypassPIC = time.Duration(s.BypassPICExpiration) * time.Minute
 	cfg.BypassPIN = time.Duration(s.BypassPINExpiration) * time.Minute
@@ -183,10 +194,19 @@ func withEnv(cfg Config) (Config, error) {
 // world returns a world, or nil when the id has none.
 // Port of net/server/Server.java getWorld.
 func (c *Config) world(id int) *World {
-	if id < 0 || id >= len(c.Worlds) {
+	worlds := c.worlds()
+	if id < 0 || id >= len(worlds) {
 		return nil
 	}
-	return &c.Worlds[id]
+	return &worlds[id]
+}
+
+// worlds are the worlds being served.
+func (c *Config) worlds() []World {
+	if c.Live != nil {
+		return c.Live()
+	}
+	return c.Worlds
 }
 
 // lanAddress matches anywhere in the address, as the Java patterns do.
@@ -213,6 +233,9 @@ func (c *Config) ChannelAddr(remoteIP string, world, channel int) (net.IP, int, 
 	base := basePort
 	if c.ChannelPortOverride != 0 {
 		base = c.ChannelPortOverride
+	}
+	if c.SharedChannelPort != 0 {
+		return addr.IP.To4(), c.SharedChannelPort, nil
 	}
 	return addr.IP.To4(), base + channel - 1 + world*100, nil
 }

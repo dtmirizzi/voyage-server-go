@@ -58,6 +58,7 @@ func (s *session) handleFame(ctx context.Context, p *packet.Reader) error {
 		s.send(fameResponse(fameTooLow))
 		return nil
 	case mode != 0 && mode != 1:
+		s.autobanAlert(abPacketEdit, me.Char.Name+" tried to packet edit fame.")
 		s.hangUp("strange fame", "mode", mode)
 		return nil
 	case !me.misc.faming.IsZero() && now.Sub(me.misc.faming) < workTimeout:

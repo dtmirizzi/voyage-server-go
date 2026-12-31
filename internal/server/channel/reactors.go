@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
@@ -361,6 +362,8 @@ type blow struct {
 	attack bool // by a player's attack, and not by an item or a script
 	stance int
 	skill  int32
+	// where the player was, as the client has it
+	charPos int32
 }
 
 // hitReactor sets a reactor off. by is who did it, whose goroutine must be the one calling,
@@ -375,6 +378,10 @@ func (srv *Server) hitReactor(f *field, r *reactor, b blow, by *session) {
 	}
 	r.hitting, r.attacked = true, b.attack
 	r.stopTimeout()
+	if by != nil && srv.cfg.game().UseDebug {
+		by.tell(chat.NoticePinkText, fmt.Sprintf("Hitted REACTOR %d with POS %d , STANCE %d , SkillID %d , STATE %d STATESIZE %d",
+			r.id, b.charPos, b.stance, b.skill, r.state, len(r.info.states[r.state].events)))
+	}
 	srv.mu.Unlock()
 	defer func() {
 		srv.mu.Lock()
@@ -496,12 +503,12 @@ func (s *session) reactorHere(oid int32) (*field, *reactor) {
 // Port of net/server/channel/handlers/ReactorHitHandler.java.
 func (s *session) handleReactorHit(p *packet.Reader) {
 	oid := p.ReadInt()
-	p.Skip(4)
+	charPos := p.ReadInt()
 	stance := p.ReadShort()
 	p.Skip(4)
 	skill := p.ReadInt()
 	if f, r := s.reactorHere(oid); r != nil {
-		s.srv.hitReactor(f, r, blow{attack: true, stance: int(stance), skill: skill}, s)
+		s.srv.hitReactor(f, r, blow{attack: true, stance: int(stance), skill: skill, charPos: charPos}, s)
 	}
 }
 

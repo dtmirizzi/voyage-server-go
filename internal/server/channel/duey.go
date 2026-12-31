@@ -293,16 +293,19 @@ func (s *session) sendParcel(ctx context.Context, hub *misc2Hub, p *packet.Reade
 	fee := dueyFee(int64(mesos))
 	switch {
 	case len(d.msg.String) > 100:
+		s.autobanAlert(abPacketEdit, me.Char.Name+" tried to packet edit with Quick Delivery on duey.")
 		s.hangUp("a parcel with too long a message")
 		return nil
 	case !quick:
 		fee += 5000
 	case !s.has(itemQuickTicket):
+		s.autobanAlert(abPacketEdit, me.Char.Name+" tried to packet edit with Quick Delivery on duey.")
 		s.hangUp("quick delivery without a ticket")
 		return nil
 	}
 	cost := int64(mesos) + fee
 	if mesos < 0 || cost > math.MaxInt32 || kind <= 0 && mesos == 0 || kind > 0 && amount < 1 {
+		s.autobanAlert(abPacketEdit, me.Char.Name+" tried to packet edit with duey.")
 		s.hangUp("a bad parcel", "mesos", mesos, "amount", amount)
 		return nil
 	}

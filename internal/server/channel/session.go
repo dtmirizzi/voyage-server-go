@@ -36,7 +36,8 @@ const (
 // without waiting for its client.
 // Port of client/Client.java (Type.CHANNEL) and net/netty/ServerChannelInitializer.java.
 type session struct {
-	npc *npcTalk // its NPC conversations, nil before the first
+	routed bool     // it came by the port that serves every channel, see fleet.go
+	npc    *npcTalk // its NPC conversations, nil before the first
 
 	srv            *Server
 	ch             *world.Channel
@@ -146,6 +147,9 @@ func (s *session) run(ctx context.Context) {
 				if b == nil { // closeAfterSend: what was sent before it has been written
 					s.close()
 					return
+				}
+				if s.srv.cfg.game().UseDebugShowPacket {
+					s.traceSent(b)
 				}
 				if !s.write(s.ciphers.Send.EncodePacket(b)) {
 					return
@@ -269,6 +273,13 @@ func (s *session) write(data []byte) bool {
 	return true
 }
 
+func (s *session) traceSent(b []byte) {
+	if len(b) >= 2 {
+		op := opcodes.SendOpcode(int(b[0]) | int(b[1])<<8)
+		packet.Trace(s.log, "ServerSend", op, b, packet.SentTraceLimit)
+	}
+}
+
 // close closes the connection; run then ends. Port of client/Client.java closeSession.
 func (s *session) close() { _ = s.conn.Close() }
 
@@ -282,6 +293,9 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 	}
 	op := opcodes.RecvOpcode(p.ReadShort())
 	s.logPacket(op, payload)
+	if s.srv.cfg.game().UseDebugShowPacket {
+		packet.Trace(s.log, "ClientSend", op, payload, packet.ReceivedTraceLimit)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Error("panic in packet handler", "opcode", op, "panic", r, "stack", string(debug.Stack()))
@@ -624,6 +638,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	s.dropIncomingInvites()
 	s.eventLeft(state != database.NotLoggedIn)
 	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
+	s.unregisterChairBuff()                     // before the buffs are kept
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
 	// in the shop they were kept on the way there

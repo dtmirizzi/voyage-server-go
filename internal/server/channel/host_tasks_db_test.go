@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 )
 
@@ -295,6 +297,13 @@ func TestRankings(t *testing.T) {
 	}
 	if got := wire(srv.playerRanks(0)); got != want {
 		t.Errorf("ranks:\n got %s\nwant %s", got, want)
+	}
+
+	// USE_WHOLE_SERVER_RANKING makes one list of every world, for all of them
+	setGame(srv, func(g *config.ServerConfig) { g.UseWholeServerRanking = true })
+	srv.loadRankingList(t.Context())
+	if got := wire(srv.playerRanks(0)); got != wire(srv.playerRanks(1)) || !strings.Contains(got, hexOf("Elsewhere")) {
+		t.Errorf("one ranking of all: %s", got)
 	}
 }
 

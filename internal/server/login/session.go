@@ -240,6 +240,9 @@ func (s *session) readPacket() ([]byte, error) {
 // send encrypts and writes a packet. After the connection has ended it does nothing.
 // Port of client/Client.java sendPacket.
 func (s *session) send(w *packet.Writer) {
+	if b := w.Bytes(); s.srv.cfg.ShowPackets && len(b) >= 2 {
+		packet.Trace(s.log, "ServerSend", opcodes.SendOpcode(int(b[0])|int(b[1])<<8), b, packet.SentTraceLimit)
+	}
 	s.write(s.ciphers.Send.EncodePacket(w.Bytes()))
 }
 
@@ -269,6 +272,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		return
 	}
 	op := opcodes.RecvOpcode(p.ReadShort())
+	if s.srv.cfg.ShowPackets {
+		// Java shows the bytes too; here they are left out, as they may hold a password
+		s.log.Info("ClientSend:"+op.String(), "length", len(payload))
+	}
 	h, ok := handlers[op]
 	if !ok {
 		s.log.Debug("no handler for packet", "opcode", op)

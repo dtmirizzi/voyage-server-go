@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net"
 	"os"
 	"strconv"
 	"sync"
@@ -45,16 +44,6 @@ func loadGame() (*config.Config, error) {
 	if path != "" {
 		slog.Info("settings read", "file", path)
 	}
-	// A proxy that forwards one port can carry one channel.
-	if os.Getenv("VOYAGE_CHANNEL_ADVERTISE_PORT") != "" {
-		if game.Server.Worlds > 1 || len(game.Worlds) > 0 && game.Worlds[0].Channels > 1 {
-			slog.Warn("VOYAGE_CHANNEL_ADVERTISE_PORT names one port: only channel 1 of world 0 is served")
-		}
-		game.Server.Worlds = 1
-		if len(game.Worlds) > 0 {
-			game.Worlds[0].Channels = 1
-		}
-	}
 	return game, nil
 }
 
@@ -85,12 +74,21 @@ func (a *atomicServer) get() *channel.Server {
 	return a.srv
 }
 
+// live returns the worlds as they are now.
+func (s *shared) live() []*world.World {
+	if srv := s.channels.get(); srv != nil {
+		return srv.Worlds()
+	}
+	return s.worlds
+}
+
 // players counts the players on a channel.
 func (s *shared) players(worldID, channelID int) int {
-	if worldID < 0 || worldID >= len(s.worlds) {
+	worlds := s.live()
+	if worldID < 0 || worldID >= len(worlds) {
 		return 0
 	}
-	if ch := s.worlds[worldID].Channel(channelID); ch != nil {
+	if ch := worlds[worldID].Channel(channelID); ch != nil {
 		return ch.PlayerCount()
 	}
 	return 0
@@ -148,14 +146,15 @@ func loginConfig(game *config.Config, defaultPort int) (login.Config, error) {
 		cfg.Port = defaultPort
 	}
 	// Tell clients where the channels are when it is not the 7575 formula: the
-	// dev port (VOYAGE_CHANNEL_PORT), or, behind a proxy, the advertised port
-	// (VOYAGE_CHANNEL_ADVERTISE_PORT) which can differ from the port we listen on.
+	// dev port (VOYAGE_CHANNEL_PORT), or, behind a proxy, the one advertised port
+	// (VOYAGE_CHANNEL_ADVERTISE_PORT), which serves every world and channel and can
+	// differ from the port we listen on.
 	if v := os.Getenv("VOYAGE_CHANNEL_ADVERTISE_PORT"); v != "" {
 		port, perr := strconv.ParseUint(v, 10, 16)
 		if perr != nil {
 			return cfg, fmt.Errorf("voyaged: bad VOYAGE_CHANNEL_ADVERTISE_PORT %q", v)
 		}
-		cfg.ChannelPortOverride = int(port)
+		cfg.SharedChannelPort = int(port)
 	} else if os.Getenv("VOYAGE_CHANNEL_PORT") != "" {
 		cfg.ChannelPortOverride, err = channelPortFromEnv(devChannelPort)
 		if err != nil {
@@ -168,38 +167,5 @@ func loginConfig(game *config.Config, defaultPort int) (login.Config, error) {
 // serveChannels serves every channel of every world on a port of its own, until ctx is
 // done or one of them fails, which ends all. base is the port of the first.
 func serveChannels(ctx context.Context, srv *channel.Server, worlds []*world.World, base int) error {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	type served struct {
-		ch *world.Channel
-		ln net.Listener
-	}
-	var all []served
-	// all the ports are taken before any channel opens
-	for _, w := range worlds {
-		for _, ch := range w.Channels() {
-			port := base + ch.Port() - world.BaseChannelPort
-			ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":"+strconv.Itoa(port))
-			if err != nil {
-				for _, s := range all {
-					_ = s.ln.Close()
-				}
-				return fmt.Errorf("world %d channel %d: %w", w.ID(), ch.ID(), err)
-			}
-			all = append(all, served{ch, ln})
-		}
-	}
-	if len(all) == 0 {
-		return errors.New("voyaged: config names no channel to serve")
-	}
-	results := make(chan error, len(all))
-	for _, s := range all {
-		go func() { results <- srv.Serve(ctx, s.ch, s.ln) }()
-	}
-	var errs []error
-	for range all {
-		errs = append(errs, <-results)
-		cancel()
-	}
-	return errors.Join(errs...)
+	return (&fleet{srv: srv, worlds: worlds, base: base}).serve(ctx)
 }

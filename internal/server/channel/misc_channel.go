@@ -39,7 +39,11 @@ func (s *session) handleSpecialPortal(p *packet.Reader) error {
 // changeChannel.
 func (s *session) handleChangeChannel(ctx context.Context, p *packet.Reader) {
 	to := int(p.ReadSignedByte()) + 1
+	if s.setTimestamp(stampChannel, 3) {
+		return
+	}
 	if to == s.channel {
+		s.autobanAlert(abGeneral, "CCing to same channel.")
 		s.hangUp("the channel it is on already", "channel", to)
 		return
 	}

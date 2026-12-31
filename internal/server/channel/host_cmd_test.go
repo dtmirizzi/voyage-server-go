@@ -36,9 +36,8 @@ func TestEveryCommandIsThere(t *testing.T) {
 		}
 	}
 	slices.Sort(missing)
-	want := []string{"addchannel", "addworld", "removechannel", "removeworld"}
-	if total != 179 || !slices.Equal(missing, want) {
-		t.Errorf("of %d names are missing %v, want %v", total, missing, want)
+	if total != 179 || len(missing) != 0 {
+		t.Errorf("of %d names are missing %v", total, missing)
 	}
 }
 

@@ -188,6 +188,9 @@ type field struct {
 	event    *script.EventInstance // of an instance's map, or nil
 	carnival *carnival             // the match on it, or nil
 	events   *channelEvents
+
+	lawnOwner int32 // the character that leases the map, 0 for none, see lawn.go
+	lawnSeen  time.Time
 }
 
 type fieldKey struct {
@@ -417,6 +420,7 @@ func (srv *Server) showNewMob(f *field, m *mob) {
 	srv.dropsForFriends(f, m)
 	srv.buffNewMob(f, m)
 	srv.removeAfter(f, m)
+	srv.seizeLawn(f, m)
 }
 
 // removeMob kills a monster without a killer. Its place is free again after its mobTime, or
