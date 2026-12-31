@@ -412,6 +412,10 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 	}
 	if bamboo && kind == attackClose {
 		s.useDojoEnergy()
+	} else if isRage(a.skill) && kind == attackClose {
+		if !s.useRage() {
+			return nil
+		}
 	} else if !s.startCooldown(a) {
 		return nil
 	}

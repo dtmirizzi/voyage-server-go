@@ -51,6 +51,7 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 	if f == nil {
 		return nil
 	}
+	run := p.session.npcTalk().pyramid
 	total := int64(0)
 	for _, t := range a.targets {
 		m := f.mob(t.oid)
@@ -65,6 +66,13 @@ func (srv *Server) hitMobs(p *Player, a *attack, hit func(mobMaxHP int32, total 
 		srv.provoke(f, m, p.member, damage)
 		hit(m.info.HP, total)
 		srv.affect(f, m, p, a.strike, damage)
+		if run != nil {
+			harm, after := srv.pyramidBlow(run, f, m, p, damage, a.skill)
+			rewards = append(rewards, after...)
+			if !harm {
+				continue
+			}
+		}
 		rewards = append(rewards, srv.mortalBlow(f, m, p, a.strike, t.delay)...)
 		if k := a.strike; k != nil && k.kill != nil {
 			rewards = append(rewards, srv.strikeWith(f, m, p, k.kill)...)
@@ -279,4 +287,26 @@ func bossHP(m *mob) *packet.Writer {
 	w.WriteInt(m.info.HP)
 	w.WriteBytes([]byte{m.info.TagColor, m.info.TagBackground})
 	return w
+}
+
+// pyramidBlow has a blow count in Nett's pyramid, and reports whether it hurts the monster.
+// srv.mu must be held.
+func (srv *Server) pyramidBlow(run *pyramid, f *field, m *mob, p *Player, damage, skill int32) (bool, []reward) {
+	h := run.hit(p.Char.ID, f.key.mapID, m, damage, skill)
+	for _, w := range h.tells {
+		p.send(w)
+	}
+	if h.gauge != nil {
+		srv.toField(f, h.gauge)
+	}
+	var after []reward
+	if h.buff != 0 {
+		after = append(after, reward{after: func() { p.session.consumeEffect(h.buff) }})
+	}
+	if h.gone {
+		if hear := srv.takeMob(f, m); hear != nil {
+			after = append(after, reward{after: hear})
+		}
+	}
+	return h.harm, after
 }

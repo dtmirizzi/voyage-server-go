@@ -12,6 +12,11 @@ type partyQuests struct {
 	mu    sync.Mutex
 	dojos map[channelKey]*dojoChannel
 
+	// Nett's Pyramid, see host_pyramid.go: the runs, by the first map of their room,
+	// and a lock of its own for taking a tomb.
+	pyramids map[fieldKey]*pyramid
+	tombMu   sync.Mutex
+
 	// The Monster Carnival, see host_carnival.go.
 	rooms      map[cpqRoom]bool
 	matches    map[int32]*cpqChallenge // by both leaders

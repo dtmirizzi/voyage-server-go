@@ -342,7 +342,8 @@ func (*corpusPlayer) CancelBuffStats(int64)             {}
 func (*corpusPlayer) RecordQuest(int32)                 {}
 func (*corpusPlayer) QuestCustomData(int32) *string     { return nil }
 func (*corpusPlayer) SetQuestCustomData(int32, *string) {}
-func (*corpusPlayer) CreatePyramid(string, bool) bool   { return true }
+func (*corpusPlayer) StartPyramid(int32, bool) string   { return "" }
+func (*corpusPlayer) EnterPharaohsTomb(int32) bool      { return true }
 func (*corpusPlayer) Pyramid() script.Pyramid           { return nil }
 func (*corpusPlayer) StartAriantBattle(string, *script.Expedition, int32) string {
 	return ""

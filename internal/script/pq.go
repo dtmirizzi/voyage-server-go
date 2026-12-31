@@ -52,8 +52,10 @@ type Pyramid interface {
 
 // PyramidHost can be in Nett's pyramid.
 type PyramidHost interface {
-	// CreatePyramid is NPCConversationManager.java createPyramid. mode is a PyramidMode.
-	CreatePyramid(mode string, party bool) bool
+	// StartPyramid is NPCConversationManager.java startPyramid: "", or what is in the way.
+	StartPyramid(mode int32, solo bool) string
+	// EnterPharaohsTomb is enterPharaohsTomb: false when every tomb is in use.
+	EnterPharaohsTomb(mode int32) bool
 	// Pyramid is the one the player is in, or nil.
 	Pyramid() Pyramid
 }
@@ -168,13 +170,13 @@ func (cm *Conversation) pqMethods() methods {
 	p := cm.player()
 	h := methods{}
 	if host, ok := p.(PyramidHost); ok {
-		h["createPyramid"] = []any{func(mode string, party bool) bool {
-			if !host.CreatePyramid(mode, party) {
-				return false
+		h["startPyramid"] = []any{func(mode int32, solo bool) any {
+			if why := host.StartPyramid(mode, solo); why != "" {
+				return why
 			}
-			cm.Dispose()
-			return true
+			return nil
 		}}
+		h["enterPharaohsTomb"] = []any{host.EnterPharaohsTomb}
 	}
 	if host, ok := p.(ArenaHost); ok {
 		if expeditions, ok := p.(ExpeditionHost); ok {

@@ -818,7 +818,7 @@ var (
 	conversationNotPorted = []string{
 		"answerCPQChallenge", "canSpawnPlayerNpc", "cancelCPQLobby",
 		"challengeParty", "challengeParty2", "changeJob", "changeJobById",
-		"cpqLobby", "cpqLobby2", "createPyramid",
+		"cpqLobby", "cpqLobby2", "startPyramid", "enterPharaohsTomb",
 		"displayGuildRanks", "fieldLobbied",
 		"fieldLobbied2", "fieldTaken", "fieldTaken2",
 		"getAvailableMasteryBooks", "getAvailableSkillBooks", "getCosmeticItem",

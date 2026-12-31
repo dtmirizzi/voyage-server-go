@@ -194,7 +194,8 @@ type npcTalk struct {
 	played     int32            // how long its last match lasted, in seconds
 	votePoints int32            // as getVotePoints last read them
 	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
-	pyramid    *pyramid         // the party quest of Nett's pyramid that was last entered
+	pyramid    *pyramid         // the run of Nett's pyramid that the player is in
+	tombClock  *time.Timer      // takes it out of Pharaoh Yeti's Tomb
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
