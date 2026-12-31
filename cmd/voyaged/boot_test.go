@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -166,5 +168,22 @@ func waitListening(t *testing.T, port int) {
 		if time.Now().After(end) {
 			t.Fatalf("nothing on %d: %v", port, err)
 		}
+	}
+}
+
+// SHUTDOWNHOOK says whether a signal is caught, to save the players first.
+func TestShutdownHook(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("VOYAGE_CONFIG", "")
+	for hook, caught := range map[string]bool{"true": true, "false": false} {
+		if err := os.WriteFile("config.yaml", []byte("server:\n  SHUTDOWNHOOK: "+hook+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ctx, stop := signalContext()
+		// only a context that waits for signals says so
+		if got := strings.Contains(fmt.Sprint(ctx), "NotifyContext") || strings.Contains(fmt.Sprint(ctx), "SignalCtx"); got != caught {
+			t.Errorf("SHUTDOWNHOOK %s: %s", hook, ctx)
+		}
+		stop()
 	}
 }

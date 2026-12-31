@@ -259,6 +259,9 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 		}
 		return
 	}
+	if s.srv.cfg.game().UseDebug {
+		s.tell(chat.NoticePinkText, "Talking to NPC "+strconv.Itoa(int(id)))
+	}
 	if id == npcDuey || talk.busy(game) {
 		s.send(chat.EnableActions())
 		return

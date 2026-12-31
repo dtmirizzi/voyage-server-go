@@ -148,6 +148,9 @@ func (s *session) run(ctx context.Context) {
 					s.close()
 					return
 				}
+				if s.srv.cfg.game().UseDebugShowPacket {
+					s.traceSent(b)
+				}
 				if !s.write(s.ciphers.Send.EncodePacket(b)) {
 					return
 				}
@@ -270,6 +273,13 @@ func (s *session) write(data []byte) bool {
 	return true
 }
 
+func (s *session) traceSent(b []byte) {
+	if len(b) >= 2 {
+		op := opcodes.SendOpcode(int(b[0]) | int(b[1])<<8)
+		packet.Trace(s.log, "ServerSend", op, b, packet.SentTraceLimit)
+	}
+}
+
 // close closes the connection; run then ends. Port of client/Client.java closeSession.
 func (s *session) close() { _ = s.conn.Close() }
 
@@ -283,6 +293,9 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 	}
 	op := opcodes.RecvOpcode(p.ReadShort())
 	s.logPacket(op, payload)
+	if s.srv.cfg.game().UseDebugShowPacket {
+		packet.Trace(s.log, "ClientSend", op, payload, packet.ReceivedTraceLimit)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Error("panic in packet handler", "opcode", op, "panic", r, "stack", string(debug.Stack()))

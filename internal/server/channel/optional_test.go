@@ -4,6 +4,7 @@ package channel
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -424,4 +425,13 @@ func TestRecallEvent(t *testing.T) {
 		}
 		_, _ = again, spouse
 	}
+}
+
+func TestDebugOptions(t *testing.T) {
+	ts, evan, _ := optServer(t, newOptStore(1, nil), lawnMaps(), fakeData{}, func(g *config.ServerConfig) {
+		g.UseDebug, g.UseDebugShowPacket = true, true
+	})
+	evan.send(attackRequest(opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{firstMob, []int32{3}}))
+	mustHear(t, "a monster hit", evan, pinkText(fmt.Sprintf("Hitted MOB %d, OID %d", snail(10, 0).ID, firstMob)))
+	_ = ts
 }

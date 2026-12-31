@@ -16,7 +16,7 @@ import (
 // DefaultDSN is the dockerized Java server's database.
 const DefaultDSN = "root@tcp(127.0.0.1:3307)/voyage"
 
-// maxConns is config.yaml's DB_POOL_SIZE.
+// maxConns is config.yaml's DB_POOL_SIZE as it ships, for those that read no config.
 const maxConns = 30
 
 // ErrNotFound means a query that should give one row gave none.
@@ -51,8 +51,8 @@ func Open(ctx context.Context, dsn string) (*DB, error) {
 		return nil, fmt.Errorf("database: %w", err)
 	}
 	pool := sql.OpenDB(connector)
-	pool.SetMaxOpenConns(maxConns)
-	pool.SetMaxIdleConns(maxConns)
+	pool.SetMaxOpenConns(PoolSize())
+	pool.SetMaxIdleConns(PoolSize())
 	pool.SetConnMaxLifetime(30 * time.Minute)
 	if err := pool.PingContext(ctx); err != nil {
 		_ = pool.Close()

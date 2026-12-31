@@ -56,6 +56,8 @@ type Config struct {
 	// first channel of the first world (VOYAGE_CHANNEL_PORT), and the others follow it
 	// as they follow 7575.
 	ChannelPortOverride int
+	// ShowPackets logs what goes over the wire (USE_DEBUG_SHOW_PACKET).
+	ShowPackets bool
 	// SharedChannelPort, when non-zero, is the one port of every channel of every world
 	// (VOYAGE_CHANNEL_ADVERTISE_PORT), which then routes each client by what Routed said.
 	SharedChannelPort int
@@ -138,6 +140,7 @@ func ConfigFrom(game *config.Config) (Config, error) {
 		cfg.Worlds[i] = World{Flag: w.Flag, EventMessage: w.EventMessage, Recommended: w.WhyAmIRecommended, Channels: w.Channels}
 	}
 	cfg.ChannelLoad = s.ChannelLoad
+	cfg.ShowPackets = s.UseDebugShowPacket
 	cfg.EnablePIC, cfg.EnablePIN = s.EnablePIC, s.EnablePIN
 	cfg.BypassPIC = time.Duration(s.BypassPICExpiration) * time.Minute
 	cfg.BypassPIN = time.Duration(s.BypassPINExpiration) * time.Minute

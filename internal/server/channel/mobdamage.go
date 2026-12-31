@@ -84,6 +84,9 @@ func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32, delay int1
 		return nil
 	}
 	damage = min(damage, m.hp)
+	if srv.cfg.game().UseDebug {
+		p.send(chat.ServerNotice(chat.NoticePinkText, fmt.Sprintf("Hitted MOB %d, OID %d", m.id, m.oid)))
+	}
 	if !m.hpHeld {
 		m.hp -= damage
 	}
