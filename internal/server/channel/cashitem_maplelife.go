@@ -272,10 +272,38 @@ func (s *session) createVeteran(ctx context.Context, v veteran, name string, fac
 	for _, b := range append(slices.Clip(v.use), bagged{itemRelaxer, 1}) {
 		addStarting(c, character.ItemInventoryType(b.item), character.NewItem(b.item, 0, b.count))
 	}
-	if _, err := store.CreateVeteran(ctx, c); err != nil {
+	if c.ID, err = store.CreateVeteran(ctx, c); err != nil {
 		return 0, err
 	}
+	s.showNewCharacter(c, account.Name)
 	return lifeCreated, nil
+}
+
+// showNewCharacter sends the new character's entry, and tells the game masters.
+// Port of the end of createNewCharacter in client/creator/CharacterFactory.java, and of
+// PacketCreator.java addNewCharEntry and addCharEntry.
+func (s *session) showNewCharacter(c *character.Character, account string) {
+	p := &Player{Char: c}
+	w := packet.NewOpcodeWriter(opcodes.Send_ADD_NEW_CHAR_ENTRY)
+	w.WriteByteInt(0)
+	addCharStats(w, p)
+	addCharLook(w, p, c.Inventory(character.InventoryEquipped).Items())
+	w.WriteByteInt(0) // in no family
+	// A new one is no game master, and has no ranks yet.
+	w.WriteByteInt(1)
+	for range 4 {
+		w.WriteInt(0)
+	}
+	s.send(w)
+
+	tip := chat.YellowTip("[New Char]: " + account + " has created a new character with IGN " + c.Name)
+	s.srv.mu.Lock()
+	defer s.srv.mu.Unlock()
+	for _, m := range s.srv.players {
+		if m.world == s.world && m.gmLevel.Load() > 1 {
+			m.send(tip)
+		}
+	}
 }
 
 func addStarting(c *character.Character, kind character.InventoryType, it *character.Item) {

@@ -502,7 +502,7 @@ func TestCoconutAndSnowball(t *testing.T) {
 	p := misc2Duo(t, nil)
 	key := fieldKey{0, 1, 1, 0}
 	p.startCoconut(key)
-	p.startSnowball(key)
+	p.startSnowball(key, 0)
 	p.evan.receiveAll(quietPeriod)
 	p.spouse.receiveAll(quietPeriod)
 	hit := pkt(opcodes.Send_COCONUT_HIT, "0300", "e803", "01")
@@ -532,6 +532,9 @@ func TestWedding(t *testing.T) {
 		t.Errorf("before looking at a registry: %s", got)
 	}
 	in.SetProperty("wishlistSelection", "1") // the bride's
+	if got := ask2(p, req(opcodes.Recv_WEDDING_ACTION, int8(6), int16(1), 4000001, int16(2))); got != "" {
+		t.Errorf("not what is in the slot: %s", got)
+	}
 	wantIn(t, "gift", give(), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0b"))
 	wantIn(t, "one only", give(), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0c"))
 	p.spouse.send(req(opcodes.Recv_WEDDING_ACTION, int8(7), int8(4), int8(0)))

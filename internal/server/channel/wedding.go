@@ -235,8 +235,7 @@ func (s *session) giveWeddingGift(ctx context.Context, p *packet.Reader) error {
 	case it != nil && s.srv.isUntradeable(it):
 		return answer(giftFailed)
 	case it == nil || it.ItemID != id || quantity < 1 || quantity > it.Quantity:
-		s.enableActions()
-		return nil
+		return nil // Java answers nothing
 	}
 	gift := it.Copy()
 	gift.Quantity = quantity

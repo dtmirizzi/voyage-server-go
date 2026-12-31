@@ -151,6 +151,16 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 		return nil
 	}
 
+	// CharacterFactory.java refuses with -2 what the game does not offer
+	if ok := s.srv.cfg.ValidLooks; ok != nil && !ok(Looks{
+		Job: recipe.job, Gender: int(gender), Face: face, Hair: hair + hairColor, Skin: skinColor,
+		Top: top, Bottom: bottom, Shoes: shoes, Wear: weapon,
+	}) {
+		s.log.Warn("tried to packet edit in character creation", "account", s.accountName)
+		s.send(newCharEntry(nil, 9))
+		return nil
+	}
+
 	c := character.NewDefault(s.accountID)
 	c.Name = name
 	c.World = int8(world)

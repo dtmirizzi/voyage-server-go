@@ -128,7 +128,7 @@ func TestCoconutHitsAndSnowballRolls(t *testing.T) {
 	}
 
 	// a snowball moves after three hits at its snowman
-	d.startSnowball(key)
+	d.startSnowball(key, 0)
 	said(d.evan)
 	d.change(t, 200, func(p *Player) { p.misc2.team = 0 })
 	hub := misc2Of(d.Server)

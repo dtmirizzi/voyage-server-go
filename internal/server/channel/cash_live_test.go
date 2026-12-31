@@ -533,6 +533,13 @@ func TestMapleLife(t *testing.T) {
 	}
 	got := make(1, cardA, "Newbie", 30000, 7, 0, 0, 10)
 	tells(t, got, mapleLifeError(0), chat.Hint("#bSuccess#k on creation of the new character through the Maple Life card.", 500, 10))
+	// Java sends the new character's entry to who made it, in no family and with no ranks
+	entry := le16(int(opcodes.Send_ADD_NEW_CHAR_ENTRY)) + "00" + le32(1)
+	if !slices.ContainsFunc(got, func(h string) bool {
+		return strings.HasPrefix(h, entry) && strings.HasSuffix(h, "00"+"01"+strings.Repeat(le32(0), 4))
+	}) {
+		t.Errorf("no entry of the new character: %v", got)
+	}
 	w := r.store.made[0]
 	if w.Job != character.Warrior || w.Level != 30 || w.MapID != 102000000 || w.Str != 35 || w.Dex != 5 || w.Int != 4 ||
 		w.RemainingAP != 123 || w.RemainingSP[0] != 46 || w.MaxHP != 1565 || w.HP != 1565 || w.MaxMP != 208 || w.Meso != 100000 || w.Hair != 30007 {

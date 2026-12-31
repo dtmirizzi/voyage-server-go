@@ -60,25 +60,6 @@ func (s *session) skillTraits(id int32) (byte, bool) {
 	return elemNeutral, true
 }
 
-// magicStats returns the total INT and magic of client/Character.java reapplyLocalStats.
-func (s *session) magicStats() (int_, magic int32) {
-	c := s.player.Char
-	int_, magic = c.Int, c.Int
-	for _, it := range c.Inventory(character.InventoryEquipped).Items() {
-		if e := it.Equip; e != nil {
-			int_ += int32(e.Int)
-			magic += int32(e.MAtk) + int32(e.Int)
-		}
-	}
-	magic = min(magic, 2000)
-	if percent, ok := s.player.buffValue(buffMapleWarrior); ok {
-		int_ += c.Int * percent / 100
-	}
-	buffed, _ := s.player.buffValue(buffMAtk)
-	blessing, _ := c.Skills.Get(c.Job.Type()*10000000 + 12)
-	return int_, magic + buffed + 2*int32(blessing.Level)
-}
-
 // damageCheck is the state of parseDamage's calcDmgMax. It carries over from one monster to
 // the next, as in Java.
 type damageCheck struct {
@@ -95,7 +76,7 @@ func (s *session) newDamageCheck(a *attack) *damageCheck {
 	c, p := s.player.Char, s.player
 	d := &damageCheck{s: s, a: a, element: elemNeutral}
 	str, dex, luk, watk := s.fightingStats()
-	int_, magic := s.magicStats()
+	magic, int_ := s.magicStats()
 	switch {
 	case a.kind == attackMagic && a.skill != 0:
 		m := float64(magic)

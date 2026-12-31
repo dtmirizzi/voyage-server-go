@@ -204,6 +204,13 @@ func (s *session) enterPortal(portal *gamemap.Portal) error {
 	me := s.player
 	portal = s.srv.scripted(me.field(), portal)
 	target := int32(portal.TargetMap)
+	// A gate leads nowhere until its stage is cleared, which gives it its script. The guild
+	// quest's opens by itself. Port of isGateClosed in server/maps/GenericPortal.java.
+	if portal.Type == gamemap.PortalTypeGate && portal.Script == "" && portal.Name != "join00" {
+		s.send(blockedMap(1))
+		s.send(chat.EnableActions())
+		return nil
+	}
 	switch {
 	case portal.Script != "":
 		if s.npcTalk().isPortalBlocked(portal.Script) {

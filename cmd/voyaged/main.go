@@ -274,6 +274,11 @@ func serveLogin(ctx context.Context, defaultPort int, boot *shared, tokens *admi
 		cfg.Live = func() []login.World { return loginWorlds(boot.live()) }
 		cfg.Routed = boot.handoff.Route
 	}
+	if looks, err := login.LoadLooks(resolveAssetsPath(boot.game.Server.AssetsPath)); err != nil {
+		slog.Warn("new characters are not checked", "err", err)
+	} else {
+		cfg.ValidLooks = looks
+	}
 	db, err := database.Open(ctx, boot.game.DSN())
 	if err != nil {
 		return err
