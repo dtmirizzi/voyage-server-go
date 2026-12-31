@@ -53,7 +53,8 @@ func TestSnowSpirit(t *testing.T) {
 	t.Parallel()
 	for _, holidays := range []bool{false, true} {
 		cfg := DefaultConfig()
-		cfg.game().HolidayPQ = holidays
+		game := *cfg.game() // a copy: the shipped one is everyone's
+		game.HolidayPQ, cfg.Game = holidays, &game
 		srv := New(cfg, nil, nil, nil, &Handoff{}, discard)
 		npcs := srv.addMapLife(&field{key: fieldKey{mapID: happyville}}, testNow)
 		if holidays != (len(npcs) == 1 && npcs[0].id == snowSpirit) {
