@@ -31,6 +31,14 @@ func (s *Session) normalise(p Pkt) string {
 	if opcodes.SendOpcode(p.Op) == opcodes.Send_SET_FIELD && len(b) > 20 && b[4] == 1 && b[5] == 1 {
 		copy(b[8:20], make([]byte, 12))
 	}
+	switch opcodes.SendOpcode(p.Op) {
+	case opcodes.Send_SERVERLIST: // how many are on each channel
+		maskChannelLoads(b)
+	case opcodes.Send_DROP_ITEM_FROM_MAPOBJECT: // the amount of a meso drop is rolled
+		if len(b) > 10 && b[5] == 1 {
+			copy(b[6:10], make([]byte, 4))
+		}
+	}
 	var sb strings.Builder
 	for i := 0; i < len(b); {
 		if i+8 <= len(b) {
@@ -94,18 +102,34 @@ func comparePackets(j, g *Session) []Diff {
 		var as, bs []string
 		for _, p := range a.Pkts {
 			if !ambient(p) {
-				as = append(as, j.normalise(p))
+				as = append(as, p.Norm)
 			}
 		}
 		for _, p := range b.Pkts {
 			if !ambient(p) {
-				bs = append(bs, g.normalise(p))
+				bs = append(bs, p.Norm)
 			}
 		}
 		if strings.Join(as, "|") == strings.Join(bs, "|") {
 			continue
 		}
 		onlyA, onlyB := subtract(as, bs), subtract(bs, as)
+		var left []string
+	pair:
+		for _, x := range onlyA {
+			for n, y := range onlyB {
+				if sameButForTimers(x, y) {
+					onlyB = append(onlyB[:n], onlyB[n+1:]...)
+					continue pair
+				}
+			}
+			left = append(left, x)
+		}
+		timed := len(left) < len(onlyA)
+		onlyA = left
+		if timed && len(onlyA) == 0 && len(onlyB) == 0 {
+			continue
+		}
 		if len(onlyA) == 0 && len(onlyB) == 0 {
 			out = append(out, Diff{Step: label, Kind: "order", What: opsOf(as), Java: clip(opsOf(as)), Go: clip(opsOf(bs))})
 			continue
@@ -201,4 +225,47 @@ func compareDB(a, b map[string][]string) []Diff {
 		out = append(out, Diff{Step: "db", Kind: "db", What: what, Java: clip(strings.Join(x, " ; ")), Go: clip(strings.Join(y, " ; "))})
 	}
 	return out
+}
+
+// maskChannelLoads zeroes the 4-byte load after each channel's name in SERVERLIST.
+func maskChannelLoads(b []byte) {
+	for i := 0; i+8 < len(b); i++ {
+		n := int(binary.LittleEndian.Uint16(b[i:]))
+		if n < 3 || n > 24 || i+2+n+4 > len(b) || !strings.Contains(string(b[i+2:i+2+n]), "-") {
+			continue
+		}
+		copy(b[i+2+n:i+2+n+4], make([]byte, 4))
+		i += 1 + n + 4
+	}
+}
+
+// sameButForTimers reports two packets that differ only by the few milliseconds by which
+// a running clock was read.
+func sameButForTimers(a, b string) bool {
+	x, y := strings.SplitN(a, " ", 2), strings.SplitN(b, " ", 2)
+	if len(x) != 2 || len(y) != 2 || x[0] != y[0] || len(x[1]) != len(y[1]) {
+		return false
+	}
+	p, e1 := hex.DecodeString(x[1])
+	q, e2 := hex.DecodeString(y[1])
+	if e1 != nil || e2 != nil {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		if p[i] == q[i] {
+			continue
+		}
+		ok := false
+		for at := max(i-3, 0); at <= i && at+4 <= len(p); at++ {
+			u, v := int32(binary.LittleEndian.Uint32(p[at:])), int32(binary.LittleEndian.Uint32(q[at:]))
+			if d := u - v; d != 0 && d > -40 && d < 40 && u > 2000 && v > 2000 {
+				i, ok = at+3, true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
 }

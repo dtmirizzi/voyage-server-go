@@ -6,7 +6,7 @@
 #   tools/eval/eval.sh diff|static|report
 #
 # It only ever creates, and removes, containers and a network whose names begin "eval-",
-# on ports 13306 16300 17575-17584 18484 23306 27575-27584 28484.
+# on ports 13306 16300 17575-17584 18484 23306 27575-27584 28484 33306 36300 37575-37584 38484.
 #
 # SPEC_REPO, SPEC_COMMIT  the Java server's repository and the commit that is the specification
 # ASSETS                  the extracted game data
@@ -20,7 +20,7 @@ ASSETS=${ASSETS:-$SPEC_REPO/voyage-assets}
 CHANNELS=10
 JACOCO=0.8.12
 
-spec_commit() { cat "$WORK/spec_commit" 2>/dev/null || git -C "$SPEC_REPO" rev-parse "${SPEC_COMMIT:-HEAD}"; }
+spec_commit() { [ -s "$WORK/spec_commit" ] && cat "$WORK/spec_commit" || git -C "$SPEC_REPO" rev-parse "${SPEC_COMMIT:-HEAD}"; }
 
 snapshot() { # commit, directory
   rm -rf "$2" && mkdir -p "$2"
@@ -31,7 +31,7 @@ build() {
   mkdir -p "$WORK/lib" "$WORK/java" "$WORK/gocov" "$WORK/out"
   echo '*' >"$WORK/.gitignore"
   rm -f "$WORK/spec_commit"
-  spec_commit >"$WORK/spec_commit"
+  git -C "$SPEC_REPO" rev-parse "${SPEC_COMMIT:-HEAD}" >"$WORK/spec_commit"
   local c; c=$(spec_commit)
   echo "specification: $c"
   snapshot "$c" "$WORK/spec"
@@ -63,19 +63,21 @@ mysqlup() { # name, port
   until docker exec "$1" mysql -h127.0.0.1 -uroot voyage -e 'select 1' >/dev/null 2>&1; do sleep 2; done
 }
 
-javaup() {
-  docker rm -f eval-java >/dev/null 2>&1 || true
-  docker run -d --name eval-java --network eval-net -p 127.0.0.1:18484:8484 \
-    -p 127.0.0.1:17575-17584:7575-7584 -p 127.0.0.1:16300:6300 \
-    -e DB_HOST=eval-db-java -e ASSETS_PATH=/assets \
+javarun() { # name, database, login port, channel ports, coverage port
+  docker rm -f "$1" >/dev/null 2>&1 || true
+  docker run -d --name "$1" --network eval-net -p "127.0.0.1:$3:8484" \
+    -p "127.0.0.1:$4:7575-7584" -p "127.0.0.1:$5:6300" \
+    -e DB_HOST="$2" -e ASSETS_PATH=/assets \
     -v "$WORK/java:/srv" -v "$WORK/lib:/lib2:ro" -v "$ASSETS:/assets:ro" -w /srv eval-java-jar:spec \
     java "-javaagent:/lib2/org.jacoco.agent-$JACOCO-runtime.jar=output=tcpserver,address=*,port=6300" \
     -jar voyage-server.jar >/dev/null
-  until docker logs eval-java 2>&1 | grep -q 'is now online'; do
-    docker ps -q -f name=^eval-java$ | grep -q . || { docker logs eval-java | tail -30; return 1; }
+  until docker logs "$1" 2>&1 | grep -q 'is now online'; do
+    docker ps -q -f "name=^$1\$" | grep -q . || { docker logs "$1" | tail -30; return 1; }
     sleep 1
   done
 }
+
+javaup() { javarun eval-java eval-db-java 18484 17575-17584 16300; }
 
 goup() {
   docker rm -f eval-go >/dev/null 2>&1 || true
@@ -107,7 +109,16 @@ restart() {
   goup
 }
 
+# aaup starts a second Java server on a third database, to measure what differs by itself.
+aaup() {
+  docker rm -f eval-java2 eval-db-aa >/dev/null 2>&1 || true
+  mysqlup eval-db-aa 33306
+  docker exec -i eval-db-aa mysql -uroot <"$WORK/seed.sql"
+  javarun eval-java2 eval-db-aa 38484 37575-37584 36300
+}
+
 down() {
+  docker rm -f eval-java2 eval-db-aa >/dev/null 2>&1 || true
   docker stop -t 30 eval-go >/dev/null 2>&1 || true
   docker rm -f eval-java eval-go eval-db-java eval-db-go eval-tmp >/dev/null 2>&1 || true
   docker network rm eval-net >/dev/null 2>&1 || true
@@ -119,6 +130,7 @@ case "${1:-all}" in
 build) build ;;
 up) up ;;
 restart) restart ;;
+aaup) aaup ;;
 down) down ;;
 gobuild) gobuild ;;
 harness) shift; harness "$@" ;;

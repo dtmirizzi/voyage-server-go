@@ -23,6 +23,8 @@ type Server struct {
 type Pkt struct {
 	Op   uint16
 	Body []byte
+	// Norm is the packet as compared: ids and clock readings named, read as it arrived.
+	Norm string
 }
 
 type conn struct {
@@ -52,7 +54,7 @@ func dial(addr string) (*conn, error) {
 				continue
 			}
 			select {
-			case k.ch <- Pkt{uint16(op), body}:
+			case k.ch <- Pkt{Op: uint16(op), Body: body}:
 			default:
 				return // flooding
 			}
@@ -117,6 +119,9 @@ type Session struct {
 	byKind map[string]int32 // "npc:9010000" -> first oid seen
 	oidSeq map[string]int
 	Err    error
+	Peer   *Session // a second player of the scenario, watching and acting
+	// wholeLogin records the login server's answers along with the entry to the world.
+	wholeLogin bool
 }
 
 func newSession(s *Server, f *Fixture) *Session {
@@ -171,9 +176,21 @@ func (s *Session) learn(p Pkt) {
 func (s *Session) OID(kind string) int32 { return s.byKind[kind] }
 
 func (s *Session) record(label string, k *conn, first, quiet time.Duration) Step {
-	pk := k.drain(first, quiet, 5*time.Second)
-	for _, p := range pk {
-		s.learn(p)
+	return s.recordAfter(nil, label, k, first, quiet)
+}
+
+// recordAfter is record with packets already read put first.
+func (s *Session) recordAfter(read []Pkt, label string, k *conn, first, quiet time.Duration) Step {
+	pk := append(read, k.drain(first, quiet, 5*time.Second)...)
+	for i := range pk {
+		if opcodes.SendOpcode(pk[i].Op) == opcodes.Send_SET_FIELD {
+			// object ids are per map: a new field starts a new naming
+			clear(s.OIDs)
+			clear(s.byKind)
+			clear(s.oidSeq)
+		}
+		s.learn(pk[i])
+		pk[i].Norm = s.normalise(pk[i])
 	}
 	st := Step{Label: label, Pkts: pk, Closed: k.closed()}
 	s.Steps = append(s.Steps, st)
@@ -202,7 +219,28 @@ func (s *Session) Send(label string, op opcodes.RecvOpcode, payload []byte) Step
 		s.Steps = append(s.Steps, Step{Label: label, Closed: true})
 		return Step{Closed: true}
 	}
-	return s.record(label, k, firstWait, quietWait)
+	st := s.record(label, k, firstWait, quietWait)
+	if p := s.Peer; p != nil && p.ch != nil {
+		n := len(p.Steps)
+		p.record(label, p.ch, quietWait, quietWait)
+		s.Steps = append(s.Steps, Step{Label: label + "@peer", Pkts: p.Steps[n].Pkts, Closed: p.Steps[n].Closed})
+	}
+	return st
+}
+
+// PeerSend has the second player act; what both see is recorded.
+func (s *Session) PeerSend(label string, op opcodes.RecvOpcode, payload []byte) {
+	p := s.Peer
+	if s.Err != nil || p == nil || p.ch == nil || p.ch.closed() {
+		return
+	}
+	if err := p.ch.c.Send(op, payload); err != nil {
+		return
+	}
+	n := len(p.Steps)
+	p.record(label, p.ch, firstWait, quietWait)
+	s.Steps = append(s.Steps, Step{Label: label + "@peer", Pkts: p.Steps[n].Pkts, Closed: p.Steps[n].Closed})
+	s.record(label, s.ch, quietWait, quietWait)
 }
 
 func w() *packet.Writer { return packet.NewWriter() }
@@ -227,19 +265,42 @@ func (s *Session) OpenLogin() {
 	s.login = k
 }
 
+// One source address is all the servers see, and both of them match a channel connection
+// to a login by it, so one player at a time goes from login to channel on each.
+var entering sync.Map
+
 // EnterWorld runs the login sequence and joins the channel. With record, every answer is a step.
 func (s *Session) EnterWorld(record bool) {
+	mu, _ := entering.LoadOrStore(s.S.Login, new(sync.Mutex))
+	lock := mu.(*sync.Mutex)
+	lock.Lock()
+	unlock := sync.OnceFunc(lock.Unlock)
+	defer unlock()
 	s.OpenLogin()
 	if s.Err != nil {
 		return
 	}
-	n := len(s.Steps)
-	s.Send("login", opcodes.Recv_LOGIN_PASSWORD,
-		testclient.BuildLoginPasswordPayload(s.F.Account, fixturePassword, s.F.hwid()))
-	s.Send("serverlist", opcodes.Recv_SERVERLIST_REQUEST, nil)
-	s.Send("charlist", opcodes.Recv_CHARLIST_REQUEST, testclient.BuildCharListPayload(0, uint8(s.F.Channel)))
-	st := s.Send("select", opcodes.Recv_CHAR_SELECT,
-		testclient.BuildCharSelectPayload(s.F.CharID, s.F.macs(), s.F.host()))
+	whole := record && s.wholeLogin
+	step := func(label string, op opcodes.RecvOpcode, payload []byte, want opcodes.SendOpcode) Step {
+		if whole {
+			return s.Send(label, op, payload)
+		}
+		if err := s.login.c.Send(op, payload); err != nil {
+			s.Err = fmt.Errorf("%s: %w", label, err)
+			return Step{}
+		}
+		p, ok := s.login.await(want, 8*time.Second)
+		if !ok {
+			s.Err = fmt.Errorf("%s: no %v", label, want)
+		}
+		return Step{Pkts: p}
+	}
+	step("login", opcodes.Recv_LOGIN_PASSWORD,
+		testclient.BuildLoginPasswordPayload(s.F.Account, fixturePassword, s.F.hwid()), opcodes.Send_LOGIN_STATUS)
+	step("serverlist", opcodes.Recv_SERVERLIST_REQUEST, nil, opcodes.Send_RECOMMENDED_WORLD_MESSAGE)
+	step("charlist", opcodes.Recv_CHARLIST_REQUEST, testclient.BuildCharListPayload(0, uint8(s.F.Channel)), opcodes.Send_CHARLIST)
+	st := step("select", opcodes.Recv_CHAR_SELECT,
+		testclient.BuildCharSelectPayload(s.F.CharID, s.F.macs(), s.F.host()), opcodes.Send_SERVER_IP)
 	ok := false
 	for _, p := range st.Pkts {
 		if opcodes.SendOpcode(p.Op) == opcodes.Send_SERVER_IP {
@@ -261,14 +322,52 @@ func (s *Session) EnterWorld(record bool) {
 		s.Err = err
 		return
 	}
-	s.record("enter", k, 3*time.Second, 300*time.Millisecond)
+	first, ok := k.await(opcodes.Send_SET_FIELD, 10*time.Second)
+	unlock()
+	if !ok {
+		s.Err = fmt.Errorf("no field")
+	}
+	n := len(s.Steps)
+	s.recordAfter(first, "enter", k, 200*time.Millisecond, 250*time.Millisecond)
 	if !record {
 		s.Steps = s.Steps[:n]
 	}
 }
 
+// await reads until a packet of one opcode, returning all that came.
+func (k *conn) await(want opcodes.SendOpcode, limit time.Duration) ([]Pkt, bool) {
+	var out []Pkt
+	end := time.After(limit)
+	for {
+		select {
+		case p := <-k.ch:
+			out = append(out, p)
+			if opcodes.SendOpcode(p.Op) == want {
+				return out, true
+			}
+		case <-end:
+			return out, false
+		case <-k.done:
+			for {
+				select {
+				case p := <-k.ch:
+					out = append(out, p)
+					if opcodes.SendOpcode(p.Op) == want {
+						return out, true
+					}
+				default:
+					return out, false
+				}
+			}
+		}
+	}
+}
+
 // Close logs out, waits for the save.
 func (s *Session) Close() {
+	if s.Peer != nil {
+		s.Peer.Close()
+	}
 	for _, k := range []*conn{s.ch, s.login} {
 		if k != nil {
 			k.c.Close()

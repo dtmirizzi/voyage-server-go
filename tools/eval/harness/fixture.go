@@ -29,6 +29,7 @@ type Item struct {
 	Pos   int
 	Qty   int
 	Equip map[string]int // columns of inventoryequipment
+	Pet   bool
 }
 
 type Quest struct {
@@ -56,7 +57,9 @@ func (f *Fixture) hwid() [4]byte {
 	v := uint32(f.AccountID)
 	return [4]byte{0x10, byte(v >> 16), byte(v >> 8), byte(v)}
 }
-func (f *Fixture) macs() string { return fmt.Sprintf("00-11-22-%02X-%02X-%02X", byte(f.AccountID>>16), byte(f.AccountID>>8), byte(f.AccountID)) }
+func (f *Fixture) macs() string {
+	return fmt.Sprintf("00-11-22-%02X-%02X-%02X", byte(f.AccountID>>16), byte(f.AccountID>>8), byte(f.AccountID))
+}
 func (f *Fixture) host() string {
 	h := f.hwid()
 	return fmt.Sprintf("00112233%04X_%02X%02X%02X%02X", uint16(f.AccountID), h[0], h[1], h[2], h[3])
@@ -100,10 +103,10 @@ var keyColumns = map[string]string{
 	"quickslotkeymapped": "accountid = @a", "savedlocations": "characterid = @c",
 	"skillmacros": "characterid = @c", "skills": "characterid = @c", "storages": "accountid = @a",
 	"trocklocations": "characterid = @c", "wishlists": "charid = @c", "worldtransfers": "characterid = @c",
-	"inventoryitems": "characterid = @c OR accountid = @a",
+	"inventoryitems":     "characterid = @c OR accountid = @a",
 	"inventoryequipment": "inventoryitemid IN (SELECT inventoryitemid FROM inventoryitems WHERE characterid = @c OR accountid = @a)",
-	"pets": "petid IN (SELECT petid FROM inventoryitems WHERE characterid = @c)",
-	"rings": "partnerChrId = @c", "hwidaccounts": "accountid = @a", "notes": "`from` = @n OR `to` = @n",
+	"pets":               "petid IN (SELECT petid FROM inventoryitems WHERE characterid = @c)",
+	"rings":              "partnerChrId = @c", "hwidaccounts": "accountid = @a", "notes": "`from` = @n OR `to` = @n",
 	"guilds": "leader = @c", "bbs_threads": "postercid = @c", "bbs_replies": "postercid = @c",
 	"dueypackages": "ReceiverId = @c OR SenderName = @n", "reports": "reporterid = @c",
 }
@@ -186,8 +189,20 @@ func (d *DB) seed(f *Fixture) error {
 	}
 	for _, it := range f.Items {
 		qty := max(it.Qty, 1)
+		petid := int64(-1)
+		if it.Pet {
+			res, err := tx.Exec("INSERT INTO pets (petid, name, level, closeness, fullness, summoned, flag) VALUES (?, 'Pal', 10, 100, 50, 0, 0)",
+				int(f.CharID)*10+it.Pos)
+			if err != nil {
+				return fmt.Errorf("pet: %w", err)
+			}
+			if _, err := res.RowsAffected(); err != nil {
+				return err
+			}
+			petid = int64(f.CharID)*10 + int64(it.Pos)
+		}
 		res, err := tx.Exec(`INSERT INTO inventoryitems (type, characterid, itemid, inventorytype, position, quantity, owner, petid, flag, expiration, giftFrom)
-			VALUES (1, ?, ?, ?, ?, ?, '', -1, 0, -1, '')`, f.CharID, it.ID, it.Inv, it.Pos, qty)
+			VALUES (1, ?, ?, ?, ?, ?, '', ?, 0, -1, '')`, f.CharID, it.ID, it.Inv, it.Pos, qty, petid)
 		if err != nil {
 			return fmt.Errorf("item: %w", err)
 		}
