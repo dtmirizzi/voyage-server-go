@@ -92,22 +92,34 @@ func (s *session) handleItemReward(p *packet.Reader) {
 	if total <= 0 {
 		return
 	}
+	full := func() {
+		w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO)
+		w.WriteByteInt(0)
+		w.WriteByteInt(0xFF)
+		s.send(w)
+	}
+	stack := func(r *data.Node) script.ItemStack {
+		return script.ItemStack{ID: int32(data.GetIntPathDefault("item", r, 0)), Quantity: int16(data.GetIntPathDefault("count", r, 0))}
+	}
+	for _, r := range rewards { // room for whatever may come out
+		won := stack(r)
+		if inv := s.player.Char.Inventory(character.ItemInventoryType(won.ID)); inv != nil {
+			if _, ok := t.space(inv, won, 0); !ok {
+				full()
+				return
+			}
+		}
+	}
+	roll := s.random(int32(total)) // one of them, each by its share of all the chances
 	for _, r := range rewards {
 		get := func(name string, def int) int { return data.GetIntPathDefault(name, r, def) }
-		won := script.ItemStack{ID: int32(get("item", 0)), Quantity: int16(get("count", 0))}
+		if roll -= int32(get("prob", 0)); roll >= 0 {
+			continue
+		}
+		won := stack(r)
 		inv := s.player.Char.Inventory(character.ItemInventoryType(won.ID))
 		if inv == nil {
-			continue
-		}
-		if _, ok := t.space(inv, won, 0); !ok {
-			w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO)
-			w.WriteByteInt(0)
-			w.WriteByteInt(0xFF)
-			s.send(w)
 			return
-		}
-		if s.random(int32(total)) >= int32(get("prob", 0)) {
-			continue
 		}
 		if inv.Type() == character.InventoryEquip {
 			e := book.newEquip(won.ID)

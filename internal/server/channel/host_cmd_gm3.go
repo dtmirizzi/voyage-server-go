@@ -399,12 +399,12 @@ func (c *cmdCall) look(what string, is func(int32) bool, set func(*npcTalk, int3
 
 // Port of HairCommand.java, and of constants/inventory/ItemConstants.java isHair.
 func (c *cmdCall) hair() {
-	c.look("Hair", func(id int32) bool { return id >= 30000 && id < 35000 }, (*npcTalk).SetHair, true)
+	c.look("Hair", func(id int32) bool { return id >= 30000 && id < 40000 }, (*npcTalk).SetHair, true)
 }
 
 // Port of FaceCommand.java, and of constants/inventory/ItemConstants.java isFace.
 func (c *cmdCall) face() {
-	c.look("Face", func(id int32) bool { return id >= 20000 && id < 22000 }, (*npcTalk).SetFace, false)
+	c.look("Face", func(id int32) bool { return id >= 20000 && id < 30000 }, (*npcTalk).SetFace, false)
 }
 
 // Port of CheckDmgCommand.java, and of the totals of client/Character.java

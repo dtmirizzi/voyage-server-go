@@ -66,11 +66,11 @@ func itemStrings(id int32) (file, category string) {
 		return "Eqp.img", "Eqp/Cape/"
 	case in(1040000, 1050000):
 		return "Eqp.img", "Eqp/Coat/"
-	case in(20000, 22000): // ItemConstants.isFace
+	case in(20000, 30000): // ItemConstants.isFace
 		return "Eqp.img", "Eqp/Face/"
 	case in(1080000, 1090000):
 		return "Eqp.img", "Eqp/Glove/"
-	case in(30000, 35000): // ItemConstants.isHair
+	case in(30000, 40000): // ItemConstants.isHair
 		return "Eqp.img", "Eqp/Hair/"
 	case in(1050000, 1060000):
 		return "Eqp.img", "Eqp/Longcoat/"

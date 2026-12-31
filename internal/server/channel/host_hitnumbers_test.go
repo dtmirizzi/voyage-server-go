@@ -47,3 +47,17 @@ func TestHitNumbers(t *testing.T) {
 		t.Errorf("open quests: %x", got)
 	}
 }
+
+// MapFactory.java: the Snow Spirit stands in Happyville in the holidays.
+func TestSnowSpirit(t *testing.T) {
+	t.Parallel()
+	for _, holidays := range []bool{false, true} {
+		cfg := DefaultConfig()
+		cfg.game().HolidayPQ = holidays
+		srv := New(cfg, nil, nil, nil, &Handoff{}, discard)
+		npcs := srv.addMapLife(&field{key: fieldKey{mapID: happyville}}, testNow)
+		if holidays != (len(npcs) == 1 && npcs[0].id == snowSpirit) {
+			t.Errorf("holidays %v: %+v", holidays, npcs)
+		}
+	}
+}

@@ -388,8 +388,17 @@ func (srv *Server) addMapLife(f *field, now time.Time) (npcs []mapNPC) {
 			}
 		}
 	}
+	// The Snow Spirit of the holidays. Port of MapFactory.java loadMapFromWz.
+	if f.key.mapID == happyville && srv.cfg.game().HolidayPQ {
+		npcs = append(npcs, mapNPC{id: snowSpirit, x: 345, y: 151, cy: 154, fh: 16, rx0: 295, rx1: 395})
+	}
 	return npcs
 }
+
+const (
+	happyville = 209000000
+	snowSpirit = 9105003
+)
 
 // placeMob puts a placed monster on a field: for good with a mobtime of -1, else with a
 // spawn point. It returns the monster that is there now, or nil.
