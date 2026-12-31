@@ -106,7 +106,7 @@ func TestCashShopWorldTransfer(t *testing.T) {
 		t.Errorf("one world: %v", got)
 	}
 	s.ts.change(t, shopper, func(p *Player) {
-		p.session.srv.cfg.Worlds = worlds
+		p.session.srv.SetWorlds(worlds)
 		p.Char.Level = 10
 	})
 	if got := check(); !slices.Contains(got, answer(2)) {
