@@ -103,6 +103,12 @@ func worldScenarios() []Scenario {
 		pl := enter[n]
 		out = append(out, Scenario{ID: "mapscript/" + n, Group: "mapscript", Char: rich(pl.mapID, 112),
 			Run: func(s *Session) { s.EnterWorld(true) }})
+		// entering a map somebody is already in
+		if strings.HasPrefix(n, "onFirstUserEnter/") {
+			there := rich(pl.mapID, 112)
+			out = append(out, Scenario{ID: "mapscript/" + n + "/occupied", Group: "mapscript", Char: rich(pl.mapID, 112),
+				Peer: &there, Run: func(s *Session) { s.EnterWorld(true) }})
+		}
 	}
 	var rids []int
 	for r := range reactors {

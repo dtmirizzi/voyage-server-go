@@ -31,6 +31,9 @@ def crosstalk(d):
     op = text.split(" ", 1)[0]
     logged_in = "686173206c6f6767656420696e"  # " has logged in"
     other_name = "4576"  # the fixtures' names begin "Ev"
+    # the two servers have not been up equally long
+    if "686173206265656e206f6e6c696e6520666f72" in text:  # "has been online for"
+        return True
     return (op == "SCRIPT_PROGRESS_MESSAGE" and logged_in in text
             or d["kind"] in ("extra", "missing") and op == "SERVERMESSAGE" and other_name in text)
 

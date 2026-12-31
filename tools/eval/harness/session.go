@@ -53,6 +53,11 @@ func dial(addr string) (*conn, error) {
 				_ = c.Send(opcodes.Recv_PONG, nil)
 				continue
 			}
+			// The real client says it has loaded a field each time it is given one. The Go
+			// server runs a map's entry scripts off this; Java runs them on entry.
+			if op == opcodes.Send_SET_FIELD {
+				_ = c.Send(opcodes.Recv_PLAYER_MAP_TRANSFER, nil)
+			}
 			select {
 			case k.ch <- Pkt{Op: uint16(op), Body: body}:
 			default:
