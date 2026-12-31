@@ -4,7 +4,6 @@ package login
 
 import (
 	"fmt"
-	"github.com/dtmirizzi/voyage-go/internal/character"
 	"net"
 	"os"
 	"regexp"
@@ -12,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/server/coordinator"
 )

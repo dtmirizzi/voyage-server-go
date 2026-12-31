@@ -1,11 +1,11 @@
 package channel
 
 import (
-	"github.com/dtmirizzi/voyage-go/internal/character"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/script"
@@ -91,8 +91,10 @@ func TestExpeditionDailyAttempts(t *testing.T) {
 	t.Parallel()
 	d := tables{t, freshDB(t)}
 	srv := d.server()
-	if !srv.attemptBoss(7, "ZAKUM", true) || !srv.attemptBoss(7, "ZAKUM", true) || !srv.attemptBoss(7, "ZAKUM", true) {
-		t.Error("limited while switched off")
+	for range 3 {
+		if !srv.attemptBoss(7, "ZAKUM", true) {
+			t.Error("limited while switched off")
+		}
 	}
 	d.want("SELECT COUNT(*) FROM bosslog_daily", 0)
 	game := *srv.cfg.game()
@@ -134,7 +136,9 @@ func TestForceChangeMapJoinsTheInstance(t *testing.T) {
 	number := onSession(t, ts, 200, func(s *session) int32 { return s.player.instance })
 	ts.enter(t, 21, 210)
 
-	onSession(t, ts, 210, func(s *session) error { return s.forceChangeMap(2, number, randomSpawnPoint) })
+	if err := onSession(t, ts, 210, func(s *session) error { return s.forceChangeMap(2, number, randomSpawnPoint) }); err != nil {
+		t.Fatal(err)
+	}
 	got := onSession(t, ts, 210, func(s *session) *script.EventInstance { return s.eventInstance() })
 	if n := onSession(t, ts, 210, func(s *session) int32 { return s.player.instance }); got != in || n != number || number == 0 {
 		t.Errorf("instance %v on %d, want %d", got, n, number)
@@ -143,7 +147,9 @@ func TestForceChangeMapJoinsTheInstance(t *testing.T) {
 		t.Errorf("%s entries, %d players\n%s", property(em, "entry"), len(in.Players()), logs.String())
 	}
 	// To a map of the channel, the player keeps the event and leaves its maps.
-	onSession(t, ts, 210, func(s *session) error { return s.forceChangeMap(3, 0, randomSpawnPoint) })
+	if err := onSession(t, ts, 210, func(s *session) error { return s.forceChangeMap(3, 0, randomSpawnPoint) }); err != nil {
+		t.Fatal(err)
+	}
 	if got := onSession(t, ts, 210, func(s *session) bool { return s.eventInstance() == in && s.player.instance == 0 }); !got {
 		t.Error("not on the channel's map in the event")
 	}
@@ -156,7 +162,9 @@ func TestDroppedByChangedMapGoesToTheChannelMap(t *testing.T) {
 		`note("changed", mapid); if (mapid == 3) { eim.unregisterPlayer(player); }`, 1))
 	ts.enter(t, 20, 200)
 	startTestEvent(t, ts, em, logs, true)
-	onSession(t, ts, 200, func(s *session) error { return s.changeMap(3, randomSpawnPoint) })
+	if err := onSession(t, ts, 200, func(s *session) error { return s.changeMap(3, randomSpawnPoint) }); err != nil {
+		t.Fatal(err)
+	}
 	if !onSession(t, ts, 200, func(s *session) bool { return s.eventInstance() == nil && s.player.instance == 0 }) {
 		t.Error("still in the event or on its map", logs.String())
 	}
