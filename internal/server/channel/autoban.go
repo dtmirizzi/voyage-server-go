@@ -17,27 +17,27 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
-// offence is one of AutobanFactory: how many points ban, and how long until half of them
+// offense is one of AutobanFactory: how many points ban, and how long until half of them
 // are forgiven, -1 for never.
-type offence struct {
+type offense struct {
 	name    string
 	maximum int
 	expire  time.Duration
 }
 
 var (
-	abMobCount      = &offence{"MOB_COUNT", 1, -1}
-	abGeneral       = &offence{"GENERAL", 1, -1}
-	abFixDamage     = &offence{"FIX_DAMAGE", 1, -1}
-	abDamageHack    = &offence{"DAMAGE_HACK", 15, time.Minute}
-	abDistanceHack  = &offence{"DISTANCE_HACK", 10, 2 * time.Minute}
-	abPacketEdit    = &offence{"PACKET_EDIT", 1, -1}
-	abHighHPHealing = &offence{"HIGH_HP_HEALING", 1, -1}
-	abFastHPHealing = &offence{"FAST_HP_HEALING", 15, -1}
-	abFastMPHealing = &offence{"FAST_MP_HEALING", 20, 30 * time.Second}
-	abGachaExp      = &offence{"GACHA_EXP", 1, -1}
-	abFastAttack    = &offence{"FAST_ATTACK", 10, 30 * time.Second}
-	abMPCon         = &offence{"MPCON", 25, 30 * time.Second}
+	abMobCount      = &offense{"MOB_COUNT", 1, -1}
+	abGeneral       = &offense{"GENERAL", 1, -1}
+	abFixDamage     = &offense{"FIX_DAMAGE", 1, -1}
+	abDamageHack    = &offense{"DAMAGE_HACK", 15, time.Minute}
+	abDistanceHack  = &offense{"DISTANCE_HACK", 10, 2 * time.Minute}
+	abPacketEdit    = &offense{"PACKET_EDIT", 1, -1}
+	abHighHPHealing = &offense{"HIGH_HP_HEALING", 1, -1}
+	abFastHPHealing = &offense{"FAST_HP_HEALING", 15, -1}
+	abFastMPHealing = &offense{"FAST_MP_HEALING", 20, 30 * time.Second}
+	abGachaExp      = &offense{"GACHA_EXP", 1, -1}
+	abFastAttack    = &offense{"FAST_ATTACK", 10, 30 * time.Second}
+	abMPCon         = &offense{"MPCON", 25, 30 * time.Second}
 )
 
 // The types of setTimestamp.
@@ -56,8 +56,8 @@ const policeDisconnect = 5 * time.Second
 
 // autobanState is what AutobanManager keeps of a player.
 type autobanState struct {
-	points  map[*offence]int
-	last    map[*offence]time.Time
+	points  map[*offense]int
+	last    map[*offense]time.Time
 	stamps  [10]int64
 	repeats [10]int8
 	banned  bool
@@ -90,7 +90,7 @@ func (srv *Server) watching() bool {
 }
 
 // autobanAlert tells the game masters. Port of AutobanFactory.alert.
-func (s *session) autobanAlert(o *offence, reason string) {
+func (s *session) autobanAlert(o *offense, reason string) {
 	c, game := s.player.Char, s.srv.cfg.game()
 	name := chat.MakeMapleReadable(c.Name)
 	if game.UseAutoban {
@@ -107,8 +107,8 @@ func (s *session) autobanAlert(o *offence, reason string) {
 	}
 }
 
-// autobanPoint counts an offence against the player. Port of AutobanManager.addPoint.
-func (s *session) autobanPoint(o *offence, reason string) {
+// autobanPoint counts an offense against the player. Port of AutobanManager.addPoint.
+func (s *session) autobanPoint(o *offense, reason string) {
 	me, game := s.player, s.srv.cfg.game()
 	if game.UseAutoban {
 		if me.Char.IsGM() || me.autoban.banned {
@@ -116,7 +116,7 @@ func (s *session) autobanPoint(o *offence, reason string) {
 		}
 		a := &me.autoban
 		if a.points == nil {
-			a.points, a.last = map[*offence]int{}, map[*offence]time.Time{}
+			a.points, a.last = map[*offense]int{}, map[*offense]time.Time{}
 		}
 		now := time.UnixMilli(s.srv.serverStamp())
 		if last, ok := a.last[o]; ok && last.Before(now.Add(-o.expire)) {
@@ -136,7 +136,7 @@ func (s *session) autobanPoint(o *offence, reason string) {
 }
 
 // autobanNow bans at once. Port of AutobanFactory.autoban.
-func (s *session) autobanNow(o *offence, value string) {
+func (s *session) autobanNow(o *offense, value string) {
 	if s.srv.cfg.game().UseAutoban {
 		s.ban("Autobanned for (" + o.name + ": " + value + ")")
 	}

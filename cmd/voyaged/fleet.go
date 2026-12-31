@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"slices"
 	"strconv"
@@ -176,7 +177,9 @@ func (f *fleet) retire(ch *world.Channel) {
 	if s, ok := f.running[ch]; ok {
 		delete(f.running, ch)
 		s.stop()
-		<-s.done
+		if err := <-s.done; err != nil {
+			slog.Warn("a removed channel did not end well", "world", ch.WorldID(), "channel", ch.ID(), "err", err)
+		}
 	}
 }
 

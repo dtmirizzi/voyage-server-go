@@ -185,7 +185,7 @@ func (d *damageCheck) combo() {
 		if level > 0 {
 			effect, _ := s.srv.data.SkillEffect(combo, level)
 			d.most = int64(math.Floor(float64(d.most*int64(effect.Damage+50)/100) +
-				math.Floor(float64((orbs-1)*(level/6)))/100))
+				float64((orbs-1)*(level/6))/100))
 		}
 	}
 	if isFinisher(d.a.skill) {
