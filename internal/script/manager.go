@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -180,6 +181,14 @@ func (m *Manager) load(path string) *Runtime {
 // Port of client/Client.java canClickNPC.
 func (m *Manager) canClickNPC(c *Client) bool {
 	return c.lastNPCClick+clickDelay < m.now().UnixMilli()
+}
+
+// RemoveClickedNPC is client/Client.java removeClickedNPC: the next click is not too soon.
+func (m *Manager) RemoveClickedNPC(c *Client) { c.lastNPCClick = 0 }
+
+// HasNPCScript reports whether there is a script npc/<id>.js.
+func (m *Manager) HasNPCScript(npc int32) bool {
+	return m.load("npc/"+strconv.Itoa(int(npc))+".js") != nil
 }
 
 // Port of client/Client.java setClickedNPC.

@@ -110,6 +110,9 @@ func (m *Manager) dojoKeeperMethods(c *Client) methods {
 func (i *interaction) pqPlayerMethods() methods {
 	p := i.player()
 	h := methods{}
+	if host, ok := p.(BeautyHost); ok {
+		h["getBeautyVisit"] = []any{func() methods { return beautyMethods(host.BeautyVisit()) }}
+	}
 	if host, ok := p.(DojoStudent); ok {
 		h.extend(methods{
 			"getDojoStage":            {host.DojoStage},

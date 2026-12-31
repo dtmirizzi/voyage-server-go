@@ -196,6 +196,7 @@ type npcTalk struct {
 	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
 	pyramid    *pyramid         // the run of Nett's pyramid that the player is in
 	tombClock  *time.Timer      // takes it out of Pharaoh Yeti's Tomb
+	beauty     *beautyVisit     // the latest visit to a beauty parlour
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
@@ -265,6 +266,20 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 		s.send(chat.EnableActions())
 		return
 	}
+	// hair, faces and skins of the customs folder this NPC gives: offered beside what it
+	// does otherwise
+	if !s.talkAtParlour(game, id, oid) {
+		s.talkToNPC(game, id, oid)
+	}
+}
+
+// isMapleTV reports whether the NPC is one of the screens, which share a script.
+func isMapleTV(game *NPCs, npc int32) bool { return strings.HasSuffix(game.name(npc), "Maple TV") }
+
+// talkToNPC is what an NPC does when talked to: its shop, or its script.
+// Port of talk in net/server/channel/handlers/NPCTalkHandler.java.
+func (s *session) talkToNPC(game *NPCs, id, oid int32) {
+	talk := s.npcTalk()
 	// a shop the customs folder gives the NPC opens, unless that folder has a script of its own for it
 	if s.srv.adminShopOf(id) != nil && !s.srv.hasOwnScript(id) {
 		s.openAdminShop(id)
@@ -274,7 +289,7 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 	switch {
 	case id >= npcGachaponMin && id <= npcGachaponMax:
 		started = game.scripts.StartNPC(talk.client, id, -1, "gachapon")
-	case strings.HasSuffix(game.name(id), "Maple TV"):
+	case isMapleTV(game, id):
 		started = game.scripts.StartNPC(talk.client, id, -1, "mapleTV")
 	default:
 		started = game.scripts.StartNPC(talk.client, id, oid, "")

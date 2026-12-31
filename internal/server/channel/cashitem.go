@@ -55,6 +55,9 @@ func (s *session) handleCashItem(p *packet.Reader) {
 		s.enableActions()
 		return
 	}
+	if s.useBeautyCoupon(id) {
+		return
+	}
 	used := false
 	switch id / 10000 {
 	case 504:

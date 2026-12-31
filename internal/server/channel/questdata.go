@@ -46,6 +46,7 @@ type questBook struct {
 	custom     onceMap[struct{}, *data.Node]
 	// customReactors is the same for reactor-drops.json.
 	customReactors onceMap[struct{}, *data.Node]
+	beauty         beautyCache // player.json, see host_beauty.go
 
 	infoNumbers onceMap[struct{}, map[int16]int16]
 }
