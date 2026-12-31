@@ -302,3 +302,24 @@ func isClock(v string) bool {
 	const day = 86400
 	return n > now-2*day && n < now+400*day || n > (now-2*day)*1000 && n < (now+400*day)*1000
 }
+
+func shareColumns(a, b *DB) {
+	for t, cols := range a.cols {
+		other := map[string]bool{}
+		for _, c := range b.cols[t] {
+			other[c] = true
+		}
+		var both []string
+		for _, c := range cols {
+			if other[c] {
+				both = append(both, c)
+			}
+		}
+		if len(both) == 0 {
+			delete(a.cols, t)
+			delete(b.cols, t)
+			continue
+		}
+		a.cols[t], b.cols[t] = both, both
+	}
+}

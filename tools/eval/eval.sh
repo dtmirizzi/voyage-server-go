@@ -6,7 +6,8 @@
 #   tools/eval/eval.sh diff|static|report
 #
 # It only ever creates, and removes, containers and a network whose names begin "eval-",
-# on ports 13306 16300 17575-17584 18484 23306 27575-27584 28484 33306 36300 37575-37584 38484.
+# on ports 13306 16300 17575-17584 18484 23306 27575-27584 28484 33306 36300 37575-37584 38484
+# 43306 46300 47575-47584 48484.
 #
 # SPEC_REPO, SPEC_COMMIT  the Java server's repository and the commit that is the specification
 # ASSETS                  the extracted game data
@@ -63,12 +64,12 @@ mysqlup() { # name, port
   until docker exec "$1" mysql -h127.0.0.1 -uroot voyage -e 'select 1' >/dev/null 2>&1; do sleep 2; done
 }
 
-javarun() { # name, database, login port, channel ports, coverage port
+javarun() { # name, database, login port, channel ports, coverage port[, directory, image]
   docker rm -f "$1" >/dev/null 2>&1 || true
   docker run -d --name "$1" --network eval-net -p "127.0.0.1:$3:8484" \
     -p "127.0.0.1:$4:7575-7584" -p "127.0.0.1:$5:6300" \
     -e DB_HOST="$2" -e ASSETS_PATH=/assets \
-    -v "$WORK/java:/srv" -v "$WORK/lib:/lib2:ro" -v "$ASSETS:/assets:ro" -w /srv eval-java-jar:spec \
+    -v "$WORK/${6:-java}:/srv" -v "$WORK/lib:/lib2:ro" -v "$ASSETS:/assets:ro" -w /srv "${7:-eval-java-jar:spec}" \
     java "-javaagent:/lib2/org.jacoco.agent-$JACOCO-runtime.jar=output=tcpserver,address=*,port=6300" \
     -jar voyage-server.jar >/dev/null
   until docker logs "$1" 2>&1 | grep -q 'is now online'; do
@@ -117,7 +118,38 @@ aaup() {
   javarun eval-java2 eval-db-aa 38484 37575-37584 36300
 }
 
+# prevup starts the Java server as it was before the upstream release $PREV brought in, on
+# its own database, to tell what that release changed from what was different already.
+prevup() {
+  local prev; prev=$(git -C "$SPEC_REPO" rev-parse "${PREV:-e2a6bbea}~1")
+  snapshot "$prev" "$WORK/prevspec"
+  echo "$prev" >"$WORK/prev_commit"
+  local s=$WORK/prevspec/apps/Voyage-Server
+  DOCKER_BUILDKIT=1 docker build -q --target jar -t eval-java-jar:prev "$s"
+  rm -rf "$WORK/prevjava" && mkdir -p "$WORK/prevjava"
+  docker rm -f eval-tmp >/dev/null 2>&1 || true
+  docker create --name eval-tmp eval-java-jar:prev >/dev/null
+  docker cp eval-tmp:/opt/voyage-server/target/voyage-server.jar "$WORK/prevjava/"
+  docker rm eval-tmp >/dev/null
+  cp -R "$s/scripts" "$WORK/prevjava/"
+  sed 's/^\( *channels:\) 3$/\1 '$CHANNELS'/' "$s/config.yaml" >"$WORK/prevjava/config.yaml"
+  docker rm -f eval-java3 eval-db-prev >/dev/null 2>&1 || true
+  mysqlup eval-db-prev 43306
+  javarun eval-java3 eval-db-prev 48484 47575-47584 46300 prevjava eval-java-jar:prev
+}
+
+# cov dump <name> | cov report <name>: JaCoCo's record of what Java ran since the last dump.
+cov() {
+  local run=(docker run --rm --name eval-cov --network eval-net -v "$WORK/lib:/lib2:ro" -v "$WORK/out:/out" -v "$WORK/java:/jar:ro" eval-java-jar:spec
+    java -jar "/lib2/org.jacoco.cli-$JACOCO-nodeps.jar")
+  case $1 in
+  dump) rm -f "$WORK/out/$2.exec"; "${run[@]}" dump --address eval-java --port 6300 --destfile "/out/$2.exec" --reset --quiet ;;
+  report) "${run[@]}" report "/out/$2.exec" --classfiles /jar/classes --xml "/out/$2.xml" --quiet ;;
+  esac
+}
+
 down() {
+  docker rm -f eval-java3 eval-db-prev eval-cov >/dev/null 2>&1 || true
   docker rm -f eval-java2 eval-db-aa >/dev/null 2>&1 || true
   docker stop -t 30 eval-go >/dev/null 2>&1 || true
   docker rm -f eval-java eval-go eval-db-java eval-db-go eval-tmp >/dev/null 2>&1 || true
@@ -130,6 +162,8 @@ case "${1:-all}" in
 build) build ;;
 up) up ;;
 restart) restart ;;
+prevup) prevup ;;
+cov) cov "$2" "$3" ;;
 aaup) aaup ;;
 down) down ;;
 gobuild) gobuild ;;

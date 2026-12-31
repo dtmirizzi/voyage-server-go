@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -141,7 +142,9 @@ func main() {
 	match := flag.String("run", ".", "regexp over scenario ids")
 	workers := flag.Int("workers", 10, "")
 	trace := flag.Bool("trace", false, "record full packet traces")
-	limit := flag.Int("per-group", 0, "run at most this many of each group, spread evenly")
+	limit := flag.String("per-group", "", "group=n,...: run at most n of a group, spread evenly over its list")
+	jlogin := flag.String("jlogin", "127.0.0.1:18484", "the first server's login address")
+	jchan := flag.Int("jchan", 17575, "the first server's first channel port")
 	mode := flag.String("mode", "diff", "diff, aa (Java against Java), java-only, list")
 	confirm := flag.Bool("confirm", true, "run a differing scenario again and keep only what repeats")
 	javaJSON := flag.String("java", "tools/eval/.work/out/java.json", "the Java server's surface")
@@ -161,10 +164,12 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	javaS = &Server{Name: "java", Login: "127.0.0.1:18484", DB: jdb}
+	// compare only the columns both databases have: an earlier release has fewer
+	shareColumns(jdb, gdb)
+	javaS = &Server{Name: "java", Login: *jlogin, DB: jdb}
 	goS = &Server{Name: "go", Login: *glogin, DB: gdb}
 	for i := 0; i < *channels; i++ {
-		javaS.Channels = append(javaS.Channels, fmt.Sprintf("127.0.0.1:%d", 17575+i))
+		javaS.Channels = append(javaS.Channels, fmt.Sprintf("127.0.0.1:%d", *jchan+i))
 		goS.Channels = append(goS.Channels, fmt.Sprintf("127.0.0.1:%d", *gchan+i))
 	}
 	// account ids must not meet those of an earlier run
@@ -194,9 +199,7 @@ func main() {
 	if *from != "" {
 		todo, alone = earlier(*from, *pick, todo, alone)
 	}
-	if *limit > 0 {
-		todo = sample(todo, *limit)
-	}
+	todo = sample(todo, *limit)
 	if *mode == "list" {
 		for _, sc := range append(todo, alone...) {
 			fmt.Println(sc.ID)
@@ -254,17 +257,28 @@ func earlier(file, pick string, todo, alone []Scenario) ([]Scenario, []Scenario)
 	return a, b
 }
 
-// sample keeps at most n of each group, evenly spread over the group's list.
-func sample(list []Scenario, n int) []Scenario {
+// sample keeps at most n of each group named in limits, evenly spread over its list.
+func sample(list []Scenario, limits string) []Scenario {
+	limit := map[string]int{}
+	for _, kv := range strings.Split(limits, ",") {
+		if k, v, ok := strings.Cut(kv, "="); ok {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				log.Fatal(err)
+			}
+			limit[k] = n
+		}
+	}
 	total, seen := map[string]int{}, map[string]int{}
 	for _, sc := range list {
 		total[sc.Group]++
 	}
 	var out []Scenario
 	for _, sc := range list {
+		n, capped := limit[sc.Group]
 		i, t := seen[sc.Group], total[sc.Group]
 		seen[sc.Group]++
-		if t <= n || i*n/t != (i-1)*n/t || i == 0 {
+		if !capped || t <= n || (i+1)*n/t > i*n/t {
 			out = append(out, sc)
 		}
 	}
