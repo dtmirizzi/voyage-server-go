@@ -151,6 +151,9 @@ func TestCarnivalMatch(t *testing.T) {
 	got := p.got(200)
 	wantPacket(t, got, le16(int(opcodes.Send_REACTOR_SPAWN)), "the guardian")
 	wantPacket(t, got, pkt(opcodes.Send_MONSTER_CARNIVAL_OBTAINED_CP, le16(27), le16(30)), "its price")
+	if strings.Contains(got, enabled) {
+		t.Error("Java does not free the client for a guardian")
+	}
 	buy(2, 0)
 	wantPacket(t, p.got(200), pkt(opcodes.Send_MONSTER_CARNIVAL_MESSAGE, "04"), "it stands already")
 	buy(0, 0) // a monster of one's own side
@@ -188,12 +191,26 @@ func TestCarnivalMatch(t *testing.T) {
 	}
 	spouse.receiveAll(quietPeriod)
 
-	// Evan's side has more at the end.
+	// Evan's side has more at the end, which cures both sides.
+	for _, id := range []int32{200, 210} {
+		p.change(t, id, func(p *Player) {
+			p.session.giveDebuff(diseasePoison, &MobSkill{ID: 125, Level: 1, Duration: time.Hour})
+		})
+	}
+	p.clients[200].receiveAll(quietPeriod)
+	p.clients[210].receiveAll(quietPeriod)
 	if n := p.later.ring(590 * time.Second); n != 1 {
 		t.Fatalf("%d ends to come", n)
 	}
 	wantPacket(t, p.got(200), hexOf("quest/carnival/win"), "the winner")
 	wantPacket(t, p.got(210), hexOf("quest/carnival/lose"), "the loser")
+	for _, id := range []int32{200, 210} {
+		p.change(t, id, func(p *Player) {
+			if p.ailment(diseasePoison) != nil {
+				t.Errorf("%d is still poisoned", p.Char.ID)
+			}
+		})
+	}
 	if n := p.later.ring(600 * time.Second); n != 1 {
 		t.Fatalf("%d times up", n)
 	}
