@@ -277,7 +277,7 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 			locked(func() { code = e.add(id, name) })
 			return code
 		},
-		Ban:   func(id int32) { locked(func() { e.ban(id) }) },
+		Ban: func(id int32) { locked(func() { e.ban(id) }) },
 		Start: func() {
 			var active []int32
 			locked(func() {

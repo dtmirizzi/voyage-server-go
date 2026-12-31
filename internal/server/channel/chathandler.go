@@ -251,7 +251,7 @@ func (a *chatPlayerAdapter) BroadcastChannel(w *packet.Writer) {
 }
 
 func (a *chatPlayerAdapter) AlertPacketEdit(reason string) {
-	a.s.log.Warn("packet edit detected", "character", a.p.Char.ID, "name", a.p.Char.Name, "reason", reason)
+	a.s.autobanAlert(abPacketEdit, reason)
 }
 
 func (a *chatPlayerAdapter) Disconnect() {

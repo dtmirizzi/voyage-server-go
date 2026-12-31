@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -137,6 +138,7 @@ func (s *session) handleAutoAP(p *packet.Reader) {
 	p.Skip(4)
 	c, pairs := s.player.Char, int(p.ReadInt())
 	if pairs < 0 || pairs > 4 || p.Available() < 8*pairs {
+		s.autobanAlert(abPacketEdit, "Didn't send full packet for Auto Assign.")
 		s.hangUp("a broken packet for spending AP")
 		return
 	}
@@ -176,6 +178,7 @@ func (s *session) handleSP(p *packet.Reader) {
 		return
 	}
 	if !isPartyQuestSkillMap(s.player.Map.ID()) && isPartyQuestSkill(id) || !c.IsGM() && (isGMSkill(id) || !inJobTree(id, c.Job)) {
+		s.autobanAlert(abPacketEdit, "tried to packet edit in distributing sp.")
 		s.hangUp("SP for a skill it can't have", "skill", id)
 		return
 	}
@@ -225,18 +228,24 @@ func (s *session) handleSP(p *packet.Reader) {
 const restInterval = 1500 * time.Millisecond
 
 // handleRest gives a player HP and MP for standing still. The client says how much.
-// Port of net/server/channel/handlers/HealOvertimeHandler.java. Java bans whoever heals
-// too much; here it is not healed.
+// Port of net/server/channel/handlers/HealOvertimeHandler.java.
 func (s *session) handleRest(p *packet.Reader) {
 	me, now := s.player, s.srv.now()
 	p.Skip(8)
 	if hp := int32(p.ReadShort()); hp != 0 {
+		s.setTimestamp(stampHP, 28)
+		if now.Sub(me.misc.healedHP) < restInterval {
+			s.autobanPoint(abFastHPHealing, "Fast hp healing")
+		}
 		recovery := float32(1)
 		if m := mapData(me.Map); m != nil {
 			recovery = m.Recovery
 		}
 		if most := int32(77 * float64(recovery) * 1.5); hp < 0 || hp > most {
 			s.log.Warn("healed too much", "character", me.Char.ID, "hp", hp, "most", most)
+			if hp > most {
+				s.autobanNow(abHighHPHealing, fmt.Sprintf("Healing: %d; Max is %d.", hp, most))
+			}
 			return
 		}
 		if me.Char.HP > 0 {
@@ -248,7 +257,12 @@ func (s *session) handleRest(p *packet.Reader) {
 		s.showOthers(w)
 		me.misc.healedHP = now
 	}
-	if mp := int32(p.ReadShort()); mp > 0 && mp < 1000 && now.Sub(me.misc.healedMP) >= restInterval {
+	if mp := int32(p.ReadShort()); mp > 0 && mp < 1000 {
+		s.setTimestamp(stampMP, 28)
+		if now.Sub(me.misc.healedMP) < restInterval {
+			s.autobanPoint(abFastMPHealing, "Fast mp healing")
+			return
+		}
 		s.changePool(character.StatMP, mp)
 		me.misc.healedMP = now
 	}
@@ -274,6 +288,9 @@ func (s *session) changePool(stat character.Stat, n int32) {
 // client/Character.java.
 func (s *session) handleGachaExp() {
 	c := s.player.Char
+	if c.GachaExp <= 0 {
+		s.autobanNow(abGachaExp, "Player tried to redeem GachaEXP, but had none to redeem.")
+	}
 	gain, left := int64(0), int64(c.GachaExp)
 	if need := int64(character.ExpNeededForLevel(c.Level)); left+int64(c.Exp) >= need {
 		gain = need - int64(c.Exp)

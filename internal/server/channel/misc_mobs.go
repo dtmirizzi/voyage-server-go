@@ -117,6 +117,7 @@ func (s *session) handleMobHitsMob(p *packet.Reader) {
 		if most := mostMobDamage(&attacker.info, &m.info, magic); damage > most {
 			s.log.Warn("too much damage by a monster", "character", s.player.Char.ID, "monster", attacker.id, "to", m.id,
 				"damage", damage, "most", most)
+			s.autobanAlert(abDamageHack, "Possible packet editing hypnotize damage exploit.")
 			damage = most
 		}
 		rewards = s.srv.hurtMob(f, m, s.player, damage, 0)

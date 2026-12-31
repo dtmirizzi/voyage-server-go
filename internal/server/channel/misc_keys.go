@@ -124,6 +124,7 @@ func (s *session) handleMacros(p *packet.Reader) {
 	for i := range n {
 		m := &character.SkillMacro{Name: p.ReadLengthPrefixedString(), Position: int32(i)}
 		if len(m.Name) > maxMacroName {
+			s.autobanAlert(abPacketEdit, fmt.Sprintf("Invalid name length %s (%d) for skill macro.", m.Name, len(m.Name)))
 			s.hangUp("too long a name for a macro")
 			return
 		}

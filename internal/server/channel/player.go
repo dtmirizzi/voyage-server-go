@@ -96,6 +96,7 @@ type Player struct {
 	mesosTraded     int64     // received in trades, below level 15, since it entered
 	expGained       int64     // of the gain that goes to the exp log
 	lawnWarning     time.Time // no warning about another's lawn before this
+	autoban         autobanState
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.

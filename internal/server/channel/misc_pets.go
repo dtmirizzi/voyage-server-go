@@ -2,6 +2,7 @@ package channel
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -192,6 +193,7 @@ func (s *session) handlePetChat(p *packet.Reader) {
 	}
 	text := p.ReadLengthPrefixedString()
 	if len(text) > maxPetSpeech {
+		s.autobanAlert(abPacketEdit, me.Char.Name+" tried to packet edit with pets.")
 		s.hangUp("a pet that says too much")
 		return
 	}
@@ -249,6 +251,7 @@ func (s *session) handlePetExclusions(p *packet.Reader) {
 	for n := p.ReadSignedByte(); n > 0; n-- {
 		item := p.ReadInt()
 		if bad = item < 0; bad {
+			s.autobanAlert(abPacketEdit, fmt.Sprintf("negative item id value in PetExcludeItemsHandler (%d)", item))
 			break
 		}
 		if !slices.Contains(e.Items, item) {

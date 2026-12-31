@@ -3,6 +3,7 @@ package channel
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"time"
@@ -324,6 +325,8 @@ func (s *session) mayWear(it *character.Item, slot int16) bool {
 	c := s.player.Char
 	if !fitsSlot(s.srv.book().use(it.ItemID).slot, slot, s.srv.isCash(it.ItemID)) {
 		s.log.Warn("equipment for another slot", "character", c.ID, "item", it.ItemID, "slot", slot)
+		s.warnGMs(chat.YellowTip(fmt.Sprintf("[Warning]: %s tried to equip %s into slot %d.", c.Name, s.srv.book().name(it.ItemID), slot)))
+		s.autobanAlert(abPacketEdit, c.Name+" tried to forcibly equip an item.")
 		return false
 	}
 	if c.Job.IsGM() {
@@ -396,6 +399,9 @@ func (s *session) equipChanged() {
 // Port of net/server/channel/handlers/InventoryMergeHandler.java.
 func (s *session) handleItemMerge(p *packet.Reader) {
 	p.Skip(4)
+	if s.setTimestamp(stampMerge, 4) {
+		return
+	}
 	kind := p.ReadSignedByte()
 	inv, book := s.tab(kind), s.srv.book()
 	if inv == nil {
@@ -452,6 +458,9 @@ func (s *session) finishSort(op opcodes.SendOpcode, kind int8) {
 // Port of net/server/channel/handlers/InventorySortHandler.java.
 func (s *session) handleItemSort(p *packet.Reader) {
 	p.Skip(4)
+	if s.setTimestamp(stampSort, 4) {
+		return
+	}
 	kind := p.ReadSignedByte()
 	inv := s.tab(kind)
 	if inv == nil {
@@ -991,7 +1000,11 @@ const (
 // Port of net/server/channel/handlers/UseCatchItemHandler.java.
 func (s *session) handleCatchItem(p *packet.Reader) {
 	defer s.enableActions()
-	p.Skip(4 + 2)
+	p.Skip(4)
+	if s.setTimestamp(stampCatch, 4) {
+		return
+	}
+	p.Skip(2)
 	id, oid := p.ReadInt(), p.ReadInt()
 	me, book, now := s.player, s.srv.book(), s.srv.now()
 	inv := me.Char.Inventory(character.InventoryUse)
@@ -1105,6 +1118,9 @@ func (s *session) handlePetFood(p *packet.Reader) {
 		return
 	}
 	me.lastPetFood = now
+	if s.setTimestamp(stampPetFood, 3) {
+		return
+	}
 	p.Skip(4)
 	hungriest := 0
 	for i, pet := range me.Pets {

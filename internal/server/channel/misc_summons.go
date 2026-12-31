@@ -106,6 +106,7 @@ func (s *session) handleSummonAttack(p *packet.Reader) {
 	for _, h := range hits {
 		if h.damage > most {
 			s.log.Warn("too much damage by a summon", "character", me.Char.ID, "skill", c.skill, "damage", h.damage, "most", most)
+			s.autobanAlert(abDamageHack, "Possible packet editing summon damage exploit.")
 			h.damage = most
 		}
 		s.onMob(h.oid, func(f *field, m *mob) {
