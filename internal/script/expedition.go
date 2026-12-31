@@ -1,6 +1,9 @@
 package script
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // ExpeditionHost is a Player on a channel that has expeditions: the groups that register
 // with an NPC to fight a boss. Without it the methods about them are not ported.
@@ -51,6 +54,13 @@ type Expedition struct {
 	Remove func(id int32) bool
 	// Withdraw is removeChannelExpedition: the channel forgets the expedition.
 	Withdraw func()
+	// Banned may not register again, until Unban.
+	Banned []ExpeditionMember
+	Unban  func(id int32)
+	// Drop is removeMember(int cid).
+	Drop func(id int32)
+	// ShowClock shows the time left to register once more.
+	ShowClock func(c *Client)
 }
 
 // ExpeditionMember is an entry of the members of an expedition.
@@ -132,6 +142,32 @@ func (m *Manager) expeditionHandle(e *Expedition) handle {
 			return all
 		}},
 	})
+	entry := func(one ExpeditionMember) handle {
+		return handle{memberEntryRef{one}, methods{
+			"getKey":   {func() int32 { return one.ID }},
+			"getValue": {func() string { return one.Name }},
+		}}
+	}
+	h["isBanned"] = []any{func(c charRef) bool {
+		return slices.ContainsFunc(now().Banned, func(one ExpeditionMember) bool { return one.ID == c.Player.ID() })
+	}}
+	h["getBannedList"] = []any{func() list {
+		var all list
+		for _, one := range now().Banned {
+			all = append(all, entry(one))
+		}
+		return all
+	}}
+	if e.Unban != nil && e.Drop != nil && e.Remove != nil {
+		h["unban"] = []any{e.Unban}
+		h["removeMember"] = []any{
+			func(id int32) { e.Drop(id) },
+			func(c charRef) { e.Remove(c.Player.ID()) },
+		}
+	}
+	if e.ShowClock != nil {
+		h["showClock"] = []any{func(c charRef) { e.ShowClock(c.Client) }}
+	}
 	if e.AddInt != nil {
 		h["addMemberInt"] = []any{func(c charRef) int32 { return e.AddInt(c.Client) }}
 	}

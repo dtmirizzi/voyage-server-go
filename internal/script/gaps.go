@@ -58,7 +58,7 @@ func (m *Manager) gapsIn(c *Client, file string, known methods, cannot []string)
 		if class, ok := javaClasses[use[1]]; ok {
 			found := class(javaEnv{m, c})
 			objects = append(objects, found.statics, found.instance)
-		} else if call != "Java.to" {
+		} else if call != "Java.to" && call != "Java.from" {
 			gaps = append(gaps, call)
 		}
 	}

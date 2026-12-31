@@ -8,10 +8,15 @@ import (
 	"context"
 	"database/sql"
 	"time"
+
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // bossEntries are the attempts of BossLogEntry, by the name of the expedition's type.
-var bossEntries = map[string]int{"ZAKUM": 2, "HORNTAIL": 2, "PINKBEAN": 1, "SCARGA": 1, "PAPULATUS": 2}
+var bossEntries = map[string]int{"ZAKUM": 2, "HORNTAIL": 2, "PINKBEAN": 1, "SCARGA": 1, "PAPULATUS": 2, "SHOWA": 1}
+
+// bossesByVisit count 24 hours from the first visit, and the reset task leaves them be.
+var bossesByVisit = map[string]bool{"PAPULATUS": true, "SHOWA": true}
 
 // attemptBoss reports whether the character has an attempt left at the boss of that type,
 // and with log set takes one. Without USE_ENABLE_DAILY_EXPEDITIONS all may.
@@ -52,6 +57,9 @@ func bossLogCut(now time.Time) time.Time {
 
 func resetBossLog(ctx context.Context, db *sql.DB, now time.Time) error {
 	for kind := range bossEntries {
+		if bossesByVisit[kind] {
+			continue
+		}
 		if _, err := db.ExecContext(ctx, "DELETE FROM bosslog_daily WHERE attempttime <= FROM_UNIXTIME(?) AND bosstype LIKE ?",
 			bossLogCut(now).Unix(), kind); err != nil {
 			return err
@@ -66,4 +74,46 @@ func (srv *Server) resetBossLogs(ctx context.Context) {
 			srv.log.Error("could not reset the boss log", "err", err)
 		}
 	}
+}
+
+var _ script.BossLogHost = (*npcTalk)(nil)
+
+// AttemptBossByName is ExpeditionBossLog.java attemptBoss(cid, bossName), whose limits
+// always hold. The visits start again 24 hours after the first of them.
+func (t *npcTalk) AttemptBossByName(character int32, boss string) bool {
+	srv := t.s.srv
+	entries, known := bossEntries[boss]
+	db := srv.sqlDB()
+	if !known || db == nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), askWait)
+	defer cancel()
+	if _, err := db.ExecContext(ctx, `DELETE FROM bosslog_daily WHERE characterid = ? AND bosstype = ? AND
+		(SELECT first FROM (SELECT MIN(attempttime) AS first FROM bosslog_daily WHERE characterid = ? AND bosstype = ?) f)
+		<= NOW() - INTERVAL 1 DAY`, character, boss, character, boss); err != nil {
+		srv.log.Error("could not clear the day's attempts", "character", character, "err", err)
+	}
+	if int(t.BossAttempts(character, boss)) >= entries {
+		return false
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO bosslog_daily (characterid, bosstype) VALUES (?,?)", character, boss); err != nil {
+		srv.log.Error("could not note the attempt", "character", character, "err", err)
+	}
+	return true
+}
+
+// BossAttempts is ExpeditionBossLog.java countAttempts; -1 if the count fails, as there.
+func (t *npcTalk) BossAttempts(character int32, boss string) int32 {
+	db := t.s.srv.sqlDB()
+	if _, known := bossEntries[boss]; !known || db == nil {
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), askWait)
+	defer cancel()
+	n := int32(-1)
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM bosslog_daily WHERE characterid = ? AND bosstype = ?", character, boss).Scan(&n); err != nil {
+		t.s.srv.log.Error("could not count the attempts", "character", character, "err", err)
+	}
+	return n
 }

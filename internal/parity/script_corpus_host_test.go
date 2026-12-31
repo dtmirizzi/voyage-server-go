@@ -347,6 +347,7 @@ func (*corpusPlayer) Pyramid() script.Pyramid           { return nil }
 func (*corpusPlayer) StartAriantBattle(string, *script.Expedition, int32) string {
 	return ""
 }
-func (*corpusPlayer) AriantPoints() int32    { return 0 }
-func (*corpusPlayer) GainAriantPoints(int32) {}
-func (*corpusPlayer) Arena() script.Arena    { return nil }
+func (*corpusPlayer) AriantPoints() int32              { return 0 }
+func (*corpusPlayer) GainAriantPoints(int32)           {}
+func (*corpusPlayer) Arena() script.Arena              { return nil }
+func (*corpusPlayer) StartAriantBattleWhenFull(string) {}

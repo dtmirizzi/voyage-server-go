@@ -18,14 +18,25 @@ import (
 
 var _ script.ExpeditionHost = (*npcTalk)(nil)
 
-// expeditionMinutes is getRegistrationMinutes, which is the same for every type.
-const expeditionMinutes = 5 * time.Minute
+// expeditionMinutes is getRegistrationMinutes of most types of ExpeditionType.java, and
+// ariantMinutes that of the Ariant ones.
+const (
+	expeditionMinutes = 5 * time.Minute
+	ariantMinutes     = 3 * time.Minute
+)
+
+func registrationOf(kind string) time.Duration {
+	if strings.HasPrefix(kind, "ARIANT") {
+		return ariantMinutes
+	}
+	return expeditionMinutes
+}
 
 // expeditionSizes are the least and most members of the types of ExpeditionType.java.
 var expeditionSizes = map[string][2]int32{
 	"BALROG_EASY": {3, 6}, "BALROG_NORMAL": {6, 30}, "SCARGA": {6, 30}, "SHOWA": {3, 30},
 	"ZAKUM": {6, 30}, "HORNTAIL": {6, 30}, "CHAOS_ZAKUM": {6, 30}, "CHAOS_HORNTAIL": {6, 30},
-	"ARIANT": {2, 7}, "ARIANT1": {2, 7}, "ARIANT2": {2, 7}, "PINKBEAN": {6, 30}, "CWKPQ": {6, 30},
+	"ARIANT": {2, 6}, "ARIANT1": {2, 6}, "ARIANT2": {2, 6}, "PINKBEAN": {6, 30}, "CWKPQ": {10, 20},
 }
 
 // expeditionBoss tells whether a monster goes into the log: EXPEDITION_BOSSES.
@@ -54,7 +65,7 @@ type expedition struct {
 	leaderName       string
 	startMap         fieldKey
 	members          []script.ExpeditionMember // the leader first
-	banned           []int32
+	banned           []script.ExpeditionMember
 	props            map[string]string
 	registering      bool
 	silent           bool
@@ -113,8 +124,9 @@ func (e *expedition) has(id int32) bool {
 // begin is beginRegistration. expeditions.mu must be held.
 func (e *expedition) begin(all *expeditions, leader int32) {
 	e.registering = true
-	e.started = e.srv.now().Add(expeditionMinutes)
-	e.sendTo(leader, clockShown(int32(expeditionMinutes/time.Second)))
+	wait := registrationOf(e.key.kind)
+	e.started = e.srv.now().Add(wait)
+	e.sendTo(leader, clockShown(int32(wait/time.Second)))
 	if !e.silent {
 		notice := expeditionNotice(e.leaderName + " has been declared the expedition captain. Please register for the expedition.")
 		e.srv.mu.Lock()
@@ -126,13 +138,16 @@ func (e *expedition) begin(all *expeditions, leader int32) {
 		e.srv.mu.Unlock()
 		e.sendTo(leader, expeditionNotice("You have become the expedition captain. Gather enough people for your team then talk to the NPC to start."))
 	}
-	e.timer = e.srv.after(expeditionMinutes, func() {
+	e.timer = e.srv.after(wait, func() {
 		all.mu.Lock()
 		defer all.mu.Unlock()
 		if !e.registering || all.all[e.key] != e {
 			return
 		}
 		delete(all.all, e.key)
+		if strings.HasPrefix(e.key.kind, "ARIANT") { // their waiting room has no way out
+			e.warpTo(ariantLobbyMap)
+		}
 		if !e.silent {
 			e.srv.mu.Lock()
 			e.srv.toField(e.srv.fields[e.startMap], expeditionNotice("The time limit has been reached. Expedition has been disbanded."))
@@ -186,7 +201,7 @@ func (e *expedition) add(id int32, name string, allowed func() bool) int32 {
 	switch {
 	case !e.registering:
 		return 1
-	case slices.Contains(e.banned, id):
+	case e.isBanned(id):
 		return 2
 	case len(e.members) >= int(e.maxSize):
 		return 3
@@ -219,12 +234,26 @@ func (e *expedition) remove(id int32) bool {
 	return true
 }
 
+func (e *expedition) isBanned(id int32) bool {
+	return slices.ContainsFunc(e.banned, func(one script.ExpeditionMember) bool { return one.ID == id })
+}
+
+// drop is removeMember(int): for one who may not be online, without a word to the others.
+func (e *expedition) drop(id int32) {
+	e.members = slices.DeleteFunc(e.members, func(one script.ExpeditionMember) bool { return one.ID == id })
+	e.sendTo(id, stopClock())
+}
+
 // ban is ban.
 func (e *expedition) ban(id int32) {
-	if slices.Contains(e.banned, id) {
+	if e.isBanned(id) {
 		return
 	}
-	e.banned = append(e.banned, id)
+	banned := script.ExpeditionMember{ID: id}
+	if i := slices.IndexFunc(e.members, func(one script.ExpeditionMember) bool { return one.ID == id }); i >= 0 {
+		banned = e.members[i]
+	}
+	e.banned = append(e.banned, banned)
 	name := ""
 	e.members = slices.DeleteFunc(e.members, func(one script.ExpeditionMember) bool {
 		if one.ID == id {
@@ -265,6 +294,7 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 	view := &script.Expedition{
 		Leader:      e.leader,
 		Members:     slices.Clone(e.members),
+		Banned:      slices.Clone(e.banned),
 		Registering: e.registering,
 		Refresh: func() (now *script.Expedition) {
 			locked(func() { now = all.snapshot(e, events) })
@@ -296,6 +326,15 @@ func (all *expeditions) snapshot(e *expedition, events *channelEvents) *script.E
 		Ban:                func(id int32) { locked(func() { e.ban(id) }) },
 		FinishRegistration: func() { locked(func() { e.registering = false }) },
 		Remove:             func(id int32) (was bool) { locked(func() { was = e.remove(id) }); return was },
+		Drop:               func(id int32) { locked(func() { e.drop(id) }) },
+		Unban: func(id int32) {
+			locked(func() {
+				e.banned = slices.DeleteFunc(e.banned, func(one script.ExpeditionMember) bool { return one.ID == id })
+			})
+		},
+		ShowClock: func(c *script.Client) {
+			locked(func() { e.sendTo(c.Player.ID(), clockShown(int32(e.started.Sub(e.srv.now())/time.Second))) })
+		},
 		Withdraw: func() {
 			locked(func() {
 				if all.all[e.key] == e {
@@ -402,5 +441,18 @@ func (t *npcTalk) CreateExpedition(kind string, silent bool, minPlayers, maxPlay
 func (t *npcTalk) EndExpedition(e *script.Expedition) {
 	if e != nil && e.Dispose != nil {
 		e.Dispose(true)
+	}
+}
+
+// warpTo sends the members who are online to a map: warpExpeditionTeam.
+func (e *expedition) warpTo(mapID int32) {
+	for _, one := range e.members {
+		if m, _ := e.srv.findOnlineByID(e.key.channel.world, one.ID); m != nil {
+			e.srv.changeMember(m, func(n *npcTalk) {
+				if err := n.s.changeMap(mapID, portalByID(0)); err != nil {
+					panic(err)
+				}
+			})
+		}
 	}
 }

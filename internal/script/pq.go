@@ -63,6 +63,8 @@ type ArenaHost interface {
 	// StartAriantBattle takes the members of e to the arena of the lobby map, and returns
 	// why it could not, or "". Port of NPCConversationManager.java startAriantBattle.
 	StartAriantBattle(kind string, e *Expedition, lobbyMap int32) string
+	// StartAriantBattleWhenFull has a full waiting room go into its arena by itself.
+	StartAriantBattleWhenFull(kind string)
 }
 
 // ArenaFighter scores in the Ariant Coliseum.
@@ -79,6 +81,8 @@ type Arena interface {
 	RewardTier(character int32) int32
 	ClearScore(character int32)
 	ClearRewardTier(character int32)
+	// Rank is the place by jewels at the end, from 1.
+	Rank(character int32) int32
 }
 
 // GuardianReactor is the Reactor of a guardian of the Monster Carnival.
@@ -135,6 +139,7 @@ func (i *interaction) pqPlayerMethods() methods {
 				"clearAriantScore":      {func(c charRef) { arena.ClearScore(c.Player.ID()) }},
 				"getAriantRewardTier":   {func(c charRef) int32 { return arena.RewardTier(c.Player.ID()) }},
 				"clearAriantRewardTier": {func(c charRef) { arena.ClearRewardTier(c.Player.ID()) }},
+				"getAriantRank":         {func(c charRef) int32 { return arena.Rank(c.Player.ID()) }},
 			}
 		}}
 	}
@@ -173,6 +178,7 @@ func (cm *Conversation) pqMethods() methods {
 	}
 	if host, ok := p.(ArenaHost); ok {
 		if expeditions, ok := p.(ExpeditionHost); ok {
+			h["startAriantBattleWhenFull"] = []any{func(kind expeditionKind) { host.StartAriantBattleWhenFull(kind.name) }}
 			h["startAriantBattle"] = []any{func(kind expeditionKind, lobbyMap int32) string {
 				return host.StartAriantBattle(kind.name, expeditions.Expedition(kind.name), lobbyMap)
 			}}

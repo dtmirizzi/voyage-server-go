@@ -113,6 +113,32 @@ func pointsAt(xs ...int) (all []data.Point) {
 	return all
 }
 
+// ExpeditionBossLog.java attemptBoss(cid, bossName): the visits start again 24 hours after
+// the first of them, and the daily reset leaves them be.
+func TestBossVisits(t *testing.T) {
+	t.Parallel()
+	d := tables{t, freshDB(t)}
+	srv := d.server()
+	talk := &npcTalk{s: &session{srv: srv}}
+	for i, want := range []bool{true, true, false} {
+		if got := talk.AttemptBossByName(7, "PAPULATUS"); got != want {
+			t.Errorf("visit %d: %v", i, got)
+		}
+	}
+	if !talk.AttemptBossByName(7, "SHOWA") || talk.AttemptBossByName(7, "SHOWA") || !talk.AttemptBossByName(7, "NOBODY") {
+		t.Error("the Showa boss once a day, an unknown one always")
+	}
+	srv.resetBossLogs(t.Context())
+	d.want("SELECT COUNT(*) FROM bosslog_daily", 3)
+	d.add("UPDATE bosslog_daily SET attempttime = NOW() - INTERVAL 25 HOUR ORDER BY bosstype LIMIT 1")
+	if n := talk.BossAttempts(7, "PAPULATUS"); n != 2 {
+		t.Errorf("%d tries", n)
+	}
+	if !talk.AttemptBossByName(7, "PAPULATUS") || talk.BossAttempts(7, "PAPULATUS") != 1 {
+		t.Error("a day after the first visit they start again")
+	}
+}
+
 // Character.java forceChangeMap: who is taken to a player in an event is in it, on its copy
 // of the map, and is not put through playerEntry.
 func TestForceChangeMapJoinsTheInstance(t *testing.T) {
