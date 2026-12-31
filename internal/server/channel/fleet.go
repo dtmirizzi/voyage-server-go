@@ -57,6 +57,9 @@ func (srv *Server) SetWorlds(worlds []*world.World) {
 
 // Route notes the channel that a character was sent to, for a port that serves them all.
 func (h *Handoff) Route(character int32, worldID, channel int) {
+	if h == nil { // no login server here to hand clients over
+		return
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.routes == nil {
@@ -66,6 +69,9 @@ func (h *Handoff) Route(character int32, worldID, channel int) {
 }
 
 func (h *Handoff) route(character int32) (channelKey, bool) {
+	if h == nil {
+		return channelKey{}, false
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	key, ok := h.routes[character]
