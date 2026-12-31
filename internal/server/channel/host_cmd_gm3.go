@@ -1051,6 +1051,10 @@ func (c *cmdCall) expeds() {
 func (c *cmdCall) reloadDrops() {
 	c.srv.loot.mobs.reset()
 	c.srv.loot.global.reset()
+	if book := c.srv.book(); book != nil {
+		book.custom.reset()
+		book.customReactors.reset()
+	}
 	c.message("Reloaded Drops")
 }
 

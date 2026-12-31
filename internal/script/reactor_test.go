@@ -27,6 +27,9 @@ func (*lever) HasMonster(id int32) bool             { return id == 100100 }
 func (l *lever) Hit()                               { l.add("hit") }
 func (l *lever) Drop(d ReactorDrop)                 { l.add("drop %+v", d) }
 func (l *lever) DropFrom(d ReactorDropFrom)         { l.add("dropFrom %+v", d) }
+func (l *lever) DropOwn()                           { l.add("dropOwn") }
+func (l *lever) DropItemFor(item, minutes int32)    { l.add("dropItemFor %d %d", item, minutes) }
+func (l *lever) Step(inside bool)                   { l.add("step %v", inside) }
 func (l *lever) KillMonsters(id int32, d bool)      { l.add("kill %d %v", id, d) }
 func (l *lever) SpawnNPC(id, x, y int32)            { l.add("npc %d %d,%d", id, x, y) }
 func (l *lever) DestroyNPC(id int32)                { l.add("destroy npc %d", id) }

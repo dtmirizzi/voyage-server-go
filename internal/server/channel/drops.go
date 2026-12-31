@@ -913,13 +913,21 @@ func (srv *Server) globalDrops(mapID int32) (drops []MobDrop) {
 }
 
 // customDrops returns what the customs folder has a monster drop, and whether it says so.
-// Port of server/life/CustomDrops.java. Unlike there, a change takes a restart.
+// Port of server/life/CustomDrops.java. Unlike there, a change takes a reload or a restart.
 func (b *questBook) customDrops(mobID int32) (drops []MobDrop, ok bool) {
-	root := b.customLoot()
+	return customEntries(b.customLoot(&b.custom, "mob-drops.json"), mobID)
+}
+
+// customReactorDrops is the same for a reactor: CustomDrops.java ofReactor.
+func (b *questBook) customReactorDrops(reactorID int32) (drops []MobDrop, ok bool) {
+	return customEntries(b.customLoot(&b.customReactors, "reactor-drops.json"), reactorID)
+}
+
+func customEntries(root *data.Node, id int32) (drops []MobDrop, ok bool) {
 	if root == nil {
 		return nil, false
 	}
-	n := root.ChildByPath(strconv.Itoa(int(mobID)))
+	n := root.ChildByPath(strconv.Itoa(int(id)))
 	if n == nil {
 		return nil, false
 	}
@@ -934,19 +942,19 @@ func (b *questBook) customDrops(mobID int32) (drops []MobDrop, ok bool) {
 	return drops, true
 }
 
-func (b *questBook) customLoot() *data.Node {
-	n, _ := b.custom.get(struct{}{}, func() (*data.Node, error) {
+func (b *questBook) customLoot(kept *onceMap[struct{}, *data.Node], name string) *data.Node {
+	n, _ := kept.get(struct{}{}, func() (*data.Node, error) {
 		if b.customs == "" {
 			return nil, nil
 		}
-		src, err := os.ReadFile(filepath.Join(b.customs, "server", "mob-drops.json"))
+		src, err := os.ReadFile(filepath.Join(b.customs, "server", name))
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		return data.Parse(src, "mob-drops.json")
+		return data.Parse(src, name)
 	})
 	return n
 }

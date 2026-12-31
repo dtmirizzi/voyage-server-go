@@ -22,6 +22,12 @@ type Reactor interface {
 	Drop(d ReactorDrop)
 	// DropFrom is ReactorActionManager.java dropFrom: drops specific items with delays.
 	DropFrom(d ReactorDropFrom)
+	// DropOwn drops what the customs folder gives this reactor.
+	DropOwn()
+	// DropItemFor drops one item that lasts this many minutes.
+	DropItemFor(item, minutes int32)
+	// Step is step(inside): somebody stepped into the reactor, or out of it.
+	Step(inside bool)
 
 	MapID() int32
 	// AllInState is isAllReactorState.
@@ -203,6 +209,9 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 			})
 		}},
 		"destroyNpc":       {r.DestroyNPC},
+		"dropOwn":          {r.DropOwn},
+		"dropItemFor":      {r.DropItemFor},
+		"step":             {r.Step},
 		"createMapMonitor": {r.CreateMapMonitor},
 		"spawnFakeMonster": {func(id int32) {
 			x, y := above()

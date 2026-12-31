@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -532,4 +534,50 @@ func TestReactorDropsInDatabase(t *testing.T) {
 			t.Errorf("a box drops %+v", d)
 		}
 	}
+}
+
+// Reactor.java setTouching and ReactorActionManager.java step, dropOwn and dropItemFor.
+func TestReactorStepAndOwnDrops(t *testing.T) {
+	t.Parallel()
+	g := newReactorGame(t, `{"0": {"event": {"0": {"type": 6, "state": 1}}},
+		"1": {"event": {"0": {"type": 7, "state": 0}}}}`, 0, `
+		function touch() { rm.step(true); }
+		function untouch() { rm.step(false); }
+		function act() { if (rm.getReactor().getState() == 1) { rm.dropOwn(); rm.dropItemFor(2000000, 120); } }`)
+	book := g.book()
+	book.customs = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(book.customs, "server"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(book.customs, "server", "reactor-drops.json"), []byte(`{"7001": [
+		{"item": 2000001, "chance": 1000000, "min": 2, "max": 2},
+		{"item": 0, "chance": 1000000, "min": 5, "max": 5},
+		{"item": 2000002, "chance": 0}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dropped := func() (n int) {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		for _, f := range g.fields {
+			n += len(f.drops)
+		}
+		return n
+	}
+
+	g.evan.send(touchRequest(g.oid, 1))
+	// The mesos, the item of the folder and the one that lasts.
+	waitFor(t, func() bool { return dropped() == 3 })
+	all, _ := g.evan.receiveAll(quietPeriod)
+	if got := hexes(all); len(got) != 4 || got[0] != g.hit(1, 0) {
+		t.Errorf("stepping in: %v", got)
+	}
+	g.spouse.send(touchRequest(g.oid, 1))
+	g.evan.receiveAll(quietPeriod)
+	g.spouse.receiveAll(quietPeriod)
+
+	g.evan.send(touchRequest(g.oid, 1)) // known already
+	g.evan.send(touchRequest(g.oid, 0))
+	g.both(t, "one is still in it")
+	g.spouse.send(touchRequest(g.oid, 0))
+	g.both(t, "the last one out", g.hit(0, 0))
 }

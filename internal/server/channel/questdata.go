@@ -44,6 +44,8 @@ type questBook struct {
 	// adminShops are the NPC shops of the customs folder, see host_adminshop.go.
 	adminShops adminShops
 	custom     onceMap[struct{}, *data.Node]
+	// customReactors is the same for reactor-drops.json.
+	customReactors onceMap[struct{}, *data.Node]
 
 	infoNumbers onceMap[struct{}, map[int16]int16]
 }
