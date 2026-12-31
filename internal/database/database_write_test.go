@@ -372,7 +372,9 @@ func TestCreateCharacterAndNameCheck(t *testing.T) {
 	c.Name = cname
 	c.MapID = 100000000
 	c.World = 0
+	sword := &character.Equip{UpgradeSlots: 7, WAtk: 17, ItemLevel: 1, RingID: -1}
 	startingItems := []StartingItem{
+		{ItemID: 1302000, InventoryType: -1, Position: -11, Quantity: 1, Flag: 8, Equip: sword},
 		{ItemID: 4161001, InventoryType: 4, Position: 1, Quantity: 1},
 	}
 
@@ -390,6 +392,12 @@ func TestCreateCharacterAndNameCheck(t *testing.T) {
 	}
 	if !inUse {
 		t.Error("name should be in use after creation")
+	}
+	var slots, watk, level, ring, flag int
+	row := db.sql.QueryRowContext(ctx, `SELECT e.upgradeslots, e.watk, e.itemlevel, e.ringid, i.flag FROM inventoryequipment e
+		JOIN inventoryitems i ON i.inventoryitemid = e.inventoryitemid WHERE i.characterid = ?`, cid)
+	if err := row.Scan(&slots, &watk, &level, &ring, &flag); err != nil || slots != 7 || watk != 17 || level != 1 || ring != -1 || flag != 8 {
+		t.Errorf("the sword: %d %d %d %d %d %v", slots, watk, level, ring, flag, err)
 	}
 }
 

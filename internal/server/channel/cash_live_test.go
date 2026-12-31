@@ -105,6 +105,7 @@ func newCashRig(t *testing.T) *cashRig {
 		"5120000": {"info": {"stateChangeItem": 2000000}}, "5120001": {"info": {}},
 		"2000000": {"spec": {"hp": 50}},
 		"5300000": {"spec": {"hp": 50, "time": 600000, "morph": 1}},
+		"5300001": {"spec": {"time": 600000, "ghost": 2}}, "5300002": {"spec": {"time": 600000}},
 		"1002869": {"info": {"tuc": 7, "incPDD": 3}}
 	}`)
 	texts := cashNodes(t, `{"5120000": {"msg": "%s says %s"}, "5120001": {"msg": "%s: %s"}}`)
@@ -799,5 +800,26 @@ func TestCashRealData(t *testing.T) {
 	}
 	if srv.newStartingEquip(veterans[0].weapon).Equip.WAtk == 0 {
 		t.Error("a sword without attack")
+	}
+}
+
+// UseCashItemHandler.java takes a 530 card whatever its effect did; StatEffect.java gives a
+// ghost the ghost morph.
+func TestGhostAndEmptyCashCards(t *testing.T) {
+	t.Parallel()
+	r := newCashRig(t)
+	const ghost, empty = 5300001, 5300002
+	c, _ := r.join(payer, payerAccount, "Payer", cashMap, nil, ghost, empty)
+	r.use(c, 1, ghost)
+	got := charOf(r, payer, func(p *Player) int32 {
+		v, _ := p.buffValue(buffGhostMorph)
+		return v
+	})
+	if r.has(payer, ghost) || got != 2 {
+		t.Error("the ghost card gave", got)
+	}
+	r.use(c, 2, empty)
+	if r.has(payer, empty) {
+		t.Error("a card without an effect is kept")
 	}
 }

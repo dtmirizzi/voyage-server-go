@@ -2,6 +2,7 @@ package script
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -368,5 +369,29 @@ func TestStageRewardShareAndGate(t *testing.T) {
 	in.RecoverOpenedGate(g.c, g.mapID)
 	if got := strings.Join(g.events, " "); !strings.Contains(got, fmt.Sprintf("%x", environmentChange("g1", 3).Bytes())) {
 		t.Errorf("gate: %s", got)
+	}
+}
+
+// EventManager.java getLobbyDelay is EVENT_LOBBY_DELAY, in seconds; getIntProperty parses
+// a property.
+func TestManagerLobbyDelayAndIntProperty(t *testing.T) {
+	g, _ := eventGame(t)
+	em := g.EventManager("Quest")
+	if got := em.GetLobbyDelay(); got != 10 {
+		t.Errorf("lobby delay %d", got)
+	}
+	em.SetProperty("n", "42")
+	h := g.m.managerHandle(em)
+	get := h.methods["getIntProperty"][0].(func(string) int32)
+	if got := get("n"); got != 42 {
+		t.Errorf("getIntProperty %d", got)
+	}
+}
+
+// EventInstanceManager.java disposeIfPlayerBelow: those left go to portal 0.
+func TestDisposeIfPlayerBelowPortal(t *testing.T) {
+	g, _ := eventGame(t)
+	if !g.event.DisposeIfPlayerBelow(3, 404) || !slices.Contains(g.events, "warp 404 0") {
+		t.Error("not taken to portal 0", g.events)
 	}
 }

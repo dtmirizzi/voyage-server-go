@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"github.com/dtmirizzi/voyage-go/internal/character"
 	"strings"
 	"testing"
 	"time"
@@ -122,4 +123,81 @@ func pointsAt(xs ...int) (all []data.Point) {
 		all = append(all, data.Point{X: x})
 	}
 	return all
+}
+
+// Character.java forceChangeMap: who is taken to a player in an event is in it, on its copy
+// of the map, and is not put through playerEntry.
+func TestForceChangeMapJoinsTheInstance(t *testing.T) {
+	ts, em, logs := eventServer(t)
+	ts.enter(t, 20, 200)
+	in := startTestEvent(t, ts, em, logs, true)
+	number := onSession(t, ts, 200, func(s *session) int32 { return s.player.instance })
+	ts.enter(t, 21, 210)
+
+	onSession(t, ts, 210, func(s *session) error { return s.forceChangeMap(2, number, randomSpawnPoint) })
+	got := onSession(t, ts, 210, func(s *session) *script.EventInstance { return s.eventInstance() })
+	if n := onSession(t, ts, 210, func(s *session) int32 { return s.player.instance }); got != in || n != number || number == 0 {
+		t.Errorf("instance %v on %d, want %d", got, n, number)
+	}
+	if property(em, "entry") != "1" || len(in.Players()) != 2 {
+		t.Errorf("%s entries, %d players\n%s", property(em, "entry"), len(in.Players()), logs.String())
+	}
+	// To a map of the channel, the player keeps the event and leaves its maps.
+	onSession(t, ts, 210, func(s *session) error { return s.forceChangeMap(3, 0, randomSpawnPoint) })
+	if got := onSession(t, ts, 210, func(s *session) bool { return s.eventInstance() == in && s.player.instance == 0 }); !got {
+		t.Error("not on the channel's map in the event")
+	}
+}
+
+// Character.java changeMap asks getWarpMap after changedMap: one who the event drops there
+// goes to the channel's map.
+func TestDroppedByChangedMapGoesToTheChannelMap(t *testing.T) {
+	ts, em, logs := eventServerOf(t, strings.Replace(testEvent, `note("changed", mapid);`,
+		`note("changed", mapid); if (mapid == 3) { eim.unregisterPlayer(player); }`, 1))
+	ts.enter(t, 20, 200)
+	startTestEvent(t, ts, em, logs, true)
+	onSession(t, ts, 200, func(s *session) error { return s.changeMap(3, randomSpawnPoint) })
+	if !onSession(t, ts, 200, func(s *session) bool { return s.eventInstance() == nil && s.player.instance == 0 }) {
+		t.Error("still in the event or on its map", logs.String())
+	}
+}
+
+type goneMaps struct {
+	mobMaps
+	gone int32
+}
+
+func (m goneMaps) MapExists(id int32) bool { return id != m.gone }
+
+// ChangeMapHandler.java: a client that can't show its map asks for Henesys.
+func TestRescueFromARemovedMap(t *testing.T) {
+	maps := goneMaps{mobMaps{3: newMobMap(3), henesys: newMobMap(henesys)}, 3}
+	ts := startServer(t, storeOn(3, nil), maps, fakeData{}, nil)
+	c, _ := ts.enter(t, 20, 200)
+	onPlayer(t, ts, 200, func(p *Player) { p.mapLoaded = true })
+	w := request(opcodes.Recv_CHANGE_MAP)
+	w.WriteByteInt(0)
+	w.WriteInt(henesys)
+	w.WriteMapleString("")
+	w.WriteZeroBytes(3)
+	c.send(w)
+	waitFor(t, func() bool { return ts.mapOf(t, 200) == henesys })
+}
+
+// UseCashItemHandler.java: the incubator takes the egg and itself and gives nothing, and
+// a 530 card goes whatever its effect did.
+func TestIncubator(t *testing.T) {
+	p := misc2Duo(t, func(p *Player) {
+		if p.Char.ID == 200 {
+			p.Char.Inventory(character.InventoryCash).AddItemFromDB(character.NewItem(itemIncubator, 1, 1))
+			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(character.NewItem(4170000, 1, 1))
+		}
+	})
+	ask2(p, req(opcodes.Recv_USE_CASH_ITEM, int16(1), int32(itemIncubator), int32(character.InventoryEtc), int32(1)))
+	left := onSession(t, p.testServer, 200, func(s *session) int {
+		return count(s.player, itemIncubator) + count(s.player, 4170000)
+	})
+	if left != 0 {
+		t.Errorf("%d left", left)
+	}
 }

@@ -287,7 +287,12 @@ function dispose() {}
 // eventServer is a server with one made up event, and a map with a monster.
 func eventServer(t *testing.T, change ...func(*Server)) (*testServer, *script.EventManager, *logged) {
 	t.Helper()
-	dir := writeScripts(t, map[string]string{"event/Test.js": testEvent, "npc/none.js": ""})
+	return eventServerOf(t, testEvent, change...)
+}
+
+func eventServerOf(t *testing.T, event string, change ...func(*Server)) (*testServer, *script.EventManager, *logged) {
+	t.Helper()
+	dir := writeScripts(t, map[string]string{"event/Test.js": event, "npc/none.js": ""})
 	logs := new(logged)
 	names, err := data.Parse([]byte(`{"100100": {"name": "Snail"}}`), "Mob.img")
 	if err != nil {
