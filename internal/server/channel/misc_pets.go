@@ -36,8 +36,8 @@ func (s *session) handleSpawnPet(p *packet.Reader) {
 	if it == nil || it.PetID < 0 || me.PetData[it.PetID] == nil {
 		return
 	}
-	if it.ItemID == dragonEgg || it.ItemID == roboEgg {
-		s.hatch(it)
+	if e := s.srv.book().evolution(it.ItemID); e != nil && e.item == 0 { // an egg: called out, it hatches
+		s.hatch(it, e)
 		return
 	}
 	pet := me.PetData[it.PetID]
@@ -69,28 +69,34 @@ func (s *session) handleSpawnPet(p *packet.Reader) {
 	s.startHunger(i)
 }
 
-// hatch turns an egg into a baby, which does not come out yet.
+// hatch turns an egg into one of the pets it holds, which does not come out yet.
 // Port of the eggs of client/processor/action/SpawnPetProcessor.java.
-func (s *session) hatch(egg *character.Item) {
-	baby, name := "Dragon", "Dragon egg"
-	if egg.ItemID == roboEgg {
-		baby, name = "Robo", "Robo egg"
-	}
-	if s.has(egg.ItemID + 1) {
-		s.tell(chat.NoticePinkText, "You can't hatch your "+name+" if you already have a Baby "+baby+".")
+func (s *session) hatch(egg *character.Item, e *petEvolution) {
+	book := s.srv.book()
+	for _, into := range e.into {
+		if !s.has(into) {
+			continue
+		}
+		name := "Dragon egg"
+		switch egg.ItemID {
+		case dragonEgg:
+		case roboEgg:
+			name = "Robo egg"
+		default:
+			name, _ = book.ItemName(egg.ItemID)
+		}
+		baby, _ := book.ItemName(into)
+		s.tell(chat.NoticePinkText, "You can't hatch your "+name+" if you already have a "+baby+".")
 		s.send(chat.EnableActions())
 		return
 	}
-	book := s.srv.book()
-	if book == nil {
-		return
-	}
-	n := book.item(egg.ItemID)
-	if n == nil {
+	id := s.srv.pickEvolution(egg.ItemID)
+	if id == -1 {
+		s.send(chat.EnableActions())
 		return
 	}
 	t := s.npcTalk()
-	born, ok := t.newPet(int32(data.GetIntConvertPath("info/evol1", n, 0)))
+	born, ok := t.newPet(id)
 	if !ok {
 		return
 	}

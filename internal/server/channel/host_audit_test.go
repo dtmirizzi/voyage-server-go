@@ -105,7 +105,7 @@ func newCouple(t *testing.T) couple {
 	t.Helper()
 	c := couple{store: newFakeStore(), later: &alarms{}, luck: new(int32)}
 	game := bagGame(t, c.luck)
-	equips, err := data.Parse([]byte(`{"1112803": {"info": {"cash": 0}}, "1302001": {"info": {"tuc": 7}}}`), "equips")
+	equips, err := data.Parse([]byte(`{"1112803": {"info": {"cash": 0}}, "1302001": {"info": {"tuc": 7}}, "5000029": {"info": {"cash": 1}}}`), "equips")
 	if err != nil {
 		t.Fatal(err)
 	}

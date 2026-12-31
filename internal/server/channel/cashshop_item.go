@@ -80,6 +80,7 @@ func (srv *Server) givePetRow(ctx context.Context, it *character.Item) {
 	var name string
 	if book := srv.book(); book != nil {
 		name, _ = book.ItemName(it.ItemID)
+		name = firstPetName(name)
 	}
 	id, err := creator.CreatePet(ctx, name)
 	if err != nil {

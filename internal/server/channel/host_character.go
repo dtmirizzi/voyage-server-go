@@ -392,7 +392,7 @@ func (t *npcTalk) DriedPets() []script.Pet {
 	now := t.s.srv.now().UnixMilli()
 	var dried []script.Pet
 	for _, it := range t.p.Char.Inventory(character.InventoryCash).Items() {
-		if it.PetID < 0 || it.Expiration >= now {
+		if it.PetID < 0 || it.Expiration >= now || !t.s.srv.book().canRevive(it.ItemID) {
 			continue
 		}
 		if pet := t.p.PetData[it.PetID]; pet != nil {
@@ -434,6 +434,7 @@ func (t *npcTalk) newPet(itemID int32) (*Pet, bool) {
 		return nil, false
 	}
 	name, _ := t.s.srv.book().ItemName(itemID)
+	name = firstPetName(name)
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
 	id, err := creator.CreatePet(ctx, name)

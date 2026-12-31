@@ -96,6 +96,11 @@ type PetOwner interface {
 	// EvolvePet gives the player a new pet that is like the old one but for its kind, for
 	// that long. It returns false, and still takes the old one, if there is no room.
 	EvolvePet(old Pet, id int32, life time.Duration) bool
+	// EvolvingPet is the place of the pet out that the quest is about and can evolve, or -1.
+	EvolvingPet(quest int32) int32
+	LevelToEvolve(slot int32) int32
+	// EvolutionOf is what that pet turns into this time, or -1.
+	EvolutionOf(slot int32) int32
 }
 
 // TamenessGainer can make its summoned pets tamer.
@@ -441,6 +446,9 @@ func (i *interaction) extraMethods() methods {
 	}
 	if host, ok := p.(PetOwner); ok {
 		h["evolvePet"] = []any{func(slot int8, id int32) { i.evolvePet(host, slot, id) }}
+		h["evolvingPet"] = []any{host.EvolvingPet}
+		h["levelToEvolve"] = []any{host.LevelToEvolve}
+		h["evolutionOf"] = []any{host.EvolutionOf}
 		h["getDriedPets"] = []any{func() list {
 			var all list
 			for _, pet := range host.DriedPets() {

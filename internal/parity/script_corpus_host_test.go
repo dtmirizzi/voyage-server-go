@@ -224,6 +224,9 @@ func (*corpusPlayer) Guild() *script.Guild {
 	return &script.Guild{ID: 1, Capacity: 10, GainGP: func(int32) {}}
 }
 func (*corpusPlayer) EvolvePet(script.Pet, int32, time.Duration) bool { return true }
+func (*corpusPlayer) EvolvingPet(int32) int32                         { return -1 }
+func (*corpusPlayer) LevelToEvolve(int32) int32                       { return 0 }
+func (*corpusPlayer) EvolutionOf(int32) int32                         { return -1 }
 func (*corpusPlayer) UnclaimedGifts() []*character.Item               { return nil }
 func (*corpusPlayer) GainAndEquip(int32, int16)                       {}
 func (*corpusPlayer) AvailableMasteryBooks() []int32                  { return nil }

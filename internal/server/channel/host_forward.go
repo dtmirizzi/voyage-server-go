@@ -110,6 +110,21 @@ func (r remoteTalk) Pets() (pets [3]*script.Pet) {
 	return pets
 }
 
+func (r remoteTalk) EvolvingPet(quest int32) (slot int32) {
+	r.ask(func(t *npcTalk) { slot = t.EvolvingPet(quest) })
+	return slot
+}
+
+func (r remoteTalk) LevelToEvolve(slot int32) (level int32) {
+	r.ask(func(t *npcTalk) { level = t.LevelToEvolve(slot) })
+	return level
+}
+
+func (r remoteTalk) EvolutionOf(slot int32) (id int32) {
+	r.ask(func(t *npcTalk) { id = t.EvolutionOf(slot) })
+	return id
+}
+
 func (r remoteTalk) DriedPets() (pets []script.Pet) {
 	r.ask(func(t *npcTalk) { pets = t.DriedPets() })
 	return pets

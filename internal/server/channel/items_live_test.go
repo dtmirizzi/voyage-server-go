@@ -237,12 +237,12 @@ func TestPetHunger(t *testing.T) {
 
 func TestHatchEgg(t *testing.T) {
 	b := newBagger(t, nil)
-	withItems(t, b.s.srv.data.(*NPCs), `{"5000028": {"info": {"cash": 1, "evol1": 5000029}}, "5000029": {"info": {"cash": 1}}}`)
+	withItems(t, b.s.srv.data.(*NPCs), `{"5000028": {"info": {"cash": 1, "evol": 1, "evolNo": 1, "evol1": 5000029, "evolProb1": 100}}, "5000029": {"info": {"cash": 1}}}`)
 	cash := b.p.Char.Inventory(character.InventoryCash)
 	egg := character.NewItem(dragonEgg, 1, 1)
 	egg.PetID, egg.Expiration = 5, 123456789
 	cash.AddItemFromDB(egg)
-	b.s.hatch(egg)
+	b.s.hatch(egg, b.s.srv.book().evolution(egg.ItemID))
 	var born *character.Item
 	for _, it := range cash.Items() {
 		born = it
@@ -253,7 +253,7 @@ func TestHatchEgg(t *testing.T) {
 	egg = character.NewItem(dragonEgg, 2, 1)
 	cash.AddItemFromDB(egg)
 	b.outbox()
-	b.s.hatch(egg)
+	b.s.hatch(egg, b.s.srv.book().evolution(egg.ItemID))
 	if len(cash.Items()) != 2 {
 		t.Error("it hatched a second")
 	}

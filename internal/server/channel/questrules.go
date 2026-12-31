@@ -58,7 +58,10 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 		add(4, func(t *npcTalk, _ int32) bool { return t.p.Char.Level <= number })
 	case "end":
 		until, err := time.ParseInLocation("2006010215", data.GetStringDefault(n, ""), time.Local)
-		add(5, func(t *npcTalk, _ int32) bool { return err == nil && !until.Before(t.s.srv.now()) })
+		holiday := q.id >= 28002 && q.id <= 28004 // Quest.java HOLIDAY_PQ
+		add(5, func(t *npcTalk, _ int32) bool {
+			return holiday && t.s.srv.cfg.game().HolidayPQ || err == nil && !until.Before(t.s.srv.now())
+		})
 	case "mob":
 		counts := make(map[int32]int)
 		for _, c := range n.Children() {
@@ -104,6 +107,9 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 		var pets []int32
 		for _, c := range n.Children() {
 			pets = append(pets, intOf(c, "id", 0))
+		}
+		if part == atEnd {
+			q.completionPets = pets
 		}
 		add(11, func(t *npcTalk, _ int32) bool {
 			return slices.ContainsFunc(t.p.Pets[:], func(p *Pet) bool { return p != nil && slices.Contains(pets, p.ItemID) })

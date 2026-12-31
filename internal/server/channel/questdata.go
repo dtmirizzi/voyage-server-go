@@ -259,6 +259,7 @@ type questDef struct {
 	infoEx                     [2][]string
 	hasNext                    bool
 	startItems                 []questItem
+	completionPets             []int32 // one of which must be out to complete it
 }
 
 // questRequirement tells whether a player meets it. npc is the NPC asked.

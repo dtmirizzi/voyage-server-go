@@ -308,6 +308,7 @@ func (s *session) givePet(id int32, name string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
+	name = firstPetName(name)
 	petID, err := creator.CreatePet(ctx, name)
 	if err != nil {
 		s.log.Error("could not create a pet", "item", id, "err", err)
@@ -315,6 +316,7 @@ func (s *session) givePet(id int32, name string) {
 	}
 	it := character.NewItem(id, 0, 1)
 	it.PetID = petID
+	it.Expiration = s.srv.now().Add(s.srv.book().petLife(id)).UnixMilli()
 	if s.player.PetData == nil {
 		s.player.PetData = make(map[int32]*Pet)
 	}

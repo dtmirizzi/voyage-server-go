@@ -111,6 +111,8 @@ func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64
 	}
 	if expires >= 0 {
 		it.SetExpiration(t.s.srv.now().UnixMilli() + expires)
+	} else if it.PetID > -1 { // without an end it would be a doll from the start
+		it.SetExpiration(t.s.srv.now().Add(book.petLife(item.ID)).UnixMilli())
 	}
 	// A pet does not stack, so it is added as it is, which also keeps its number.
 	if it.Equip != nil || it.PetID > -1 {

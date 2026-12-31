@@ -60,6 +60,7 @@ type Gameplay struct {
 	FastDojoUpgrade      bool `yaml:"USE_FAST_DOJO_UPGRADE"`
 	DailyExpeditions     bool `yaml:"USE_ENABLE_DAILY_EXPEDITIONS"`
 	FullAranSkillset     bool `yaml:"USE_FULL_ARAN_SKILLSET"`
+	HolidayPQ            bool `yaml:"USE_HOLIDAY_PQ"`
 }
 
 func defaultGameplay() Gameplay {
