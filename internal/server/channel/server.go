@@ -13,6 +13,7 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/chat"
@@ -64,6 +65,9 @@ type timing struct {
 // player storages of net/server/world/World.java and net/server/channel/Channel.java.
 type Server struct {
 	tvOn map[int]bool // the worlds whose Maple TV is on; mu guards it
+	// what !addworld and !removeworld change, see fleet.go
+	worlds atomic.Pointer[[]*world.World]
+	fleet  atomic.Pointer[Fleet]
 
 	cfg     Config
 	store   Store
@@ -102,6 +106,9 @@ type Server struct {
 
 	tasks   scheduler
 	ranking rankingList
+	expLog  expLog
+	fishers fishers
+	recalls recalls
 
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
@@ -127,6 +134,7 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
+	srv.SetWorlds(cfg.Worlds)
 	if ms := cfg.game().RespawnInterval; ms > 0 {
 		srv.timing.respawn = time.Duration(ms) * time.Millisecond
 	}

@@ -171,7 +171,7 @@ func (a *Assets) SkillEffect(id, level int32) (SkillEffect, bool) {
 	return SkillEffect{
 		HPCon: get("hpCon", 0), MPCon: get("mpCon", 0), ItemCon: get("itemCon", 0), ItemConNo: get("itemConNo", 0),
 		MoneyCon: get("moneyCon", 0), MobCount: get("mobCount", 1),
-		BulletCount: get("bulletCount", 1), BulletConsume: get("bulletConsume", 0),
+		BulletCount: get("bulletCount", 1), AttackCount: get("attackCount", 1), BulletConsume: get("bulletConsume", 0),
 		Damage: get("damage", 100), FixDamage: get("fixdamage", -1), Cooldown: get("cooltime", 0),
 		Mastery: get("mastery", 0), X: get("x", 0), Y: get("y", 0),
 		HP: get("hp", 0), WAtk: get("pad", 0), MAtk: get("mad", 0),

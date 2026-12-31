@@ -328,6 +328,7 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 	}
 	s.leaveArena(false) // Port of client/Character.java leaveMap
 	s.cancelStat(buffPuppet)
+	s.unregisterChairBuff() // removePlayer
 	// Port of client/Character.java closePlayerInteractions in changeMapInternal
 	s.cancelTrade(economyOf(srv), tradeAnotherMap, tradeAnotherMap)
 	if err := s.piHandleExit(context.Background(), economyOf(srv)); err != nil {

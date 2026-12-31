@@ -103,8 +103,8 @@ func (in *EventInstance) RevivePlayer(c *Client) bool {
 	return !ok || standard
 }
 
-// PlayerDisconnected is playerDisconnected, without EventRecallCoordinator.java: it is off
-// in config.yaml (USE_ENABLE_RECALL_EVENT).
+// PlayerDisconnected is playerDisconnected. What EventRecallCoordinator.java keeps of it is
+// the server's.
 func (in *EventInstance) PlayerDisconnected(c *Client) {
 	in.hooks.Invoke("playerDisconnected", in, c)
 }

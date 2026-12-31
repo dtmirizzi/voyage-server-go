@@ -326,7 +326,7 @@ func (s *session) handleDeathItem(p *packet.Reader) {
 
 // handleChair sits the player on a chair it has with it.
 // Port of net/server/channel/handlers/UseChairHandler.java and of sitChair in
-// client/Character.java, without fishing.
+// client/Character.java.
 func (s *session) handleChair(p *packet.Reader) {
 	me, item := s.player, p.ReadInt()
 	if item/10000 != 301 || me.Char.Inventory(character.InventorySetup).FindByID(item) == nil {
@@ -342,7 +342,7 @@ func (s *session) handleChair(p *packet.Reader) {
 
 // handleSeat sits the player on a seat of its map, or has it stand up.
 // Port of net/server/channel/handlers/CancelChairHandler.java and of sitChair in
-// client/Character.java. The healing of chairs is off in config.yaml.
+// client/Character.java.
 func (s *session) handleSeat(p *packet.Reader) {
 	me, seat := s.player, p.ReadShort()
 	seats := 0
@@ -358,13 +358,22 @@ func (s *session) handleSeat(p *packet.Reader) {
 			return
 		}
 		me.misc.chair = int32(seat) + 1
+		if s.registerChairBuff() {
+			s.showOthers(foreignChairShown(me.Char.ID))
+		}
 		w.WriteByteInt(1)
 		w.WriteShort(int(seat))
 		s.send(w)
 		return
 	}
+	if me.misc.chair == fishingChair {
+		s.stopFishing()
+	}
 	if me.misc.chair != 0 {
 		me.misc.chair = 0
+		if s.unregisterChairBuff() {
+			s.showOthers(foreignChairGone(me.Char.ID))
+		}
 		s.srv.publish(me)
 		s.showOthers(ints(opcodes.Send_SHOW_CHAIR, me.Char.ID, 0))
 	}

@@ -155,8 +155,7 @@ func (t *npcTalk) forfeit(def *questDef) bool {
 }
 
 // updateQuest puts a quest's new state in place of the old one and tells the client.
-// Port of client/Character.java updateQuestStatus, without quest points, which are off in
-// config.yaml.
+// Port of client/Character.java updateQuestStatus.
 func (t *npcTalk) updateQuest(q *Quest) {
 	if i := slices.IndexFunc(t.p.Quests, func(o *Quest) bool { return o.ID == q.ID }); i >= 0 {
 		t.p.Quests[i] = q
@@ -165,6 +164,7 @@ func (t *npcTalk) updateQuest(q *Quest) {
 	}
 	t.p.unsaved = true
 	if q.Status == questCompleted {
+		t.questPointsFor(q.ID)
 		q.Completed++
 	}
 	t.announceQuest(q)

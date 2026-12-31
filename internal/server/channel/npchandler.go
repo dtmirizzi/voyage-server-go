@@ -262,6 +262,9 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 		}
 		return
 	}
+	if s.srv.cfg.game().UseDebug {
+		s.tell(chat.NoticePinkText, "Talking to NPC "+strconv.Itoa(int(id)))
+	}
 	if id == npcDuey || talk.busy(game) {
 		s.send(chat.EnableActions())
 		return
@@ -447,14 +450,15 @@ func (t *npcTalk) QuestExpRate() int32 {
 	return t.s.expRate()
 }
 
-// QuestMesoRate is what a quest's mesos are multiplied by: the world's meso rate, and with
-// USE_QUEST_RATE its quest rate too. Port of server/quest/actions/MesoAction.java.
+// QuestMesoRate is what a quest's mesos are multiplied by: the player's meso rate, or with
+// USE_QUEST_RATE the world's meso and quest rates. Port of
+// server/quest/actions/MesoAction.java.
 func (t *npcTalk) QuestMesoRate() int32 {
-	rates := t.s.ch.World().Rates()
 	if t.s.srv.cfg.game().UseQuestRate {
+		rates := t.s.ch.World().Rates()
 		return int32(rates.Meso * rates.Quest)
 	}
-	return int32(rates.Meso)
+	return t.s.mesoRate()
 }
 
 // ItemQuantity is the port of client/Character.java getItemQuantity.

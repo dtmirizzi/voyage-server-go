@@ -69,7 +69,7 @@ type coupons struct {
 	active []int32
 }
 
-// loadCoupons finds the coupons in force now, in the GMT of config.yaml's TIMEZONE.
+// loadCoupons finds the coupons in force now, in config.yaml's TIMEZONE.
 func (srv *Server) loadCoupons(ctx context.Context) {
 	store, ok := srv.store.(couponStore)
 	if !ok {
@@ -87,7 +87,7 @@ func (srv *Server) loadCoupons(ctx context.Context) {
 		}
 		rates = read
 	}
-	now := srv.now().UTC()
+	now := srv.gameTime()
 	active, err := store.ActiveCoupons(ctx, int(now.Weekday()-time.Sunday)+1, now.Hour())
 	if err != nil {
 		srv.log.Error("could not read the active coupons", "err", err)
@@ -153,21 +153,46 @@ func (s *session) couponRates() (exp, drop int32) {
 	return exp, drop
 }
 
-// expRate is the exp rate of the player's world with its coupon.
+// What USE_ADD_RATES_BY_LEVEL multiplies by for every 20 levels.
+// Port of EXP_RATE_GAIN, MESO_RATE_GAIN and DROP_RATE_GAIN of constants/game/GameConstants.java.
+var (
+	expRateGain  = []int32{1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610}
+	mesoRateGain = []int32{1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66, 78, 91, 105}
+	dropRateGain = []int32{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}
+)
+
+// levelRates are the player's own rates, all 1 unless USE_ADD_RATES_BY_LEVEL is on.
+// Port of client/Character.java setPlayerRates.
+func (s *session) levelRates() (exp, meso, drop int32) {
+	if !s.srv.cfg.game().UseAddRatesByLevel {
+		return 1, 1, 1
+	}
+	slot := min(max(int(s.player.Char.Level)/20, 0), len(expRateGain)-1)
+	return expRateGain[slot], mesoRateGain[slot], dropRateGain[slot]
+}
+
+// ownRates are what the player's level and coupons multiply its world's rates by.
+func (s *session) ownRates() (exp, meso, drop int32) {
+	couponExp, couponDrop := s.couponRates()
+	exp, meso, drop = s.levelRates()
+	return exp * couponExp, meso * couponDrop, drop * couponDrop // a drop coupon raises mesos too
+}
+
+// expRate is the exp rate of the player's world with its own.
 // Port of client/Character.java getExpRate.
 func (s *session) expRate() int32 {
-	exp, _ := s.couponRates()
+	exp, _, _ := s.ownRates()
 	return int32(s.ch.World().Rates().Exp) * exp
 }
 
-// mesoRate is getMesoRate: a drop coupon raises mesos too.
+// mesoRate is getMesoRate.
 func (s *session) mesoRate() int32 {
-	_, drop := s.couponRates()
-	return int32(s.ch.World().Rates().Meso) * drop
+	_, meso, _ := s.ownRates()
+	return int32(s.ch.World().Rates().Meso) * meso
 }
 
 // dropRate is getDropRate.
 func (s *session) dropRate() int32 {
-	_, drop := s.couponRates()
+	_, _, drop := s.ownRates()
 	return int32(s.ch.World().Rates().Drop) * drop
 }

@@ -92,6 +92,9 @@ func (srv *Server) hurtMob(f *field, m *mob, p *Player, damage int32, delay int1
 		return nil
 	}
 	damage = min(damage, m.hp)
+	if srv.cfg.game().UseDebug {
+		p.send(chat.ServerNotice(chat.NoticePinkText, fmt.Sprintf("Hitted MOB %d, OID %d", m.id, m.oid)))
+	}
 	if !m.hpHeld {
 		m.hp -= damage
 	}
@@ -143,6 +146,9 @@ func (srv *Server) killMobBy(f *field, m *mob, p *Player, animation int, delay i
 		}
 	})
 	rewards := srv.rewardsFor(f, m, p)
+	if srv.watching() {
+		rewards = append(rewards, reward{after: srv.overLevel(p, m)})
+	}
 	if cp := m.info.CP; cp > 0 && isCPQMap(f.key.mapID) {
 		rewards = append(rewards, reward{after: func() { p.session.gainCP(cp) }})
 	}

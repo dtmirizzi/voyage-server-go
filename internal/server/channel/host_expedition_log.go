@@ -22,7 +22,7 @@ var bossesByVisit = map[string]bool{"PAPULATUS": true, "SHOWA": true}
 // and with log set takes one. Without USE_ENABLE_DAILY_EXPEDITIONS all may.
 func (srv *Server) attemptBoss(character int32, kind string, log bool) bool {
 	entries, limited := bossEntries[kind]
-	if !limited || !srv.cfg.game().DailyExpeditions {
+	if !limited || !srv.cfg.game().UseDailyExpeditions {
 		return true
 	}
 	db := srv.sqlDB()

@@ -148,6 +148,7 @@ func (s *session) handleShop(p *packet.Reader) {
 	case 0:
 		slot, id, quantity := p.ReadShort(), p.ReadInt(), p.ReadShort()
 		if quantity < 1 {
+			s.autobanAlert(abPacketEdit, s.player.Char.Name+" tried to packet edit a npc shop.")
 			s.log.Warn("bought less than one", "character", s.player.Char.ID, "item", id, "quantity", quantity)
 			s.close()
 			return

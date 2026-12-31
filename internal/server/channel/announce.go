@@ -101,3 +101,13 @@ func (s *session) slotsForLevel() {
 	}
 	s.send(chat.YellowTip(fmt.Sprintf("You reached level %d. Congratulations! As a token of your success, your inventory has been expanded a little bit.", me.Char.Level)))
 }
+
+// ratesForLevel says so when a 20th level raises the player's rates, with
+// USE_ADD_RATES_BY_LEVEL. Port of that part of client/Character.java levelUp.
+func (s *session) ratesForLevel() {
+	level := s.player.Char.Level
+	if !s.srv.cfg.game().UseAddRatesByLevel || level%20 != 0 {
+		return
+	}
+	s.send(chat.YellowTip(fmt.Sprintf("You managed to get level %d! Getting experience and items seems a little easier now, huh?", level)))
+}

@@ -277,8 +277,8 @@ func (s *session) vanishes(it *character.Item) bool {
 		slices.Contains(weddingRings, it.ItemID)
 }
 
-// handleMesoDrop drops mesos. Port of net/server/channel/handlers/MesoDropHandler.java, without
-// fishing, which config.yaml has off.
+// handleMesoDrop drops mesos, or takes them as bait, see fishing.go.
+// Port of net/server/channel/handlers/MesoDropHandler.java.
 func (s *session) handleMesoDrop(p *packet.Reader) {
 	p.Skip(4)
 	mesos, c := p.ReadInt(), s.player.Char
@@ -287,7 +287,7 @@ func (s *session) handleMesoDrop(p *packet.Reader) {
 		return
 	}
 	s.addMeso(-mesos, false, true)
-	s.throw(newDrop(nil, mesos, c.ID, s.srv.now()), false)
+	s.throw(newDrop(nil, mesos, c.ID, s.srv.now()), s.attemptCatchFish(mesos))
 }
 
 // onGround reports whether the player's map can hold drops.
@@ -653,7 +653,8 @@ type loot struct {
 	baseRate bool    // no rate applies, as for what friendly monsters are given
 	stolen   bool    // it is one thing taken from a living monster, see attackmesos.go
 
-	coupon int32             // the looter's drop coupon, 0 for none
+	coupon int32             // the looter's own drop rate: coupon and level, 0 for none
+	meso   int32             // its own meso rate, likewise
 	cards  map[int32]float32 // by item id, what the looter's cards raise
 }
 
@@ -702,12 +703,12 @@ func (l *loot) drop(p *Player) {
 	type answer struct {
 		lacks, needs []bool // by row
 		mesoUp       int32  // Meso Up, 0 for none
-		coupon       int32
+		coupon, meso int32
 		cards        map[int32]float32
 	}
 	answerOf := func(p *Player) (a answer) {
 		a.mesoUp, _ = p.buffValue(buffMesoup)
-		_, a.coupon = p.session.couponRates()
+		_, a.meso, a.coupon = p.session.ownRates()
 		a.cards = map[int32]float32{}
 		for _, d := range table {
 			a.cards[d.ItemID] = p.cardRate(d.ItemID)
@@ -740,7 +741,7 @@ func (l *loot) drop(p *Player) {
 			mesoUp := int32(0)
 			for o, a := range answers {
 				if o == l.looter {
-					mesoUp, l.coupon, l.cards = a.mesoUp, a.coupon, a.cards
+					mesoUp, l.coupon, l.meso, l.cards = a.mesoUp, a.coupon, a.meso, a.cards
 				}
 			}
 			l.fall(rows, visible, hidden, mesoUp)

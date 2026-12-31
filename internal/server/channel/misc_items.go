@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"time"
@@ -221,7 +222,17 @@ func (s *session) handleGuide() {
 // Port of net/server/channel/handlers/RemoteGachaponHandler.java.
 func (s *session) handleRemoteGachapon(p *packet.Reader) {
 	ticket, n := p.ReadInt(), p.ReadInt()
-	if ticket != remoteGachaponTicket || n < 0 || n > 11 || s.player.Char.Inventory(character.InventoryCash).FindByID(ticket) == nil {
+	why := ""
+	switch {
+	case ticket != remoteGachaponTicket:
+		why = fmt.Sprintf(" Tried to use RemoteGachaponHandler with item id: %d", ticket)
+	case n < 0 || n > 11:
+		why = fmt.Sprintf(" Tried to use RemoteGachaponHandler with mode: %d", n)
+	case s.player.Char.Inventory(character.InventoryCash).FindByID(ticket) == nil:
+		why = " Tried to use RemoteGachaponHandler without a ticket."
+	}
+	if why != "" {
+		s.autobanAlert(abGeneral, why)
 		s.hangUp("a remote gachapon that it can't use", "ticket", ticket, "gachapon", n)
 		return
 	}

@@ -46,6 +46,7 @@ func (s *session) leaveForShop(ctx context.Context) error {
 	if me.chat.inCashShop { // Java lets one in the MTS enter it again
 		return nil
 	}
+	s.unregisterChairBuff() // before the buffs are put away
 	// closePlayerInteractions
 	me.shop = nil
 	s.cancelTrade(economyOf(srv), tradeNoResponse, tradePartnerCancel)
@@ -178,6 +179,7 @@ func (s *session) sendToChannel(ctx context.Context, to int) bool {
 	w.WriteBytes(ip.To4())
 	w.WriteShort(port)
 	s.moved = true
+	s.srv.handoff.Route(me.Char.ID, s.world, to)
 	s.leaveAs(ctx, database.ServerTransition)
 	s.srv.handoff.Put(s.remoteIP, s.hwid)
 	s.srv.cfg.Coordinator.SetTransition(s.remoteIP, me.Char.ID)

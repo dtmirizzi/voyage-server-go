@@ -259,16 +259,20 @@ type ranking struct {
 	level int32
 }
 
-// Port of net/server/Server.java updateWorldPlayerRanking and loadPlayerRankingFromDB, with
-// USE_WHOLE_SERVER_RANKING off as in config.yaml.
+// Port of net/server/Server.java updateWorldPlayerRanking and loadPlayerRankingFromDB.
 func (srv *Server) loadRankingList(ctx context.Context) {
 	db := srv.sqlDB()
 	if db == nil {
 		return
 	}
+	// one list of everybody, or one for each world
+	whole, order := srv.cfg.game().UseWholeServerRanking, "c.world, "
+	if whole {
+		order = ""
+	}
 	rows, err := db.QueryContext(ctx, "SELECT c.name, c.level, c.world FROM characters c "+
 		"LEFT JOIN accounts a ON a.id = c.accountid WHERE c.gm < 2 AND a.banned = '0' AND c.world >= 0 "+
-		"ORDER BY c.world, c.level DESC, c.exp DESC, c.lastExpGainTime ASC LIMIT 50")
+		"ORDER BY "+order+"c.level DESC, c.exp DESC, c.lastExpGainTime ASC LIMIT 50")
 	if err != nil {
 		srv.log.Error("could not load the rankings", "err", err)
 		return
@@ -281,6 +285,9 @@ func (srv *Server) loadRankingList(ctx context.Context) {
 		if err := rows.Scan(&r.name, &r.level, &world); err != nil {
 			srv.log.Error("could not load the rankings", "err", err)
 			return
+		}
+		if whole {
+			world = 0
 		}
 		worlds[world] = append(worlds[world], r)
 	}
@@ -297,6 +304,9 @@ const npcMapleAdministrator = 9010000
 
 // playerRanks is the port of net/server/guild/GuildPackets.java showPlayerRanks.
 func (srv *Server) playerRanks(world int) *packet.Writer {
+	if srv.cfg.game().UseWholeServerRanking {
+		world = 0 // Port of net/server/Server.java getWorldPlayerRanking
+	}
 	srv.ranking.mu.Lock()
 	defer srv.ranking.mu.Unlock()
 	w := packet.NewOpcodeWriter(opcodes.Send_GUILD_OPERATION)

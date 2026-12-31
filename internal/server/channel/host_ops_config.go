@@ -53,15 +53,16 @@ func (s *session) switchedOff(op opcodes.RecvOpcode) bool {
 
 // worldsVisible is how many worlds there are. Port of net/server/Server.java
 // getWorldsSize.
-func (srv *Server) worldsVisible() int { return max(1, len(srv.cfg.Worlds)) }
+func (srv *Server) worldsVisible() int { return max(1, len(srv.Worlds())) }
 
 // visibleWorldNames are the worlds' names, by id.
 func (srv *Server) visibleWorldNames() []string {
-	if len(srv.cfg.Worlds) == 0 {
+	worlds := srv.Worlds()
+	if len(worlds) == 0 {
 		return []string{"Scania"}
 	}
-	names := make([]string, len(srv.cfg.Worlds))
-	for i, w := range srv.cfg.Worlds {
+	names := make([]string, len(worlds))
+	for i, w := range worlds {
 		names[i] = w.Name()
 	}
 	return names

@@ -214,6 +214,16 @@ func MakeMapleReadable(in string) string {
 	return s
 }
 
+// Recorder is a sender whose lines are logged, for USE_ENABLE_CHAT_LOG. kind is what
+// server/ChatLogger.java is given.
+type Recorder interface{ LogChat(kind, text string) }
+
+func logChat(sender any, kind, text string) {
+	if r, ok := sender.(Recorder); ok {
+		r.LogChat(kind, text)
+	}
+}
+
 // GeneralChatSender is the subset of character/session/map operations needed by
 // HandleGeneralChat.
 type GeneralChatSender interface {
@@ -282,10 +292,12 @@ func HandleGeneralChat(
 	pkt := ChatText(sender.ID(), text, WhiteChatBackground(sender.GMLevel(), sender.WhiteChat()), show)
 	if GeneralChatVisibility(sender.Hidden()) == VisibilityAll {
 		sender.BroadcastMap(pkt)
+		logChat(sender, "General", text)
 		sender.RecordChatSpam(now)
 		return OutcomeBroadcastAll, nil
 	}
 	sender.BroadcastMapGM(pkt)
+	logChat(sender, "GM General", text)
 	sender.RecordChatSpam(now)
 	return OutcomeBroadcastGMOnly, nil
 }
@@ -316,12 +328,15 @@ func HandleAdminChat(sender AdminChatSender, r *packet.Reader) (handled bool, er
 	switch scope {
 	case AdminScopeWorld:
 		sender.BroadcastWorld(pkt)
+		logChat(sender, "Alert All", message)
 		return true, nil
 	case AdminScopeChannel:
 		sender.BroadcastChannel(pkt)
+		logChat(sender, "Alert Ch", message)
 		return true, nil
 	case AdminScopeMap:
 		sender.BroadcastMap(pkt)
+		logChat(sender, "Alert Map", message)
 		return true, nil
 	default:
 		return false, nil

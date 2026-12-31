@@ -99,6 +99,7 @@ type SkillEffect struct {
 	MoneyCon                   int32
 	MobCount                   int32
 	BulletCount, BulletConsume int32
+	AttackCount                int32
 	Damage                     int32 // percent
 	FixDamage                  int32 // -1 for none
 	Cooldown                   int32 // seconds

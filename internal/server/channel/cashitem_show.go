@@ -133,10 +133,10 @@ func (s *session) mapleTV(id int32, name string, p *packet.Reader) bool {
 	return true
 }
 
-// avatarMegaphone shouts with the player's picture to the world, for a while.
-// Port of PacketCreator.java getAvatarMega and byeAvatarMega.
-func (s *session) avatarMegaphone(id int32, p *packet.Reader) {
-	c, world := s.player.Char, s.world
+// avatarMega is the player's avatar megaphone of these lines.
+// Port of tools/PacketCreator.java getAvatarMega.
+func (s *session) avatarMega(id int32, lines []string, ear bool) *packet.Writer {
+	c := s.player.Char
 	medal := ""
 	if it := c.Inventory(character.InventoryEquipped).Item(slotMedal); it != nil {
 		medal = "<" + s.srv.book().name(it.ItemID) + "> "
@@ -144,14 +144,26 @@ func (s *session) avatarMegaphone(id int32, p *packet.Reader) {
 	w := packet.NewOpcodeWriter(opcodes.Send_SET_AVATAR_MEGAPHONE)
 	w.WriteInt(id)
 	w.WriteMapleString(medal + c.Name)
-	for range 4 {
-		w.WriteMapleString(p.ReadLengthPrefixedString())
+	for _, line := range lines {
+		w.WriteMapleString(line)
 	}
 	w.WriteInt(int32(s.channel - 1))
-	w.WriteBool(p.ReadSignedByte() != 0)
+	w.WriteBool(ear)
 	look := slices.Clone(charLookBytes(s.player))
 	look[6] = 0 // addCharLook with mega: after the gender, skin and face
 	w.WriteBytes(look)
+	return w
+}
+
+// avatarMegaphone shouts with the player's picture to the world, for a while.
+// Port of PacketCreator.java getAvatarMega and byeAvatarMega.
+func (s *session) avatarMegaphone(id int32, p *packet.Reader) {
+	world := s.world
+	lines := make([]string, 4)
+	for i := range lines {
+		lines[i] = p.ReadLengthPrefixedString()
+	}
+	w := s.avatarMega(id, lines, p.ReadSignedByte() != 0)
 
 	srv := s.srv
 	srv.mu.Lock()

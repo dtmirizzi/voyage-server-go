@@ -89,6 +89,7 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 	case "interval":
 		q.repeatable = q.repeatable || part == atStart
 		interval := int64(number) * time.Minute.Milliseconds()
+		q.interval = interval
 		add(9, func(t *npcTalk, _ int32) bool {
 			old := t.p.quest(q.id)
 			if old == nil || old.Status != questCompleted {

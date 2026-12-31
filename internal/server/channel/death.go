@@ -43,8 +43,14 @@ func (s *session) useSafetyCharm() bool {
 // standUp is client/Character.java unsitChairInternal.
 func (s *session) standUp() {
 	me := s.player
+	if me.misc.chair == fishingChair {
+		s.stopFishing()
+	}
 	if me.misc.chair != 0 {
 		me.misc.chair = 0
+		if s.unregisterChairBuff() {
+			s.showOthers(foreignChairGone(me.Char.ID))
+		}
 		s.srv.publish(me)
 		s.showOthers(ints(opcodes.Send_SHOW_CHAIR, me.Char.ID, 0))
 	}

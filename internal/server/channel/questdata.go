@@ -246,6 +246,7 @@ type questDef struct {
 	id                         int16
 	autoStart, autoPreComplete bool
 	autoComplete, repeatable   bool
+	interval                   int64 // of the interval requirement, in milliseconds
 	timeLimit                  int32 // seconds, 0 for none
 	timeLimit2                 int64 // milliseconds, 0 for none
 	medal                      bool

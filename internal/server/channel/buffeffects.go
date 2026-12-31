@@ -36,6 +36,9 @@ func (s *session) buffBegan(b *buff, length time.Duration) {
 	if _, ok := b.value(buffMonsterRiding); ok {
 		w = showMonsterRiding(me.Char.ID, me.gear.mountItem, me.gear.mountSkill)
 	}
+	if _, ok := b.value(buffMapChair); ok {
+		w = nil // sitting shows it, see handleSeat
+	}
 	if w != nil && !b.inactive {
 		s.showBuffToOthers(w)
 	}
@@ -45,6 +48,9 @@ func (s *session) buffBegan(b *buff, length time.Duration) {
 // tickBuff starts what a buff does over time.
 func (s *session) tickBuff(b *buff) {
 	me := s.player
+	if _, ok := b.value(buffMapChair); ok && s.srv.cfg.game().UseChairExtraHeal {
+		s.healOnChair(b)
+	}
 	if heal, ok := b.value(buffRecovery); ok {
 		amount := int8(heal)
 		s.every(b, recoveryEvery, func() {
