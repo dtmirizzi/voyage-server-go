@@ -1,7 +1,6 @@
 package channel
 
 import (
-	"math/rand/v2"
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/internal/data"
@@ -95,47 +94,17 @@ func (s *session) consumeEffect(id int32) {
 	s.useItemBuff(id)
 }
 
-// useNuffSkill turns a skill of the Monster Carnival on the other team, on all of it or on
-// one. Port of the nuffSkill part of server/StatEffect.java applyTo.
+// useNuffSkill turns a skill of the Monster Carnival on the other team. Port of the
+// nuffSkill part of server/StatEffect.java applyTo.
 func (s *session) useNuffSkill(id int32) {
-	me := s.player
-	in := me.misc.carnival
-	if in == nil || s.srv.party(me.Char.ID) == nil || !isCPQMap(me.Map.ID()) {
+	in := s.player.misc.carnival
+	if in == nil {
 		return
 	}
-	d, ok := s.srv.data.(carnivalSkills)
-	if !ok {
-		return
-	}
-	k, ok := d.carnivalSkill(id)
-	if !ok {
-		return
-	}
-	sickness, sick := diseaseOfSkill(k.skill)
-	var skill *MobSkill
-	if book, has := s.srv.data.(mobSkillBook); has && sick {
-		if skill, ok = book.mobSkillLevel(k.skill, k.level); !ok {
-			return // Java fails here
+	if d, ok := s.srv.data.(carnivalSkills); ok {
+		if k, known := d.carnivalSkill(id); known {
+			s.castOnOpponents(in, k)
 		}
-	}
-	enemies := s.srv.onlineMembersByIDs(me.world, in.match.members[1-in.team])
-	if !k.all && len(enemies) > 0 {
-		enemies = []*member{enemies[rand.IntN(len(enemies))]}
-		if enemies[0].now.Load().mapID != me.Map.ID() {
-			return // Java looks for the one picked on the user's own map
-		}
-	}
-	for _, o := range enemies {
-		if !isCPQMap(o.now.Load().mapID) {
-			continue
-		}
-		o.session.later(func(p *Player) {
-			if sick {
-				p.session.giveDebuff(sickness, skill)
-			} else {
-				p.session.dispelSkillBuffs()
-			}
-		})
 	}
 }
 

@@ -51,70 +51,63 @@ func (a *Assets) guardian(num int32) (guardianKind, bool) {
 	}, true
 }
 
-// The answers of spawnGuardian, and the messages that the player gets for them.
-const (
-	guardianNoSpot  = -1 // carnivalNoRoom
-	guardianStands  = 0  // message 4
-	guardianSpawned = 1
-	guardianFull    = 2 // carnivalNoRoom as well
-
-	carnivalGuardianThere = 4
-	mostGuardianBuffs     = 4
-)
-
-// hasGuardianRoom is MonsterCarnival.java canGuardianR and canGuardianB: the guardians of a
-// team that have stood are all still there. srv.mu must be held.
-func (c *carnival) hasGuardianRoom(f *field, team int) bool {
-	n := 0
-	for _, r := range f.reactors {
-		if len(r.name) > 0 && r.name[:1] == strconv.Itoa(team) {
-			n++
-		}
+// summonProtector sets up a protector: it strengthens its team's monsters until the other
+// team breaks it. It returns the answer and what it costs. Port of MonsterCarnival.java
+// summonProtector and of spawnGuardian in server/maps/MapleMap.java.
+func (s *session) summonProtector(in *carnivalPlayer, num int) (int, int32) {
+	srv, c := s.srv, in.match
+	var kind guardianKind
+	known := false
+	if d, ok := srv.data.(guardianData); ok {
+		kind, known = d.guardian(int32(num))
 	}
-	return n < c.rules.MaxReactors
-}
-
-// spawnGuardian puts up a guardian of a team.
-func (s *session) spawnGuardian(c *carnival, team int, num int32, kind guardianKind) int {
-	srv := s.srv
 	info := (*reactorInfo)(nil)
 	if d, ok := srv.data.(reactorData); ok {
-		info = d.reactor(int32(reactorGuardianRed + team))
+		info = d.reactor(int32(reactorGuardianRed + in.team))
 	}
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
-	f := srv.fields[s.player.field()]
+	f, team := srv.fields[c.key()], in.team
 	switch {
-	case f == nil || f.carnival != c || info == nil:
-		return guardianNoSpot
-	case len(c.buffs[team]) >= mostGuardianBuffs:
-		return guardianFull
+	case c.state != carnivalPlaying || !known || f == nil || info == nil:
+		return carnivalUnknownError, 0
+	case in.cp < kind.cost:
+		return carnivalTooPoor, 0
 	case srv.hasGuardian(c.buffs[team], kind): // Java compares what they do
-		return guardianStands
+		return carnivalAlreadyCalled, 0
 	}
-	spot := c.guardianSpot(srv, team)
-	if spot < 0 {
-		return guardianNoSpot
+	var free []int
+	for i, g := range c.rules.Guardians {
+		if !c.taken[i] && (g.Team == -1 || g.Team == team) {
+			free = append(free, i)
+		}
 	}
-	c.taken[spot] = true // it stays so, as in Java
+	if len(c.buffs[team]) >= c.rules.MaxReactors || len(free) == 0 {
+		return carnivalNoMoreGuards, 0
+	}
+	spot := free[srv.random(int32(len(free)))]
+	if c.taken == nil {
+		c.taken, c.places = map[int]bool{}, map[int32]int{}
+	}
+	c.taken[spot] = true
 	at := c.rules.Guardians[spot].Pos
 	f.lastID++
 	r := &reactor{
 		oid: f.lastID, id: int32(reactorGuardianRed + team), info: info, name: fmt.Sprintf("%d%d", team, num),
 		at: packet.Point{X: int32(at.X), Y: int32(at.Y)}, hungry: true,
 	}
+	c.places[r.oid] = spot
 	f.reactors = append(f.reactors, r)
 	srv.toField(f, reactorShown(r))
-	// Java hits it at once, which takes it out of the state in which it appears.
-	srv.advance(f, r, blow{})
-
-	c.buffs[team] = append(c.buffs[team], num)
+	c.buffs[team] = append(c.buffs[team], int32(num))
 	for _, m := range f.mobs {
 		if m.team == team {
 			srv.buffMob(f, m, kind)
 		}
 	}
-	return guardianSpawned
+	// Java hits it at once, which takes it out of the state in which it appears.
+	srv.advance(f, r, blow{})
+	return carnivalCalled, kind.cost
 }
 
 // hasGuardian reports whether one of these guardians does what kind does.
@@ -124,30 +117,6 @@ func (srv *Server) hasGuardian(nums []int32, kind guardianKind) bool {
 		other, known := d.guardian(n)
 		return known && other == kind
 	})
-}
-
-// guardianSpot picks a place for a guardian, or -1. Port of getRandomGuardianSpawn.
-func (c *carnival) guardianSpot(srv *Server, team int) int {
-	var free []int
-	for i, g := range c.rules.Guardians {
-		if !c.taken[i] && (g.Team == -1 || g.Team == team) {
-			free = append(free, i)
-		}
-	}
-	if len(free) == 0 {
-		return -1
-	}
-	if c.taken == nil {
-		c.taken = map[int]bool{}
-	}
-	for range 100 {
-		for _, i := range free {
-			if srv.random(10) < 3 {
-				return i
-			}
-		}
-	}
-	return free[0]
 }
 
 // buffNewMob gives a monster that appears in a match what its team's guardians give.
@@ -217,6 +186,10 @@ func (x *reactorScript) DispelAllMonsters(num, team int32) {
 	}
 	if c := x.f.carnival; c != nil {
 		c.buffs[team] = slices.DeleteFunc(c.buffs[team], func(n int32) bool { return n == num })
+		if spot, ok := c.places[x.r.oid]; ok { // protectorBroken: its place is free again
+			delete(c.taken, spot)
+			delete(c.places, x.r.oid)
+		}
 	}
 }
 

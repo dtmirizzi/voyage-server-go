@@ -441,12 +441,12 @@ func TestCarnivalDebuffTab(t *testing.T) {
 	evan, _ := ts.enter(t, 20, 200)
 	spouse, _ := ts.enter(t, 21, 210)
 	evan.receiveAll(quietPeriod)
-	match := &carnival{members: [2][]int32{{200}, {210}}}
+	match := &carnival{teams: [2]carnivalTeam{{players: []int32{200}}, {players: []int32{210}}}, mapID: 980000101, where: channelKey{0, 1}, rules: m.m.Carnival}
 	onSession(t, ts, 200, func(s *session) bool {
 		s.player.misc.carnival = &carnivalPlayer{match: match, team: 0, cp: 20}
 		return true
 	})
-	evan.send(req(opcodes.Recv_MONSTER_CARNIVAL, int8(1), int8(0)))
+	evan.send(req(opcodes.Recv_MONSTER_CARNIVAL, int8(1), int32(0)))
 	contains(t, received(spouse), "0000000000000040"+"0700"+"7a00"+"0100", "weakness")
 	if cp := onSession(t, ts, 200, func(s *session) int32 { return s.player.misc.carnival.cp }); cp != 4 {
 		t.Errorf("%d CP left", cp)

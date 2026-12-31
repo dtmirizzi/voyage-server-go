@@ -38,6 +38,18 @@ type PartyQuestCondition struct {
 
 const lordPirate, poisonHaze = 1204, 1206
 
+// The records of the matches count wins, losses, draws and matches given up in place of
+// clears and times; VR is the share of tries won.
+const (
+	QuestAriant             = 1300
+	QuestMonsterCarnival    = 1301
+	QuestMonsterCarnival2   = 1302
+)
+
+func isMatchRecord(quest int32) bool {
+	return quest == QuestAriant || quest == QuestMonsterCarnival || quest == QuestMonsterCarnival2
+}
+
 // recordItem is an item that a record keeps an eye on.
 type recordItem struct {
 	item, quest int32
@@ -49,6 +61,7 @@ var recordItems = []recordItem{
 	{1002571, lordPirate, "have0"}, {1002572, lordPirate, "have1"}, {1002573, lordPirate, "have2"},
 	{1002574, lordPirate, "have3"}, {1122010, 1205, "have"}, {1032060, poisonHaze, "have0"},
 	{1032061, poisonHaze, "have1"},
+	{3010018, QuestAriant, "have"}, {1122007, QuestMonsterCarnival, "have"}, {1122058, QuestMonsterCarnival2, "have"},
 }
 
 type partyQuestRecord struct {
@@ -66,16 +79,22 @@ func (m *Manager) record(p Player, quest int32) *partyQuestRecord {
 		return nil
 	}
 	r := &partyQuestRecord{data: data, p: p, quest: quest, values: map[string]string{}}
-	r.put("min", "0")
-	r.put("sec", "0")
-	r.put("date", "0000-00-00")
+	if !isMatchRecord(quest) {
+		r.put("min", "0")
+		r.put("sec", "0")
+		r.put("date", "0000-00-00")
+	}
 	for _, item := range recordItems {
 		if item.quest == quest {
 			r.put(item.key, "0")
 		}
 	}
 	r.put("rank", "F")
-	for _, key := range []string{"try", "cmp", "CR", "VR"} {
+	keys := []string{"try", "cmp", "CR", "VR"}
+	if isMatchRecord(quest) {
+		keys = []string{"try", "gvup", "vic", "lose", "draw", "VR"}
+	}
+	for _, key := range keys {
 		r.put(key, "0")
 	}
 	for part := range strings.SplitSeq(p.GetAreaInfo(int16(quest)), ";") {
@@ -104,9 +123,17 @@ func (r *partyQuestRecord) number(key string) int {
 func (r *partyQuestRecord) save() {
 	tries, rate := r.number("try"), 0
 	if tries != 0 {
-		rate = r.number("cmp") * 100 / tries
+		won := "cmp"
+		if isMatchRecord(r.quest) {
+			won = "vic"
+		}
+		rate = r.number(won) * 100 / tries
 	}
-	r.put("CR", strconv.Itoa(rate))
+	if isMatchRecord(r.quest) {
+		r.put("VR", strconv.Itoa(rate))
+	} else {
+		r.put("CR", strconv.Itoa(rate))
+	}
 	r.put("rank", r.rank())
 	parts := make([]string, len(r.keys))
 	for i, key := range r.keys {
@@ -180,6 +207,18 @@ func (m *Manager) clears(p Player, quest int32) int {
 		return r.number("cmp")
 	}
 	return 0
+}
+
+// MatchTried notes that a match is entered: client/PartyQuestRecord.java tried.
+func (m *Manager) MatchTried(p Player, quest int32) { m.tried(p, quest) }
+
+// MatchEnded counts "vic", "lose", "draw" or, for a match left before its end, "gvup".
+// Port of client/PartyQuestRecord.java matchEnded and forfeited.
+func (m *Manager) MatchEnded(p Player, quest int32, result string) {
+	if r := m.record(p, quest); r != nil {
+		r.put(result, strconv.Itoa(r.number(result)+1))
+		r.save()
+	}
 }
 
 // partyQuestRecord is EventHooks.Record.

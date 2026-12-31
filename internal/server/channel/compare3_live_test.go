@@ -24,20 +24,6 @@ func TestCarnivalDeathWithoutMatch(t *testing.T) {
 	})
 }
 
-// MapleMap.java getRandomSP notes the first place only.
-func TestCarnivalSpawnPlaces(t *testing.T) {
-	c := &carnival{}
-	places := pointsAt(1, 2, 3)
-	for i, want := range []int{1, 2, 2, 2} {
-		if got, ok := c.spawnPlace(places); !ok || got.X != want {
-			t.Errorf("summon %d at %v", i, got)
-		}
-	}
-	if _, ok := c.spawnPlace(places[:1]); ok {
-		t.Error("Java finds no other place")
-	}
-}
-
 // Expedition.java ban, removeMember, monsterKilled and finishRegistration.
 func TestExpeditionRemovalsAndLog(t *testing.T) {
 	t.Parallel()

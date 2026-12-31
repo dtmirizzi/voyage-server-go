@@ -191,6 +191,7 @@ type npcTalk struct {
 	dojoEnergy int32            // of the Mu Lung Dojo
 	entered    map[int32]string // the script seen on each map, see ScriptMemory
 	festival   int32            // points of the Monster Carnival
+	played     int32            // how long its last match lasted, in seconds
 	votePoints int32            // as getVotePoints last read them
 	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
 	pyramid    *pyramid         // the party quest of Nett's pyramid that was last entered

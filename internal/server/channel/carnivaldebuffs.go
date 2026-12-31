@@ -2,12 +2,9 @@ package channel
 
 import (
 	"math/rand/v2"
-	"slices"
 	"strconv"
 
-	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/data"
-	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 )
 
 // The debuffs that the second tab of the Monster Carnival gives the other team.
@@ -57,72 +54,80 @@ func (a *Assets) carnivalSkill(id int32) (carnivalSkill, bool) {
 	}
 	var alike []carnivalSkill
 	for _, c := range root.Children() {
-		if o := read(c); o.all == k.all {
+		if o := read(c); o.all == k.all && o.skill != 0 { // the random ones pick from the others
 			alike = append(alike, o)
 		}
 	}
 	return alike[rand.IntN(len(alike))], true
 }
 
-// carnivalDebuff buys a debuff for the other team. It returns what it costs, and whether it
-// was bought.
-func (s *session) carnivalDebuff(in *carnivalPlayer, m *gamemap.Map, n int, refuse func(int)) (cost int32, ok bool) {
-	me := s.player
-	if n < 0 || n >= len(m.Carnival.Skills) {
-		s.tell(chat.NoticePinkText, "An unexpected error has occurred.")
-		s.send(chat.EnableActions())
-		return 0, false
+// carnivalDebuff buys a debuff for the other team. It returns the answer and what it
+// costs. Port of MonsterCarnival.java useSkill.
+func (s *session) carnivalDebuff(in *carnivalPlayer, n int) (int, int32) {
+	c := in.match
+	if n < 0 || n >= len(c.rules.Skills) {
+		return carnivalUnknownError, 0
 	}
-	var k carnivalSkill
-	known := false
-	if d, has := s.srv.data.(carnivalSkills); has {
-		k, known = d.carnivalSkill(int32(m.Carnival.Skills[n]))
+	d, has := s.srv.data.(carnivalSkills)
+	if !has {
+		return carnivalUnknownError, 0
 	}
-	if !known || in.cp < k.cost {
-		refuse(carnivalTooPoor)
-		return 0, false
+	id := int32(c.rules.Skills[n])
+	k, known := d.carnivalSkill(id)
+	s.srv.mu.Lock()
+	playing := c.state == carnivalPlaying
+	s.srv.mu.Unlock()
+	if !known || !playing {
+		return carnivalUnknownError, 0
 	}
+	if in.cp < k.cost {
+		return carnivalTooPoor, 0
+	}
+	// Darkness, Weakness, Poison and Slow miss one time in five.
+	sick, _ := diseaseOfSkill(k.skill)
+	fails := sick == diseaseDarkness || sick == diseaseWeaken || sick == diseasePoison || sick == diseaseSlow
+	if !fails || rand.IntN(100) < carnivalSkillChance {
+		s.castOnOpponents(in, k)
+	}
+	// The handler asks for the skill again for its cost, which for a random one is another.
+	k, _ = d.carnivalSkill(id)
+	return carnivalCalled, k.cost
+}
+
+// castOnOpponents casts a skill on one of the other team, or all of it: those alive in the
+// field. Port of MonsterCarnival.java castOnOpponents.
+func (s *session) castOnOpponents(in *carnivalPlayer, k carnivalSkill) {
+	c := in.match
+	sick, has := diseaseOfSkill(k.skill)
 	var skill *MobSkill
-	if d, has := s.srv.data.(mobSkillBook); has && k.skill != 0 {
-		skill, _ = d.mobSkillLevel(k.skill, k.level)
+	if book, ok := s.srv.data.(mobSkillBook); ok && has {
+		skill, _ = book.mobSkillLevel(k.skill, k.level)
+		if skill == nil {
+			return // Java fails here
+		}
 	}
-	d, sick := diseaseOfSkill(k.skill)
-	if k.skill == 0 || sick && skill == nil {
-		return 0, false // Java fails here
+	var targets []*member
+	for _, o := range s.srv.carnivalPlayers(c, 1-in.team) {
+		if at := o.now.Load(); at.mapID == c.mapID && o.hp.Load()>>32 != 0 {
+			targets = append(targets, o)
+		}
 	}
-	enemies := s.srv.onlineMembersByIDs(me.world, in.match.members[1-in.team])
-	give := func(o *member) {
+	if len(targets) == 0 {
+		return
+	}
+	if !k.all {
+		targets = targets[rand.IntN(len(targets)):][:1]
+	}
+	for _, o := range targets {
 		o.session.later(func(p *Player) {
-			if sick {
-				p.session.giveDebuff(d, skill)
+			if p.Char.HP <= 0 {
+				return
+			}
+			if has {
+				p.session.giveDebuff(sick, skill)
 			} else {
 				p.session.dispelSkillBuffs()
 			}
 		})
 	}
-	if k.all {
-		if !sick {
-			return 0, false // Java fails here too
-		}
-		// Darkness, Weakness, Poison and Slow miss one time in five.
-		hit := 0
-		if d == diseaseDarkness || d == diseaseWeaken || d == diseasePoison || d == diseaseSlow {
-			hit = rand.IntN(100)
-		}
-		if hit <= 80 {
-			for _, o := range enemies {
-				give(o)
-			}
-		}
-	} else if len(enemies) > 0 {
-		o := enemies[rand.IntN(max(len(enemies)-1, 1))] // never the last, as Java picks
-		if slices.Contains(in.match.members[1-in.team], o.id) {
-			// Java looks for the one picked on the buyer's own map.
-			if at := o.now.Load(); at.mapID == me.Map.ID() && isCPQMap(at.mapID) {
-				give(o)
-			}
-		}
-	}
-	s.send(chat.EnableActions())
-	return k.cost, true
 }

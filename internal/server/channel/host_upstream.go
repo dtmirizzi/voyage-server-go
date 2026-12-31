@@ -67,3 +67,10 @@ func guildQuestWaitingNotice(channel int, place int32) *packet.Writer {
 	w.WriteInt(place)
 	return w
 }
+
+var _ script.FestivalHost = (*npcTalk)(nil)
+
+// The Festival methods are those of client/Character.java.
+func (t *npcTalk) SetFestivalPoints(points int32)   { t.festival = points }
+func (t *npcTalk) FestivalSeconds() int32           { return t.played }
+func (t *npcTalk) SetFestivalSeconds(seconds int32) { t.played = seconds }

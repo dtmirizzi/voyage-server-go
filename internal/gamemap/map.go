@@ -63,10 +63,18 @@ type Carnival struct {
 	TimeExpand  int // and how much longer after a draw
 	MaxReactors int // the guardians a team may have
 	Guardians   []GuardianSpot
+	Spawns      []CarnivalSpawn // where called monsters come up
 	Mobs        []CarnivalMob
 	Skills      []int // the debuffs, by their number in Skill/MCSkill.img
 	MaxMobs     int   // per team
 	Shared      bool  // the teams are not on sides of their own (isBlueCPQMap)
+}
+
+// CarnivalSpawn is where a called monster comes up. Team is -1 for either.
+// Port of server/partyquest/CarnivalSpawnPoint.java.
+type CarnivalSpawn struct {
+	Pos            data.Point
+	Foothold, Team int
 }
 
 // Healer is what hangs over the guild quest's boss. Port of the "healer" of a map in
@@ -351,6 +359,14 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 			TimeDefault: data.GetIntConvertPath("timeDefault", mc, 0),
 			TimeExpand:  data.GetIntConvertPath("timeExpand", mc, 0),
 			MaxReactors: data.GetIntConvertPath("guardianGenMax", mc, 16),
+		}
+		if spots := mc.Child("mobGenPos"); spots != nil {
+			for _, n := range spots.Children() {
+				m.Carnival.Spawns = append(m.Carnival.Spawns, CarnivalSpawn{
+					Pos:      data.Point{X: data.GetIntConvertPath("x", n, 0), Y: data.GetIntConvertPath("y", n, 0)},
+					Foothold: data.GetIntConvertPath("fh", n, 0), Team: data.GetIntConvertPath("team", n, -1),
+				})
+			}
 		}
 		if spots := mc.Child("guardianGenPos"); spots != nil {
 			for _, n := range spots.Children() {

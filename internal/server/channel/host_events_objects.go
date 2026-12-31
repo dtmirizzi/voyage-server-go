@@ -395,7 +395,6 @@ type guildKey struct {
 // WorldID is the id of the world, for the scripts that change it.
 func (ce *channelEvents) WorldID() int32 { return int32(ce.ch.WorldID()) }
 
-
 // worldControl changes a world for the scripts.
 type worldControl struct{ srv *Server }
 

@@ -533,7 +533,7 @@ func TestCarnivalPickupItems(t *testing.T) {
 	p.evan, _ = p.enter(t, 20, 200)
 	p.spouse, _ = p.enter(t, 21, 210)
 	partyOf(&socialServer{testServer: ts}, 200)
-	match := &carnival{members: [2][]int32{{200}, {210}}}
+	match := &carnival{teams: [2]carnivalTeam{{players: []int32{200}}, {players: []int32{210}}}, mapID: cpq, where: channelKey{0, 1}}
 	p.change(t, 200, func(p *Player) {
 		p.misc.carnival = &carnivalPlayer{match: match, team: 0, cp: 1, total: 1}
 		p.session.consumeDrop(2022157)

@@ -624,6 +624,9 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	s.dropIncomingInvites()
 	s.eventLeft(state != database.NotLoggedIn)
 	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
+	if in := p.misc.carnival; in != nil && state == database.NotLoggedIn { // before the player is gone
+		s.carnivalLeave(in.match, false)
+	}
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
 	// in the shop they were kept on the way there
@@ -663,9 +666,6 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	}
 	if state == database.NotLoggedIn { // not for a change of channel
 		s.srv.pq.dismiss(p.Char.ID)
-		if in := p.misc.carnival; in != nil && in.match != nil {
-			s.srv.carnivalLeft(in.match, p.Char.ID)
-		}
 	}
 	s.srv.pq.setLobbyTimer(p.Char.ID, nil)
 	s.srv.pq.setChallenged(p.Char.ID, false)

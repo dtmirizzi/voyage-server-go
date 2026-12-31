@@ -1,8 +1,6 @@
 package script
 
 import (
-	"strconv"
-	"strings"
 )
 
 // The Mu Lung Dojo, the Monster Carnival, the Ariant Coliseum and Nett's pyramid.
@@ -49,23 +47,6 @@ type DojoArena interface {
 	SpawnDojoMonster(mobID int32, boss bool)
 }
 
-// CarnivalHost is a Player on a channel that has the Monster Carnival. cpq2 is for the
-// second one, of Masteria.
-type CarnivalHost interface {
-	// FieldTaken is NPCConversationManager.java fieldTaken or fieldTaken2.
-	FieldTaken(cpq2 bool, field int32) bool
-	// FieldLobbied tells whether a party waits in the field's lobby.
-	FieldLobbied(cpq2 bool, field int32) bool
-	// CPQLobby takes the player's party to the lobby of a field.
-	CPQLobby(cpq2 bool, field int32)
-	// StartCPQ has the party of challenger join the player's in its lobby, and the match
-	// start a while later.
-	StartCPQ(cpq2 bool, challenger *Client, field int32)
-	// ChallengeParty asks the party that waits in a field for a match, and returns what to
-	// tell the player, or "".
-	ChallengeParty(cpq2 bool, field int32) string
-	FestivalPoints() int32
-}
 
 // Pyramid is what a script sees of server/partyquest/Pyramid.java.
 type Pyramid interface {
@@ -146,9 +127,6 @@ func (i *interaction) pqPlayerMethods() methods {
 			"resetEnteredScript": {host.ResetEnteredScript},
 		})
 	}
-	if host, ok := p.(CarnivalHost); ok {
-		h["getFestivalPoints"] = []any{host.FestivalPoints}
-	}
 	if host, ok := p.(ArenaFighter); ok {
 		h["getAriantPoints"], h["gainAriantPoints"] = []any{host.AriantPoints}, []any{host.GainAriantPoints}
 		h["getAriantColiseum"] = []any{func() methods {
@@ -184,9 +162,6 @@ func (i *interaction) pqMethods() methods {
 	}
 }
 
-// The text of CPQPickRoom in constants/string/LanguageConstants.java, in English.
-const cpqPickRoom = "Sign up for the Monster Festival!\r\n"
-
 // pqMethods are those of NPCConversationManager.java.
 func (cm *Conversation) pqMethods() methods {
 	p := cm.player()
@@ -211,90 +186,4 @@ func (cm *Conversation) pqMethods() methods {
 		h.extend(cm.carnivalMethods(host))
 	}
 	return h
-}
-
-func (cm *Conversation) carnivalMethods(host CarnivalHost) methods {
-	one := carnivalGame{cm, host, false, 6, 4, 980000100, 100}
-	two := carnivalGame{cm, host, true, 3, 2, 980031000, 1000}
-	return methods{
-		"fieldTaken":       {one.taken},
-		"fieldTaken2":      {two.taken},
-		"fieldLobbied":     {one.lobbied},
-		"fieldLobbied2":    {two.lobbied},
-		"cpqLobby":         {one.enter},
-		"cpqLobby2":        {two.enter},
-		"startCPQ":         {one.start},
-		"startCPQ2":        {two.start},
-		"challengeParty":   {one.challenge},
-		"challengeParty2":  {two.challenge},
-		"sendCPQMapLists":  {one.list},
-		"sendCPQMapLists2": {two.list},
-	}
-}
-
-// carnivalGame is one of the two Monster Carnivals, as a script's conversation has it.
-type carnivalGame struct {
-	cm                *Conversation
-	host              CarnivalHost
-	cpq2              bool
-	rooms, smallRooms int32
-	lobbyMap, step    int32
-}
-
-func (g carnivalGame) taken(field int32) bool          { return g.host.FieldTaken(g.cpq2, field) }
-func (g carnivalGame) lobbied(field int32) bool        { return g.host.FieldLobbied(g.cpq2, field) }
-func (g carnivalGame) enter(field int32)               { g.host.CPQLobby(g.cpq2, field) }
-func (g carnivalGame) start(them charRef, field int32) { g.host.StartCPQ(g.cpq2, them.Client, field) }
-
-func (g carnivalGame) challenge(field int32) {
-	if say := g.host.ChallengeParty(g.cpq2, field); say != "" {
-		g.cm.send(npcTalk(g.cm.npc, talkSay, say, buttonsOk, 0))
-	}
-}
-
-// list is sendCPQMapLists and sendCPQMapLists2. A field that is taken and has nobody in its
-// lobby is left out.
-func (g carnivalGame) list() bool {
-	msg := cpqPickRoom
-	for i := range g.rooms {
-		room := "#b#L" + strconv.Itoa(int(i)) + "#Carnival Field " + strconv.Itoa(int(i+1))
-		switch {
-		case !g.host.FieldTaken(g.cpq2, i):
-			size := " (2x2) #l\r\n"
-			if i >= g.smallRooms {
-				size = " (3x3) #l\r\n"
-			}
-			msg += room + size
-		case g.host.FieldLobbied(g.cpq2, i):
-			level, players := g.cm.lobby(g.lobbyMap + i*g.step)
-			n := strconv.Itoa(players)
-			msg += room + " (Level: " + strconv.Itoa(int(level)) + " / " + n + "x" + n + ")  #l\r\n"
-		}
-	}
-	if strings.TrimPrefix(msg, cpqPickRoom) == "" {
-		return false
-	}
-	g.cm.send(npcTalk(g.cm.npc, talkSimple, msg, nil, 0))
-	return true
-}
-
-// lobby is the average level of the players on a map, and how many they are.
-func (cm *Conversation) lobby(mapID int32) (level int32, players int) {
-	host, ok := cm.player().(MapHost)
-	if !ok {
-		panic("this method is not ported yet")
-	}
-	where := cm.warpMap(host)(mapID)
-	if where == nil {
-		panic("there is no such map")
-	}
-	sum := int32(0)
-	for _, c := range where.Players() {
-		sum += c.Player.Level()
-		players++
-	}
-	if players > 0 {
-		level = sum / int32(players)
-	}
-	return level, players
 }

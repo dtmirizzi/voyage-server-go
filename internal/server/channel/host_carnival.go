@@ -1,8 +1,9 @@
 package channel
 
 import (
-	"context"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/chat"
@@ -24,38 +25,74 @@ var (
 	_ script.DojoFighter  = (*otherPlayer)(nil)
 )
 
-// The texts of constants/string/LanguageConstants.java, in English.
+// The texts of constants/string/LanguageConstants.java, in English, and of
+// NPCConversationManager.java and MatchCheckerCPQChallenge.java.
 const (
-	cpqBlue            = "Maple Blue"
-	cpqRed             = "Maple Red"
-	cpqPlayerExit      = " left the Carnival of Monsters."
-	cpqExtendTime      = "The time has been extended."
-	cpqLeaderNotFound  = "Could not find the Leader."
-	cpqError           = "There was a problem. Please re-create a room."
-	cpqChallengeAnswer = "The group is currently facing a challenge."
-	cpqChallengeSent   = "A challenge has been sent to the group in the room. Please wait a while."
-	cpqChallengeDenied = "The group in the room canceled your challenge."
+	cpqError           = "Unable to enter due to the party being changed."
+	cpqExtendTime      = "Because the carnival ended in a draw, there will be a 2 minute overtime."
+	cpqChallengeAnswer = "The Carnival Field you've selected is currently accepting applications from another party. Please try again later."
+	cpqChallengeSent   = "The opposing party is currently deciding whether to face your party or not. Please be aware that you may not be able to enter the Carnival Field if you change your party."
+	cpqChallengeDenied = "The opposing party has declined your invitation."
 	cpqFindError       = "We could not find a group in this room.\r\nProbably the group was scrapped inside the room!"
-	cpqEntryLobby      = "You will now receive challenges from other groups. If you do not accept a challenge within 3 minutes, you will be taken out."
-	cpqEntry           = "You can select \"Summon Monsters\", \"Ability\", or \"Protector\" as your tactic during the Monster Carnival. Use Tab and F1 ~ F12 for quick access!"
-	cpqCountError      = "An unexpected error regarding the other party has occurred."
+	cpqTaken           = "Someone else has already created the Carnival Field. Please come back in a bit."
+	cpqChanged         = "The person in charge of this Carnival Field has changed. Please try again."
+	cpqSizes           = "The two parties participating in Monster Carnival must have an equal number of party members."
+	cpqUnfair          = "Any party with an average level that exceeds 10 can't participate in the Monster Carnival. It wouldn't be fair."
+	cpqNotHere         = "Some of the members in your party are not here."
+	cpqSoon            = "The Monster Carnival will begin in 10 seconds!"
+	cpqDeclined        = "You have declined an invitation from "
 	cpqChallengeScript = "cpqchallenge"
 	cpqLobbyWait       = 3 * time.Minute
 	cpqLobbyClockDelay = 1500 * time.Millisecond
 	cpqStartClock      = 10
-	cpqLength          = 10 * time.Minute // what the clock of a match shows from its start
-	cpqExtendedLength  = 3 * time.Minute
+	cpqStart           = 11 * time.Second
+	cpqLevelDifference = 10
 )
+
+// cpqLobbyNotes are what a party reads while it waits in a field, and after how long.
+var cpqLobbyNotes = []struct {
+	after time.Duration
+	note  string
+}{
+	{3 * time.Second, "You will receive invitations from other parties for the next 3 minutes."},
+	{15 * time.Second, "The team that earns more Carnival Points (CP) in 10 minutes by defeating monsters will win the match."},
+	{30 * time.Second, `You may select "Summon Monsters", "Skill", or "Protector" as your tactic during the Monster Carnival. Use Tab and F1~F12 for quicker access!`},
+	{45 * time.Second, "When in the Monster Carnival, you will not lose EXP upon death."},
+}
 
 // cpqGame is one of the two carnivals.
 type cpqGame struct {
-	lobby, step, match, exit, disband int32 // match: what the next map of a field adds
-	start                             time.Duration
+	lobby, step, fields    int32
+	revival, match, result int32 // what a field's other maps add to its lobby and field
+	exit                   int32
+	least, most            int32 // the levels
 }
 
 var cpqGames = map[bool]cpqGame{
-	false: {lobby: 980000100, step: 100, match: 1, exit: 980000000, disband: 980000010, start: 11 * time.Second},
-	true:  {lobby: 980031000, step: 1000, match: 100, exit: 980030000, disband: 980030010, start: 10 * time.Second},
+	true:  {lobby: 980000100, step: 100, fields: 6, revival: 2, match: 1, result: 1, exit: 980000000, least: 30, most: 50},
+	false: {lobby: 980031000, step: 1000, fields: 3, revival: 200, match: 100, result: 100, exit: 980030000, least: 51, most: 70},
+}
+
+func (g cpqGame) lobbyOf(field int32) int32 { return g.lobby + field*g.step }
+
+// sizes are the fewest and the most of a party that a field takes: getCPQMinSize and
+// getCPQMaxSize.
+func (srv *Server) cpqSizes(cpq1 bool, field int32) (fewest, most int) {
+	two := int32(2)
+	if cpq1 {
+		two = 4
+	}
+	fewest, most = 3, 6
+	if field < two {
+		fewest = 2
+	}
+	if cpq1 || field < 2 {
+		most = 4
+	}
+	if game, ok := srv.data.(*NPCs); ok && game.scripts.Settings.SoloExpeditions {
+		fewest = 1
+	}
+	return fewest, most
 }
 
 // isCPQMap, isPurpleCPQMap and isCPQLobby are from server/maps/MapleMap.java.
@@ -85,8 +122,8 @@ type cpqRoom struct {
 	room  int32
 }
 
-func roomOf(where channelKey, cpq2 bool, field int32) cpqRoom {
-	if cpq2 {
+func roomOf(where channelKey, cpq1 bool, field int32) cpqRoom {
+	if !cpq1 {
 		field += 100
 	}
 	return cpqRoom{where, field}
@@ -94,7 +131,7 @@ func roomOf(where channelKey, cpq2 bool, field int32) cpqRoom {
 
 // cpqChallenge is a match that the party leader in a lobby has yet to accept.
 type cpqChallenge struct {
-	cpq2              bool
+	cpq1              bool
 	challenger, lobby int32 // the party leaders
 }
 
@@ -232,40 +269,153 @@ func (t *npcTalk) LeaveLobby() { t.s.srv.pq.setLobbyTimer(t.p.Char.ID, nil) }
 // FestivalPoints is client/Character.java getFestivalPoints.
 func (t *npcTalk) FestivalPoints() int32 { return t.festival }
 
-// FieldTaken is NPCConversationManager.java fieldTaken and fieldTaken2.
-func (t *npcTalk) FieldTaken(cpq2 bool, field int32) bool {
-	srv, game, where := t.s.srv, cpqGames[cpq2], t.here()
+// cpqTaken is NPCConversationManager.java isCPQFieldTaken.
+func (t *npcTalk) fieldTaken(cpq1 bool, field int32) bool {
+	srv, game, where := t.s.srv, cpqGames[cpq1], t.here()
 	srv.pq.mu.Lock()
-	used := srv.pq.rooms[roomOf(where, cpq2, field)]
+	used := srv.pq.rooms[roomOf(where, cpq1, field)]
+	srv.pq.mu.Unlock()
+	lobby := game.lobbyOf(field)
+	return used || len(srv.membersOn(fieldKey{where.world, where.channel, lobby, 0})) > 0 ||
+		len(srv.membersOn(fieldKey{where.world, where.channel, lobby + game.revival, 0})) > 0
+}
+
+// waitingLeader is getCPQWaitingLeader: the leader of the party that waits in a field.
+func (t *npcTalk) waitingLeader(cpq1 bool, field int32) (*member, []partyMember) {
+	srv, game, where := t.s.srv, cpqGames[cpq1], t.here()
+	if field < 0 || field >= game.fields {
+		return nil, nil
+	}
+	srv.pq.mu.Lock()
+	used := srv.pq.rooms[roomOf(where, cpq1, field)]
 	srv.pq.mu.Unlock()
 	if used {
-		return true
+		return nil, nil
 	}
-	for _, part := range []int32{0, 1, 2} {
-		// The maps of a field: the lobby, the match and the one after it.
-		id := game.lobby + field*game.step + part*game.match
-		if len(srv.membersOn(fieldKey{where.world, where.channel, id, 0})) > 0 {
-			return true
+	for _, m := range srv.membersOn(fieldKey{where.world, where.channel, game.lobbyOf(field), 0}) {
+		if id, leader, members := srv.partyRoster(m.id); id != 0 && leader == m.id {
+			return m, members
 		}
 	}
-	return false
+	return nil, nil
 }
 
-// FieldLobbied is NPCConversationManager.java fieldLobbied and fieldLobbied2.
-func (t *npcTalk) FieldLobbied(cpq2 bool, field int32) bool {
-	game, where := cpqGames[cpq2], t.here()
-	return len(t.s.srv.membersOn(fieldKey{where.world, where.channel, game.lobby + field*game.step, 0})) > 0
+func averageLevel(members []partyMember) int {
+	sum := 0
+	for _, m := range members {
+		sum += int(m.level)
+	}
+	return sum / max(len(members), 1)
 }
 
-// CPQLobby is NPCConversationManager.java cpqLobby and cpqLobby2.
-func (t *npcTalk) CPQLobby(cpq2 bool, field int32) {
-	srv, game, where := t.s.srv, cpqGames[cpq2], t.here()
+// CPQFields is the list of sendCPQFields.
+func (t *npcTalk) CPQFields(cpq1 bool) string {
+	var fields strings.Builder
+	for i := range cpqGames[cpq1].fields {
+		var about string
+		if leader, members := t.waitingLeader(cpq1, i); leader != nil {
+			about = fmt.Sprintf("%s/%dusers/Avg. Level %d", leader.name, len(members), averageLevel(members))
+		} else if !t.fieldTaken(cpq1, i) {
+			fewest, most := t.s.srv.cpqSizes(cpq1, i)
+			about = fmt.Sprintf("%d~%d ppl", fewest, most)
+		} else {
+			continue
+		}
+		fmt.Fprintf(&fields, "#L%d# Carnival Field %d(%s)#l\r\n", i, i+1, about)
+	}
+	return fields.String()
+}
+
+// CPQWaitingParty is getCPQWaitingLeader with the leader's party.
+func (t *npcTalk) CPQWaitingParty(cpq1 bool, field int32) ([]script.PartyMember, bool) {
+	leader, members := t.waitingLeader(cpq1, field)
+	if leader == nil {
+		return nil, false
+	}
+	all := make([]script.PartyMember, len(members))
+	for i, m := range members {
+		all[i] = script.PartyMember{ID: m.id, Name: m.name, Level: m.level, JobID: int32(m.job), MapID: m.mapID, Channel: int32(m.channel), Online: m.online}
+	}
+	return all, true
+}
+
+// WhyNotCPQ is NPCConversationManager.java whyNotCPQ.
+func (t *npcTalk) WhyNotCPQ(cpq1 bool) string {
+	srv, game, where := t.s.srv, cpqGames[cpq1], t.here()
 	_, _, members := srv.partyRoster(t.p.Char.ID)
-	lobby := game.lobby + field*game.step
+	if members == nil {
+		panic("there is no party") // Java fails here
+	}
+	here := srv.membersOn(fieldKey{where.world, where.channel, t.p.Map.ID(), t.p.instance})
+	for _, one := range members {
+		i := slices.IndexFunc(here, func(m *member) bool { return m.id == one.id })
+		level := int32(one.level)
+		if i >= 0 {
+			level = int32(here[i].now.Load().level)
+		}
+		if level < game.least || level > game.most {
+			return fmt.Sprintf("One of the members in your party may not be Level %d~%d. Please alter your party to meet the requirements.", game.least, game.most)
+		}
+		if i < 0 {
+			return cpqNotHere
+		}
+	}
+	return ""
+}
+
+// WhyNotCPQField is NPCConversationManager.java whyNotCPQField.
+func (t *npcTalk) WhyNotCPQField(cpq1 bool, field int32) string {
+	if field < 0 || field >= cpqGames[cpq1].fields {
+		return cpqFindError
+	}
+	_, _, mine := t.s.srv.partyRoster(t.p.Char.ID)
+	if mine == nil {
+		panic("there is no party") // Java fails here
+	}
+	fewest, most := t.s.srv.cpqSizes(cpq1, field)
+	if leader, theirs := t.waitingLeader(cpq1, field); leader != nil {
+		difference := averageLevel(theirs) - averageLevel(mine)
+		switch {
+		case len(theirs) != len(mine):
+			return cpqSizes
+		case cpq1 && max(difference, -difference) > cpqLevelDifference:
+			return cpqUnfair
+		case t.s.srv.pq.isChallenged(leader.id):
+			return cpqChallengeAnswer
+		}
+	} else if t.fieldTaken(cpq1, field) {
+		return cpqTaken
+	} else if len(mine) < fewest || len(mine) > most {
+		return fmt.Sprintf("Carnival Field %d can only be opened to a party of %d~%d. Please organize your party to meet this requirement.", field+1, fewest, most)
+	}
+	return ""
+}
+
+// showCPQClock shows the clock a little later, as whoever has just come in still loads
+// the map.
+func (srv *Server) showCPQClock(where channelKey, mapID int32, seconds int32) {
+	srv.after(cpqLobbyClockDelay, func() { srv.toMapOf(where, mapID, clockShown(seconds)) })
+}
+
+// EnterCPQLobby is NPCConversationManager.java enterCPQLobby.
+func (t *npcTalk) EnterCPQLobby(cpq1 bool, field int32) string {
+	no := t.WhyNotCPQ(cpq1)
+	if no == "" {
+		no = t.WhyNotCPQField(cpq1, field)
+	}
+	if no != "" {
+		return no
+	}
+	if t.fieldTaken(cpq1, field) { // since they were asked
+		return cpqChanged
+	}
+	srv, where := t.s.srv, t.here()
+	lobby, exit, asker := cpqGames[cpq1].lobbyOf(field), t.p.Map.ID(), t.p.Char.ID
 	if m, err := srv.maps.Map(lobby); err != nil || m == nil {
 		srv.log.Error("no carnival lobby", "map", lobby, "error", err)
-		return
+		return ""
 	}
+	_, _, members := srv.partyRoster(asker)
 	for _, m := range srv.partyHere(where, members) {
 		id := m.id
 		srv.pq.setChallenged(id, false)
@@ -274,82 +424,84 @@ func (t *npcTalk) CPQLobby(cpq2 bool, field int32) {
 			if err := n.s.changeMap(lobby, portalByID(0)); err != nil {
 				panic(err)
 			}
-			n.tell(6, cpqEntryLobby)
 		})
-		// Java shows the clock to the map of the one who asked, once for each member.
-		srv.after(cpqLobbyClockDelay, func() { srv.toMapOf(where, lobby, clockShown(int32(cpqLobbyWait/time.Second))) })
 		srv.pq.setLobbyTimer(id, srv.after(cpqLobbyWait, func() {
 			if !srv.pq.lobbyDue(id, turn) {
 				return
 			}
 			if o, _ := srv.findOnlineByID(where.world, id); o != nil {
 				srv.changeMember(o, func(n *npcTalk) {
-					if err := n.s.changeMap(game.exit, portalByID(0)); err != nil {
+					if n.p.Map.ID() != lobby {
+						return
+					}
+					if err := n.s.changeMap(exit, portalByID(0)); err != nil {
 						panic(err)
 					}
 				})
 			}
 		}))
 	}
+	srv.showCPQClock(where, lobby, int32(cpqLobbyWait/time.Second))
+	for _, note := range cpqLobbyNotes {
+		srv.after(note.after, func() {
+			on := srv.membersOn(fieldKey{where.world, where.channel, lobby, 0})
+			if slices.ContainsFunc(on, func(m *member) bool { return m.id == asker }) {
+				srv.toMapOf(where, lobby, chat.ServerNotice(6, note.note))
+			}
+		})
+	}
+	return ""
 }
 
 func portalByID(id int) func(*gamemap.Map) *gamemap.Portal {
 	return func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(id) }
 }
 
-// ChallengeParty is NPCConversationManager.java challengeParty and challengeParty2.
-func (t *npcTalk) ChallengeParty(cpq2 bool, field int32) string {
-	srv, game, where := t.s.srv, cpqGames[cpq2], t.here()
-	_, _, mine := srv.partyRoster(t.p.Char.ID)
-	waiting := srv.membersOn(fieldKey{where.world, where.channel, game.lobby + field*game.step, 0})
-	if !cpq2 {
-		if mine == nil {
-			return "" // Java fails
-		}
-		if len(waiting) != len(mine) {
-			return cpqCountError
-		}
+// tellParty sends a line to all of the party of a character: MatchCheckerCPQChallenge.java.
+func (srv *Server) tellParty(where channelKey, character int32, text string) {
+	_, _, members := srv.partyRoster(character)
+	for _, m := range srv.partyHere(where, members) {
+		m.send(chat.ServerNotice(6, text))
 	}
-	leader := int32(0)
-	for _, m := range waiting {
-		id, of, _ := srv.partyRoster(m.id)
-		if id == 0 {
-			return cpqFindError
-		}
-		if of == m.id {
-			leader = m.id
-			break
-		}
+}
+
+// ChallengeCPQ is NPCConversationManager.java challengeCPQ.
+func (t *npcTalk) ChallengeCPQ(cpq1 bool, field int32) string {
+	srv, where := t.s.srv, t.here()
+	no := t.WhyNotCPQ(cpq1)
+	if no == "" {
+		no = t.WhyNotCPQField(cpq1, field)
 	}
-	if leader == 0 {
-		return cpqLeaderNotFound
+	if no != "" {
+		return no
 	}
-	if srv.pq.isChallenged(leader) || !srv.pq.challenge(&cpqChallenge{cpq2, t.p.Char.ID, leader}) {
+	leader, _ := t.waitingLeader(cpq1, field)
+	if leader == nil {
+		return cpqFindError
+	}
+	if !srv.pq.challenge(&cpqChallenge{cpq1, t.p.Char.ID, leader.id}) {
 		return cpqChallengeAnswer
 	}
 	// MatchCheckerCPQChallenge.java onMatchCreated: the leader in the lobby is asked.
-	script, npc := cpqChallengeScript, int32(0)
-	if cpq2 {
-		script += "2"
+	name, npc := cpqChallengeScript, int32(0)
+	if !cpq1 {
+		name += "2"
 	}
 	if game := t.game(); game != nil {
 		if cm := game.scripts.NPCConversation(t.client); cm != nil {
 			npc = cm.NPC()
 		}
 	}
-	o, _ := srv.findOnlineByID(where.world, leader)
-	if o == nil {
-		srv.pq.dismiss(leader)
-		return cpqFindError
-	}
-	party := scriptMembers(mine)
-	o.session.post(func(p *Player) {
+	_, _, mine := srv.partyRoster(t.p.Char.ID)
+	party, id := scriptMembers(mine), leader.id
+	leader.session.post(func(p *Player) {
 		n := p.session.npcTalk()
-		if !n.game().scripts.StartNPCWithParty(n.client, npc, script, party) {
-			srv.pq.dismiss(leader)
+		if !n.game().scripts.StartNPCWithParty(n.client, npc, name, party) {
+			srv.pq.dismiss(id)
 		}
 	})
-	return cpqChallengeSent
+	srv.tellParty(where, t.p.Char.ID, cpqChallengeSent)
+	return ""
 }
 
 // scriptMembers are the members of a party that are online.
@@ -378,33 +530,41 @@ func (t *npcTalk) AnswerChallenge(accept bool) {
 		return
 	}
 	if !accept {
-		challenger.send(chat.ServerNotice(5, cpqChallengeDenied))
+		srv.tellParty(t.here(), c.challenger, cpqChallengeDenied)
+		srv.toMapOf(t.here(), t.p.Map.ID(), chat.ServerNotice(6, cpqDeclined+challenger.name))
 		return
 	}
-	t.startCPQ(c.cpq2, c.challenger, t.p.Map.ID()+1)
+	t.startCPQ(c.cpq1, c.challenger)
 	srv.pq.setChallenged(c.challenger, false)
 }
 
-// StartCPQ is NPCConversationManager.java startCPQ and startCPQ2.
-func (t *npcTalk) StartCPQ(cpq2 bool, challenger *script.Client, field int32) {
-	if s := sessionOf(challenger); s != nil {
-		t.startCPQ(cpq2, challenger.Player.ID(), field)
+// StartCPQ is NPCConversationManager.java startCPQ.
+func (t *npcTalk) StartCPQ(challenger *script.Client, cpq1 bool) {
+	if challenger != nil {
+		t.startCPQ(cpq1, challenger.Player.ID())
 	}
 }
 
-func (t *npcTalk) startCPQ(cpq2 bool, challenger, field int32) {
-	srv, game, where := t.s.srv, cpqGames[cpq2], t.here()
-	lobbyLeader, lobby := t.p.Char.ID, t.p.Map.ID()
-	_, _, ours := srv.partyRoster(lobbyLeader)
-	for _, m := range srv.partyHere(where, ours) {
+// CancelCPQLobby is NPCConversationManager.java cancelCPQLobby.
+func (t *npcTalk) CancelCPQLobby() {
+	srv := t.s.srv
+	srv.pq.setLobbyTimer(t.p.Char.ID, nil)
+	_, _, members := srv.partyRoster(t.p.Char.ID)
+	for _, m := range members {
 		srv.pq.setLobbyTimer(m.id, nil)
 	}
-	_, _, theirs := srv.partyRoster(challenger)
-	if theirs == nil {
-		srv.log.Warn("carnival: no opponent found", "character", lobbyLeader)
-		return
+}
+
+func (t *npcTalk) startCPQ(cpq1 bool, challenger int32) {
+	srv, game, where := t.s.srv, cpqGames[cpq1], t.here()
+	host, lobby := t.p.Char.ID, t.p.Map.ID()
+	field := (lobby - game.lobby) / game.step
+	red, _, ours := srv.partyRoster(host)
+	blue, _, theirs := srv.partyRoster(challenger)
+	if field < 0 || field >= game.fields || lobby != game.lobbyOf(field) || red == 0 || blue == 0 || ours == nil {
+		return // they, or the challengers, have left meanwhile
 	}
-	clock := func() { srv.toMapOf(where, lobby, clockShown(cpqStartClock)) }
+	t.CancelCPQLobby()
 	for _, m := range srv.partyHere(where, theirs) {
 		srv.changeMember(m, func(n *npcTalk) {
 			if err := n.s.changeMap(lobby, portalByID(0)); err != nil {
@@ -412,262 +572,54 @@ func (t *npcTalk) startCPQ(cpq2 bool, challenger, field int32) {
 			}
 		})
 	}
-	if cpq2 {
-		clock()
-	} else {
-		srv.after(cpqLobbyClockDelay, clock)
+	srv.showCPQClock(where, lobby, cpqStartClock)
+	for _, m := range srv.partyHere(where, append(slices.Clone(ours), theirs...)) {
+		m.send(chat.ServerNotice(6, cpqSoon))
 	}
-	mapID, room := lobby+1, field/100%10
-	if cpq2 {
-		mapID, room = lobby+100, field/1000%10
-	}
-	srv.after(game.start, func() {
-		_, _, red := srv.partyRoster(lobbyLeader)
-		_, _, blue := srv.partyRoster(challenger)
-		if red == nil || blue == nil || !srv.cpqPartyFits(where, lobby, red) || !srv.cpqPartyFits(where, lobby, blue) {
-			srv.warpOutOfLobby(where, lobby)
+	srv.after(cpqStart, func() {
+		nowRed, _, ours := srv.partyRoster(host)
+		nowBlue, _, theirs := srv.partyRoster(challenger)
+		if nowRed == red && nowBlue == blue && len(ours) == len(theirs) &&
+			srv.cpqReady(where, cpq1, field, ours) && srv.cpqReady(where, cpq1, field, theirs) {
+			srv.startCarnival(where, cpq1, field, ours, theirs)
 			return
 		}
-		srv.startCarnival(where, cpq2, mapID, room, red, blue)
+		srv.leaveCPQLobby(where, cpq1, lobby)
 	})
 }
 
-// cpqPartyFits is NPCConversationManager.java isCPQParty: all of a party are on the lobby
-// map, at the level for it.
-func (srv *Server) cpqPartyFits(where channelKey, lobby int32, members []partyMember) bool {
-	least, most := int32(51), int32(70)
-	if isCPQLobby(lobby) {
-		least, most = 30, 50
+// cpqReady is NPCConversationManager.java isCPQReady: all of a party are in the lobby, at
+// the level for it, and as many as the field takes.
+func (srv *Server) cpqReady(where channelKey, cpq1 bool, field int32, members []partyMember) bool {
+	game := cpqGames[cpq1]
+	fewest, most := srv.cpqSizes(cpq1, field)
+	if len(members) < fewest || len(members) > most {
+		return false
 	}
-	on := srv.membersOn(fieldKey{where.world, where.channel, lobby, 0})
+	on := srv.membersOn(fieldKey{where.world, where.channel, game.lobbyOf(field), 0})
 	for _, p := range members {
 		i := slices.IndexFunc(on, func(m *member) bool { return m.id == p.id })
 		if i < 0 {
 			return false
 		}
-		// The party's note of the level is from when the member joined.
-		ctx, cancel := context.WithTimeout(context.Background(), askWait)
-		level, err := ask(ctx, on[i].session, func(pl *Player) int32 { return int32(pl.Char.Level) })
-		cancel()
-		if err != nil || level < least || level > most {
+		if level := int32(on[i].now.Load().level); level < game.least || level > game.most {
 			return false
 		}
 	}
 	return true
 }
 
-// warpOutOfLobby is NPCConversationManager.java warpoutCPQLobby.
-func (srv *Server) warpOutOfLobby(where channelKey, lobby int32) {
-	out := cpqGames[lobby >= cpqGames[true].exit].exit
+// leaveCPQLobby is NPCConversationManager.java leaveCPQLobby.
+func (srv *Server) leaveCPQLobby(where channelKey, cpq1 bool, lobby int32) {
 	for _, m := range srv.membersOn(fieldKey{where.world, where.channel, lobby, 0}) {
+		srv.pq.setLobbyTimer(m.id, nil)
 		srv.changeMember(m, func(n *npcTalk) {
-			n.p.misc.carnival = nil
-			n.p.misc2.team = -1
-			if err := n.s.changeMap(out, portalByID(0)); err != nil {
+			if err := n.s.changeMap(cpqGames[cpq1].exit, portalByID(0)); err != nil {
 				panic(err)
 			}
+			n.tell(5, cpqError)
 		})
 	}
-}
-
-// startCarnival is the constructor of MonsterCarnival.java.
-func (srv *Server) startCarnival(where channelKey, cpq2 bool, mapID, room int32, red, blue []partyMember) {
-	m, err := srv.maps.Map(mapID)
-	data := mapData(m)
-	if err != nil || data == nil || data.Carnival == nil {
-		srv.log.Error("no carnival map", "map", mapID, "error", err)
-		return
-	}
-	teams := [2][]*member{srv.partyHere(where, red), srv.partyHere(where, blue)}
-	c := &carnival{cpq2: cpq2, where: where, mapID: mapID, room: room, rules: data.Carnival}
-	for team, on := range teams {
-		for _, p := range on {
-			c.members[team] = append(c.members[team], p.id)
-		}
-	}
-
-	// Each match has a fresh map, as Java's getDisposableMap.
-	key := fieldKey{where.world, where.channel, mapID, 0}
-	srv.mu.Lock()
-	delete(srv.fields, key)
-	srv.mu.Unlock()
-	srv.loadField(key, m)
-	srv.mu.Lock()
-	if f := srv.fields[key]; f != nil {
-		f.carnival = c
-	}
-	c.ends = srv.now().Add(cpqLength)
-	srv.mu.Unlock()
-
-	portals := [2]int{0, 0}
-	if isPurpleCPQMap(mapID) {
-		portals = [2]int{2, 1}
-	}
-	for team, on := range teams {
-		for _, p := range on {
-			srv.changeMember(p, func(n *npcTalk) {
-				n.p.misc.carnival = &carnivalPlayer{match: c, team: team}
-				n.p.misc2.team = team
-				n.festival = 0
-				if err := n.s.changeMap(mapID, portalByID(portals[team])); err != nil {
-					panic(err)
-				}
-				n.tell(6, cpqEntry)
-			})
-		}
-	}
-	if len(teams[0]) == 0 || len(teams[1]) == 0 {
-		for _, p := range append(teams[0], teams[1]...) {
-			p.send(chat.ServerNotice(5, cpqError))
-		}
-		return
-	}
-
-	srv.pq.mu.Lock()
-	if srv.pq.rooms == nil {
-		srv.pq.rooms = map[cpqRoom]bool{}
-	}
-	// The room that Java marks is the one after the field's, see startCPQ there.
-	srv.pq.rooms[roomOf(where, cpq2, room)] = true
-	srv.pq.mu.Unlock()
-	srv.carnivalTimers(c, time.Duration(data.Carnival.TimeDefault)*time.Second)
-}
-
-// carnivalTimers has a match end after that long, with its end looked at 10 seconds before.
-func (srv *Server) carnivalTimers(c *carnival, length time.Duration) {
-	timer := srv.after(length, func() { srv.carnivalTimeUp(c) })
-	effect := srv.after(length-10*time.Second, func() { srv.carnivalComplete(c) })
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
-	c.timers = []*time.Timer{timer, effect}
-}
-
-// carnivalComplete is MonsterCarnival.java complete.
-func (srv *Server) carnivalComplete(c *carnival) {
-	srv.mu.Lock()
-	over := c.over
-	c.timeup = [2]int32{c.teams[0].total, c.teams[1].total}
-	points := c.timeup
-	f := srv.fields[c.key()]
-	var heard []func()
-	if !over && points[0] != points[1] && f != nil {
-		heard = srv.killAll(f, func(*mob) bool { return true })
-	}
-	srv.mu.Unlock()
-	for _, hear := range heard {
-		hear()
-	}
-	if over || points[0] == points[1] {
-		return
-	}
-	winner := 0
-	if points[1] > points[0] {
-		winner = 1
-	}
-	for team := range c.members {
-		effect, sound := "quest/carnival/win", "MobCarnival/Win"
-		if team != winner {
-			effect, sound = "quest/carnival/lose", "MobCarnival/Lose"
-		}
-		for _, m := range srv.onlineMembersByIDs(c.where.world, c.members[team]) {
-			m.send(carnivalEffect(carnivalEffectScreen, effect))
-			m.send(carnivalEffect(carnivalEffectSound, sound))
-			m.session.later(func(p *Player) { p.session.dispelDebuffs() })
-		}
-	}
-}
-
-// carnivalTimeUp is MonsterCarnival.java timeUp, extendTime and finish.
-func (srv *Server) carnivalTimeUp(c *carnival) {
-	srv.mu.Lock()
-	over, points, totals := c.over, c.timeup, [2]int32{c.teams[0].total, c.teams[1].total}
-	draw := points[0] == points[1]
-	if !over && draw {
-		c.ends = srv.now().Add(cpqExtendedLength)
-	}
-	srv.mu.Unlock()
-	if over {
-		return
-	}
-	if draw {
-		srv.toMapOf(c.where, c.mapID, chat.ServerNotice(5, cpqExtendTime))
-		srv.toMapOf(c.where, c.mapID, clockShown(int32(cpqExtendedLength/time.Second)))
-		srv.carnivalTimers(c, time.Duration(c.rules.TimeExpand)*time.Second)
-		return
-	}
-	winner := 0
-	if points[1] > points[0] {
-		winner = 1
-	}
-	step := int32(1)
-	if c.cpq2 {
-		step = 100
-	}
-	srv.endCarnival(c, true, func(team int) (int32, int32) {
-		if team == winner {
-			return c.mapID + 2*step, totals[team]
-		}
-		return c.mapID + 3*step, totals[team]
-	})
-}
-
-// endCarnival is MonsterCarnival.java dispose: the players leave the match, for the map that
-// to says for their team, with the festival points it says. cured is for a match that was
-// played to its end, after which Java takes their debuffs away.
-func (srv *Server) endCarnival(c *carnival, cured bool, to func(team int) (mapID, festival int32)) {
-	srv.mu.Lock()
-	if c.over {
-		srv.mu.Unlock()
-		return
-	}
-	c.over = true
-	for _, t := range c.timers {
-		t.Stop()
-	}
-	if f := srv.fields[c.key()]; f != nil && f.carnival == c {
-		f.carnival = nil
-	}
-	srv.mu.Unlock()
-	srv.pq.mu.Lock()
-	delete(srv.pq.rooms, roomOf(c.where, c.cpq2, c.room))
-	srv.pq.mu.Unlock()
-	for team := range c.members {
-		out, festival := to(team)
-		for _, m := range srv.onlineMembersByIDs(c.where.world, c.members[team]) {
-			srv.changeMember(m, func(n *npcTalk) {
-				if in := n.p.misc.carnival; in == nil || in.match != c {
-					return
-				}
-				n.p.misc.carnival = nil
-				n.p.misc2.team = -1
-				n.festival += festival
-				if err := n.s.changeMap(out, portalByID(0)); err != nil {
-					panic(err)
-				}
-				if cured {
-					n.s.dispelDebuffs()
-				}
-			})
-		}
-	}
-}
-
-// carnivalLeft ends a match because a player has left it: its party or the game.
-// Port of MonsterCarnival.java playerDisconnected and leftParty.
-func (srv *Server) carnivalLeft(c *carnival, character int32) {
-	srv.mu.Lock()
-	over := c.over
-	srv.mu.Unlock()
-	if over {
-		return
-	}
-	name := cpqBlue // as in Java, also for one who is on no team
-	if slices.Contains(c.members[0], character) {
-		name = cpqRed
-	}
-	srv.toMapOf(c.where, c.mapID, chat.ServerNotice(5, name+cpqPlayerExit))
-	out := cpqGames[c.cpq2].disband
-	srv.endCarnival(c, false, func(int) (int32, int32) { return out, 0 })
 }
 
 // pqPartyLeft is what the party quests do when a player leaves its party.
@@ -677,13 +629,15 @@ func (s *session) pqPartyLeft() {
 		return
 	}
 	s.srv.pq.dismiss(p.Char.ID)
-	if in := p.misc.carnival; in != nil && in.match != nil {
-		s.srv.carnivalLeft(in.match, p.Char.ID)
+	if in := p.misc.carnival; in != nil {
+		s.carnivalLeave(in.match, true)
 	}
 }
 
-// enterCarnival shows a player that comes to a map the clock and the points of its match.
-// Port of the carnival in server/maps/MapleMap.java addPlayer. srv.mu must be held.
+// enterCarnival takes a player out of its match if it has come to a map of neither the
+// field nor its revival room, and shows one that stays the clock and the points.
+// Port of the carnival in server/maps/MapleMap.java addPlayer and of playerEntered in
+// server/partyquest/MonsterCarnival.java. srv.mu must be held.
 func (s *session) enterCarnival() {
 	me := s.player
 	if isAriantArena(me.Map.ID()) {
@@ -693,21 +647,21 @@ func (s *session) enterCarnival() {
 	if in == nil || in.match == nil {
 		return
 	}
-	s.send(clockShown(int32(in.match.ends.Sub(s.srv.now()) / time.Second)))
-	if !isCPQMap(me.Map.ID()) {
+	c := in.match
+	if at := int(me.Map.ID()); at != int(c.mapID) && (c.land == nil || at != c.land.ReturnMap) {
+		s.later(func(p *Player) { p.session.carnivalLeave(c, false) })
 		return
 	}
-	team, other := in.match.teams[in.team], in.match.teams[1-in.team]
+	s.send(clockShown(c.secondsLeft(s.srv.now())))
+	team, other := &c.teams[in.team], &c.teams[1-in.team]
 	w := packet.NewOpcodeWriter(opcodes.Send_MONSTER_CARNIVAL_START)
 	w.WriteByteInt(in.team)
-	w.WriteShort(int(in.cp))
-	w.WriteShort(int(in.total))
-	w.WriteShort(int(team.cp))
-	w.WriteShort(int(team.total))
-	w.WriteShort(int(other.cp))
-	w.WriteShort(int(other.total))
-	w.WriteShort(0)
-	w.WriteLong(0)
+	for _, n := range []int32{in.cp, in.total, team.cp, team.total, other.cp, other.total} {
+		w.WriteShort(int(n))
+	}
+	for _, times := range team.summoned {
+		w.WriteByteInt(times)
+	}
 	s.send(w)
 }
 
