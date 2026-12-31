@@ -70,7 +70,7 @@ javarun() { # name, database, login port, channel ports, coverage port[, directo
     -p "127.0.0.1:$4:7575-7584" -p "127.0.0.1:$5:6300" \
     -e DB_HOST="$2" -e ASSETS_PATH=/assets \
     -v "$WORK/${6:-java}:/srv" -v "$WORK/lib:/lib2:ro" -v "$ASSETS:/assets:ro" -w /srv "${7:-eval-java-jar:spec}" \
-    java -Xmx1500m "-javaagent:/lib2/org.jacoco.agent-$JACOCO-runtime.jar=output=tcpserver,address=*,port=6300" \
+    java -Xmx1000m "-javaagent:/lib2/org.jacoco.agent-$JACOCO-runtime.jar=output=tcpserver,address=*,port=6300" \
     -jar voyage-server.jar >/dev/null
   until docker logs "$1" 2>&1 | grep -q 'is now online'; do
     docker ps -q -f "name=^$1\$" | grep -q . || { docker logs "$1" | tail -30; return 1; }

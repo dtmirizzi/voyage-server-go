@@ -33,13 +33,13 @@ fi
 if stage aa; then
   "$E" aaup
   "$E" restart
-  h -from "$OUT/results.jsonl" -pick differ -confirm=false -glogin 127.0.0.1:38484 -gchan 37575 \
+  h -from "$OUT/results.jsonl" -pick differ -confirm=false ${RESUME:+-resume} -glogin 127.0.0.1:38484 -gchan 37575 \
     -gdb 'root@tcp(127.0.0.1:33306)/voyage' -out "$OUT/aa.jsonl"
 fi
 if stage prev; then
   "$E" prevup
   "$E" restart
-  h -from "$OUT/results.jsonl" -pick differ -confirm=false -jlogin 127.0.0.1:48484 -jchan 47575 \
+  h -from "$OUT/results.jsonl" -pick differ -confirm=false ${RESUME:+-resume} -jlogin 127.0.0.1:48484 -jchan 47575 \
     -jdb 'root@tcp(127.0.0.1:43306)/voyage' -out "$OUT/prev.jsonl"
 fi
 if stage clean; then
