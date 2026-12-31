@@ -20,6 +20,15 @@ type FestivalHost interface {
 func (i *interaction) upstreamPlayerMethods() methods {
 	p := i.player()
 	h := methods{}
+	if host, ok := p.(CarnivalMember); ok {
+		// Scripts ask only whether there is a match.
+		h["getMonsterCarnival"] = []any{func() methods {
+			if !host.InMonsterCarnival() {
+				return nil
+			}
+			return methods{}
+		}}
+	}
 	if host, ok := p.(HPAdder); ok {
 		h["addHP"] = []any{host.AddHP}
 	}
@@ -61,4 +70,20 @@ func (i *interaction) upstreamPlayerMethods() methods {
 type GuildBossMap interface {
 	HasGuildBoss() bool
 	StartGuildBoss(oid int32)
+}
+
+// CarnivalMember can be asked whether it is in a match of the Monster Carnival:
+// client/Character.java getMonsterCarnival.
+type CarnivalMember interface{ InMonsterCarnival() bool }
+
+// MonsterSpawner puts a monster on the player's map at a point:
+// scripting/AbstractPlayerInteraction.java spawnMonster.
+type MonsterSpawner interface{ SpawnMonsterAt(mobID, x, y int32) }
+
+func (i *interaction) upstreamMethods() methods {
+	h := methods{}
+	if host, ok := i.player().(MonsterSpawner); ok {
+		h["spawnMonster"] = []any{host.SpawnMonsterAt}
+	}
+	return h
 }

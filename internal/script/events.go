@@ -67,7 +67,7 @@ type eventScript struct {
 	em   *EventManager
 
 	// What follows is guarded by the world's lock.
-	lobbies []bool // grows for an event that asks for a lobby beyond the first few
+	lobbies []bool         // grows for an event that asks for a lobby beyond the first few
 	locks   map[string]int // the lobby that an instance of that name holds
 	timers  map[*time.Timer]bool
 

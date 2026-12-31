@@ -623,7 +623,7 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	s.handlePartySearchStop()
 	s.dropIncomingInvites()
 	s.eventLeft(state != database.NotLoggedIn)
-	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
+	s.leaveArena(state == database.NotLoggedIn)                            // before endNPCTalk, which forgets it
 	if in := p.misc.carnival; in != nil && state == database.NotLoggedIn { // before the player is gone
 		s.carnivalLeave(in.match, false)
 	}

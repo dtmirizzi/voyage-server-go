@@ -41,9 +41,9 @@ const lordPirate, poisonHaze = 1204, 1206
 // The records of the matches count wins, losses, draws and matches given up in place of
 // clears and times; VR is the share of tries won.
 const (
-	QuestAriant             = 1300
-	QuestMonsterCarnival    = 1301
-	QuestMonsterCarnival2   = 1302
+	QuestAriant           = 1300
+	QuestMonsterCarnival  = 1301
+	QuestMonsterCarnival2 = 1302
 )
 
 func isMatchRecord(quest int32) bool {

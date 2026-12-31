@@ -89,6 +89,27 @@ func (em *EventManager) SetProperty(key, value string) {
 	em.props[key] = value
 }
 
+// hitReactorLater forces a reactor of one of the event's maps into a state after a while.
+// Port of EventInstanceManager.java hitReactorLater.
+func (in *EventInstance) hitReactorLater(mapID int32, name string, state int8, milliseconds int64) {
+	time.AfterFunc(time.Duration(milliseconds)*time.Millisecond, func() {
+		if in.IsEventDisposed() {
+			return // the instance's maps are gone with it
+		}
+		where := in.Map(mapID)
+		change, ok := where.(MapChanger)
+		if !ok {
+			return
+		}
+		for _, o := range where.Objects(Reactors) {
+			if o.Name == name {
+				change.ForceReactor(o.OID, state)
+				return
+			}
+		}
+	})
+}
+
 // ScheduleAtTimestamp schedules a script function to run at a specific timestamp
 // (milliseconds since epoch). Port of EventManager.java scheduleAtTimestamp.
 func (em *EventManager) ScheduleAtTimestamp(methodName string, timestamp int64) (scheduled handle) {
@@ -982,13 +1003,18 @@ func (m *Manager) eventHandle(in *EventInstance) handle {
 		"clearPQ":         {func() { in.hooks.Invoke("clearPQ", in, nil) }},
 		"setEventCleared": {in.SetCleared},
 		"isEventCleared":  {in.Cleared},
-		// Java's takes any number of arguments; scripts give up to three.
+		// Java's takes any number of arguments; scripts give up to five.
 		"invokeScriptFunction": {
 			func(name string) { in.hooks.Invoke(name, in, nil) },
 			func(name string, a any) { in.hooks.Invoke(name, in, nil, a) },
 			func(name string, a, b any) { in.hooks.Invoke(name, in, nil, a, b) },
 			func(name string, a, b, c any) { in.hooks.Invoke(name, in, nil, a, b, c) },
+			func(name string, a, b, c, d any) { in.hooks.Invoke(name, in, nil, a, b, c, d) },
+			func(name string, a, b, c, d, e any) { in.hooks.Invoke(name, in, nil, a, b, c, d, e) },
 		},
+		"hitReactorLater": {func(mapID int32, name string, state int8, delay int64) {
+			in.hitReactorLater(mapID, name, state, delay)
+		}},
 		"dispose": {in.Dispose},
 
 		"getMapInstance": getMap,

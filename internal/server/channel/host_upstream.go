@@ -74,3 +74,27 @@ var _ script.FestivalHost = (*npcTalk)(nil)
 func (t *npcTalk) SetFestivalPoints(points int32)   { t.festival = points }
 func (t *npcTalk) FestivalSeconds() int32           { return t.played }
 func (t *npcTalk) SetFestivalSeconds(seconds int32) { t.played = seconds }
+
+var _ script.CarnivalMember = (*npcTalk)(nil)
+
+// InMonsterCarnival is getMonsterCarnival() != null of client/Character.java.
+func (t *npcTalk) InMonsterCarnival() bool { return t.p.misc.carnival != nil }
+
+var _ script.MonsterSpawner = (*npcTalk)(nil)
+
+// SpawnMonsterAt is spawnMonster of scripting/AbstractPlayerInteraction.java.
+func (t *npcTalk) SpawnMonsterAt(mobID, x, y int32) {
+	srv := t.s.srv
+	info, ok := srv.data.Mob(mobID)
+	if !ok {
+		srv.log.Error("no such monster", "monster", mobID)
+		return
+	}
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if f := srv.fields[t.p.field()]; f != nil {
+		if m := (&mob{id: mobID, info: info, at: standing(packet.Point{X: x, Y: y}, 0)}); f.add(m) {
+			srv.showNewMob(f, m)
+		}
+	}
+}

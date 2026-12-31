@@ -322,14 +322,28 @@ func (*corpusPlayer) EnteredScript(string, int32)              {}
 func (*corpusPlayer) HasEntered(string) bool                   { return false }
 func (*corpusPlayer) HasEnteredMap(string, int32) bool         { return false }
 func (*corpusPlayer) ResetEnteredScript()                      {}
-func (*corpusPlayer) FieldTaken(bool, int32) bool              { return false }
-func (*corpusPlayer) FieldLobbied(bool, int32) bool            { return false }
-func (*corpusPlayer) CPQLobby(bool, int32)                     {}
-func (*corpusPlayer) StartCPQ(bool, *script.Client, int32)     {}
-func (*corpusPlayer) ChallengeParty(bool, int32) string        { return "" }
-func (*corpusPlayer) FestivalPoints() int32                    { return 0 }
-func (*corpusPlayer) CreatePyramid(string, bool) bool          { return true }
-func (*corpusPlayer) Pyramid() script.Pyramid                  { return nil }
+func (*corpusPlayer) CPQFields(bool) string                    { return "" }
+func (*corpusPlayer) CPQWaitingParty(bool, int32) ([]script.PartyMember, bool) {
+	return nil, false
+}
+func (*corpusPlayer) WhyNotCPQ(bool) string             { return "" }
+func (*corpusPlayer) WhyNotCPQField(bool, int32) string { return "" }
+func (*corpusPlayer) EnterCPQLobby(bool, int32) string  { return "" }
+func (*corpusPlayer) ChallengeCPQ(bool, int32) string   { return "" }
+func (*corpusPlayer) StartCPQ(*script.Client, bool)     {}
+func (*corpusPlayer) CancelCPQLobby()                   {}
+func (*corpusPlayer) InMonsterCarnival() bool           { return false }
+func (*corpusPlayer) FestivalPoints() int32             { return 0 }
+func (*corpusPlayer) SetFestivalPoints(int32)           {}
+func (*corpusPlayer) FestivalSeconds() int32            { return 0 }
+func (*corpusPlayer) SetFestivalSeconds(int32)          {}
+func (*corpusPlayer) AddHP(int32)                       {}
+func (*corpusPlayer) CancelBuffStats(int64)             {}
+func (*corpusPlayer) RecordQuest(int32)                 {}
+func (*corpusPlayer) QuestCustomData(int32) *string     { return nil }
+func (*corpusPlayer) SetQuestCustomData(int32, *string) {}
+func (*corpusPlayer) CreatePyramid(string, bool) bool   { return true }
+func (*corpusPlayer) Pyramid() script.Pyramid           { return nil }
 func (*corpusPlayer) StartAriantBattle(string, *script.Expedition, int32) string {
 	return ""
 }

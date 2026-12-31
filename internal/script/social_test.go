@@ -49,4 +49,3 @@ func TestConversationSocialMethods(t *testing.T) {
 	// getAllianceCapacity returns 0 because the test player has no alliance.
 	// It calls Alliance() which returns nil.
 }
-

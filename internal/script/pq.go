@@ -1,8 +1,5 @@
 package script
 
-import (
-)
-
 // The Mu Lung Dojo, the Monster Carnival, the Ariant Coliseum and Nett's pyramid.
 
 // DojoKeeper is a Player on a channel that keeps the progress and the time of its dojos.
@@ -46,7 +43,6 @@ type DojoArena interface {
 	// a boss.
 	SpawnDojoMonster(mobID int32, boss bool)
 }
-
 
 // Pyramid is what a script sees of server/partyquest/Pyramid.java.
 type Pyramid interface {

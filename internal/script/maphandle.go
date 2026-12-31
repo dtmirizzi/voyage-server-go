@@ -128,6 +128,7 @@ type MapPortal struct {
 	ID       int32
 	Name     string
 	Position Point
+	Target   string // the name of the portal it leads to
 	// SetState and SetScript are setPortalState and setScriptName of GenericPortal.java.
 	SetState  func(open bool)
 	SetScript func(name string)
@@ -231,9 +232,9 @@ func (m *Manager) mapHandle(where Map) handle {
 			}
 			return handle{methods: methods{"start": {func(mob liveMobRef) { boss.StartGuildBoss(mob.OID) }}}}
 		}},
-		"getPlayers":     players,
-		"getAllPlayers":  players,
-		"getCharacters":  players,
+		"getPlayers":    players,
+		"getAllPlayers": players,
+		"getCharacters": players,
 		"getCharacterById": {func(id int32) handle {
 			for _, c := range where.Players() {
 				if c.Player.ID() == id {
@@ -448,6 +449,7 @@ func (p *MapPortal) handle() handle {
 	h := methods{
 		"getId":          {func() int32 { return p.ID }},
 		"getName":        {func() string { return p.Name }},
+		"getTarget":      {func() string { return p.Target }},
 		"getPosition":    {func() handle { return pointHandle(p.Position) }},
 		"setPortalState": notPortedOverloads,
 		"setScriptName":  notPortedOverloads,

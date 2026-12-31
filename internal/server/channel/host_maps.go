@@ -203,7 +203,7 @@ func portalOf(l *liveMap, p *gamemap.Portal) *script.MapPortal {
 	}
 	id := int32(p.ID)
 	return &script.MapPortal{
-		ID: id, Name: p.Name,
+		ID: id, Name: p.Name, Target: p.TargetName,
 		Position: script.Point{X: int32(p.Pos.X), Y: int32(p.Pos.Y)},
 		SetState: func(open bool) {
 			l.locked(func(_ *Server, f *field) { setIn(&f.portalStates, id, open) })

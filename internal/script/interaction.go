@@ -172,7 +172,7 @@ func (i *interaction) methods() methods {
 	p := i.player()
 	m := notPorted(interactionNotPorted)
 	self := []any{func() handle { return i.manager.character(i.client) }}
-	return m.extend(i.mapMethods()).extend(i.partyMethods()).extend(i.eventMethods()).extend(i.extraMethods()).extend(i.expeditionMethods()).extend(i.pqMethods()).extend(i.lastMethods()).extend(i.weddingMethods()).extend(methods{
+	return m.extend(i.mapMethods()).extend(i.partyMethods()).extend(i.eventMethods()).extend(i.extraMethods()).extend(i.expeditionMethods()).extend(i.pqMethods()).extend(i.lastMethods()).extend(i.upstreamMethods()).extend(i.weddingMethods()).extend(methods{
 		"getPlayer":    self,
 		"getClient":    {func() handle { return i.manager.clientHandle(i.client) }},
 		"c":            {property(func() any { return i.manager.clientHandle(i.client) })},
