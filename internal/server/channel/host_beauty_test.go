@@ -28,14 +28,14 @@ func TestBeautyParlour(t *testing.T) {
 		book := n.s.srv.book()
 		book.customs = dir
 		if n.beautyAt(9000000) || n.BeautyVisit() != nil || n.s.useBeautyCoupon(5150999) {
-			t.Error("a parlour without a file")
+			t.Error("a salon without a file")
 		}
 		if err := os.WriteFile(filepath.Join(dir, "server", "player.json"), []byte(testParlours), 0o644); err != nil {
 			t.Error(err)
 		}
 		n.p.Char.Gender = 0
 		if !n.beautyAt(9000000) || n.beautyAt(9000001) {
-			t.Error("where the parlour is")
+			t.Error("where the salon is")
 		}
 		v := &beautyVisit{t: n, npc: 9000000}
 		offers := v.Offers(0)

@@ -196,7 +196,7 @@ type npcTalk struct {
 	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
 	pyramid    *pyramid         // the run of Nett's pyramid that the player is in
 	tombClock  *time.Timer      // takes it out of Pharaoh Yeti's Tomb
-	beauty     *beautyVisit     // the latest visit to a beauty parlour
+	beauty     *beautyVisit     // the latest visit to a beauty salon
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
@@ -271,7 +271,7 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 	}
 	// hair, faces and skins of the customs folder this NPC gives: offered beside what it
 	// does otherwise
-	if !s.talkAtParlour(game, id, oid) {
+	if !s.talkAtSalon(game, id, oid) {
 		s.talkToNPC(game, id, oid)
 	}
 }

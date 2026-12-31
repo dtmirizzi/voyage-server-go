@@ -256,7 +256,7 @@ func (s *session) handleFace(p *packet.Reader) {
 	emote, now := p.ReadInt(), s.srv.now()
 	if emote > freeFaces {
 		item := faceItems + emote
-		own := slices.Contains(s.srv.parlours().expressions, item)
+		own := slices.Contains(s.srv.beautyOffered().expressions, item)
 		if !own && (item < firstFaceItem || item > lastFaceItem) || s.player.Char.Inventory(character.InventoryCash).FindByID(item) == nil {
 			return
 		}

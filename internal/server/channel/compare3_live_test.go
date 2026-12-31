@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
-	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
@@ -104,13 +103,6 @@ func TestExpeditionDailyAttempts(t *testing.T) {
 	if got := bossLogCut(afternoon); got.Hour() != 12 || got.Minute() != 0 {
 		t.Errorf("cut at %v", got) // Java's Calendar.HOUR leaves it in the afternoon
 	}
-}
-
-func pointsAt(xs ...int) (all []data.Point) {
-	for _, x := range xs {
-		all = append(all, data.Point{X: x})
-	}
-	return all
 }
 
 // ExpeditionBossLog.java attemptBoss(cid, bossName): the visits start again 24 hours after

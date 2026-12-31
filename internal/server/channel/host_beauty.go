@@ -13,7 +13,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
-// Hair, faces and skin colours made in Voyage-Editor, and who gives them: server/player.json
+// Hair, faces and skin colors made in Voyage-Editor, and who gives them: server/player.json
 // of the customs folder, read again when it changes.
 //
 // Port of server/BeautyParlour.java, and of its parts of NPCTalkHandler.java and
@@ -41,7 +41,7 @@ type beautyCoupon struct {
 	at      []int32
 }
 
-type parlours struct {
+type beautyOffered struct {
 	names       map[int32]string // of the hair and faces of the folder
 	expressions []int32          // its expression items
 	salons      map[int32]salon
@@ -51,7 +51,7 @@ type parlours struct {
 type beautyCache struct {
 	mu     sync.Mutex
 	readAt time.Time
-	all    parlours
+	all    beautyOffered
 }
 
 // isOwnStyle reports whether a number is one that hair, faces and skins from the customs
@@ -94,8 +94,8 @@ func beautyOffers(n *data.Node) (out []script.BeautyOffer) {
 	return out
 }
 
-func readParlours(root *data.Node) parlours {
-	p := parlours{names: map[int32]string{}, salons: map[int32]salon{}, coupons: map[int32]beautyCoupon{}}
+func readBeauty(root *data.Node) beautyOffered {
+	p := beautyOffered{names: map[int32]string{}, salons: map[int32]salon{}, coupons: map[int32]beautyCoupon{}}
 	numbered(root.ChildByPath("names"), func(id int32, d *data.Node) { p.names[id] = data.GetStringDefault(d, "") })
 	numbered(root.ChildByPath("expressions"), func(id int32, _ *data.Node) { p.expressions = append(p.expressions, id) })
 	numbered(root.ChildByPath("salons"), func(id int32, d *data.Node) {
@@ -113,22 +113,22 @@ func readParlours(root *data.Node) parlours {
 	return p
 }
 
-// parlours returns what the customs folder offers now.
-func (srv *Server) parlours() parlours {
+// beautyOffered returns what the customs folder offers now.
+func (srv *Server) beautyOffered() beautyOffered {
 	book := srv.book()
 	if book == nil {
-		return parlours{}
+		return beautyOffered{}
 	}
-	all, err := book.parlours()
+	all, err := book.beautyOffered()
 	if err != nil {
 		srv.log.Warn("the customs folder's hair, faces and salons can't be read", "err", err)
 	}
 	return all
 }
 
-func (book *questBook) parlours() (parlours, error) {
+func (book *questBook) beautyOffered() (beautyOffered, error) {
 	if book.customs == "" {
-		return parlours{}, nil
+		return beautyOffered{}, nil
 	}
 	cache := &book.beauty
 	cache.mu.Lock()
@@ -136,7 +136,7 @@ func (book *questBook) parlours() (parlours, error) {
 	file := filepath.Join(book.customs, "server", "player.json")
 	info, err := os.Stat(file)
 	if err != nil {
-		cache.all, cache.readAt = parlours{}, time.Time{}
+		cache.all, cache.readAt = beautyOffered{}, time.Time{}
 		return cache.all, nil
 	}
 	if at := info.ModTime(); !at.Equal(cache.readAt) {
@@ -146,24 +146,24 @@ func (book *questBook) parlours() (parlours, error) {
 			root, err = data.Parse(src, "player.json")
 		}
 		if err != nil {
-			cache.all, cache.readAt = parlours{}, time.Time{}
+			cache.all, cache.readAt = beautyOffered{}, time.Time{}
 			return cache.all, err
 		}
-		cache.all, cache.readAt = readParlours(root), at
+		cache.all, cache.readAt = readBeauty(root), at
 	}
 	return cache.all, nil
 }
 
-// EyesOf is BeautyParlour.java eyesOf: the same face in the eye colour that the item asks
+// EyesOf is BeautyParlour.java eyesOf: the same face in the eye color that the item asks
 // for. A face of the customs folder has digits of its own, so a number with those is the
-// one worn. 0 when it isn't such a number, or there is no such colour.
+// one worn. 0 when it isn't such a number, or there is no such color.
 func (t *npcTalk) EyesOf(item int32) int32 {
 	face := t.p.Char.Face
 	if !isOwnStyle(face) || face >= 30000 || item < 20000 || item >= 22000 || item%100 != face%100 {
 		return 0
 	}
 	id := face/1000*1000 + item%1000
-	if t.s.srv.parlours().names[id] == "" {
+	if t.s.srv.beautyOffered().names[id] == "" {
 		return 0
 	}
 	return id
@@ -180,7 +180,7 @@ func (t *npcTalk) offersFor(all []script.BeautyOffer) (mine []script.BeautyOffer
 
 // couponsAt are the player's coupons that an NPC takes, in order.
 func (t *npcTalk) couponsAt(npc int32) (mine []int32) {
-	for item, c := range t.s.srv.parlours().coupons {
+	for item, c := range t.s.srv.beautyOffered().coupons {
 		if slices.Contains(c.at, npc) && t.ItemQuantity(item, false) > 0 && len(t.offersFor(c.offers)) > 0 {
 			mine = append(mine, item)
 		}
@@ -192,7 +192,7 @@ func (t *npcTalk) couponsAt(npc int32) (mine []int32) {
 // beautyAt reports whether the NPC has something of this for the player: styles, or a
 // coupon of theirs that it takes.
 func (t *npcTalk) beautyAt(npc int32) bool {
-	s, ok := t.s.srv.parlours().salons[npc]
+	s, ok := t.s.srv.beautyOffered().salons[npc]
 	return ok && !s.closed && len(t.offersFor(s.offers)) > 0 || len(t.couponsAt(npc)) > 0
 }
 
@@ -213,7 +213,7 @@ func (t *npcTalk) BeautyVisit() script.BeautyVisit {
 
 func (v *beautyVisit) HasUsual() bool { return v.usual != nil }
 func (v *beautyVisit) Coupon() int32  { return v.coupon }
-func (v *beautyVisit) Says() string   { return v.t.s.srv.parlours().salons[v.npc].says }
+func (v *beautyVisit) Says() string   { return v.t.s.srv.beautyOffered().salons[v.npc].says }
 
 func (v *beautyVisit) TheUsual() {
 	if v.usual != nil {
@@ -231,7 +231,7 @@ func (v *beautyVisit) Coupons() []int32 {
 // Offers is what the player can choose from: the salon's own (from 0), or what a coupon
 // gives.
 func (v *beautyVisit) Offers(from int32) []script.BeautyOffer {
-	all := v.t.s.srv.parlours()
+	all := v.t.s.srv.beautyOffered()
 	if from == 0 {
 		if s := all.salons[v.npc]; !s.closed {
 			return v.t.offersFor(s.offers)
@@ -239,7 +239,7 @@ func (v *beautyVisit) Offers(from int32) []script.BeautyOffer {
 		return nil
 	}
 	c := all.coupons[from]
-	if !(from == v.coupon && c.fromBag || slices.Contains(c.at, v.npc)) {
+	if (from != v.coupon || !c.fromBag) && !slices.Contains(c.at, v.npc) {
 		return nil
 	}
 	return v.t.offersFor(c.offers)
@@ -291,9 +291,9 @@ func (v *beautyVisit) Give(from int32, offer script.BeautyOffer, id int32) int32
 	return 0
 }
 
-// talkAtParlour opens the parlour of an NPC that has something for the player, beside what
+// talkAtSalon opens the salon of an NPC that has something for the player, beside what
 // it does otherwise, and reports whether it did.
-func (s *session) talkAtParlour(game *NPCs, npc, oid int32) bool {
+func (s *session) talkAtSalon(game *NPCs, npc, oid int32) bool {
 	t := s.npcTalk()
 	if !t.beautyAt(npc) {
 		return false
@@ -317,7 +317,7 @@ func (s *session) talkAtParlour(game *NPCs, npc, oid int32) bool {
 
 // useBeautyCoupon uses a coupon from the bag, and reports false when the item is none.
 func (s *session) useBeautyCoupon(item int32) bool {
-	coupon, ok := s.srv.parlours().coupons[item]
+	coupon, ok := s.srv.beautyOffered().coupons[item]
 	if !ok {
 		return false
 	}
@@ -325,7 +325,7 @@ func (s *session) useBeautyCoupon(item int32) bool {
 	game := t.game()
 	switch {
 	case !coupon.fromBag:
-		t.tell(1, "This coupon is used at a beauty parlour.")
+		t.tell(1, "This coupon is used at a beauty parlour.") //nolint:misspell // Java's words
 	case game != nil && !t.busy(game):
 		t.beauty = &beautyVisit{t: t, coupon: item}
 		game.scripts.StartNPC(t.client, mapleAdministator, -1, beautyScript)

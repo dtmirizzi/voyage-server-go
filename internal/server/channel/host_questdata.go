@@ -30,7 +30,7 @@ func (b *questBook) stringsOf(name string) *data.Node {
 // Port of server/ItemInformationProvider.java getName and getStringData.
 func (b *questBook) ItemName(id int32) (name string, exists bool) {
 	if id < 40000 && isOwnStyle(id) { // these come and go while the server runs
-		all, _ := b.parlours()
+		all, _ := b.beautyOffered()
 		name, exists = all.names[id]
 		return name, exists
 	}

@@ -104,18 +104,6 @@ func isCPQMap(id int32) bool {
 	return false
 }
 
-func isPurpleCPQMap(id int32) bool {
-	switch id {
-	case 980000301, 980000401, 980031200, 980032200, 980033200:
-		return true
-	}
-	return false
-}
-
-func isCPQLobby(id int32) bool {
-	return id >= 980000100 && id <= 980000600 && id%100 == 0
-}
-
 // cpqRoom is a field of a channel on which a match is, as Channel.java usedMC has it.
 type cpqRoom struct {
 	where channelKey

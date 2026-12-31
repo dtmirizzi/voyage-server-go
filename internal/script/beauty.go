@@ -1,9 +1,9 @@
 package script
 
-// The beauty parlour of hair, faces and skin colours made in Voyage-Editor: what
+// The beauty salon of hair, faces and skin colors made in Voyage-Editor: what
 // scripts/npc/beautyParlour.js sees of server/BeautyParlour.java.
 
-// BeautyOffer is one style offered: its colours, for whom (0 male, 1 female, anything else
+// BeautyOffer is one style offered: its colors, for whom (0 male, 1 female, anything else
 // both), and what it costs.
 type BeautyOffer struct {
 	IDs                  []int32
