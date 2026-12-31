@@ -5,7 +5,9 @@ package channel
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -568,5 +570,89 @@ func TestOptionalRows(t *testing.T) {
 	var gained int64
 	if err := db.sql.QueryRowContext(ctx, "SELECT gained_exp FROM characterexplogs WHERE charid = ?", id).Scan(&gained); err != nil || gained != 3 {
 		t.Errorf("gained %d, %v", gained, err)
+	}
+}
+
+// Chair Mastery heals on a map's seat, and shows the others, with USE_CHAIR_EXTRAHEAL on.
+func TestChairHeal(t *testing.T) {
+	maps := lawnMaps()
+	maps[1].m.Seats = 2
+	store := newOptStore(1, func(p *Player) {
+		p.Char.Skills.Change(p.mapChair(), character.Skill{Level: 1, Expiration: -1})
+		p.Char.HP, p.Char.MaxHP = 1, 500
+	})
+	ts, evan, spouse := optServer(t, store, maps, fakeData{}, func(g *config.ServerConfig) {
+		g.UseChairExtraHeal, g.ChairExtraHealMaxDelay = true, 1
+	})
+	evan.send(req(opcodes.Recv_CANCEL_CHAIR, int16(1)))
+	mustHear(t, "the seat", spouse, wire(foreignChairShown(200)))
+	onSession(t, ts, 200, func(s *session) bool {
+		b := &buff{source: s.player.mapChair(), timer: time.NewTimer(time.Hour)}
+		s.player.buffs = append(s.player.buffs, b)
+		s.healOnChair(b)
+		return true
+	})
+	waitFor(t, func() bool {
+		return onSession(t, ts, 200, func(s *session) bool { return s.player.Char.HP > 1 })
+	})
+	evan.send(req(opcodes.Recv_CANCEL_CHAIR, int16(-1)))
+	mustHear(t, "up again", spouse, wire(foreignChairGone(200)))
+}
+
+// A catch that does not fit is lost, and standing up takes the bait in.
+func TestFishingLost(t *testing.T) {
+	const pier = 120010000
+	store := newOptStore(pier, func(p *Player) { p.Char.Level = 30 })
+	game := questGame(t, t.TempDir())
+	ts, _, _ := optServer(t, store, mobMaps{pier: newMobMap(pier)}, game,
+		func(g *config.ServerConfig) { g.UseFishing = true })
+	onSession(t, ts, 200, func(s *session) bool {
+		s.player.Position.Y, s.player.misc.chair = 100, fishingChair
+		s.attemptCatchFish(1000)
+		s.stopFishing()
+		return true
+	})
+	ts.fishers.mu.Lock()
+	left := len(ts.fishers.bait[0])
+	ts.fishers.mu.Unlock()
+	if left != 0 {
+		t.Errorf("%d with bait out", left)
+	}
+	// a roll from 25 is common, 4 to 7 uncommon, and the others rare
+	for roll, of := range map[int32][]int32{25: fishCommons, 4: fishUncommons, 7: fishUncommons, 8: fishRares, 0: fishRares} {
+		got := onSession(t, ts, 200, func(s *session) int32 {
+			game.random = func(n int32) int32 {
+				if n == 100 {
+					return roll
+				}
+				return 0
+			}
+			return s.fishingItem()
+		})
+		if got != of[0] {
+			t.Errorf("roll %d: %d", roll, got)
+		}
+	}
+	if inventoryName(character.InventoryEtc) != "ETC" {
+		t.Error(inventoryName(character.InventoryEtc))
+	}
+}
+
+// What a skill says of its element and of having an action of its own.
+func TestSkillTraits(t *testing.T) {
+	dir := os.Getenv("ASSETS_PATH")
+	if dir == "" {
+		t.Skip("no ASSETS_PATH")
+	}
+	assets, err := OpenAssets(dir, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Skip(err)
+	}
+	// Fire Arrow is of fire, and is cast with an action
+	if element, action := assets.skillTraits(2101004); element != elemFire || !action {
+		t.Errorf("fire arrow: %c, %v", element, action)
+	}
+	if element, action := assets.skillTraits(1); element != elemNeutral || !action {
+		t.Errorf("no skill: %c, %v", element, action)
 	}
 }

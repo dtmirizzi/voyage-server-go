@@ -55,6 +55,9 @@ func TestServeShared(t *testing.T) {
 // !addchannel and the others ask the fleet, and say what Java's commands say.
 func TestDeployCommands(t *testing.T) {
 	g := newCommandGame(t)
+	// where nothing can be deployed
+	has(t, "no fleet", g.say("!addchannel 0"), pinkText("NEW Channel failed to be deployed. Check if the needed port is already in use or other limitations are taking place."))
+	has(t, "no fleet", g.say("!addworld"), pinkText("NEW World failed to be deployed. Check if needed ports are already in use or maximum world count has been reached."))
 	g.SetFleet(&madeFleet{})
 	for _, c := range []struct{ typed, says string }{
 		{"!addchannel", "Syntax: @addchannel <worldid>"},
