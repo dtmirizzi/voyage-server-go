@@ -135,6 +135,7 @@ func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 	}
 	s.setLoginState(ctx, account, database.LoggedIn)
 	s.enterWorld(ctx, p)
+	s.recallEvent() // PlayerLoggedinHandler.java:436, not under enterWorld's lock
 	return nil
 }
 

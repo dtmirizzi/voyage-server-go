@@ -201,7 +201,6 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 		s.send(partnerMoved(partner.id, partner.now.Load().mapID))
 		partner.send(partnerMoved(c.ID, c.MapID))
 	}
-	s.recallEvent() // 436
 	if srv.cfg.ScriptedNPCs != nil {
 		s.send(npcScriptable(srv.cfg.ScriptedNPCs)) // 451
 	}
