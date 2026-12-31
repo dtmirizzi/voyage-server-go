@@ -8,11 +8,11 @@ This file is the source of truth; the per-service build files it names live besi
    browser ──HTTP──►  voyage-client  (Node, :3000, /ws)      │
                  │        │  /ws relay dials the login proxy │
                  │        ▼                                  │
-   browser ──TCP──►  login proxy ──► voyage-go   (:8485)     │
+   browser ──TCP──►  login proxy ──► voyage-server-go   (:8485)     │
                  │        │              └► :7585 (channel)   │
                  │        └────────────► voyage-java (:8484)  │
                  │                       └► :7575-7577        │
-                 │   voyage-go / voyage-java ──► MySQL        │
+                 │   voyage-server-go / voyage-java ──► MySQL        │
                  │   all three ──► Storage Bucket (S3)        │
                  └──────────────────────────────────────────┘
 ```
@@ -62,7 +62,7 @@ domains, canvas groups, and the variables policy.
 `apply` never clobbers them:
 
 - **TCP proxies.** The four game ports cannot be expressed. Create them once:
-  `railway tcp-proxy create --service voyage-go --port 8485`.
+  `railway tcp-proxy create --service voyage-server-go --port 8485`.
 - **Generated Railway domains.** Deliberately excluded from IaC; create the client's with
   `railway domain --service voyage-client`.
 - **Bucket credentials.** Set them via the bucket's Credentials → Add to Service.
@@ -112,14 +112,14 @@ Both are verified by file list, not `tar --exclude` (bsdtar and GNU tar disagree
 | Service | Repo | Root dir | Build | Ports |
 |---|---|---|---|---|
 | **mysql** | — | — | Railway MySQL plugin | 3306 (private) |
-| **voyage-go** | `voyage-server-go` | `/` | `Dockerfile.railway` | 8485, 7585, 8586 |
+| **voyage-server-go** | `voyage-server-go` | `/` | `Dockerfile.railway` | 8485, 7585, 8586 |
 | **voyage-java** | `voyage-monorepo` | `apps/Voyage-Server` | `Dockerfile.railway` | 8484, 7575–7577, 8585 |
 | **voyage-client** | `voyage-monorepo` | `apps/Voyage-Client` | `Dockerfile.railway` | 3000 (HTTP) |
 
 All three volumes are mounted where the entrypoint looks (`/assets`, `/voyage-assets`) and are
 populated once — later deploys skip the download because `Map/` exists.
 
-### voyage-go
+### voyage-server-go
 
 ```env
 VOYAGE_DB=user:pass@tcp(mysql.railway.internal:3306)/railway   # NOTE: not mysql:// — go-sql-driver form
@@ -173,8 +173,8 @@ want them reachable — set `PORT` to the admin's port (`8586` / `8585`) so Rail
 **TCP proxies**, one per game port you want reachable:
 
 ```sh
-railway tcp-proxy create --service voyage-go   --port 8485   # login
-railway tcp-proxy create --service voyage-go   --port 7585   # channel
+railway tcp-proxy create --service voyage-server-go   --port 8485   # login
+railway tcp-proxy create --service voyage-server-go   --port 7585   # channel
 railway tcp-proxy create --service voyage-java --port 8484   # login
 railway tcp-proxy create --service voyage-java --port 7575   # channel 1
 ```
@@ -187,7 +187,7 @@ update those variables.
 ## 5. Verify
 
 ```sh
-railway logs --service voyage-go
+railway logs --service voyage-server-go
 # railway: fetching game data s3://…/packs/voyage-server-assets.tgz
 # railway: game data ready (197M)
 # INFO login server listening addr=[::]:8485
