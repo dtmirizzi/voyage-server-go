@@ -1,0 +1,41 @@
+# Railway image: the same static binary, but on alpine so the entrypoint can pull the
+# game-data pack from the bucket on first boot (distroless has no shell, curl or tar).
+#
+# Assets are NOT in the image. Mount a Railway volume at /assets, set PACK_KEY +
+# AWS_* (see docs/RAILWAY.md), and the image fetches packs/voyage-server-assets.tgz
+# once. Every later boot skips it because /assets/Map already exists.
+#
+#   docker build -f Dockerfile.railway -t voyage-go:railway .
+#   docker run --rm -p 8485:8485 -p 7585:7585 -p 8586:8586 \
+#     -e VOYAGE_DB='root@tcp(host.docker.internal:3307)/voyage' \
+#     -e VOYAGE_ADMIN_PASSWORD=changeme \
+#     -v "$HOME/voyage-monorepo/voyage-assets:/assets:ro" voyage-go:railway -all
+
+FROM golang:1.26 AS build
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+    -o /out/voyaged ./cmd/voyaged
+
+FROM alpine:3.20
+# s5cmd is a single static Go binary (~15 MB) for S3-compatible endpoints; it speaks
+# Railway Buckets' API directly, so no Python AWS CLI in the image.
+RUN apk add --no-cache ca-certificates tar curl \
+ && curl -fsSL https://github.com/peak/s5cmd/releases/download/v2.3.0/s5cmd_2.3.0_Linux-64bit.tar.gz \
+    | tar -xz -C /usr/local/bin s5cmd \
+ && apk del curl
+
+COPY --from=build /out/voyaged /voyaged
+COPY docker/railway-entrypoint.sh /railway-entrypoint.sh
+RUN chmod +x /railway-entrypoint.sh
+
+# Login, world 0 channel 1, and the admin page.
+EXPOSE 8485 7585 8586
+
+ENV ASSETS_PATH=/assets
+ENTRYPOINT ["/railway-entrypoint.sh"]
+CMD ["-all"]
