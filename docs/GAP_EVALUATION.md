@@ -7,8 +7,9 @@ snapshot. It contains the upstream release merge `e2a6bbea`; "before the release
 ## The short answer
 
 - Of 1392 things driven (opcodes, commands, NPCs, quests, portals, maps, items, skills, flows),
-  **52% behaved identically and 44% differed**. Leaving out the two causes that reach nearly
-  everything (a foothold field in every monster spawn, a storage row at login), **39% differ**.
+  **54% behaved identically and 42% differed** (the rest differed only by noise or hit a harness
+  error). Leaving out the two causes that reach nearly
+  everything (a foothold field in every monster spawn, a storage row at login), **36% differ**.
 - The scenarios ran **46% of Go's statements**. Most of both servers is still unmeasured, so
   "identical" covers only what was sent.
 - Nothing here supports a single "percent of gaps closed". The figures are shares of the scenarios
@@ -66,7 +67,7 @@ reactor 60, maps 30 scenarios of 25 maps, NPC 150.
 | flow | 148 | 96 | 48 | 4 | 0 | 47 |
 | item | 94 | 19 | 75 | 0 | 0 | 63 |
 | login | 55 | 4 | 47 | 0 | 4 | 0 |
-| mapscript | 113 | 3 | 106 | 4 | 0 | 104 |
+| mapscript | 113 | 32 | 80 | 0 | 1 | 60 |
 | npc | 150 | 112 | 38 | 0 | 0 | 37 |
 | opcode | 152 | 81 | 58 | 13 | 0 | 58 |
 | portal | 120 | 83 | 37 | 0 | 0 | 34 |
@@ -75,13 +76,15 @@ reactor 60, maps 30 scenarios of 25 maps, NPC 150.
 | reactor | 60 | 53 | 5 | 2 | 0 | 5 |
 | skill | 42 | 29 | 12 | 1 | 0 | 12 |
 | warp | 30 | 0 | 30 | 0 | 0 | 30 |
-| all | 1392 | 724 (52%) | 616 (44%) | 48 | 4 | 549 (39%) |
+| all | 1392 | 753 (54%) | 590 (42%) | 44 | 5 | 505 (36%) |
 
-The `mapscript` row is too high: its SET_FIELD differences include cash item serial numbers, which
-the harness has since learned to ignore.
+The `mapscript` row comes from a second run of those scenarios, after the harness learned to ignore
+cash item serial numbers (the first run had 106 differing, mostly that).
 
-By origin, of 726 differing scenarios: 439 differ only in ways that also show against the
-pre-release Java (old gaps), 113 only in ways the release brought, 162 both, 12 not attributed.
+By origin, of 700 differing scenarios: 385 differ only in ways that also show against the
+pre-release Java (old gaps), 174 only in ways the release brought, 128 both, 13 not attributed.
+Attribution is by step and packet name, not by bytes, so a difference the release changed in detail
+counts as old.
 
 Confidence. These are reliable as "the two disagreed on this input", less so as "the Go server is
 wrong here". Known sources of false differences: random rewards and drops that do not happen to
@@ -131,9 +134,40 @@ The name after each is a scenario that reproduces it (`harness -run '^name$'`).
     `GENERAL_CHAT`, `ITEM_SORT` and `USE_REMOTE` packets. Also many extra or missing
     enable-actions replies. A real client does not send these.
 
+13. **Maps with forced stats** (read): Java sends `FORCED_STAT_SET` on the "godly stat" maps
+    (`MapleMap.java`, after `resetForcedStats`); Go sends only the reset.
+    `mapscript/onUserEnter/metro_firstSetting`.
+
 **Unexplained.** In the full run Go also closed the connection in 17 shop and command scenarios
 (`flow/shop/9110006`, `command/cake/player`, `command/jail/gm`, ...). The two traced alone did not
 close. A stability problem under load has not been ruled out.
+
+## Java code exercised
+
+JaCoCo, over methods reachable from an entry point. This is a **lower bound**: Java coverage was
+collected by replaying 688 of the agreeing scenarios only (the full replay did not finish).
+
+| | reachable | ran in agreeing scenarios |
+|---|---|---|
+| lines | 52823 | 14052 (26.6%) |
+| branches | 27641 | 5086 (18.4%) |
+
+| class of method | methods | share |
+|---|---|---|
+| verified (all lines and branches ran in agreeing scenarios) | 1855 | 26.1% |
+| partly verified | 947 | 13.3% |
+| names something Go nowhere names | 85 | 1.2% |
+| unverified (did not run in what was replayed) | 4217 | 59.4% |
+| total | 7104 | |
+
+Read these with care:
+
+- "Verified" means the scenarios around the method agreed, not that its effect was observed. Of 12
+  sampled, 9 were accessors and constructors, so it overstates how much behaviour is covered.
+- "Names something Go nowhere names" is mostly unreliable as a sign of a gap: of 4 checked, 1 was
+  real (the Monster Carnival result packet), 2 false (Go computes the ids from a range) and 1
+  unsettled.
+- No method is classed "ported" from its name.
 
 ## Static numbers
 
@@ -163,6 +197,13 @@ Hand-check of "found nowhere":
   hard-coded to what the shipped `config.yaml` or data says. **Changing such a key does nothing in
   Go.** Which of the 116 also differ at the default was not established.
 
+## Against earlier material
+
+Looked at only after the above. `docs/API-PARITY.md` counts 122 script methods missing; that is now
+out of date (25 absent and 7 panicking stubs that scripts call, by this method, both lower bounds).
+A search of `API-PARITY.md`, `FINDINGS.md` and `ROADMAP.md` found no mention of the MP wrap, the
+`onFirstUserEnter` timing or the forced-stat maps.
+
 ## Not measured
 
 - Behaviour driven by time: scheduled tasks, expiry, respawn over minutes, events, restarts.
@@ -171,3 +212,5 @@ Hand-check of "found nowhere":
 - Concurrency and load.
 - Anything needing more than two players: parties of three, expeditions, party quests, guild quests.
 - The 54% of Go statements no scenario ran.
+- The slow world-wide commands in the Java coverage replay, and `!shutdown`.
+- The closed connections above, and whether "equal" scenarios are truly equal (none sampled by hand).
