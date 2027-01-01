@@ -43,12 +43,15 @@ func TestConfigFileIsRead(t *testing.T) {
 }
 
 // freeRun is the first of n ports in a row that are free.
-func freeRun(t *testing.T, n int) int {
+func freeRun(t *testing.T, n int, also ...int) int {
 	t.Helper()
+	for i := 1; i < n; i++ {
+		also = append(also, i)
+	}
 next:
 	for range 100 {
 		base := freePort(t)
-		for i := 1; i < n; i++ {
+		for _, i := range also {
 			ln, err := net.Listen("tcp", ":"+strconv.Itoa(base+i))
 			if err != nil {
 				continue next
@@ -110,7 +113,7 @@ func TestFleetDeploys(t *testing.T) {
 	game.Worlds = append(game.Worlds[:1], game.Worlds[0])
 	game.Worlds[0].Channels, game.Worlds[1].Channels = 1, 2
 	worlds := world.FromConfig(game)
-	base := freeRun(t, 3)
+	base := freeRun(t, 3, 100, 101) // a second world listens 100 ports on
 	cfg := channel.DefaultConfig()
 	cfg.Worlds = worlds
 	srv := channel.New(cfg, nil, nil, nil, nil, slog.New(slog.DiscardHandler))
