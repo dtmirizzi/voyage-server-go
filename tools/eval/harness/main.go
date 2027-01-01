@@ -64,7 +64,12 @@ func runOne(sc Scenario, servers [2]*Server, channel int, trace bool) (Result, *
 		res.Errors = append(res.Errors, who+": "+err.Error())
 		mu.Unlock()
 	}
-	for i, srv := range servers {
+	// java-only: one server, named twice
+	run := servers[:]
+	if servers[0] == servers[1] {
+		run = servers[:1]
+	}
+	for i, srv := range run {
 		if err := srv.DB.seed(f); err != nil {
 			fail(srv.Name, err)
 			return res, nil
@@ -114,6 +119,9 @@ func runOne(sc Scenario, servers [2]*Server, channel int, trace bool) (Result, *
 		}()
 	}
 	wg.Wait()
+	if len(run) == 1 {
+		ss[1], dumps[1] = ss[0], dumps[0]
+	}
 	res.Diffs = append(comparePackets(ss[0], ss[1]), compareDB(dumps[0], dumps[1])...)
 	for i, s := range ss {
 		for _, st := range s.Steps {
