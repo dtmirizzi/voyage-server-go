@@ -127,6 +127,24 @@ for k, v in c.most_common():
 say(f"\nNoise (also differs between two Java servers): {sum(r['noise'] for r in results)} differences removed; "
     f"{sum(r['Flaky'] for r in results)} did not repeat; {sum(r['Baseline'] for r in results)} database differences already shown by logging in alone.")
 
+# Two causes reach nearly every scenario and would hide how much else differs: the second
+# foothold of a monster, and the storage row logging in leaves.
+def everywhere(d):
+    j, g = d.get("java") or "", d.get("go") or ""
+    if d["what"] in ("SPAWN_MONSTER", "SPAWN_MONSTER_CONTROL") and d["kind"] == "content" and len(j) == len(g):
+        return all(b == "0" for a, b in zip(j, g) if a != b)
+    return d["what"] == "storages"
+
+say("\nWithout the two causes that reach almost everything (the monster's second foothold and the storage row):\n")
+say("| kind | units run | differ for some other reason |")
+say("|---|---|---|")
+alln = alld = 0
+for g, units in sorted(groups.items()):
+    d = sum(any(not everywhere(x) for r in rs for x in r["real"]) for rs in units.values())
+    alln, alld = alln + len(units), alld + d
+    say(f"| {g} | {len(units)} | {d} ({pct(d, len(units))}) |")
+say(f"| **all** | {alln} | {alld} ({pct(alld, alln)}) |")
+
 # ---- clusters ----
 def signature(r, d):
     step = re.sub(r"\d+", "N", d["step"].split("@")[0])
