@@ -154,6 +154,7 @@ func main() {
 	assets := flag.String("assets", os.Getenv("HOME")+"/voyage-monorepo/voyage-assets", "")
 	glogin := flag.String("glogin", "127.0.0.1:28484", "the second server's login address")
 	gchan := flag.Int("gchan", 27575, "the second server's first channel port")
+	withAlone := flag.Bool("alone", true, "run the scenarios that change the whole world, one at a time at the end")
 	resume := flag.Bool("resume", false, "add to -out, skipping what it already holds")
 	from := flag.String("from", "", "results of an earlier run, to run a part of again")
 	pick := flag.String("pick", "differ", "with -from: differ, clean or all")
@@ -226,7 +227,9 @@ func main() {
 		start: time.Now(), base: map[string]*baseline{},
 		fixed: *from != ""}
 	r.run(todo, *workers)
-	r.run(alone, 1)
+	if *withAlone {
+		r.run(alone, 1)
+	}
 	log.Printf("done: %d run, %d differ, %d with errors, %s", r.done, r.differ, r.broken, time.Since(r.start).Round(time.Second))
 }
 

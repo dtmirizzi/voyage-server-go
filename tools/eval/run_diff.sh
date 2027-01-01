@@ -45,13 +45,13 @@ fi
 if stage clean; then
   "$E" restart
   "$E" cov dump boot2
-  h -from "$OUT/results.jsonl" -pick clean -mode java-only -out "$OUT/clean.jsonl"
+  h -from "$OUT/results.jsonl" -pick clean -mode java-only -alone=false -out "$OUT/clean.jsonl"
   "$E" cov dump clean
   "$E" cov report clean
   # what Java runs for all of it: the clean scenarios and then the differing ones, on their own
   "$E" restart
   "$E" cov dump boot3
-  h -from "$OUT/results.jsonl" -pick differ -mode java-only -out "$OUT/differ-java.jsonl"
+  h -from "$OUT/results.jsonl" -pick differ -mode java-only -alone=false -out "$OUT/differ-java.jsonl"
   "$E" cov dump differ
   "$E" cov merge clean differ
   "$E" cov report all
