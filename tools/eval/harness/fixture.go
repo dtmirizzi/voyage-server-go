@@ -94,7 +94,6 @@ func letters(n int32) string {
 type DB struct {
 	*sql.DB
 	cols map[string][]string // table -> columns to compare
-	key  map[string]string   // table -> where clause
 }
 
 // keyColumns says how a table's rows are tied to a fixture.
@@ -145,8 +144,8 @@ func openDB(dsn string) (*DB, error) {
 		if _, ok := keyColumns[t]; !ok {
 			continue
 		}
-		auto := strings.Contains(extra, "auto_increment") && !(t == "characters" || t == "accounts")
-		if auto || volatile[c] && !(t == "pets" && c == "name") {
+		auto := strings.Contains(extra, "auto_increment") && t != "characters" && t != "accounts"
+		if auto || volatile[c] && (t != "pets" || c != "name") {
 			continue
 		}
 		expr := "`" + c + "`"
@@ -164,7 +163,7 @@ func (d *DB) seed(f *Fixture) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() // nothing to do once committed
 	if _, err := tx.Exec(`INSERT INTO accounts (id, name, password, pin, pic, tos, gender, birthday, nxCredit, maplePoint, nxPrepaid, hwid, createdat)
 		VALUES (?, ?, ?, '0000', '000000', 1, 0, '2000-01-01', 100000, 100000, 100000, '', '2020-01-01')`,
 		f.AccountID, f.Account, passHash); err != nil {

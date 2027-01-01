@@ -31,7 +31,6 @@ type conn struct {
 	c    *testclient.Client
 	ch   chan Pkt
 	done chan struct{}
-	mu   sync.Mutex
 }
 
 func dial(addr string) (*conn, error) {

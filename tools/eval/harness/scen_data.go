@@ -33,7 +33,7 @@ func allMapIDs() []int {
 
 type place struct {
 	mapID int
-	a, b  string
+	a     string
 }
 
 // placesOf finds, for each script name, a map where it is used.

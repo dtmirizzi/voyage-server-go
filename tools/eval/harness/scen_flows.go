@@ -288,7 +288,8 @@ func flowScenarios() []Scenario {
 				s.PeerSend("answer", opcodes.Recv_PLAYER_INTERACTION, pk(b(0x33), b(1)))
 				s.PeerSend("exit", opcodes.Recv_PLAYER_INTERACTION, pk(b(0x0a)))
 			default:
-				slot, id := 6, game.item
+				var slot int
+				id := game.item
 				if game.kind == 4 {
 					id = 5140000
 					slot = 5
