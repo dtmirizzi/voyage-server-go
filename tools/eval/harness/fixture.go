@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -66,6 +67,12 @@ func (f *Fixture) host() string {
 }
 
 var fixtureSeq atomic.Int32
+
+// EVAL_SEQ starts the numbering elsewhere, so a scenario can be traced while a run goes on.
+func init() {
+	n, _ := strconv.Atoi(os.Getenv("EVAL_SEQ"))
+	fixtureSeq.Store(int32(n))
+}
 
 func newFixture(c Char, channel int) *Fixture {
 	n := fixtureSeq.Add(1)
