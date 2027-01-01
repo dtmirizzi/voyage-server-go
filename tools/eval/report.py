@@ -41,6 +41,9 @@ def key(d):
     return (d["step"], d["kind"], d["what"])
 
 results = load("results.jsonl") or []
+# scenarios run again after a correction to the harness replace the first answer
+rerun = {r["ID"]: r for r in load("rerun.jsonl") or []}
+results = [rerun.get(r["ID"], r) for r in results]
 aa = {r["ID"]: {key(d) for d in r["Diffs"] or []} for r in load("aa.jsonl") or []}
 prevrows = load("prev.jsonl")
 prev = {r["ID"]: r for r in prevrows or []}

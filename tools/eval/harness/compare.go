@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -39,6 +40,7 @@ func (s *Session) normalise(p Pkt) string {
 			copy(b[6:10], make([]byte, 4))
 		}
 	}
+	maskCashSerials(b)
 	var sb strings.Builder
 	for i := 0; i < len(b); {
 		if i+8 <= len(b) {
@@ -63,6 +65,17 @@ func (s *Session) normalise(p Pkt) string {
 		i++
 	}
 	return opName(p.Op) + " " + sb.String()
+}
+
+// An unexpiring cash item is written as 01, its serial number, then the default expiry.
+// Serial numbers come from a database sequence and drift apart between the two.
+func maskCashSerials(b []byte) {
+	never := []byte{0x00, 0x80, 0x05, 0xbb, 0x46, 0xe6, 0x17, 0x02}
+	for i := 9; i+len(never) <= len(b); i++ {
+		if b[i-9] == 1 && bytes.Equal(b[i:i+len(never)], never) {
+			clear(b[i-8 : i])
+		}
+	}
 }
 
 // Diff is one way the two servers disagreed.

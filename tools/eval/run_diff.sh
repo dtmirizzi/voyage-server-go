@@ -29,6 +29,12 @@ if stage main; then
   (cd "$ROOT" && go tool covdata textfmt -i="$WORK/gocov" -o "$OUT/go.cov")
 fi
 
+# RERUN=<regexp> runs those scenarios again into rerun.jsonl, which the report prefers
+if stage rerun; then
+  "$E" restart
+  h -run "${RERUN:?}" -out "$OUT/rerun.jsonl"
+fi
+
 # noise and release first: they decide which differences count
 if stage aa; then
   "$E" aaup
