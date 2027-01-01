@@ -168,7 +168,7 @@ func (srv *Server) showDarkSight(p *Player) {
 	w.WriteInt(0)
 	w.WriteShort(0)
 	srv.othersOnMap(p, func(o *member, _ *view) {
-		if o.gmLevel > 1 {
+		if o.gmLevel.Load() > 1 {
 			o.send(w)
 		}
 	})
@@ -188,7 +188,7 @@ func (s *session) hide(on bool) {
 	if on {
 		s.send(adminResult(adminHide, 1))
 		srv.othersOnMap(me, func(o *member, _ *view) {
-			if o.gmLevel <= 1 {
+			if o.gmLevel.Load() <= 1 {
 				o.send(removePlayer(me.Char.ID))
 			}
 		})
@@ -208,7 +208,7 @@ func (s *session) hide(on bool) {
 		w.WriteLong(darkSight)
 		now := me.member.now.Load()
 		srv.othersOnMap(me, func(o *member, v *view) {
-			if o.gmLevel > 1 {
+			if o.gmLevel.Load() > 1 {
 				o.send(w)
 			}
 			o.send(spawnPlayer(v, me.member, now, me.member.look(now), false))

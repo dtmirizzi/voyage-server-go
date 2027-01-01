@@ -144,7 +144,7 @@ func TestLoadgenTenClientsInProcess(t *testing.T) {
 		t.Skipf("skipping in-process loadgen test (assets unavailable): %v", err)
 	}
 
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	probeCtx, probeCancel := context.WithTimeout(context.Background(), 3*time.Second)
 	probeDB, err := openRawMySQL(probeCtx, dsn)
 	probeCancel()

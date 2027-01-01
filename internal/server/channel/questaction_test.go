@@ -15,12 +15,14 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
+	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
 const (
@@ -412,6 +414,7 @@ func newQuester(t *testing.T, change func(*Player)) quester {
 	srv := New(DefaultConfig(), newFakeStore(), testMaps, questGame(t, t.TempDir()), &Handoff{}, discard)
 	srv.now = func() time.Time { return testNow }
 	s := &session{srv: srv, out: make(chan []byte, 100), log: discard, inbox: make(chan func(*Player), 10)}
+	s.ch = world.FromConfig(config.Default())[0].Channel(1)
 	c := character.New()
 	c.ID, c.Level, c.Job, c.HP, c.MaxHP, c.Meso = 5, 10, noblesse, 50, 50, 1000
 	p := NewPlayer(c)
@@ -520,8 +523,6 @@ func TestQuestForfeitAndTimeLimit(t *testing.T) {
 	if len(q.timers) != 1 || q.p.quest(102).ExpiresAt != testNow.UnixMilli()+60000 {
 		t.Errorf("%d timers, %+v", len(q.timers), q.p.quest(102))
 	}
-	// its reward has something that is not ported, so it can't be completed by half
-	q.do(questAt(questComplete, 102, at), pinkText(cannotYet), enabled)
 	stopped := "d300" + "07" + "0100" + le16(102)
 	q.do(questRequest(questForfeit, 102), stopped, "2700"+"01"+le16(102)+"00")
 	if got := q.p.quest(102); got.Status != 0 || got.Forfeited != 1 {
@@ -614,7 +615,7 @@ func TestQuestScriptGaps(t *testing.T) {
 		q.client = &script.Client{Player: q.npcTalk, Sink: q.npcTalk}
 		q.do(questAt(questScriptStart, 104, packet.Point{}), want...)
 	}
-	for _, missing := range []string{"qm.teachSkill(1, 1, 1, -1)", "qm.getPlayer().changeJob(1)", "qm.saveLocation('X')", "Java.type('client.Family')"} {
+	for _, missing := range []string{"qm.getPlayer().flyToTheMoon()", "Java.type('client.Family')"} {
 		run("function start() { qm.gainMeso(5); "+missing+"; }", pinkText(cannotYet), enabled)
 	}
 	run("function start() { /* qm.teachSkill() */ qm.gainMeso(5); qm.dispose(); // qm.warpMap(1)\n}",
@@ -693,7 +694,7 @@ func TestQuestRewards(t *testing.T) {
 func TestQuestExpOfAJob(t *testing.T) {
 	q := newQuester(t, func(p *Player) {
 		p.Char.Job, p.Char.Level, p.Char.Str = character.Warrior, 11, 35
-		p.Char.Skills.Change(1000001, character.Skill{Level: 3})
+		p.Char.Skills.Change(1000001, character.Skill{Level: 3, Expiration: -1})
 	})
 	q.game().book.skill = func(job int32) *data.Node {
 		n, err := data.Parse([]byte(`{"skill": {"1000001": {"level": {"3": {"x": 12}}}}}`), "100.img")

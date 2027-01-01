@@ -5,9 +5,7 @@ import (
 	"fmt"
 
 	"github.com/dtmirizzi/voyage-go/internal/chat"
-	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
-	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
@@ -29,6 +27,7 @@ func (s *session) handleSpecialPortal(p *packet.Reader) error {
 		s.send(chat.EnableActions())
 		return nil
 	}
+	s.cancelTrade(economyOf(s.srv), tradeAnotherMap, tradeAnotherMap)
 	return s.enterPortal(portal)
 }
 
@@ -36,46 +35,47 @@ func (s *session) handleSpecialPortal(p *packet.Reader) error {
 // client connects to the other channel, which finds it the way it finds one that comes from
 // the login server.
 //
-// Not ported, as there is none of it yet: buffs, which go along, and mini dungeons.
-//
 // Port of net/server/channel/handlers/ChangeChannelHandler.java and client/Client.java
 // changeChannel.
 func (s *session) handleChangeChannel(ctx context.Context, p *packet.Reader) {
-	me, to := s.player, int(p.ReadSignedByte())+1
+	to := int(p.ReadSignedByte()) + 1
+	if s.setTimestamp(stampChannel, 3) {
+		return
+	}
 	if to == s.channel {
+		s.autobanAlert(abGeneral, "CCing to same channel.")
 		s.hangUp("the channel it is on already", "channel", to)
 		return
 	}
-	refuse := func() {
-		w := packet.NewOpcodeWriter(opcodes.Send_BLOCKED_SERVER)
-		w.WriteByteInt(1)
-		s.send(w)
+	// not from the cash shop, a minigame or a player's shop
+	hub := economyOf(s.srv)
+	hub.mu.Lock()
+	id := s.player.Char.ID
+	busy := hub.miniGameByChar[id] != nil || hub.playerShopByChar[id] != nil
+	hub.mu.Unlock()
+	if busy {
+		s.send(blockedServer(1))
+		return
 	}
+	s.changeChannel(ctx, to)
+}
+
+// changeChannel is client/Client.java changeChannel.
+func (s *session) changeChannel(ctx context.Context, to int) {
+	me := s.player
+	refuse := func() { s.send(blockedServer(1)) }
 	m := mapData(me.Map)
 	if me.chat.inCashShop || me.Char.HP <= 0 || m != nil && m.HasFieldLimit(gamemap.FieldLimitCannotMigrate) {
 		refuse()
 		return
 	}
-	s.srv.mu.Lock()
-	open := s.srv.open[channelKey{s.world, to}]
-	s.srv.mu.Unlock()
-	w := packet.NewOpcodeWriter(opcodes.Send_CHANGE_CHANNEL)
-	if open = open && s.srv.cfg.ChannelAddr != nil; open {
-		ip, port, err := s.srv.cfg.ChannelAddr(s.remoteIP, s.world, to)
-		if open = err == nil && ip.To4() != nil; !open {
-			s.log.Error("no address for a channel", "channel", to, "err", err)
-		}
-		w.WriteByteInt(1)
-		w.WriteBytes(ip.To4())
-		w.WriteShort(port)
-	}
-	if !open {
-		s.tell(chat.NoticePopup, fmt.Sprintf("Channel %d is currently disabled. Try another channel.", to))
+	if s.inDungeon() {
+		s.send(chat.ServerNotice(chat.NoticePinkText, dungeonForbids))
 		refuse()
 		return
 	}
-	s.moved = true
-	s.leaveAs(ctx, database.ServerTransition)
-	s.srv.handoff.Put(s.remoteIP, s.hwid)
-	s.send(w)
+	if !s.sendToChannel(ctx, to) {
+		s.tell(chat.NoticePopup, fmt.Sprintf("Channel %d is currently disabled. Try another channel.", to))
+		refuse()
+	}
 }

@@ -172,7 +172,7 @@ func (i *interaction) methods() methods {
 	p := i.player()
 	m := notPorted(interactionNotPorted)
 	self := []any{func() handle { return i.manager.character(i.client) }}
-	return m.extend(i.mapMethods()).extend(i.partyMethods()).extend(i.eventMethods()).extend(i.extraMethods()).extend(i.expeditionMethods()).extend(methods{
+	return m.extend(i.mapMethods()).extend(i.partyMethods()).extend(i.eventMethods()).extend(i.extraMethods()).extend(i.expeditionMethods()).extend(i.pqMethods()).extend(i.lastMethods()).extend(i.upstreamMethods()).extend(i.weddingMethods()).extend(methods{
 		"getPlayer":    self,
 		"getClient":    {func() handle { return i.manager.clientHandle(i.client) }},
 		"c":            {property(func() any { return i.manager.clientHandle(i.client) })},
@@ -451,7 +451,8 @@ type Conversation struct {
 	scriptName string
 	itemScript bool
 	getText    *string
-	end        func() // dispose, which QuestConversation overrides
+	unported   []string // what its script mentions that is not ported
+	end        func()   // dispose, which QuestConversation overrides
 }
 
 func newConversation(m *Manager, c *Client, npc, oid int32, scriptName string, itemScript bool) *Conversation {
@@ -817,7 +818,7 @@ var (
 	conversationNotPorted = []string{
 		"answerCPQChallenge", "canSpawnPlayerNpc", "cancelCPQLobby",
 		"challengeParty", "challengeParty2", "changeJob", "changeJobById",
-		"cpqLobby", "cpqLobby2", "createPyramid",
+		"cpqLobby", "cpqLobby2", "startPyramid", "enterPharaohsTomb",
 		"displayGuildRanks", "fieldLobbied",
 		"fieldLobbied2", "fieldTaken", "fieldTaken2",
 		"getAvailableMasteryBooks", "getAvailableSkillBooks", "getCosmeticItem",

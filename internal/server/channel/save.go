@@ -48,6 +48,7 @@ type characterUpdate struct {
 	args  []any
 
 	progress *progress // nil if only the row is saved
+	family   []familyRep
 }
 
 // saveLast stores the row of a player that is leaving. Its owner calls it, after which
@@ -97,10 +98,17 @@ func (srv *Server) saveNow(ctx context.Context, m *member) error {
 func (srv *Server) write(ctx context.Context, u characterUpdate) error {
 	ctx, cancel := context.WithTimeout(ctx, saveTimeout)
 	defer cancel()
+	u.family = srv.familySave(u.id)
+	var err error
 	if u.progress != nil {
-		return srv.store.SaveProgress(ctx, u)
+		err = srv.store.SaveProgress(ctx, u)
+	} else {
+		err = srv.store.SaveCharacter(ctx, u)
 	}
-	return srv.store.SaveCharacter(ctx, u)
+	if err != nil {
+		srv.familySaveUndone(u.family)
+	}
+	return err
 }
 
 // newCharacterUpdate makes the statement for a player as it is now, with every column Java
@@ -114,7 +122,7 @@ func newCharacterUpdate(p *Player) (characterUpdate, error) {
 	c.MapID, c.SpawnPoint = p.Map.SavePoint(p.Position, c.HP < 1)
 	query, args := character.UpdateCharacterSQL(&c)
 	u := characterUpdate{id: c.ID, query: query, args: args}
-	if p.unsaved {
+	if p.unsaved || len(p.diseases) > 0 { // the time left of a disease changes
 		u.progress = copyProgress(p)
 	}
 	return u, nil
@@ -122,7 +130,15 @@ func newCharacterUpdate(p *Player) (characterUpdate, error) {
 
 // SaveCharacter runs a save. It fails if there is no such character.
 func (d *DB) SaveCharacter(ctx context.Context, u characterUpdate) error {
-	return saveRow(ctx, d.sql, u)
+	if len(u.family) == 0 {
+		return saveRow(ctx, d.sql, u)
+	}
+	return inTx(ctx, d.sql, func(tx *sql.Tx) error {
+		if err := saveRow(ctx, tx, u); err != nil {
+			return err
+		}
+		return writeFamilyRep(ctx, tx, u.family)
+	})
 }
 
 // execer is a database or a transaction.

@@ -200,9 +200,9 @@ func TestPlayerDrops(t *testing.T) {
 
 	// The rest is swept up in time.
 	evan.receiveAll(quietPeriod)
-	g.wait(dropLifetime + time.Second)
+	g.wait(180*time.Second + time.Second)
 	g.mu.Lock()
-	g.expireDrops(g.fields[fieldKey{0, 1, 1}])
+	g.expireDrops(g.fields[fieldKey{0, 1, 1, 0}])
 	g.mu.Unlock()
 	expectHexes(t, "expired", evan, expired(oid+2), expired(oid+3))
 }
@@ -255,14 +255,14 @@ func TestPickupLimits(t *testing.T) {
 	// One of a kind.
 	evan.receiveAll(quietPeriod)
 	g.mu.Lock()
-	f := g.fields[fieldKey{0, 1, 1}]
+	f := g.fields[fieldKey{0, 1, 1, 0}]
 	d := newDrop(character.NewItem(4000101, 0, 1), 0, 200, g.now())
 	d.kind = dropFree
 	g.addDrop(f, d, packet.Point{}, 0)
-	for range dropsPerMap - 1 {
+	for range shippedGame.ItemLimitOnMap - 1 {
 		g.addDrop(f, newDrop(nil, 5, 200, g.now()), packet.Point{}, 0)
 	}
-	if len(f.drops) != dropsPerMap || f.drops[0] != d {
+	if len(f.drops) != shippedGame.ItemLimitOnMap || f.drops[0] != d {
 		t.Errorf("%d drops", len(f.drops))
 	}
 	g.mu.Unlock()
@@ -272,7 +272,7 @@ func TestPickupLimits(t *testing.T) {
 	expectHexes(t, "a second one", spouse, full, "270000ff", enabled)
 	g.mu.Lock()
 	g.addDrop(f, newDrop(nil, 5, 200, g.now()), packet.Point{}, 0)
-	if len(f.drops) != dropsPerMap || f.drops[0] == d {
+	if len(f.drops) != shippedGame.ItemLimitOnMap || f.drops[0] == d {
 		t.Errorf("%d drops, and the oldest is still there", len(f.drops))
 	}
 	g.mu.Unlock()
@@ -411,7 +411,7 @@ func TestSnailDropInDatabase(t *testing.T) {
 
 	// Snails drop a shell 6 times in 10, so kill some until one does.
 	var shell *drop
-	key := fieldKey{0, 1, 50000}
+	key := fieldKey{0, 1, 50000, 0}
 	for range 40 {
 		var oid int32
 		ts.mu.Lock()

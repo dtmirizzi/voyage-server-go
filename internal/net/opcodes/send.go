@@ -267,6 +267,7 @@ const (
 	Send_MONSTER_CARNIVAL_MESSAGE                      SendOpcode = 0x125
 	Send_MONSTER_CARNIVAL_DIED                         SendOpcode = 0x126
 	Send_MONSTER_CARNIVAL_LEAVE                        SendOpcode = 0x127
+	Send_MONSTER_CARNIVAL_RESULT                       SendOpcode = 0x128
 	Send_ARIANT_ARENA_USER_SCORE                       SendOpcode = 0x129
 	Send_SHEEP_RANCH_INFO                              SendOpcode = 0x12B
 	Send_SHEEP_RANCH_CLOTHES                           SendOpcode = 0x12C
@@ -317,6 +318,7 @@ const (
 	Send_MAPLELIFE_ERROR                               SendOpcode = 0x15E
 	Send_VICIOUS_HAMMER                                SendOpcode = 0x162
 	Send_VEGA_SCROLL                                   SendOpcode = 0x166
+	Send_HIT_NUMBERS                                   SendOpcode = 0x200
 	Send_DIRECTION_STATUS                              SendOpcode = 0x158
 	Send_DIRECTION_INFO                                SendOpcode = 0x159
 )
@@ -580,6 +582,7 @@ var sendNames = map[SendOpcode]string{
 	Send_MONSTER_CARNIVAL_MESSAGE:                      "MONSTER_CARNIVAL_MESSAGE",
 	Send_MONSTER_CARNIVAL_DIED:                         "MONSTER_CARNIVAL_DIED",
 	Send_MONSTER_CARNIVAL_LEAVE:                        "MONSTER_CARNIVAL_LEAVE",
+	Send_MONSTER_CARNIVAL_RESULT:                       "MONSTER_CARNIVAL_RESULT",
 	Send_ARIANT_ARENA_USER_SCORE:                       "ARIANT_ARENA_USER_SCORE",
 	Send_SHEEP_RANCH_INFO:                              "SHEEP_RANCH_INFO",
 	Send_SHEEP_RANCH_CLOTHES:                           "SHEEP_RANCH_CLOTHES",
@@ -630,6 +633,7 @@ var sendNames = map[SendOpcode]string{
 	Send_MAPLELIFE_ERROR:                               "MAPLELIFE_ERROR",
 	Send_VICIOUS_HAMMER:                                "VICIOUS_HAMMER",
 	Send_VEGA_SCROLL:                                   "VEGA_SCROLL",
+	Send_HIT_NUMBERS:                                   "HIT_NUMBERS",
 	Send_DIRECTION_STATUS:                              "DIRECTION_STATUS",
 	Send_DIRECTION_INFO:                                "DIRECTION_INFO",
 }

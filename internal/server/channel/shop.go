@@ -103,11 +103,11 @@ func (srv *Server) shop(id int32, byNPC bool) *Shop {
 // openShop shows the player a shop. Port of server/Shop.java sendShop.
 func (s *session) openShop(sh *Shop) {
 	s.player.shop = sh
-	s.send(shopWindow(s.srv.book(), sh))
+	s.send(shopWindow(s.srv.book(), sh, s.slotMax))
 }
 
 // Port of tools/PacketCreator.java getNPCShop.
-func shopWindow(book *questBook, sh *Shop) *packet.Writer {
+func shopWindow(book *questBook, sh *Shop, slotMax func(int32) int16) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_OPEN_NPC_SHOP)
 	w.WriteInt(sh.NPC)
 	w.WriteShort(len(sh.Items))
@@ -125,7 +125,7 @@ func shopWindow(book *questBook, sh *Shop) *packet.Writer {
 		} else {
 			w.WriteShort(1)
 		}
-		w.WriteShort(int(book.itemInfo(it.ItemID).slotMax))
+		w.WriteShort(int(slotMax(it.ItemID)))
 	}
 	return w
 }
@@ -148,6 +148,7 @@ func (s *session) handleShop(p *packet.Reader) {
 	case 0:
 		slot, id, quantity := p.ReadShort(), p.ReadInt(), p.ReadShort()
 		if quantity < 1 {
+			s.autobanAlert(abPacketEdit, s.player.Char.Name+" tried to packet edit a npc shop.")
 			s.log.Warn("bought less than one", "character", s.player.Char.ID, "item", id, "quantity", quantity)
 			s.close()
 			return
@@ -195,7 +196,7 @@ func (s *session) buy(sh *Shop, slot int16, id int32, quantity int16) int {
 		return shopNoSpace
 	}
 	if stars {
-		quantity = s.srv.book().itemInfo(id).slotMax
+		quantity = s.slotMax(id)
 	}
 	if !s.give(id, quantity) {
 		return shopNoSpace
@@ -242,7 +243,7 @@ func (s *session) recharge(slot int16) int {
 	if it == nil || !character.IsRechargeable(it.ItemID) {
 		return shopError
 	}
-	slotMax := s.srv.book().itemInfo(it.ItemID).slotMax
+	slotMax := s.slotMax(it.ItemID)
 	if it.Quantity >= slotMax {
 		return shopError
 	}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,21 @@ type Loader struct {
 	CustomsDir string
 	// ScriptsDir is the server's own scripts folder.
 	ScriptsDir string
+}
+
+// names lists the scripts of a folder of the server's own, without their ".js".
+func (l Loader) names(folder string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(l.ScriptsDir, folder))
+	if err != nil {
+		return nil, fmt.Errorf("scripts of %s: %w", folder, err)
+	}
+	var names []string
+	for _, e := range entries {
+		if name, ok := strings.CutSuffix(e.Name(), ".js"); ok && !e.IsDir() {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 // File returns the file that path (such as "npc/1002000.js") is read from, or "" if there
@@ -80,7 +96,15 @@ type Client struct {
 	Sink   PacketSink
 
 	lastNPCClick int64 // milliseconds; client/Client.java lastNpcClick
+
+	unported []string // see Unported
 }
+
+// Unported returns what the NPC or item script that is running now mentions that is not
+// ported, see Manager.QuestGaps. It is nil if none is running, or if the server can do all
+// that the script asks for. A Player uses it to keep such a script from changing anything,
+// as it would stop halfway: with the fare taken and the player still there, say.
+func (c *Client) Unported() []string { return c.unported }
 
 func (c *Client) send(w *packet.Writer) {
 	c.Sink.SendPacket(w.Bytes())
@@ -100,6 +124,12 @@ func (c *Client) send(w *packet.Writer) {
 type Manager struct {
 	// Settings may be set before the first conversation.
 	Settings Settings
+	// Worlds, if set before the first script runs, lets scripts change their world.
+	Worlds WorldControl
+	// BossLog, set as Worlds is, keeps how often characters have tried a boss.
+	BossLog BossLogHost
+	// Cannot names methods that the Player has but cannot carry out, see Unported.
+	Cannot []string
 
 	loader Loader
 	quests QuestData
@@ -155,6 +185,14 @@ func (m *Manager) canClickNPC(c *Client) bool {
 	return c.lastNPCClick+clickDelay < m.now().UnixMilli()
 }
 
+// RemoveClickedNPC is client/Client.java removeClickedNPC: the next click is not too soon.
+func (m *Manager) RemoveClickedNPC(c *Client) { c.lastNPCClick = 0 }
+
+// HasNPCScript reports whether there is a script npc/<id>.js.
+func (m *Manager) HasNPCScript(npc int32) bool {
+	return m.load("npc/"+strconv.Itoa(int(npc))+".js") != nil
+}
+
 // Port of client/Client.java setClickedNPC.
 func (m *Manager) setClickedNPC(c *Client) {
 	c.lastNPCClick = m.now().UnixMilli()
@@ -208,6 +246,12 @@ func (m *Manager) StartNPC(c *Client, npc, oid int32, script string) bool {
 	return m.startNPC(newConversation(m, c, npc, oid, script, false), "cm")
 }
 
+// StartNPCWithParty is StartNPC for a script whose start takes the members of a party, as
+// cpqchallenge's. Port of NPCScriptManager.java start(String, Client, int, List).
+func (m *Manager) StartNPCWithParty(c *Client, npc int32, script string, party []PartyMember) bool {
+	return m.startNPC(newConversation(m, c, npc, -1, script, false), "cm", m.members(party))
+}
+
 // StartItem opens the conversation of a scripted item, from item/<script>.js.
 // Port of NPCScriptManager.java start(Client, ScriptedItem, Character).
 func (m *Manager) StartItem(c *Client, npc int32, script string) bool {
@@ -215,7 +259,7 @@ func (m *Manager) StartItem(c *Client, npc int32, script string) bool {
 }
 
 // Java retries a missing start function as start(chr), which looks up the same name again.
-func (m *Manager) startNPC(cm *Conversation, global string) bool {
+func (m *Manager) startNPC(cm *Conversation, global string, args ...any) bool {
 	c := cm.client
 	m.DisposeNPC(c)
 	if !m.canClickNPC(c) {
@@ -225,34 +269,54 @@ func (m *Manager) startNPC(cm *Conversation, global string) bool {
 	m.setNPCSession(c, npcSession{cm: cm})
 
 	var rt *Runtime
+	var path string
 	if cm.scriptName != "" {
 		folder := "npc/"
 		if cm.itemScript {
 			folder = "item/"
 		}
-		rt = m.load(folder + cm.scriptName + ".js")
+		path = folder + cm.scriptName + ".js"
+		rt = m.load(path)
 	}
 	if rt == nil {
-		rt = m.load(fmt.Sprintf("npc/%d.js", cm.npc))
+		path = fmt.Sprintf("npc/%d.js", cm.npc)
+		rt = m.load(path)
 		cm.itemScript = false
 	}
 	if rt == nil {
 		m.DisposeNPC(c)
 		return false
 	}
-	if err := rt.Set(global, cm.methods()); err != nil {
+	known := cm.methods()
+	cm.unported = m.gapsIn(c, m.loader.File(path), known, m.Cannot)
+	if len(cm.unported) > 0 {
+		m.log.Warn("NPC script needs something that is not ported, so it can't change the player",
+			"npc", cm.npc, "path", path, "needs", cm.unported)
+	}
+	if err := rt.Set(global, known); err != nil {
 		m.failNPC(c, cm.npc, err)
 		return false
 	}
 	m.setNPCSession(c, npcSession{cm: cm, runtime: rt})
 	m.setClickedNPC(c)
-	if _, err := rt.Invoke("start"); errors.Is(err, ErrNoFunction) {
+	if err := m.invokeNPC(cm, rt, "start", args...); errors.Is(err, ErrNoFunction) {
 		m.log.Error("NPC script has no start", "npc", cm.npc) // Java leaves it open as well
 	} else if err != nil {
 		m.failNPC(c, cm.npc, err)
 		return false
 	}
 	return true
+}
+
+// invokeNPC calls a function of an NPC's script, during which the client knows what the
+// script is missing. A script may dispose of its conversation and then go on, and one may
+// open another, so this follows the call and not the conversation.
+func (m *Manager) invokeNPC(cm *Conversation, rt *Runtime, function string, args ...any) error {
+	c := cm.client
+	defer func(was []string) { c.unported = was }(c.unported)
+	c.unported = cm.unported
+	_, err := rt.Invoke(function, args...)
+	return err
 }
 
 func (m *Manager) failNPC(c *Client, npc int32, err error) {
@@ -269,7 +333,7 @@ func (m *Manager) NPCAction(c *Client, mode, kind int8, selection int32) {
 		return
 	}
 	m.setClickedNPC(c)
-	if _, err := s.runtime.Invoke("action", mode, kind, selection); err != nil {
+	if err := m.invokeNPC(s.cm, s.runtime, "action", mode, kind, selection); err != nil {
 		m.failNPC(c, s.cm.npc, err)
 	}
 }
@@ -465,6 +529,17 @@ func (m *Manager) portalRuntime(name string) *Runtime {
 	}
 	m.portals[path] = rt
 	return rt
+}
+
+// Devtest runs run(player) of devtest.js, which a developer writes to try things out.
+// Port of client/command/commands/gm6/DevtestCommand.java.
+func (m *Manager) Devtest(c *Client) error {
+	rt, err := m.loader.load("devtest.js", m)
+	if err != nil {
+		return err
+	}
+	_, err = rt.Invoke("run", m.character(c))
+	return err
 }
 
 // ReloadPortals makes portals read their scripts again.

@@ -47,11 +47,12 @@ func (s handoffStore) SetLoginState(ctx context.Context, id int32, state databas
 }
 
 // serveLoginWithHandoff is login.Server.ListenAndServe with a context per connection.
-func serveLoginWithHandoff(ctx context.Context, cfg login.Config, store login.Store, handoff *channel.Handoff) error {
+func serveLoginWithHandoff(ctx context.Context, cfg login.Config, store login.Store, handoff *channel.Handoff, bypass *lateBypass) error {
 	srv, err := login.New(cfg, handoffStore{store, handoff}, slog.New(quietHandler{slog.Default().Handler()}))
 	if err != nil {
 		return err
 	}
+	bypass.list.Store(srv.LoginBypass())
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":"+strconv.Itoa(cfg.Port))
 	if err != nil {
 		return fmt.Errorf("login: %w", err)

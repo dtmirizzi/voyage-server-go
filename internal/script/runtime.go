@@ -82,6 +82,16 @@ func (r *Runtime) HasFunction(name string) bool {
 func (r *Runtime) Invoke(name string, args ...any) (any, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	result, err := r.call(name, args...)
+	if err != nil {
+		return nil, err
+	}
+	return result.Export(), nil
+}
+
+// call is Invoke without the lock, and with the result as the script has it. Its caller
+// must keep everyone else out of the runtime.
+func (r *Runtime) call(name string, args ...any) (goja.Value, error) {
 	fn, ok := goja.AssertFunction(r.vm.Get(name))
 	if !ok {
 		return nil, fmt.Errorf("%s: %s: %w", r.name, name, ErrNoFunction)
@@ -94,5 +104,5 @@ func (r *Runtime) Invoke(name string, args ...any) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %s: %w", r.name, name, err)
 	}
-	return result.Export(), nil
+	return result, nil
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -330,93 +329,20 @@ func cloneMTSItem(it *mtsItem) *mtsItem {
 	return &cp
 }
 
-func (m *memEconomyStore) MTSSettle(_ context.Context, nowMs int64) error {
+func (m *memEconomyStore) MTSAddNotice(_ context.Context, charID, nx int32) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	for id, it := range m.mtsItems {
-		if it.Transfer != 0 || it.Ends <= 0 || it.Ends > nowMs {
-			continue
-		}
-		switch it.Tab {
-		case mtsTabForSale:
-			it.Transfer = 1
-			m.mtsHistory = append(m.mtsHistory, mtsHistoryRow{
-				CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-				Price: it.Price, Status: mtsHistExpired, Time: nowMs,
-			})
-		case mtsTabAuction:
-			if it.Bidder > 0 && it.Bid > 0 {
-				// Award to highest bidder; credit seller with bid - fee.
-				sellerAcc := m.charsByID[it.Seller].accountID
-				if sellerAcc > 0 {
-					m.ensureAccountLocked(sellerAcc).NXPrepaid += mtsAfterFee(it.Bid)
-				}
-				m.mtsHistory = append(m.mtsHistory,
-					mtsHistoryRow{CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity), Price: it.Bid, Fee: it.Bid - mtsAfterFee(it.Bid), Status: mtsHistSold, Time: nowMs},
-					mtsHistoryRow{CharID: it.Bidder, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity), Price: it.Bid, Status: mtsHistBought, Time: nowMs},
-				)
-				it.Seller = it.Bidder
-				it.Transfer = 1
-				it.Held = 0
-			} else {
-				it.Transfer = 1
-				m.mtsHistory = append(m.mtsHistory, mtsHistoryRow{
-					CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-					Price: it.Price, Status: mtsHistExpired, Time: nowMs,
-				})
-			}
-		case mtsTabWanted:
-			// Refund held NX to requester, record notice & history, return all offers.
-			if it.Held > 0 {
-				if acc := m.charsByID[it.Seller].accountID; acc > 0 {
-					m.ensureAccountLocked(acc).NXPrepaid += it.Held
-				}
-				n := m.mtsNotices[it.Seller]
-				n[0]++
-				n[1] += it.Held
-				m.mtsNotices[it.Seller] = n
-			}
-			m.mtsHistory = append(m.mtsHistory, mtsHistoryRow{
-				CharID: it.Seller, ItemID: it.Item.ItemID, Quantity: int32(it.Item.Quantity),
-				Price: it.Price, Status: mtsHistExpired, Time: nowMs,
-			})
-			for _, off := range m.mtsItems {
-				if off.Transfer == 2 && off.Wanted == id {
-					off.Transfer = 1
-					off.Wanted = 0
-				}
-			}
-			delete(m.mtsItems, id)
-		}
-		// Clean from carts
-		for cid, ids := range m.mtsCart {
-			m.mtsCart[cid] = slices.DeleteFunc(ids, func(x int32) bool { return x == id })
-		}
-	}
+	n := m.mtsNotices[charID]
+	m.mtsNotices[charID] = [2]int32{n[0] + 1, n[1] + nx}
 	return nil
 }
 
-func (m *memEconomyStore) MTSPopNotice(_ context.Context, charID int32) (int32, int32, bool, error) {
+func (m *memEconomyStore) MTSPopNotice(_ context.Context, charID int32) (int32, int32, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	n, ok := m.mtsNotices[charID]
-	if !ok {
-		return 0, 0, false, nil
-	}
+	n := m.mtsNotices[charID]
 	delete(m.mtsNotices, charID)
-	return n[0], n[1], true, nil
-}
-
-func (m *memEconomyStore) MTSCountActive(_ context.Context, charID int32) (int, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	n := 0
-	for _, it := range m.mtsItems {
-		if it.Seller == charID && it.Transfer == 0 {
-			n++
-		}
-	}
-	return n, nil
+	return n[0], n[1], nil
 }
 
 func (m *memEconomyStore) MTSInsert(_ context.Context, it *mtsItem) (int32, error) {
@@ -456,88 +382,33 @@ func (m *memEconomyStore) MTSDelete(_ context.Context, id int32) error {
 	return nil
 }
 
-func (m *memEconomyStore) MTSList(_ context.Context, tab, itemType, page int, search string, charID int32, subMode int) ([]*mtsItem, int, error) {
+func (m *memEconomyStore) MTSFind(_ context.Context, q mtsQuery) ([]*mtsItem, int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var matched []*mtsItem
-	searchLow := strings.ToLower(strings.TrimSpace(search))
-	if tab == mtsTabMyPage {
-		switch subMode {
-		case 0: // Cart
-			for _, id := range m.mtsCart[charID] {
-				if it, ok := m.mtsItems[id]; ok && it.Transfer == 0 {
-					matched = append(matched, cloneMTSItem(it))
-				}
-			}
-		case 1: // Active bids / wanted
-			for _, it := range m.mtsItems {
-				if it.Transfer == 0 && (it.Bidder == charID || (it.Tab == mtsTabWanted && it.Seller == charID)) {
-					matched = append(matched, cloneMTSItem(it))
-				}
-			}
-		case 2: // Offered to wanted
-			for _, it := range m.mtsItems {
-				if it.Transfer == 2 && it.Seller == charID {
-					matched = append(matched, cloneMTSItem(it))
-				}
-			}
-		default: // All my selling / active listings
-			for _, it := range m.mtsItems {
-				if it.Transfer == 0 && it.Seller == charID {
-					matched = append(matched, cloneMTSItem(it))
-				}
-			}
-		}
-	} else {
-		for _, it := range m.mtsItems {
-			if it.Transfer != 0 || int(it.Tab) != tab {
-				continue
-			}
-			if itemType != 0 && int(it.Type) != itemType {
-				continue
-			}
-			if searchLow != "" && !strings.Contains(strings.ToLower(it.SellerName), searchLow) &&
-				!strings.Contains(strings.ToLower(it.Comment), searchLow) &&
-				!strings.Contains(strconv.Itoa(int(it.Item.ItemID)), searchLow) {
-				continue
-			}
-			matched = append(matched, cloneMTSItem(it))
-		}
-	}
-	sort.Slice(matched, func(i, j int) bool { return matched[i].ID > matched[j].ID })
-	total := len(matched)
-	start := page * mtsPageSize
-	if start >= total {
-		return nil, total, nil
-	}
-	end := min(start+mtsPageSize, total)
-	return matched[start:end], total, nil
-}
-
-func (m *memEconomyStore) MTSNotYetSold(_ context.Context, charID int32) ([]*mtsItem, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out []*mtsItem
+	var found []*mtsItem
 	for _, it := range m.mtsItems {
-		if it.Seller == charID && it.Transfer == 0 && (it.Tab == mtsTabForSale || it.Tab == mtsTabAuction) {
-			out = append(out, cloneMTSItem(it))
+		switch {
+		case it.Transfer != q.Transfer,
+			len(q.Tabs) > 0 && !slices.Contains(q.Tabs, it.Tab),
+			q.Seller != 0 && it.Seller != q.Seller,
+			q.SellerOrBidder != 0 && it.Seller != q.SellerOrBidder && it.Bidder != q.SellerOrBidder,
+			q.Wanted != 0 && it.Wanted != q.Wanted,
+			q.Type != 0 && it.Type != q.Type,
+			!strings.Contains(strings.ToLower(it.SellerName), strings.ToLower(q.SellerLike)),
+			q.ByItem && !slices.Contains(q.ItemIDs, it.Item.ItemID),
+			q.CartOf != 0 && !slices.Contains(m.mtsCart[q.CartOf], it.ID),
+			q.EndedBy != 0 && (it.Ends <= 0 || it.Ends > q.EndedBy):
+		default:
+			found = append(found, cloneMTSItem(it))
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
-	return out, nil
-}
-
-func (m *memEconomyStore) MTSTransferInv(_ context.Context, charID int32) ([]*mtsItem, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out []*mtsItem
-	for _, it := range m.mtsItems {
-		if it.Seller == charID && it.Transfer == 1 {
-			out = append(out, cloneMTSItem(it))
-		}
+	sort.Slice(found, func(i, j int) bool { return (found[i].ID > found[j].ID) != (q.Wanted != 0) })
+	total := len(found)
+	if q.Page >= 0 {
+		start := min(q.Page*mtsPageSize, total)
+		found = found[start:min(start+mtsPageSize, total)]
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
-	return out, nil
+	return found, total, nil
 }
 
 func (m *memEconomyStore) MTSCartAdd(_ context.Context, charID, mtsID int32) (bool, error) {
@@ -562,31 +433,6 @@ func (m *memEconomyStore) MTSCartClearItem(_ context.Context, mtsID int32) error
 	defer m.mu.Unlock()
 	for cid, ids := range m.mtsCart {
 		m.mtsCart[cid] = slices.DeleteFunc(ids, func(x int32) bool { return x == mtsID })
-	}
-	return nil
-}
-
-func (m *memEconomyStore) MTSWantedOffers(_ context.Context, wantedID int32) ([]*mtsItem, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var out []*mtsItem
-	for _, it := range m.mtsItems {
-		if it.Transfer == 2 && it.Wanted == wantedID {
-			out = append(out, cloneMTSItem(it))
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	return out, nil
-}
-
-func (m *memEconomyStore) MTSReturnOtherOffers(_ context.Context, wantedID, exceptID int32) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, it := range m.mtsItems {
-		if it.Transfer == 2 && it.Wanted == wantedID && it.ID != exceptID {
-			it.Transfer = 1
-			it.Wanted = 0
-		}
 	}
 	return nil
 }

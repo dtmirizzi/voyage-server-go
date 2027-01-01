@@ -58,9 +58,34 @@ type MiniMapInfo struct {
 // Carnival is what a field of the Monster Carnival has to buy, and how much of it.
 // Ported from the monsterCarnival part of server/maps/MapFactory.java:loadMapFromWz.
 type Carnival struct {
-	Mobs    []CarnivalMob
-	MaxMobs int  // per team
-	Shared  bool // the teams are not on sides of their own (isBlueCPQMap)
+	DeathCP     int // what a team member loses in dying
+	TimeDefault int // how long a match lasts, in seconds
+	TimeExpand  int // and how much longer after a draw
+	MaxReactors int // the guardians a team may have
+	Guardians   []GuardianSpot
+	Spawns      []CarnivalSpawn // where called monsters come up
+	Mobs        []CarnivalMob
+	Skills      []int // the debuffs, by their number in Skill/MCSkill.img
+	MaxMobs     int   // per team
+	Shared      bool  // the teams are not on sides of their own (isBlueCPQMap)
+}
+
+// CarnivalSpawn is where a called monster comes up. Team is -1 for either.
+// Port of server/partyquest/CarnivalSpawnPoint.java.
+type CarnivalSpawn struct {
+	Pos            data.Point
+	Foothold, Team int
+}
+
+// Healer is what hangs over the guild quest's boss. Port of the "healer" of a map in
+// server/maps/MapFactory.java.
+type Healer struct{ Top, Bottom, Fall, Rise, HealMin, HealMax int }
+
+// GuardianSpot is where a guardian can stand. Team is -1 for either.
+// Port of server/partyquest/GuardianSpawnPoint.java.
+type GuardianSpot struct {
+	Pos  data.Point
+	Team int
 }
 
 // CarnivalMob is a monster that a team can summon.
@@ -108,6 +133,7 @@ type Map struct {
 	OnUserEnter      string
 	TimeMob          *TimeMob
 	Carnival         *Carnival // nil but for the fields of the Monster Carnival
+	Healer           *Healer   // nil but where the guild quest's boss has one over him
 
 	VRTop    int
 	VRBottom int
@@ -125,6 +151,7 @@ type Map struct {
 	Areas     []Rect
 	Seats     int
 	HasClock  bool
+	BackTypes map[int]int // of the background layers, by number
 	HasBoat   bool
 
 	DropMinX int
@@ -296,6 +323,7 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 		VRLeft:           data.GetIntPath("VRLeft", infoNode),
 		VRRight:          data.GetIntPath("VRRight", infoNode),
 		HasClock:         bodyNode.Child("clock") != nil,
+		BackTypes:        backTypes(bodyNode),
 		HasBoat:          bodyNode.Child("shipObj") != nil,
 		portalsByID:      make(map[int]*Portal),
 		portalsByName:    make(map[string]*Portal),
@@ -314,10 +342,44 @@ func buildMap(mapID, linkID int, infoNode, bodyNode, stringNode *data.Node) *Map
 		}
 	}
 
+	if h := bodyNode.Child("healer"); h != nil {
+		m.Healer = &Healer{
+			Top: data.GetIntPath("yMin", h), Bottom: data.GetIntPath("yMax", h),
+			Fall: data.GetIntPath("fall", h), Rise: data.GetIntPath("rise", h),
+			HealMin: data.GetIntPath("healMin", h), HealMax: data.GetIntPath("healMax", h),
+		}
+	}
+
 	if mc := bodyNode.Child("monsterCarnival"); mc != nil {
 		m.Carnival = &Carnival{
 			MaxMobs: data.GetIntConvertPath("mobGenMax", mc, 20),
 			Shared:  isBlueCarnival(mapID),
+
+			DeathCP:     data.GetIntConvertPath("deathCP", mc, 0),
+			TimeDefault: data.GetIntConvertPath("timeDefault", mc, 0),
+			TimeExpand:  data.GetIntConvertPath("timeExpand", mc, 0),
+			MaxReactors: data.GetIntConvertPath("guardianGenMax", mc, 16),
+		}
+		if spots := mc.Child("mobGenPos"); spots != nil {
+			for _, n := range spots.Children() {
+				m.Carnival.Spawns = append(m.Carnival.Spawns, CarnivalSpawn{
+					Pos:      data.Point{X: data.GetIntConvertPath("x", n, 0), Y: data.GetIntConvertPath("y", n, 0)},
+					Foothold: data.GetIntConvertPath("fh", n, 0), Team: data.GetIntConvertPath("team", n, -1),
+				})
+			}
+		}
+		if spots := mc.Child("guardianGenPos"); spots != nil {
+			for _, n := range spots.Children() {
+				m.Carnival.Guardians = append(m.Carnival.Guardians, GuardianSpot{
+					Pos:  data.Point{X: data.GetIntConvertPath("x", n, 0), Y: data.GetIntConvertPath("y", n, 0)},
+					Team: data.GetIntConvertPath("team", n, -1),
+				})
+			}
+		}
+		if skills := mc.Child("skill"); skills != nil {
+			for _, n := range skills.Children() {
+				m.Carnival.Skills = append(m.Carnival.Skills, data.GetIntConvert(n, 0))
+			}
 		}
 		if mobs := mc.Child("mob"); mobs != nil {
 			for _, n := range mobs.Children() {
@@ -474,4 +536,17 @@ func isBlueCarnival(mapID int) bool {
 		return true
 	}
 	return false
+}
+
+// backTypes is what MapFactory.java keeps of a map's "back" layers, for the night effect.
+func backTypes(bodyNode *data.Node) map[int]int {
+	types := map[int]int{}
+	if back := bodyNode.Child("back"); back != nil {
+		for _, layer := range back.Children() {
+			if n, err := strconv.Atoi(layer.Name()); err == nil {
+				types[n] = data.GetIntConvertPath("type", layer, 0)
+			}
+		}
+	}
+	return types
 }

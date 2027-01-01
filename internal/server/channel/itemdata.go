@@ -20,6 +20,7 @@ type itemUse struct {
 	dropRestricted  bool    // it vanishes when dropped
 	bindsOnEquip    bool    // isUntradeableOnEquip
 	karma           bool    // isKarmaAble
+	accountShared   bool    // isAccountRestricted
 	slot            string  // the part of the body, "" if it is not worn
 	consumeOnPickup bool
 	meso            int32 // in a bag of mesos
@@ -78,6 +79,9 @@ func (srv *Server) random(n int32) int32 {
 
 // use returns what is known of using an item.
 func (b *questBook) use(itemID int32) itemUse {
+	if b == nil { // no item data
+		return itemUse{price: -1, effect: itemEffect{duration: -1, moveTo: -1}}
+	}
 	use, _ := b.uses.get(itemID, func() (itemUse, error) {
 		n := b.item(itemID)
 		if n == nil {
@@ -90,6 +94,7 @@ func (b *questBook) use(itemID int32) itemUse {
 			dropRestricted: get("tradeBlock", 0) == 1 || get("accountSharable", 0) == 1 || get("quest", 0) == 1,
 			bindsOnEquip:   get("equipTradeBlock", 0) > 0,
 			karma:          get("tradeAvailable", 0) > 0,
+			accountShared:  get("accountSharable", 0) == 1,
 			slot:           data.GetStringPathDefault("info/islot", n, ""),
 			meso:           get("meso", -1),
 			success:        get("success", 0),

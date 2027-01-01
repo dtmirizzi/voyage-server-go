@@ -2,9 +2,8 @@ package channel
 
 import (
 	"context"
-	"slices"
+	"time"
 
-	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
@@ -15,159 +14,53 @@ import (
 // 6. FAMILY (Recv 0x91..0x99: Open/Pedigree/Add/Accept/Separate/Use/Message/Summon)
 // ============================================================================
 
-type socialFamilyEntry struct {
-	familyID     int32
-	charID       int32
-	name         string
-	job          int16
-	level        int32
-	seniorID     int32
-	juniors      [familyMaxJuniors]int32
-	reputation   int32
-	totalRep     int32
-	todayRep     int32
-	repsToSenior int32
-	used         [11]bool
-}
-
-func (e *socialFamilyEntry) juniorCount() int {
-	n := 0
-	for _, id := range e.juniors {
-		if id > 0 {
-			n++
-		}
+// familyOnChannel finds a player by name on the session's channel, which is all that
+// Java's channel PlayerStorage has.
+func (s *session) familyOnChannel(name string) (*member, *view) {
+	m, v := s.srv.findOnlineByName(s.player.world, name)
+	if m == nil || m.channel != s.player.channel {
+		return nil, nil
 	}
-	return n
+	return m, v
 }
 
-func (e *socialFamilyEntry) addJunior(id int32) bool {
-	for i := range e.juniors {
-		if e.juniors[i] == 0 {
-			e.juniors[i] = id
-			return true
-		}
-	}
-	return false
+// familyInfo is the player's FAMILY_INFO_RESULT. The hub must not be locked.
+func (srv *Server) familyInfo(charID int32) *packet.Writer {
+	hub := srv.social()
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	return hub.familyInfoOf(charID)
 }
 
-func (e *socialFamilyEntry) removeJunior(id int32) bool {
-	for i := range e.juniors {
-		if e.juniors[i] == id {
-			e.juniors[i] = 0
-			return true
-		}
-	}
-	return false
-}
-
-type socialFamily struct {
-	id       int32
-	world    int
-	name     string
-	message  string
-	leaderID int32
-	entries  map[int32]*socialFamilyEntry
-}
-
-func (f *socialFamily) totalSeniors(e *socialFamilyEntry) int32 {
-	var n int32
-	cur := e
-	for cur != nil && cur.seniorID > 0 && n < familyMaxGen {
-		n++
-		cur = f.entries[cur.seniorID]
-	}
-	return n
-}
-
-func (f *socialFamily) totalJuniors(e *socialFamilyEntry) int32 {
+func (h *socialHub) familyInfoOf(charID int32) *packet.Writer {
+	e := h.familyByChar[charID]
 	if e == nil {
-		return 0
+		return noFamily()
 	}
-	var n int32
-	for _, jid := range e.juniors {
-		if jid > 0 {
-			n++
-			if je := f.entries[jid]; je != nil {
-				n += f.totalJuniors(je)
-			}
-		}
-	}
-	return n
-}
-
-func (f *socialFamily) memberIDs() []int32 {
-	ids := make([]int32, 0, len(f.entries))
-	for id := range f.entries {
-		ids = append(ids, id)
-	}
-	return ids
-}
-
-func (f *socialFamily) clone() *socialFamily {
-	cp := &socialFamily{
-		id:       f.id,
-		world:    f.world,
-		name:     f.name,
-		message:  f.message,
-		leaderID: f.leaderID,
-		entries:  make(map[int32]*socialFamilyEntry, len(f.entries)),
-	}
-	for id, e := range f.entries {
-		ec := *e
-		cp.entries[id] = &ec
-	}
-	return cp
+	return familyInfoPacket(h.families[e.familyID], e)
 }
 
 // handleOpenFamily ports net/server/channel/handlers/OpenFamilyHandler.java.
 func (s *session) handleOpenFamily() {
-	me := s.player
-	hub := s.srv.social()
-	hub.mu.Lock()
-	e := hub.familyByChar[me.Char.ID]
-	var fsnap *socialFamily
-	var esnap *socialFamilyEntry
-	if e != nil {
-		if f := hub.families[e.familyID]; f != nil {
-			fsnap = f.clone()
-			esnap = fsnap.entries[e.charID]
-		}
-	}
-	hub.mu.Unlock()
-	s.send(familyInfoPacket(fsnap, esnap))
+	s.send(s.srv.familyInfo(s.player.Char.ID))
 }
 
 // handleOpenFamilyPedigree ports net/server/channel/handlers/OpenFamilyPedigreeHandler.java.
 func (s *session) handleOpenFamilyPedigree(p *packet.Reader) {
-	targetName := p.ReadLengthPrefixedString()
-	me := s.player
-	target, _ := s.srv.findOnlineByName(me.world, targetName)
+	target, _ := s.familyOnChannel(p.ReadLengthPrefixedString())
 	if target == nil {
 		return
 	}
-	hub := s.srv.social()
-	hub.mu.Lock()
-	e := hub.familyByChar[target.id]
-	var fsnap *socialFamily
-	var esnap *socialFamilyEntry
-	if e != nil {
-		if f := hub.families[e.familyID]; f != nil {
-			fsnap = f.clone()
-			esnap = fsnap.entries[e.charID]
-		}
+	if w := s.srv.pedigree(target.id); w != nil {
+		s.send(w)
 	}
-	hub.mu.Unlock()
-	if fsnap == nil || esnap == nil {
-		return
-	}
-	s.send(s.srv.showPedigreePacket(fsnap, esnap))
 }
 
 // handleAddFamily ports net/server/channel/handlers/FamilyAddHandler.java.
 func (s *session) handleAddFamily(ctx context.Context, p *packet.Reader) {
 	targetName := p.ReadLengthPrefixedString()
 	me := s.player
-	target, targetView := s.srv.findOnlineByName(me.world, targetName)
+	target, targetView := s.familyOnChannel(targetName)
 	if target == nil {
 		s.send(familyMessagePacket(65, 0))
 		return
@@ -176,7 +69,8 @@ func (s *session) handleAddFamily(ctx context.Context, p *packet.Reader) {
 		s.send(chat.EnableActions())
 		return
 	}
-	if targetView == nil || targetView.mapID != me.Map.ID() || (targetView.hidden && me.Char.GMLevel < target.gmLevel) {
+	if targetView == nil || targetView.mapID != me.Map.ID() || targetView.instance != me.instance ||
+		(targetView.hidden && me.Char.GMLevel < target.gmLevel.Load()) {
 		s.send(familyMessagePacket(69, 0))
 		return
 	}
@@ -189,34 +83,32 @@ func (s *session) handleAddFamily(ctx context.Context, p *packet.Reader) {
 		s.send(familyMessagePacket(77, 0))
 		return
 	}
-	diff := targetLevel - me.Char.Level
-	if diff < 0 {
-		diff = -diff
-	}
-	if diff > 20 {
+	if diff := targetLevel - me.Char.Level; max(diff, -diff) > 20 {
 		s.send(familyMessagePacket(72, 0))
 		return
 	}
 
 	hub := s.srv.social()
 	hub.mu.Lock()
-	myEntry := hub.familyByChar[me.Char.ID]
-	targetEntry := hub.familyByChar[target.id]
-	if myEntry != nil && targetEntry != nil && myEntry.familyID == targetEntry.familyID {
-		hub.mu.Unlock()
-		s.send(chat.EnableActions())
-		return
-	}
-	if _, busy := hub.familyInvites[target.id]; busy {
-		hub.mu.Unlock()
-		s.send(familyMessagePacket(73, 0))
-		return
-	}
-	hub.familyInvites[target.id] = socialInvite{
-		fromID:   me.Char.ID,
-		fromName: me.Char.Name,
-	}
+	refusal := func() *packet.Writer {
+		mine, theirs := hub.familyByChar[me.Char.ID], hub.familyByChar[target.id]
+		if mine != nil && theirs != nil && mine.familyID == theirs.familyID {
+			return chat.EnableActions()
+		}
+		if _, busy := hub.familyInvites[target.id]; busy {
+			return familyMessagePacket(73, 0)
+		}
+		if mine != nil && theirs != nil && hub.families[mine.familyID].generations+hub.families[theirs.familyID].generations > s.srv.cfg.game().FamilyMaxGenerations {
+			return familyMessagePacket(76, 0)
+		}
+		hub.familyInvites[target.id] = socialInvite{fromID: me.Char.ID, fromName: me.Char.Name}
+		return nil
+	}()
 	hub.mu.Unlock()
+	if refusal != nil {
+		s.send(refusal)
+		return
+	}
 
 	target.send(familyInvitePacket(me.Char.ID, me.Char.Name))
 	s.send(chat.ServerNotice(chat.NoticeBlue, "The invite has been sent."))
@@ -243,83 +135,156 @@ func (s *session) handleAcceptFamily(ctx context.Context, p *packet.Reader) {
 		return
 	}
 	delete(hub.familyInvites, me.Char.ID)
+	hub.mu.Unlock()
 	if !accept {
-		hub.mu.Unlock()
 		inviter.send(familyJoinResponsePacket(false, me.Char.Name))
 		s.send(familyMessagePacket(0, 0))
 		return
 	}
-	hub.mu.Unlock()
 
-	type inviterSnapshot struct {
-		name  string
-		job   int16
-		level int32
-	}
-	isnap, err := ask(ctx, inviter.session, func(ip *Player) inviterSnapshot {
-		return inviterSnapshot{name: ip.Char.Name, job: int16(ip.Char.Job), level: ip.Char.Level}
+	// what the inviter's entry shows, asked of its owner
+	them, err := ask(ctx, inviter.session, func(ip *Player) socialFamilyEntry {
+		var e socialFamilyEntry
+		e.seen(ip.Char)
+		return e
 	})
 	if err != nil {
 		s.send(familyMessagePacket(0, 0))
 		return
 	}
+	newEntry := func(familyID int32) *socialFamilyEntry {
+		return newFamilyEntry(familyID, me.Char.ID, me.Char.Name, me.Char.Level, int16(me.Char.Job))
+	}
 
 	hub.mu.Lock()
-	invEntry := hub.familyByChar[inviterID]
-	var fam *socialFamily
-	if invEntry == nil {
-		hub.nextFamilyID++
-		fam = &socialFamily{
-			id:       hub.nextFamilyID,
-			world:    me.world,
-			name:     isnap.name,
-			leaderID: inviterID,
-			entries:  make(map[int32]*socialFamilyEntry),
+	var writes []statement
+	theirs, mine := hub.familyByChar[inviterID], hub.familyByChar[me.Char.ID]
+	switch {
+	case theirs != nil && mine == nil:
+		fam := hub.families[theirs.familyID]
+		e := newEntry(fam.id)
+		e.seniorID = 0
+		// Java leaves a half made entry with the player when the senior is full; it is
+		// dropped here.
+		if theirs.juniorCount() >= familyMaxJuniors {
+			hub.mu.Unlock()
+			inviter.send(familyMessagePacket(1, 0))
+			return
 		}
-		invEntry = &socialFamilyEntry{
-			familyID: fam.id,
-			charID:   inviterID,
-			name:     isnap.name,
-			job:      isnap.job,
-			level:    isnap.level,
+		hub.setSenior(e, theirs)
+		writes = append(familyMove(e.charID, fam.id, inviterID), familyInsert(e.charID, fam.id, inviterID))
+	case theirs != nil: // the inviter's family takes in the player's
+		if hub.families[mine.familyID].leaderID != me.Char.ID || mine.familyID == theirs.familyID {
+			// Java would tie a family to itself if the inviter is in it by now.
+			hub.mu.Unlock()
+			return
 		}
-		fam.entries[inviterID] = invEntry
-		hub.families[fam.id] = fam
-		hub.familyByChar[inviterID] = invEntry
-	} else {
-		fam = hub.families[invEntry.familyID]
+		if hub.families[theirs.familyID].generations+hub.families[mine.familyID].generations > s.srv.cfg.game().FamilyMaxGenerations {
+			hub.mu.Unlock()
+			inviter.send(familyMessagePacket(76, 0))
+			s.send(familyMessagePacket(76, 0))
+			return
+		}
+		writes = hub.joinFamily(mine, theirs)
+	default: // a new family
+		fam := hub.newFamily(me.world)
+		theirs = newFamilyEntry(fam.id, inviterID, them.name, them.level, them.job)
+		hub.addFamilyEntry(fam, theirs)
+		fam.setLeader(theirs)
+		leader := []statement{familyInsert(inviterID, fam.id, 0), characterFamily(inviterID, fam.id)}
+		if mine == nil {
+			e := newEntry(fam.id)
+			hub.setSenior(e, theirs)
+			writes = append(familyMove(e.charID, fam.id, inviterID), leader...)
+			writes = append(writes, familyInsert(e.charID, fam.id, inviterID), familyPrecepts(inviterID, ""))
+		} else {
+			writes = append(leader, familyPrecepts(inviterID, ""))
+			writes = append(writes, hub.joinFamily(mine, theirs)...)
+		}
 	}
-	if fam == nil || !invEntry.addJunior(me.Char.ID) {
-		hub.mu.Unlock()
-		inviter.send(familyMessagePacket(1, 0))
-		s.send(familyMessagePacket(0, 0))
-		return
-	}
-	juniorEntry := &socialFamilyEntry{
-		familyID: fam.id,
-		charID:   me.Char.ID,
-		name:     me.Char.Name,
-		job:      int16(me.Char.Job),
-		level:    me.Char.Level,
-		seniorID: inviterID,
-	}
-	fam.entries[me.Char.ID] = juniorEntry
-	hub.familyByChar[me.Char.ID] = juniorEntry
-	fsnap := fam.clone()
+	mine = hub.familyByChar[me.Char.ID]
+	fam := hub.families[mine.familyID]
 	memberIDs := fam.memberIDs()
+	info := hub.familyInfoOf(me.Char.ID)
+	var seniors []familyNote // FamilyEntry.java updateSeniorFamilyInfo
+	for _, id := range hub.seniorsOf(mine) {
+		seniors = append(seniors, familyNote{me.world, id, hub.familyInfoOf(id)})
+	}
 	hub.mu.Unlock()
+	s.srv.familyWrite(writes...)
 
 	s.srv.broadcastToIDs(me.world, memberIDs, me.Char.ID, familyJoinResponsePacket(true, me.Char.Name))
-	s.send(familySeniorMessagePacket(isnap.name))
-	s.send(familyInfoPacket(fsnap, fsnap.entries[me.Char.ID]))
-	inviter.send(familyInfoPacket(fsnap, fsnap.entries[inviterID]))
+	s.send(familySeniorMessagePacket(them.name))
+	s.send(info)
+	s.srv.sendFamilyNotes(seniors)
 	s.send(familyMessagePacket(0, 0))
+}
 
-	if db := s.srv.socialDB(); db != nil {
-		_, _ = db.sql.ExecContext(ctx,
-			"INSERT INTO family_character (cid, familyid, seniorid) VALUES (?, ?, ?)",
-			me.Char.ID, fsnap.id, inviterID)
+// seniorsOf are the senior and the senior's senior of an entry.
+func (h *socialHub) seniorsOf(e *socialFamilyEntry) (ids []int32) {
+	if senior := h.familyByChar[e.seniorID]; senior != nil {
+		ids = append(ids, senior.charID)
+		if up := h.familyByChar[senior.seniorID]; up != nil {
+			ids = append(ids, up.charID)
+		}
 	}
+	return ids
+}
+
+// joinFamily puts the leader of a family, with everyone below, under a senior of another.
+// It returns what to write. Port of client/FamilyEntry.java join.
+func (h *socialHub) joinFamily(e, senior *socialFamilyEntry) []statement {
+	if e.seniorID != 0 {
+		return nil
+	}
+	old, fam := h.families[e.familyID], h.families[senior.familyID]
+	h.setSenior(e, senior)
+	h.addSeniorCount(e, fam.generations, fam) // doFullCount counts them again
+	h.doFullCount(h.familyByChar[fam.leaderID])
+	writes := []statement{familyPrecepts(old.leaderID, nil)}
+	h.branch(e, func(x *socialFamilyEntry) {
+		x.familyID = fam.id // a senior without room has not moved them
+		fam.entries[x.charID] = x
+		if x == e {
+			writes = append(writes, familyMove(x.charID, fam.id, senior.charID)...)
+		} else {
+			writes = append(writes, statement{"UPDATE family_character SET familyid = ? WHERE cid = ?", []any{fam.id, x.charID}},
+				characterFamily(x.charID, fam.id))
+		}
+	})
+	delete(h.families, old.id)
+	return writes
+}
+
+// fork makes an entry, with everyone below it, a family of its own.
+// Port of client/FamilyEntry.java fork.
+func (h *socialHub) fork(e *socialFamilyEntry) []statement {
+	old := h.families[e.familyID]
+	senior := h.familyByChar[e.seniorID]
+	fam := h.newFamily(old.world)
+	h.setSenior(e, nil) // takes it from the senior's juniors
+	fam.setLeader(e)
+	h.addSeniorCount(e, -e.totalSeniors, fam)
+	e.totalSeniors = 0
+	if senior != nil {
+		h.addJuniorCount(senior, -e.totalJuniors)
+		h.doFullCount(h.familyByChar[old.leaderID])
+	}
+	e.repsToSenior = 0
+	e.repChanged = true
+	writes := []statement{familyPrecepts(e.charID, "")}
+	h.branch(e, func(x *socialFamilyEntry) {
+		delete(old.entries, x.charID)
+		fam.entries[x.charID] = x
+		if x == e {
+			writes = append(writes, familyMove(x.charID, fam.id, 0)...)
+		} else {
+			writes = append(writes, statement{"UPDATE family_character SET familyid = ? WHERE cid = ?", []any{fam.id, x.charID}},
+				characterFamily(x.charID, fam.id))
+		}
+	})
+	h.doFullCount(e)
+	return writes
 }
 
 // handleSeparateFamily ports net/server/channel/handlers/FamilySeparateHandler.java
@@ -327,47 +292,29 @@ func (s *session) handleAcceptFamily(ctx context.Context, p *packet.Reader) {
 func (s *session) handleSeparateFamily(p *packet.Reader) {
 	me := s.player
 	var juniorID int32
-	isSenior := p.Available() >= 4
+	isSenior := p.Available() > 0 // 0x95 sends no id, as there is only one senior
 	if isSenior {
 		juniorID = p.ReadInt()
 	}
 
 	hub := s.srv.social()
 	hub.mu.Lock()
-	myEntry := hub.familyByChar[me.Char.ID]
-	if myEntry == nil {
-		hub.mu.Unlock()
-		return
-	}
-	fam := hub.families[myEntry.familyID]
-	if fam == nil {
-		hub.mu.Unlock()
-		return
-	}
-	var forkOn *socialFamilyEntry
-	if isSenior {
-		if !slices.Contains(myEntry.juniors[:], juniorID) {
-			hub.mu.Unlock()
-			return
+	forkOn := hub.familyByChar[me.Char.ID]
+	if forkOn != nil && isSenior {
+		if juniorID > 0 && (forkOn.juniors[0] == juniorID || forkOn.juniors[1] == juniorID) {
+			forkOn = hub.familyByChar[juniorID]
+		} else {
+			forkOn = nil
 		}
-		forkOn = fam.entries[juniorID]
-	} else {
-		forkOn = myEntry
 	}
-	if forkOn == nil || forkOn.seniorID == 0 {
+	if forkOn == nil || hub.familyByChar[forkOn.seniorID] == nil {
 		hub.mu.Unlock()
 		return
 	}
-	senior := fam.entries[forkOn.seniorID]
-	if senior == nil {
-		hub.mu.Unlock()
-		return
-	}
-	levelDiff := me.Char.Level - senior.level
-	if levelDiff < 0 {
-		levelDiff = -levelDiff
-	}
-	cost := 2500*levelDiff + levelDiff*levelDiff
+	senior := hub.familyByChar[forkOn.seniorID]
+	diff := me.Char.Level - senior.level
+	diff = max(diff, -diff)
+	cost := 2500*diff + diff*diff
 	if me.Char.Meso < cost {
 		hub.mu.Unlock()
 		code := int32(80)
@@ -378,34 +325,24 @@ func (s *session) handleSeparateFamily(p *packet.Reader) {
 		return
 	}
 
-	repCost := ((forkOn.level / 20) + 10) * forkOn.level * 2
-	senior.reputation = max(0, senior.reputation-repCost)
-	if senior.seniorID > 0 {
-		if grand := fam.entries[senior.seniorID]; grand != nil {
-			grand.reputation = max(0, grand.reputation-repCost/2)
-		}
+	repCost := (forkOn.level/20 + 10) * forkOn.level * 2
+	notes := []familyNote{hub.gainReputation(senior, -repCost, false, senior.name)}
+	if up := hub.familyByChar[senior.seniorID]; up != nil {
+		notes = append(notes, hub.gainReputation(up, -(repCost/2), false, up.name))
 	}
-	senior.removeJunior(forkOn.charID)
-	delete(fam.entries, forkOn.charID)
-	delete(hub.familyByChar, forkOn.charID)
-
-	oldSnap := fam.clone()
-	seniorID := senior.charID
-	forkName := forkOn.name
-	forkCharID := forkOn.charID
+	left := chat.ServerNotice(chat.NoticePinkText, forkOn.name+" has left the family.")
+	for _, id := range hub.seniorsOf(forkOn) {
+		notes = append(notes, familyNote{me.world, id, left})
+	}
+	writes := hub.fork(forkOn)
+	info := hub.familyInfoOf(forkOn.charID) // Java shows the one who leaves, to the one who asked
 	hub.mu.Unlock()
 
-	if cost > 0 {
-		me.Char.Meso -= cost
-		s.send(statChanged(me, true, statValue{character.StatMeso, me.Char.Meso}))
-	}
-	if sm, _ := s.srv.findOnlineByID(me.world, seniorID); sm != nil {
-		sm.send(chat.ServerNotice(chat.NoticePinkText, forkName+" has left the family."))
-		sm.send(familyInfoPacket(oldSnap, oldSnap.entries[seniorID]))
-	}
-	if fm, _ := s.srv.findOnlineByID(me.world, forkCharID); fm != nil {
-		fm.send(noFamily())
-	}
+	s.npcTalk().gainMeso(-cost)
+	s.srv.familyWrite(writes...)
+	s.srv.sendFamilyNotes(notes)
+	s.send(info)
+	// Java's updateSeniorFamilyInfo comes after the fork, when there is no senior left.
 	s.send(familyMessagePacket(1, 0))
 }
 
@@ -425,69 +362,103 @@ func (s *session) handleUseFamily(p *packet.Reader) error {
 		hub.mu.Unlock()
 		return nil
 	}
-	fam := hub.families[entry.familyID]
-	if fam == nil {
-		hub.mu.Unlock()
+	info := hub.familyInfoOf(me.Char.ID)
+	familyName := hub.families[entry.familyID].name
+	hub.mu.Unlock()
+	s.send(info)
+
+	// Family Reunion and Summon Family. Java does nothing for Family Bonding and the rate
+	// buffs, and takes nothing for them.
+	if idx > entitlementSummon {
 		return nil
 	}
-	fsnap := fam.clone()
-	esnap := fsnap.entries[me.Char.ID]
-	hub.mu.Unlock()
-
-	s.send(familyInfoPacket(fsnap, esnap))
-
-	switch idx {
-	case 0, 1: // 0: Family Reunion (warp to member), 1: Summon Family (summon member)
-		victimName := p.ReadLengthPrefixedString()
-		victim, victimView := s.srv.findOnlineByName(me.world, victimName)
-		if victim == nil || victim.id == me.Char.ID || victimView == nil {
-			return nil
-		}
-		hub.mu.Lock()
-		vEntry := hub.familyByChar[victim.id]
-		if vEntry == nil || vEntry.familyID != entry.familyID {
-			hub.mu.Unlock()
-			s.send(familyMessagePacket(67, 0))
-			return nil
-		}
-		if idx == 1 {
-			if _, busy := hub.summonInvites[victim.id]; busy {
-				hub.mu.Unlock()
-				s.send(familyMessagePacket(74, 0))
-				return nil
-			}
-			hub.summonInvites[victim.id] = socialSummonInvite{
-				fromID:     me.Char.ID,
-				fromName:   me.Char.Name,
-				familyName: fam.name,
-				mapID:      me.Map.ID(),
-			}
-		}
-		entry.used[idx] = true
-		entry.reputation -= cost
-		afterSnap := fam.clone()
-		hub.mu.Unlock()
-
-		if idx == 0 {
-			if err := s.changeMap(victimView.mapID, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(0) }); err != nil {
-				s.send(familyMessagePacket(75, 0))
-				return err
-			}
-		} else {
-			victim.send(familySummonRequestPacket(afterSnap.name, me.Char.Name))
-		}
-		s.send(familyInfoPacket(afterSnap, afterSnap.entries[me.Char.ID]))
-
-	default:
-		// Rate entitlements (2..10): deduct rep and mark used; rate buff effect stub.
-		hub.mu.Lock()
-		entry.used[idx] = true
-		entry.reputation -= cost
-		afterSnap := fam.clone()
-		hub.mu.Unlock()
-		s.send(familyInfoPacket(afterSnap, afterSnap.entries[me.Char.ID]))
+	victim, victimView := s.familyOnChannel(p.ReadLengthPrefixedString())
+	if victim == nil || victim.id == me.Char.ID || victimView == nil {
+		return nil
 	}
+	hub.mu.Lock()
+	theirs := hub.familyByChar[victim.id]
+	kin := theirs != nil && theirs.familyID == entry.familyID
+	hub.mu.Unlock()
+	if !kin {
+		s.send(familyMessagePacket(67, 0))
+		return nil
+	}
+	to, err := s.srv.maps.Map(victimView.mapID)
+	if err != nil {
+		return nil
+	}
+	own, target := mapData(me.Map), mapData(to)
+	ownInstance := me.instance != 0 || s.eventInstance() != nil
+	if idx == entitlementReunion {
+		if !familyMayTravel(own, target, victimView.instance != 0) {
+			s.send(familyMessagePacket(75, 0)) // the wrong message, but close enough
+			return nil
+		}
+		if err := s.changeMap(victimView.mapID, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(0) }); err != nil {
+			return err
+		}
+		s.useEntitlement(idx)
+		return nil
+	}
+	if !familyMayTravel(target, own, ownInstance) {
+		s.send(familyMessagePacket(75, 0))
+		return nil
+	}
+	hub.mu.Lock()
+	if _, busy := hub.summonInvites[victim.id]; busy {
+		hub.mu.Unlock()
+		s.send(familyMessagePacket(74, 0))
+		return nil
+	}
+	hub.summonInvites[victim.id] = socialSummonInvite{
+		fromID: me.Char.ID, fromName: me.Char.Name, familyName: familyName,
+		mapID: me.Map.ID(), channel: me.channel, instance: me.instance,
+	}
+	hub.mu.Unlock()
+	victim.send(familySummonRequestPacket(familyName, me.Char.Name))
+	s.useEntitlement(idx)
 	return nil
+}
+
+// The entitlements that do something, as FamilyEntitlement.java numbers them.
+const (
+	entitlementReunion = 0
+	entitlementSummon  = 1
+)
+
+// familyMayTravel is the test of FamilyUseHandler.java for going from one map to another:
+// leaving is the map that is left and arriving where one goes, whose event counts.
+func familyMayTravel(leaving, arriving *gamemap.Map, event bool) bool {
+	if leaving != nil && leaving.HasFieldLimit(gamemap.FieldLimitCannotMigrate) {
+		return false
+	}
+	if arriving == nil {
+		return !event
+	}
+	return !arriving.HasFieldLimit(gamemap.FieldLimitCannotVIPRock) &&
+		(arriving.ForcedReturnMap == gamemap.MapIDNone || isMapleIsland(int32(arriving.ID))) && !event
+}
+
+// useEntitlement marks an entitlement as used and takes its reputation.
+// Port of FamilyUseHandler.java useEntitlement and FamilyEntry.java useEntitlement.
+func (s *session) useEntitlement(idx int) {
+	me := s.player
+	hub := s.srv.social()
+	hub.mu.Lock()
+	e := hub.familyByChar[me.Char.ID]
+	if e == nil || e.used[idx] {
+		hub.mu.Unlock()
+		return
+	}
+	e.used[idx] = true
+	note := hub.gainReputation(e, -familyEntitlements[idx].cost, false, e.name)
+	info := hub.familyInfoOf(me.Char.ID)
+	hub.mu.Unlock()
+	s.srv.familyWrite(statement{"INSERT INTO family_entitlement (entitlementid, charid, `timestamp`) VALUES (?, ?, ?)",
+		[]any{idx, me.Char.ID, s.srv.now().UnixMilli()}})
+	s.send(note.w)
+	s.send(info)
 }
 
 // handleChangeFamilyMessage ports net/server/channel/handlers/FamilyPreceptsHandler.java.
@@ -500,20 +471,15 @@ func (s *session) handleChangeFamilyMessage(p *packet.Reader) {
 	hub := s.srv.social()
 	hub.mu.Lock()
 	entry := hub.familyByChar[me.Char.ID]
-	if entry == nil {
+	if entry == nil || hub.families[entry.familyID].leaderID != me.Char.ID {
 		hub.mu.Unlock()
 		return
 	}
-	fam := hub.families[entry.familyID]
-	if fam == nil || fam.leaderID != me.Char.ID {
-		hub.mu.Unlock()
-		return
-	}
-	fam.message = msg
-	fsnap := fam.clone()
+	hub.families[entry.familyID].message = msg
+	info := hub.familyInfoOf(me.Char.ID)
 	hub.mu.Unlock()
-
-	s.send(familyInfoPacket(fsnap, fsnap.entries[me.Char.ID]))
+	s.srv.familyWrite(familyPrecepts(me.Char.ID, msg))
+	s.send(info)
 }
 
 // handleFamilySummonResponse ports net/server/channel/handlers/FamilySummonResponseHandler.java.
@@ -525,35 +491,44 @@ func (s *session) handleFamilySummonResponse(p *packet.Reader) error {
 	hub := s.srv.social()
 	hub.mu.Lock()
 	inv, ok := hub.summonInvites[me.Char.ID]
-	if !ok {
-		hub.mu.Unlock()
-		return nil
-	}
 	delete(hub.summonInvites, me.Char.ID)
 	hub.mu.Unlock()
+	if !ok {
+		return nil
+	}
 
-	inviter, inviterView := s.srv.findOnlineByID(me.world, inv.fromID)
-	if accept && inviter != nil && inviterView != nil && inviterView.mapID == inv.mapID {
+	inviter, v := s.srv.findOnlineByID(me.world, inv.fromID)
+	if inviter == nil {
+		return nil
+	}
+	// not if the inviter has changed maps
+	if accept && inviter.channel == inv.channel && me.channel == inv.channel && v.mapID == inv.mapID && v.instance == inv.instance {
 		return s.changeMap(inv.mapID, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(0) })
 	}
 
-	// Declined or inviter moved maps: refund summon entitlement and rep cost.
 	hub.mu.Lock()
-	var afterSnap *socialFamily
-	if ie := hub.familyByChar[inv.fromID]; ie != nil {
-		ie.used[1] = false
-		ie.reputation += familyEntitlements[1].cost
-		if fam := hub.families[ie.familyID]; fam != nil {
-			afterSnap = fam.clone()
-		}
+	entry := hub.familyByChar[inv.fromID]
+	if entry == nil {
+		hub.mu.Unlock()
+		return nil
 	}
+	entry.used[entitlementSummon] = false
+	note := hub.gainReputation(entry, familyEntitlements[entitlementSummon].cost, false, entry.name)
+	info := hub.familyInfoOf(inv.fromID)
 	hub.mu.Unlock()
-
-	if inviter != nil && afterSnap != nil {
-		inviter.send(familyInfoPacket(afterSnap, afterSnap.entries[inv.fromID]))
-		inviter.send(chat.ServerNotice(chat.NoticePinkText, me.Char.Name+" has denied the summon request."))
-	}
+	s.srv.familyWrite(statement{"DELETE FROM family_entitlement WHERE entitlementid = ? AND charid = ?", []any{entitlementSummon, inv.fromID}})
+	inviter.send(note.w)
+	inviter.send(info)
+	inviter.send(chat.ServerNotice(chat.NoticePinkText, me.Char.Name+" has denied the summon request."))
 	return nil
+}
+
+func (f *socialFamily) memberIDs() []int32 {
+	ids := make([]int32, 0, len(f.entries))
+	for id := range f.entries {
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 // Family packets — ported from tools/PacketCreator.java:6247-6388, 6800-6834.
@@ -591,80 +566,103 @@ func familyInfoPacket(fam *socialFamily, e *socialFamilyEntry) *packet.Writer {
 	return w
 }
 
-func (srv *Server) showPedigreePacket(fam *socialFamily, e *socialFamilyEntry) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_FAMILY_CHART_RESULT)
-	w.WriteInt(e.charID)
-
-	var list []*socialFamilyEntry
+// pedigree is the family chart of a character, or nil if it has no family.
+// Port of tools/PacketCreator.java showPedigree and addPedigreeEntry.
+func (srv *Server) pedigree(charID int32) *packet.Writer {
+	type line struct {
+		socialFamilyEntry
+		senior int32
+	}
+	hub := srv.social()
+	hub.mu.Lock()
+	e := hub.familyByChar[charID]
+	if e == nil {
+		hub.mu.Unlock()
+		return nil
+	}
+	fam := hub.families[e.familyID]
+	var list []line // copies, to look for who is online without the hub locked
 	add := func(x *socialFamilyEntry) {
 		if x != nil {
-			list = append(list, x)
+			l := line{socialFamilyEntry: *x}
+			if up := hub.familyByChar[x.seniorID]; up != nil {
+				l.senior = up.charID
+			}
+			list = append(list, l)
 		}
 	}
-	add(fam.entries[fam.leaderID])
-	if senior := fam.entries[e.seniorID]; senior != nil {
-		if grand := fam.entries[senior.seniorID]; grand != nil {
-			add(grand)
-		}
+	add(hub.familyByChar[fam.leaderID])
+	senior := hub.familyByChar[e.seniorID]
+	if senior != nil {
+		add(hub.familyByChar[senior.seniorID])
 		add(senior)
 	}
 	add(e)
-	if senior := fam.entries[e.seniorID]; senior != nil && senior.juniorCount() == 2 {
-		for _, jid := range senior.juniors {
-			if jid > 0 && jid != e.charID {
-				add(fam.entries[jid])
+	if senior != nil && senior.juniorCount() == 2 { // after the own entry
+		for _, id := range senior.juniors {
+			if id != e.charID {
+				add(hub.familyByChar[id])
 			}
 		}
 	}
-	if len(list) == 2 {
+	if len(list) == 2 && senior == nil && e.juniorCount() == 0 { // the client wants three
 		add(e)
 	}
-	var superJuniors []*socialFamilyEntry
-	for _, jid := range e.juniors {
-		if j := fam.entries[jid]; j != nil {
+	var superJuniors []socialFamilyEntry
+	for _, id := range e.juniors {
+		if j := hub.familyByChar[id]; j != nil {
 			add(j)
-			for _, sjid := range j.juniors {
-				if sj := fam.entries[sjid]; sj != nil {
+			for _, sid := range j.juniors {
+				if sj := hub.familyByChar[sid]; sj != nil {
 					add(sj)
-					superJuniors = append(superJuniors, sj)
+					superJuniors = append(superJuniors, *sj)
 				}
 			}
 		}
 	}
+	world, members := fam.world, len(fam.entries)
+	seniors, juniors := e.totalSeniors, e.juniorCount()
+	hub.mu.Unlock()
 
+	w := packet.NewOpcodeWriter(opcodes.Send_FAMILY_CHART_RESULT)
+	w.WriteInt(charID)
 	w.WriteInt(int32(len(list)))
 	for _, item := range list {
-		om, _ := srv.findOnlineByID(fam.world, item.charID)
-		online := om != nil
+		om, v := srv.findOnlineByID(world, item.charID)
 		w.WriteInt(item.charID)
-		w.WriteInt(item.seniorID)
+		w.WriteInt(item.senior)
 		w.WriteShort(int(item.job))
 		w.WriteByteInt(int(item.level))
-		w.WriteBool(online)
+		w.WriteBool(om != nil)
 		w.WriteInt(item.reputation)
 		w.WriteInt(item.totalRep)
 		w.WriteInt(item.repsToSenior)
 		w.WriteInt(item.todayRep)
-		if online {
-			w.WriteInt(int32(om.channel - 1))
-		} else {
+		if om == nil {
 			w.WriteInt(0)
+			w.WriteInt(0)
+		} else {
+			if v.inCashShop {
+				w.WriteInt(-1)
+			} else {
+				w.WriteInt(int32(om.channel - 1))
+			}
+			w.WriteInt(int32(time.Since(om.since).Minutes())) // time online
 		}
-		w.WriteInt(0) // time online in minutes
 		w.WriteMapleString(item.name)
 	}
 	w.WriteInt(int32(2 + len(superJuniors)))
 	w.WriteInt(-1)
-	w.WriteInt(int32(len(fam.entries)))
+	w.WriteInt(int32(members))
 	w.WriteInt(0)
-	w.WriteInt(fam.totalSeniors(e))
+	w.WriteInt(seniors)
 	for _, sj := range superJuniors {
 		w.WriteInt(sj.charID)
-		w.WriteInt(fam.totalJuniors(sj))
+		w.WriteInt(sj.totalJuniors)
 	}
-	w.WriteInt(0)
-	if e.juniorCount() >= familyMaxJuniors {
-		w.WriteShort(0)
+	w.WriteInt(0) // entitlements used
+	if juniors >= familyMaxJuniors {
+		w.WriteShort(0) // disables the add button
 	} else {
 		w.WriteShort(familyMaxJuniors)
 	}
@@ -696,5 +694,22 @@ func familySummonRequestPacket(familyName, fromName string) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_FAMILY_SUMMON_REQUEST)
 	w.WriteMapleString(fromName)
 	w.WriteMapleString(familyName)
+	return w
+}
+
+// Port of tools/PacketCreator.java sendGainRep.
+func familyRepGainPacket(gain int32, from string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_FAMILY_REP_GAIN)
+	w.WriteInt(gain)
+	w.WriteMapleString(from)
+	return w
+}
+
+// Port of tools/PacketCreator.java levelUpMessage for a family.
+func familyLevelUpPacket(level int32, name string) *packet.Writer {
+	w := packet.NewOpcodeWriter(opcodes.Send_NOTIFY_LEVELUP)
+	w.WriteByteInt(1)
+	w.WriteInt(level)
+	w.WriteMapleString(name)
 	return w
 }

@@ -60,9 +60,9 @@ func (s *session) prepare(p *Player) error {
 // playing, in Java's order. The numbers are the lines of the calls in
 // PlayerLoggedinHandler.java; the order is what enterworld_test.go checks.
 //
-// Not ported, each with nothing to send for a player who has none of it: buffs and
-// diseases kept from another channel, hiding game masters, map scripts, the rest of a
-// map's objects, clocks and boats, messengers, events, and the timers that end items. Families, guilds and parties go through Groups.
+// Not ported, each with nothing to send for a player who has none of it: buffs kept from
+// another channel, hiding game masters, map scripts, the rest of a
+// map's objects, clocks and boats, messengers, events, and the timers that end items.
 //
 // Port of net/server/channel/handlers/PlayerLoggedinHandler.java handlePacket from line
 // 228 on.
@@ -85,18 +85,42 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	}
 	timers := srv.questTimers(p, now)
 	s.watchCooldowns(now)
+	s.resumeDiseases()
 
 	p.placePets()
+	s.loadHitNumbers(ctx)
+	s.giveBackBuffs()
+	for _, c := range p.misc.summons { // where their owner is
+		c.at.X, c.at.Y = p.Position.X, p.Position.Y
+	}
+	p.placeDragon()
 	p.member = newMember(p)
+	p.member.hp.Store(p.hpBar())
 	srv.publish(p)
 	srv.loadField(p.field(), p.Map)
+	for _, c := range p.misc.summons {
+		c.oid = s.newObjectID()
+	}
+	if len(p.misc.summons) > 0 {
+		srv.publish(p)
+	}
+	groups := srv.groupsEntering(p)
 
+	// Java's expirationTask first runs at once. It is deferred before the lock is, so
+	// that it runs after srv.mu is released.
+	defer s.expireItemsAndSkills()
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	srv.players = append(srv.players, p.member)
 	s.send(serverMessage(s.ch.ServerMessage())) // 228, in Channel.addPlayer
 
-	s.send(info)                                                        // 243
+	s.send(info) // 243
+	if on := s.shownHitNumbers(); on != 0 {
+		s.send(hitNumbersPacket(c.ID, on))
+	}
+	if srv.cfg.game().HolidayPQ {
+		s.send(openQuests(holidayQuests...))
+	}
 	s.send(keymap(p.Keys))                                              // 249
 	s.send(quickslots(p.Quickslots))                                    // 250
 	s.send(macros(c.Macros))                                            // 251
@@ -114,23 +138,28 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	s.send(buddyList(p.Buddies)) // 271
 
 	s.send(familyPrivileges()) // 273
-	if family := srv.groups.FamilyInfo(p); family != nil {
-		s.send(family) // 282
+	if groups.family != nil {
+		s.send(groups.family) // 282
+		for _, id := range groups.seniors {
+			if senior := srv.player(p.world, id); senior != nil {
+				senior.send(familyLoginNotice(c.Name)) // 284
+			}
+		}
 	} else {
 		s.send(noFamily()) // 292
 	}
-	for _, w := range srv.groups.GuildInfo(p) { // 295-327
+	for _, w := range groups.guild { // 295-327
 		s.send(w)
 	}
 	if len(notes) > 0 {
 		s.send(showNotes(notes)) // 329
 	}
-	srv.groups.PartyOnline(p, true) // 331-342
+	srv.partyOnline(p, groups.party) // 331-342
 
 	s.send(buddyList(p.Buddies)) // 354
 	if n := len(p.BuddyRequests); n > 0 {
-		r := p.BuddyRequests[n-1]
-		p.BuddyRequests = p.BuddyRequests[:n-1]
+		r := p.BuddyRequests[0] // the first of them, as pollLast of what was pushed
+		p.BuddyRequests = p.BuddyRequests[1:]
 		channel := -1
 		for _, o := range srv.players {
 			if o.world == p.world && o.name == r.Name {
@@ -149,6 +178,12 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	if c.Inventory(character.InventoryEquipped).Item(mountSlot) != nil {
 		s.send(updateMount(c.ID, c.Mount, false)) // 376
 	}
+	s.pendantChanged()
+	for i, pet := range p.Pets { // 372
+		if pet != nil {
+			s.startHunger(i)
+		}
+	}
 	for _, w := range timers {
 		s.send(w) // 379
 	}
@@ -158,6 +193,9 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 			title = "GM "
 		}
 		srv.broadcastGM(p.world, titleMessage(title+c.Name+" has logged in")) // 387
+	}
+	for _, a := range p.diseases {
+		s.send(giveDebuff(a)) // 395
 	}
 	if c.Job.HasSPTable() && c.Job != evanBeginner {
 		s.send(spawnDragon(p)) // 408
@@ -175,6 +213,10 @@ func (s *session) enterWorld(ctx context.Context, p *Player) {
 	}
 	s.log.Info("player entered", "character", c.ID, "name", c.Name, "map", c.MapID)
 }
+
+// placeDragon puts a dragon where the player is; its stance stays.
+// Port of the part of server/maps/MapleMap.java addPlayer that does so.
+func (p *Player) placeDragon() { p.dragon.X, p.dragon.Y = p.Position.X, p.Position.Y }
 
 // placePets puts the summoned pets where the player is.
 // Port of the part of server/maps/MapleMap.java addPlayer that does so.
@@ -203,22 +245,47 @@ func (srv *Server) enterMap(p *Player) {
 	me, mine := p.member, p.member.now.Load()
 	srv.witnesses(p, func(o *member, v *view) {
 		o.send(spawnPlayer(v, me, mine, me.look(mine), true)) // 2450
+		if mine.hitNumbers != 0 {
+			o.send(hitNumbersPacket(me.id, mine.hitNumbers))
+		}
+		if mine.dragon.job != 0 {
+			o.send(dragonPacket(me.id, mine.dragon)) // 2484
+		}
 	})
 	if p.chat.hidden {
 		p.send(adminResult(adminHide, 1)) // 2445
 		srv.showDarkSight(p)              // 2448
 	}
 	srv.othersOnMap(p, func(o *member, v *view) {
-		if !v.hidden || me.gmLevel > 1 {
+		if !v.hidden || me.gmLevel.Load() > 1 {
 			p.send(spawnPlayer(mine, o, v, o.look(v), false)) // 2453
+			if v.hitNumbers != 0 {
+				p.send(hitNumbersPacket(o.id, v.hitNumbers))
+			}
+		}
+		if v.dragon.job != 0 {
+			p.send(dragonPacket(o.id, v.dragon)) // 2453
 		}
 	})
+	srv.showDiseases(p)  // 2535
 	p.session.showNPCs() // 2453
 	srv.showMobs(p)      // 2453
 	srv.showDrops(p)
 	srv.showReactors(p)
 	srv.showDoors(p)
+	srv.showBoxes(p)   // 2453
+	srv.showKites(p)   // 2453
+	srv.showMists(p)   // 2453
+	showForcedEquip(p) // 2464
+	srv.showSummons(p) // 2490
+	srv.showMapEffect(p)
 	p.send(resetForcedStats()) // 2497
+	if isGodlyStatMap(p.Map.ID()) {
+		p.send(aranGodlyStats()) // 2505
+	}
+	srv.enterEventMap(p) // 2461, 2510
+	srv.showMapClock(p)  // 2522
+	srv.showBoat(p)
 }
 
 // sendExclusions sends what the summoned pets do not pick up.

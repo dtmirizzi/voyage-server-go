@@ -13,10 +13,13 @@ import (
 	"net"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/chat"
+	"github.com/dtmirizzi/voyage-go/internal/config"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/server/coordinator"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
@@ -32,6 +35,14 @@ type Config struct {
 	// ChannelAddr returns where a client at an address reaches another channel. Without it
 	// nobody can change channels.
 	ChannelAddr func(remoteIP string, world, channel int) (net.IP, int, error)
+
+	// Game holds the other switches of config.yaml; nil is the shipped file.
+	Game *config.ServerConfig
+	// Worlds are the worlds being served; none is one world.
+	Worlds []*world.World
+	// Coordinator holds DETERRED_MULTICLIENT and USE_IP_VALIDATION; the login server
+	// shares it. nil is both off.
+	Coordinator *coordinator.Coordinator
 }
 
 // DefaultConfig returns the values of the Java server's config.yaml.
@@ -53,11 +64,15 @@ type timing struct {
 // Port of net/netty/ChannelServer.java and ChannelServerInitializer.java, and of the
 // player storages of net/server/world/World.java and net/server/channel/Channel.java.
 type Server struct {
+	tvOn map[int]bool // the worlds whose Maple TV is on; mu guards it
+	// what !addworld and !removeworld change, see fleet.go
+	worlds atomic.Pointer[[]*world.World]
+	fleet  atomic.Pointer[Fleet]
+
 	cfg     Config
 	store   Store
 	maps    Maps
 	data    GameData
-	groups  Groups
 	handoff *Handoff
 	log     *slog.Logger
 	timing  timing
@@ -66,19 +81,34 @@ type Server struct {
 	seeds   func() [3]int32                         // for the client's damage calculation
 
 	commands *chat.Dispatcher // only read
+	cmds     cmdState
 	started  time.Time
 
-	mu        sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
-	players   []*member      // in the world, in the order they came
-	mutedMaps map[int32]bool // where only game masters may talk
-	fields    map[fieldKey]*field
-	doors     []*door
-	open      map[channelKey]bool // the channels being served
+	mu          sync.Mutex     // guards what follows; nothing waits while holding it, see actor.go
+	players     []*member      // in the world, in the order they came
+	mutedMaps   map[int32]bool // where only game masters may talk
+	fields      map[fieldKey]*field
+	doors       []*door
+	upkeep      upkeep                 // coupons, pet hunger and mount tiredness
+	keptBuffs   map[buffKey][]keptBuff // of those on their way to another channel
+	expeditions expeditions
+	open        map[channelKey]bool // the channels being served
 
+	pq         partyQuests
 	npcKeepers npcKeepers
+	playerNPCs playerNPCs
+	gmEvents   map[channelKey]*gmEvent
+	events     eventState
+	dungeons   map[fieldKey]*miniDungeon
 
 	loot  lootTables
 	shops shopCache
+
+	tasks   scheduler
+	ranking rankingList
+	expLog  expLog
+	fishers fishers
+	recalls recalls
 
 	attempting sync.Map // ids of accounts whose login state is being checked
 }
@@ -91,7 +121,6 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		store:   store,
 		maps:    maps,
 		data:    data,
-		groups:  noGroups{},
 		handoff: handoff,
 		log:     log,
 		timing:  timing{keyWait: 5 * time.Second, idle: 30 * time.Second, pongWait: 15 * time.Second, respawn: respawnInterval},
@@ -105,6 +134,15 @@ func New(cfg Config, store Store, maps Maps, data GameData, handoff *Handoff, lo
 		open:      make(map[channelKey]bool),
 	}
 	srv.started = srv.now()
+	srv.SetWorlds(cfg.Worlds)
+	if ms := cfg.game().RespawnInterval; ms > 0 {
+		srv.timing.respawn = time.Duration(ms) * time.Millisecond
+	}
+	cfg.applyScriptSettings(data)
+	srv.registerCommands()
+	if book := srv.book(); book != nil {
+		book.canName = srv.scriptCanName
+	}
 	return srv
 }
 
@@ -129,10 +167,24 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 	srv.log.Info("channel server listening", "world", ch.WorldID(), "channel", ch.ID(), "addr", ln.Addr().String())
 	stop := context.AfterFunc(ctx, func() { _ = ln.Close() })
 	defer stop()
+	// the events end when the players have left
+	defer srv.startEvents(ch)()
+	defer srv.openHall(ch)()
+	defer srv.startTasks()()
 	var sessions sync.WaitGroup
 	defer sessions.Wait()
+	srv.loadPlayerNPCs()
+	srv.loadSocial()
+	srv.loadFamilies()
 	srv.setOpen(ch, true)
 	defer srv.setOpen(ch, false)
+	// the connections end after the merchants have closed
+	clients, disconnect := context.WithCancel(context.WithoutCancel(ctx))
+	defer disconnect()
+	shutdown := func() {
+		srv.closeMerchants(channelKey{ch.WorldID(), ch.ID()})
+		disconnect()
+	}
 	timers, stopTimers := context.WithCancel(ctx) // to end them when Serve fails
 	defer stopTimers()
 	sessions.Go(func() { srv.autosave(timers, ch) })
@@ -143,6 +195,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 			if err == nil {
 				_ = conn.Close()
 			}
+			shutdown()
 			return nil
 		}
 		if errors.Is(err, net.ErrClosed) {
@@ -153,7 +206,7 @@ func (srv *Server) Serve(ctx context.Context, ch *world.Channel, ln net.Listener
 			time.Sleep(50 * time.Millisecond)
 			continue
 		}
-		sessions.Go(func() { newSession(srv, ch, conn).run(ctx) })
+		sessions.Go(func() { newSession(srv, ch, conn).run(clients) })
 	}
 }
 
@@ -174,7 +227,7 @@ func (srv *Server) onMap(p *Player, f func(*member, *view)) { srv.on(p, p.Map.ID
 
 // on is onMap for another map of p's channel.
 func (srv *Server) on(p *Player, mapID int32, f func(*member, *view)) {
-	srv.onField(fieldKey{p.world, p.channel, mapID}, f)
+	srv.onField(fieldKey{p.world, p.channel, mapID, p.instance}, f)
 }
 
 // onField calls f for every player on a map of a channel. srv.mu must be held.
@@ -183,7 +236,7 @@ func (srv *Server) onField(key fieldKey, f func(*member, *view)) {
 		if m.world != key.world || m.channel != key.channel {
 			continue
 		}
-		if v := m.now.Load(); v.mapID == key.mapID {
+		if v := m.now.Load(); v.mapID == key.mapID && v.instance == key.instance {
 			f(m, v)
 		}
 	}
@@ -205,7 +258,7 @@ func (srv *Server) othersOn(p *Player, mapID int32, f func(*member, *view)) {
 // Port of net/server/Server.java broadcastGMMessage.
 func (srv *Server) broadcastGM(world int, w *packet.Writer) {
 	for _, m := range srv.players {
-		if m.world == world && m.gmLevel > 1 {
+		if m.world == world && m.gmLevel.Load() > 1 {
 			m.send(w)
 		}
 	}

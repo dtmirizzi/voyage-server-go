@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
@@ -20,11 +21,11 @@ var economyHubs sync.Map // map[*Server]*economyHub
 
 type economyHub struct {
 	mu        sync.Mutex
-	mtsMu     sync.Mutex // serializes MTS mutations, matching Java's synchronized (MTSHandler.class)
 	nextObjID atomic.Int32
 
 	trades             map[int32]*tradeSession  // charID -> active trade
 	pendingTradeInvite map[int32]*tradeInvite   // invited charID -> invite
+	owed               map[int32][]tradeOwed    // charID -> what trades left for it
 	playerShops        map[int32]*playerShop    // objectID -> shop
 	playerShopByChar   map[int32]*playerShop    // charID (owner or visitor) -> shop
 	hiredMerchants     map[int32]*hiredMerchant // objectID -> merchant
@@ -35,10 +36,12 @@ type economyHub struct {
 
 	cashShop      map[int32]*cashShopState // charID -> active CS state
 	failedCoupons map[int32]int            // charID -> consecutive wrong coupon tries
-	inMTS         map[int32]bool           // charID -> currently inside MTS
+	inMTS         map[int32]*mtsView       // charID -> what it is looking at in the MTS
 
 	catalogOnce sync.Once
 	catalog     *cashCatalog
+
+	merchantRun time.Time // when the merchants' schedule last ran; guarded by mu
 
 	store economyStore
 }
@@ -56,6 +59,7 @@ func economyOf(srv *Server) *economyHub {
 	h := &economyHub{
 		trades:             make(map[int32]*tradeSession),
 		pendingTradeInvite: make(map[int32]*tradeInvite),
+		owed:               make(map[int32][]tradeOwed),
 		playerShops:        make(map[int32]*playerShop),
 		playerShopByChar:   make(map[int32]*playerShop),
 		hiredMerchants:     make(map[int32]*hiredMerchant),
@@ -65,7 +69,7 @@ func economyOf(srv *Server) *economyHub {
 		miniGameByChar:     make(map[int32]*miniGame),
 		cashShop:           make(map[int32]*cashShopState),
 		failedCoupons:      make(map[int32]int),
-		inMTS:              make(map[int32]bool),
+		inMTS:              make(map[int32]*mtsView),
 		store:              st,
 	}
 	h.nextObjID.Store(500000)
@@ -174,20 +178,29 @@ const (
 	mtsWantedDurationMs = 7 * 24 * 60 * 60 * 1000
 )
 
-// MTS tabs. Port of net/server/channel/handlers/MTSHandler.java.
+// MTS tabs: what a listing is, and MY PAGE. Port of net/server/channel/handlers/MTSHandler.java.
 const (
 	mtsTabForSale = 1
-	mtsTabAuction = 2
-	mtsTabWanted  = 3
+	mtsTabWanted  = 2
+	mtsTabAuction = 3
 	mtsTabMyPage  = 4
+	mtsTabOffer   = 5 // an item offered to a wanted request
 )
 
-// MTS history status codes. Port of net/server/channel/handlers/MTSHandler.java.
+// MY PAGE's categories, its history statuses and the auction statuses, as in MTSHandler.java.
 const (
+	mtsMyCart     = 0
+	mtsMyOffers   = 1
+	mtsMyHistory  = 2
+	mtsMyAuctions = 3
+
 	mtsHistSold      = 0
 	mtsHistBought    = 1
-	mtsHistExpired   = 2
+	mtsHistBidLost   = 2
 	mtsHistCancelled = 3
+
+	mtsExhibit = 1
+	mtsBidding = 2
 )
 
 // Fredrick NPC ID. Port of constants/id/NpcId.java FREDRICK.
@@ -229,15 +242,6 @@ func mtsAfterFee(total int32) int32 {
 		return 0
 	}
 	return total - int32(int64(total-mtsFeeFlat)*mtsFeePercent/100) - mtsFeeFlat
-}
-
-// isPlayerShopPermit reports whether itemID is a personal shop permit.
-func isPlayerShopPermit(itemID int32) bool {
-	return itemID >= 5140000 && itemID <= 5140006
-}
-
-func isHiredMerchantPermit(itemID int32) bool {
-	return itemID >= 5030000 && itemID <= 5030011
 }
 
 // cashStoreForJob selects the Cash Shop locker partition for a job.
@@ -299,51 +303,44 @@ func (s *session) playerGainMeso(delta int32, showInChat bool) int32 {
 	return actual
 }
 
-// givePlayerItem adds an item to p's inventory on p's goroutine and notifies the client.
+// givePlayerItem adds a copy of an item to p's inventory on p's goroutine and notifies the
+// client: on the stacks of its kind, owner and flag first. Port of
+// client/inventory/manipulator/InventoryManipulator.java addFromDrop.
 func (s *session) givePlayerItem(it *character.Item) bool {
-	invType := it.InventoryType()
-	inv := s.player.Char.Inventory(invType)
-	if inv == nil {
+	inv := s.player.Char.Inventory(it.InventoryType())
+	if inv == nil || s.srv.book().itemInfo(it.ItemID).only && s.has(it.ItemID) {
 		return false
 	}
-	if it.Equip == nil && !character.IsRechargeable(it.ItemID) && !s.srv.isCash(it.ItemID) && it.Owner == "" {
-		// Stack onto existing non-full stacks (slotMax default 100 for standard stackables).
-		const defaultSlotMax = int16(100)
-		left := it.Quantity
-		for _, have := range inv.ListByID(it.ItemID) {
-			if have.Owner != "" || have.Quantity >= defaultSlotMax {
-				continue
-			}
-			add := min(left, defaultSlotMax-have.Quantity)
-			if add > 0 {
-				_ = have.SetQuantity(have.Quantity + add)
-				s.player.unsaved = true
-				s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryQuantity, Item: have}))
-				left -= add
-				if left <= 0 {
-					return true
-				}
-			}
+	add := func(more *character.Item) bool {
+		if inv.AddItem(more) == -1 {
+			return false
 		}
-		if left <= 0 {
-			return true
+		s.player.unsaved = true
+		s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryAdd, Item: more}))
+		return true
+	}
+	if it.Equip != nil || character.IsRechargeable(it.ItemID) || it.PetID > -1 {
+		return add(cloneItem(it))
+	}
+	left, slotMax := it.Quantity, s.slotMax(it.ItemID)
+	for _, have := range inv.ListByID(it.ItemID) {
+		n := min(left, slotMax-have.Quantity)
+		if n <= 0 || have.Owner != it.Owner || have.Flag != it.Flag {
+			continue
 		}
-		cp := cloneItem(it)
-		_ = cp.SetQuantity(left)
-		it = cp
-	} else {
-		it = cloneItem(it)
+		left -= n
+		_ = have.SetQuantity(have.Quantity + n)
+		s.player.unsaved = true
+		s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryQuantity, Item: have}))
 	}
-	slot := inv.NextFreeSlot()
-	if slot == -1 {
-		return false
+	for left > 0 {
+		more := cloneItem(it)
+		_ = more.SetQuantity(min(left, slotMax))
+		if !add(more) {
+			return false
+		}
+		left -= more.Quantity
 	}
-	it.Position = slot
-	if inv.AddItem(it) == -1 {
-		return false
-	}
-	s.player.unsaved = true
-	s.send(s.srv.inventoryChange(s.player, true, &character.ModifyInventory{Mode: inventoryAdd, Item: it}))
 	return true
 }
 

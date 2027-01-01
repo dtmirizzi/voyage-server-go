@@ -1,6 +1,7 @@
 package script
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,12 @@ type ItemUser interface {
 	CancelItem(id int32)
 }
 
+// DungeonStarter can take one of the channel's mini-dungeons, and reports false if it is
+// taken. Port of AbstractPlayerInteraction.java startDungeonInstance.
+type DungeonStarter interface {
+	StartDungeonInstance(mapID int32) bool
+}
+
 // Shopper can be shown a shop. OpenShop returns false if there is none of that id.
 type Shopper interface {
 	OpenShop(id int32) bool
@@ -89,6 +96,11 @@ type PetOwner interface {
 	// EvolvePet gives the player a new pet that is like the old one but for its kind, for
 	// that long. It returns false, and still takes the old one, if there is no room.
 	EvolvePet(old Pet, id int32, life time.Duration) bool
+	// EvolvingPet is the place of the pet out that the quest is about and can evolve, or -1.
+	EvolvingPet(quest int32) int32
+	LevelToEvolve(slot int32) int32
+	// EvolutionOf is what that pet turns into this time, or -1.
+	EvolutionOf(slot int32) int32
 }
 
 // TamenessGainer can make its summoned pets tamer.
@@ -146,6 +158,13 @@ type Guilded interface {
 	GuildRanks() []GuildRanking
 }
 
+// GuildMessenger can send a message to its guild.
+type GuildMessenger interface {
+	// GuildMessage is AbstractPlayerInteraction.java guildMessage, a server notice of that
+	// type to the player's guild.
+	GuildMessage(kind int32, message string)
+}
+
 // Friendly has a buddy list. SetBuddyCapacity also tells the client.
 type Friendly interface {
 	BuddyCapacity() int32
@@ -159,12 +178,24 @@ type Relative interface {
 	// FamilyJuniors is how many juniors the player has, if they are in a family.
 	FamilyJuniors() (n int32, inFamily bool)
 	// UnclaimedGifts are the wedding gifts that wait for the player.
-	UnclaimedGifts() []ItemStack
+	UnclaimedGifts() []*character.Item
 }
 
 // Rider has a mount.
 type Rider interface {
 	MountLevel() (level int32, ok bool)
+}
+
+// EquipGiver can be dressed: scripting/AbstractPlayerInteraction.java gainAndEquip.
+type EquipGiver interface {
+	GainAndEquip(itemID int32, slot int16)
+}
+
+// MasteryStudent has the mastery methods of scripting/npc/NPCConversationManager.java.
+type MasteryStudent interface {
+	// AvailableMasteryBooks is server/ItemInformationProvider.java usableMasteryBooks.
+	AvailableMasteryBooks() []int32
+	MaxMastery()
 }
 
 // Patient can be healed or hurt: client/Character.java updateHp.
@@ -199,6 +230,23 @@ type Merchant interface {
 	ShowFredrick()
 }
 
+// giftRef is one of the wedding gifts that scripts have in a list.
+type giftRef struct{ *character.Item }
+
+// gifts are the wedding gifts of a list that a script has.
+func gifts(all list) []*character.Item {
+	items := make([]*character.Item, len(all))
+	for i, one := range all {
+		h, ok := one.(handle)
+		gift, isGift := h.host.(giftRef)
+		if !ok || !isGift {
+			panic("these are not wedding gifts")
+		}
+		items[i] = gift.Item
+	}
+	return items
+}
+
 // WeddingHost is a player in a marriage ceremony and can do wedding wishlist operations.
 type WeddingHost interface {
 	// SendMarriageWishlist sends the wishlist for the groom or bride.
@@ -207,6 +255,16 @@ type WeddingHost interface {
 	// CreateMarriageWishlist opens the wishlist input dialog.
 	// Port of NPCConversationManager.java createMarriageWishlist.
 	CreateMarriageWishlist() bool
+	// SendMarriageGifts sends a wedding gift result packet with the given gifts.
+	// Port of NPCConversationManager.java sendMarriageGifts.
+	SendMarriageGifts(items []*character.Item)
+}
+
+// CharacterLookup can find characters by ID or name.
+// Port of NPCConversationManager.java getChrById / getMapleCharacter.
+type CharacterLookup interface {
+	GetClientByID(id int32) *Client
+	GetClientByName(name string) *Client
 }
 
 // LeafLogger can log a maple leaf prize redemption.
@@ -221,11 +279,27 @@ type CashHolder interface {
 	GainCash(kind, amount int32)
 }
 
+// GachaponPlayer is a player who can use the gachapon machines.
+type GachaponPlayer interface {
+	// RollGachapon picks what the machine of an NPC gives, and its tier: 0 is common.
+	RollGachapon(npc int32) (itemID, tier int32, ok bool)
+	// AnnounceGachapon tells the world of a win.
+	AnnounceGachapon(npc, itemID, quantity int32)
+}
+
 // Traveler has more of the places and times that the player remembers.
 type Traveler interface {
 	PeekSavedLocation(kind string) int32 // or -1
-	JailTimeLeft() int64                 // milliseconds, and negative when free
-	NPCCooldown() int64                  // milliseconds since 1970
+}
+
+// Jailed knows the end of its jail sentence.
+type Jailed interface {
+	JailTimeLeft() int64 // milliseconds, and negative when free
+}
+
+// NPCTimer knows when it last talked to an NPC.
+type NPCTimer interface {
+	NPCCooldown() int64 // milliseconds since 1970
 }
 
 // WorldRater provides the world's travel rate for transportation time.
@@ -312,7 +386,7 @@ type Settings struct {
 // defaultSettings is what config.yaml of the Java server has.
 func defaultSettings() Settings {
 	return Settings{
-		UseCPQ: true, WeddingBlessExp: 30000, WeddingBlesserShowFX: true, WeddingInterval: 60,
+		UseCPQ: true, PlayerNPCAutoDeploy: true, WeddingBlessExp: 30000, WeddingBlesserShowFX: true, WeddingInterval: 60,
 		GuildExpandBase: 500000, GuildExpandTier: 1000000, GuildExpandMax: 5000000,
 	}
 }
@@ -335,7 +409,7 @@ var aranSkills = map[int32]bool{
 
 // extraMethods are methods of AbstractPlayerInteraction.java that need more than a Player.
 func (i *interaction) extraMethods() methods {
-	h := methods{}
+	h := methods{"getMonsterLifeFactory": {monsterHandle}}
 	p := i.player()
 	if host, ok := p.(Sheet); ok {
 		h["canGetFirstJob"] = []any{func(jobType int32) bool { return i.canGetFirstJob(host, jobType) }}
@@ -362,13 +436,19 @@ func (i *interaction) extraMethods() methods {
 		h["getUnclaimedMarriageGifts"] = []any{func() list {
 			var all list
 			for _, gift := range host.UnclaimedGifts() {
-				all = append(all, methods{"getItemId": {func() int32 { return gift.ID }}, "getQuantity": {func() int16 { return gift.Quantity }}})
+				all = append(all, handle{giftRef{gift}, methods{
+					"getItemId":   {func() int32 { return gift.ItemID }},
+					"getQuantity": {func() int16 { return gift.Quantity }},
+				}})
 			}
 			return all
 		}}
 	}
 	if host, ok := p.(PetOwner); ok {
 		h["evolvePet"] = []any{func(slot int8, id int32) { i.evolvePet(host, slot, id) }}
+		h["evolvingPet"] = []any{host.EvolvingPet}
+		h["levelToEvolve"] = []any{host.LevelToEvolve}
+		h["evolutionOf"] = []any{host.EvolutionOf}
 		h["getDriedPets"] = []any{func() list {
 			var all list
 			for _, pet := range host.DriedPets() {
@@ -381,10 +461,17 @@ func (i *interaction) extraMethods() methods {
 		h["getGuild"] = []any{func() methods { return host.Guild().methods() }}
 		h["isGuildLeader"] = []any{func() bool { return host.Guild() != nil && host.GuildRank() < 3 }}
 	}
-	if host, ok := p.(Traveler); ok {
+	if host, ok := p.(Jailed); ok {
 		h["getJailTimeLeft"] = []any{host.JailTimeLeft}
 	}
+	if host, ok := p.(EquipGiver); ok {
+		h["gainAndEquip"] = []any{host.GainAndEquip}
+	}
+	if host, ok := p.(DungeonStarter); ok {
+		h["startDungeonInstance"] = []any{host.StartDungeonInstance}
+	}
 	if host, ok := p.(MapHost); ok {
+		h["getMarketPortalId"] = []any{host.MarketPortalID}
 		if _, ok := host.Map().(MobWeakener); ok {
 			h["weakenAreaBoss"] = []any{func(mob int32, message string) { weakenAreaBoss(host.Map(), mob, message) }}
 		}
@@ -563,14 +650,6 @@ func (i *interaction) extraPlayerMethods() methods {
 		h["getDojoPoints"], h["setDojoPoints"] = []any{host.DojoPoints}, []any{host.SetDojoPoints}
 		h["addDojoPointsByMap"] = []any{func(mapID int32) int32 { return addDojoPoints(host, mapID, p.MapID()) }}
 	}
-	if host, ok := p.(EventHost); ok {
-		h["getMarriageInstance"] = []any{func() handle {
-			if host.EventInstance() != nil {
-				panic("weddings are not ported yet") // and any other event fails in Java
-			}
-			return handle{}
-		}}
-	}
 	if host, ok := p.(TamenessGainer); ok {
 		h["gainTameness"] = []any{host.GainTameness}
 	}
@@ -620,6 +699,11 @@ func (i *interaction) extraPlayerMethods() methods {
 			}
 			return 0
 		}}
+		// guildMessage sends a notice to the player's guild.
+		// Port of AbstractPlayerInteraction.java guildMessage.
+		if messenger, ok := p.(GuildMessenger); ok {
+			h["guildMessage"] = []any{messenger.GuildMessage}
+		}
 	}
 	if host, ok := p.(Friendly); ok {
 		h["getBuddylist"] = []any{func() methods { return methods{"getCapacity": {host.BuddyCapacity}} }}
@@ -651,11 +735,14 @@ func (i *interaction) extraPlayerMethods() methods {
 	}
 	if host, ok := p.(Traveler); ok {
 		h["peekSavedLocation"] = []any{host.PeekSavedLocation}
+	}
+	if host, ok := p.(NPCTimer); ok {
 		h["getNpcCooldown"] = []any{host.NPCCooldown}
 		h["setNpcCooldown"] = []any{func(at int64) { p.SetNPCCooldown(time.UnixMilli(at)) }}
 	}
 	if host, ok := p.(Contender); ok {
 		h["getTeam"], h["setChallenged"] = []any{host.Team}, []any{host.SetChallenged}
+		// An ArenaFighter has the match itself, see pqPlayerMethods, which comes after.
 		h["getAriantColiseum"] = []any{func() methods {
 			if !host.InColiseum() {
 				return nil
@@ -708,6 +795,9 @@ func (cm *Conversation) extraMethods() methods {
 			}
 		}}
 	}
+	if host, ok := p.(TamenessGainer); ok {
+		h["gainTameness"] = []any{host.GainTameness} // NPCConversationManager has it
+	}
 	if host, ok := p.(Contender); ok {
 		h["answerCPQChallenge"] = []any{host.AnswerChallenge}
 	}
@@ -720,10 +810,13 @@ func (cm *Conversation) extraMethods() methods {
 		}}
 	}
 	if host, ok := p.(Stylist); ok {
-		h["setHair"], h["setFace"], h["setSkin"] = []any{host.SetHair}, []any{host.SetFace}, []any{host.SetSkin}
+		h["setHair"] = []any{host.SetHair}
+		h["setFace"] = []any{host.SetFace}
+		h["setSkin"] = []any{host.SetSkin}
 	}
 	if host, ok := p.(JobChanger); ok {
-		h["changeJobById"], h["resetStats"] = []any{host.ChangeJob}, []any{host.ResetStats}
+		h["changeJobById"] = []any{host.ChangeJob}
+		h["resetStats"] = []any{host.ResetStats}
 		h["changeJob"] = []any{func(job jobRef) { host.ChangeJob(int32(*job.Job)) }}
 	}
 	if host, ok := p.(Shopper); ok {
@@ -735,6 +828,16 @@ func (cm *Conversation) extraMethods() methods {
 	}
 	if host, ok := p.(Guilded); ok {
 		h["displayGuildRanks"] = []any{func() { cm.send(guildRanks(cm.npc, host.GuildRanks())) }}
+	}
+	if host, ok := p.(MasteryStudent); ok {
+		h["getAvailableMasteryBooks"] = []any{func() array {
+			var all array
+			for _, id := range host.AvailableMasteryBooks() {
+				all = append(all, id)
+			}
+			return all
+		}}
+		h["maxMastery"] = []any{host.MaxMastery}
 	}
 	if host, ok := p.(Merchant); ok {
 		h["hasMerchant"], h["hasMerchantItems"] = []any{host.HasMerchant}, []any{host.HasMerchantItems}
@@ -771,6 +874,17 @@ func (cm *Conversation) extraMethods() methods {
 	if host, ok := p.(WeddingHost); ok {
 		h["sendMarriageWishlist"] = []any{host.SendMarriageWishlist}
 		h["createMarriageWishlist"] = []any{host.CreateMarriageWishlist}
+		h["sendMarriageGifts"] = []any{func(all list) { host.SendMarriageGifts(gifts(all)) }}
+	}
+	if host, ok := p.(CharacterLookup); ok {
+		h["getChrById"] = []any{func(id int32) handle {
+			c := host.GetClientByID(id)
+			return cm.manager.character(c)
+		}}
+		h["getMapleCharacter"] = []any{func(name string) handle {
+			c := host.GetClientByName(name)
+			return cm.manager.character(c)
+		}}
 	}
 	if host, ok := p.(Guest); ok {
 		h["getPlayerNPCByScriptid"] = []any{func(id int32) methods { return host.PlayerNPC(id).methods() }}
@@ -795,9 +909,35 @@ func (cm *Conversation) extraMethods() methods {
 			}
 		}}
 	}
+	if host, ok := p.(GachaponPlayer); ok {
+		h["doGachapon"] = []any{func() {
+			itemID, tier, ok := host.RollGachapon(cm.npc)
+			if !ok {
+				panic("no gachapon at this NPC")
+			}
+			quantity := int16(1)
+			if itemID/10000 == 200 { // ordinary potions come by the hundred
+				quantity = 100
+			}
+			cm.gainItem(itemID, quantity, true, true, -1)
+			cm.send(npcTalk(cm.npc, talkSay, fmt.Sprintf("You have obtained a #b#t%d##k.", itemID), buttonsNext, 0))
+			if tier > 0 {
+				host.AnnounceGachapon(cm.npc, itemID, int32(quantity))
+			}
+		}}
+	}
+	h.extend(cm.pqMethods())
+	h.extend(cm.lastMethods())
 	if names, ok := m.quests.(GameNames); ok {
 		h["itemExists"] = []any{func(id int32) bool { return itemExists(names, id) }}
-		h["getCosmeticItem"] = []any{func(id int32) int32 { return cosmeticItem(names, id) }}
+		h["getCosmeticItem"] = []any{func(id int32) int32 {
+			if eyes, ok := p.(interface{ EyesOf(int32) int32 }); ok && !itemExists(names, id) {
+				if own := eyes.EyesOf(id); own != 0 {
+					return own
+				}
+			}
+			return cosmeticItem(names, id)
+		}}
 		h["sendDefault"] = []any{func() {
 			cm.send(npcTalk(cm.npc, talkSay, names.DefaultTalk(cm.npc), buttonsOk, 0))
 		}}

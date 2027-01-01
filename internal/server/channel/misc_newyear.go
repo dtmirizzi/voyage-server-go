@@ -23,6 +23,7 @@ const (
 	newYearFailed  = 5
 	newYearGot     = 6
 	newYearShow    = 0xD
+	newYearWaiting = 0xC
 	newYearDropped = "[New Year] The sender of the New Year card already dropped it. Nothing to receive."
 )
 
@@ -66,8 +67,6 @@ func newYearWhole(kind int, c *NewYearCard) *packet.Writer {
 }
 
 // handleNewYearCard sends a new year card, or accepts one.
-//
-// Not ported: the reminder that whoever got one has every hour until it is accepted.
 //
 // Port of net/server/channel/handlers/NewYearCardHandler.java.
 func (s *session) handleNewYearCard(ctx context.Context, p *packet.Reader) error {
@@ -128,6 +127,10 @@ func (s *session) sendNewYearCard(ctx context.Context, p *packet.Reader) (why in
 		s.send(showItemGain(newYearCardSent, 1))
 	}
 	s.send(newYearWhole(newYearSent, &card))
+	// Its reminders start at once. Port of the startNewYearCardTask of the handler.
+	if there, _ := s.srv.findOnlineByID(s.world, receiver); there != nil {
+		there.send(newYearArrived(card.ID, card.SenderName))
+	}
 	return 0, nil
 }
 
@@ -172,7 +175,8 @@ func (s *session) acceptNewYearCard(ctx context.Context, id int32) error {
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()
 	if sender := s.srv.player(s.world, card.SenderID); sender != nil {
-		where := fieldKey{sender.world, sender.channel, sender.now.Load().mapID}
+		v := sender.now.Load()
+		where := fieldKey{sender.world, sender.channel, v.mapID, v.instance}
 		s.srv.onField(where, func(o *member, _ *view) { o.send(shown(sender.id)) })
 		sender.send(chat.ServerNotice(chat.NoticeLightBlue, "[New Year] Your addressee successfully received the New Year card."))
 		got := *card

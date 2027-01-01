@@ -10,6 +10,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // onMob calls f with a monster of the player's map, if it is there, holding srv.mu.
@@ -84,6 +85,12 @@ func (s *session) handleBanish(p *packet.Reader) error {
 	if ban == nil {
 		return nil
 	}
+	return s.banish(ban)
+}
+
+// banish sends the player where a monster's data says.
+// Port of client/Character.java changeMapBanish.
+func (s *session) banish(ban *Banish) error {
 	if ban.Msg != "" {
 		s.tell(chat.NoticePinkText, ban.Msg)
 	}
@@ -110,6 +117,7 @@ func (s *session) handleMobHitsMob(p *packet.Reader) {
 		if most := mostMobDamage(&attacker.info, &m.info, magic); damage > most {
 			s.log.Warn("too much damage by a monster", "character", s.player.Char.ID, "monster", attacker.id, "to", m.id,
 				"damage", damage, "most", most)
+			s.autobanAlert(abDamageHack, "Possible packet editing hypnotize damage exploit.")
 			damage = most
 		}
 		rewards = s.srv.hurtMob(f, m, s.player, damage, 0)
@@ -154,7 +162,7 @@ var friendlyDeaths = map[int32]string{
 const snowmanDeath = "The Snowman has melted on the heat of the battle."
 
 // handleMobHitsFriend is for a monster that hits one that players protect.
-// Port of net/server/channel/handlers/MobDamageMobFriendlyHandler.java, without events.
+// Port of net/server/channel/handlers/MobDamageMobFriendlyHandler.java.
 func (s *session) handleMobHitsFriend(p *packet.Reader) {
 	attacker := p.ReadInt()
 	p.Skip(4)
@@ -176,6 +184,12 @@ func (s *session) handleMobHitsFriend(p *packet.Reader) {
 			rewards = slices.DeleteFunc(s.srv.killMobBy(f, m, s.player, 1, 0), func(r reward) bool { return r.loot != nil })
 		} else {
 			m.hp = left
+			if m.dropEvery > 0 { // Monster.java restartItemDrop
+				m.nextDrop = s.srv.now().Add(m.dropEvery)
+			}
+			if hear := s.srv.eventHears(f, m, (*script.Manager).FriendlyDamaged); hear != nil {
+				rewards = append(rewards, reward{after: hear})
+			}
 		}
 		everyone(damageMob(to, 1, damage, left, m.info.HP))
 	})
@@ -197,10 +211,18 @@ func damageMob(oid int32, kind int, damage, hp, maxHP int32) *packet.Writer {
 // summonMobs puts monsters on the ground below the player.
 // Port of server/maps/MapleMap.java spawnMonsterOnGroundBelow.
 func (s *session) summonMobs(id int32, n int) error {
+	return s.summonChanged(id, n, nil)
+}
+
+// summonChanged is summonMobs, with a change to what each of them is.
+func (s *session) summonChanged(id int32, n int, change func(*MobInfo)) error {
 	me := s.player
 	info, ok := s.srv.data.Mob(id)
 	if !ok {
 		return fmt.Errorf("channel: no monster %d to summon", id)
+	}
+	if change != nil {
+		change(&info)
 	}
 	at := standing(me.Position, 0)
 	if m := mapData(me.Map); m != nil {

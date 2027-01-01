@@ -2,6 +2,7 @@ package gamemap
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -188,7 +189,8 @@ func TestRegistryLazyCacheLinkAndConcurrency(t *testing.T) {
 		"area": {
 			"0": {"x1": -100, "y1": -50, "x2": 100, "y2": 50}
 		},
-		"seat": {"0": [0, 95], "1": [10, 95]}
+		"seat": {"0": [0, 95], "1": [10, 95]},
+		"back": {"0": {"type": 3}, "1": {}}
 	}`)
 	// Map 2 links its geometry/portals/life to Map 1.
 	mustWrite("Map/Map/Map0/000000002.img.json", `{
@@ -237,6 +239,10 @@ func TestRegistryLazyCacheLinkAndConcurrency(t *testing.T) {
 	}
 
 	// Check parsed fields on Map 1.
+	// server/maps/MapFactory.java: the type of each "back" layer, 0 without one.
+	if want := map[int]int{0: 3, 1: 0}; !maps.Equal(m1.BackTypes, want) {
+		t.Errorf("back types %v, want %v", m1.BackTypes, want)
+	}
 	if m1.Name != "Base Map" || m1.StreetName != "Test Road" || m1.BGM != "Bgm00/Test" {
 		t.Fatalf("metadata mismatch: %q / %q / %q", m1.Name, m1.StreetName, m1.BGM)
 	}

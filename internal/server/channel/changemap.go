@@ -1,6 +1,7 @@
 package channel
 
 import (
+	"context"
 	"fmt"
 	"math/rand/v2"
 	"time"
@@ -49,33 +50,53 @@ func mapData(m MapHandle) *gamemap.Map {
 // handleMapLoaded. Every refusal is answered, as the client waits. That goes for failures
 // too, where Java only prints the exception.
 //
-// Not ported, as there is none of it yet: trades, events and their timers, the cash shop,
-// and the Wheel of Fortune, which revives where one died. Who asks to use one goes to town
-// and keeps it.
-//
 // Port of net/server/channel/handlers/ChangeMapHandler.java handlePacket.
-func (s *session) handleChangeMap(p *packet.Reader) error {
+func (s *session) handleChangeMap(ctx context.Context, p *packet.Reader) error {
 	me := s.player
+	if p.Available() == 0 && me.chat.inCashShop { // leaving the Cash Shop or the MTS
+		return s.leaveShop(ctx)
+	}
 	if !me.mapLoaded {
 		s.send(chat.EnableActions())
 		return nil
 	}
+	s.cancelTrade(economyOf(s.srv), tradeAnotherMap, tradeAnotherMap)
 	if p.Available() == 0 || me.chat.inCashShop {
-		// Without a body it is for leaving the cash shop, where nobody can be yet. Java
-		// hangs up on who is not in it, and on who is and wants to go elsewhere.
+		// Java hangs up on who is not in the shop, and on who is and wants to go elsewhere.
 		s.close()
 		return nil
 	}
-	p.Skip(1) // 1 after dying
+	from := me.field() // of the portal
+	p.Skip(1)          // 1 after dying
 	target := p.ReadInt()
-	portal := mapData(me.Map).PortalByName(p.ReadLengthPrefixedString())
-	p.Skip(2) // the second one: use a Wheel of Fortune
+	name := p.ReadLengthPrefixedString()
+	// The client can't show a map that the game data no longer has, and asks for Henesys.
+	// Port of the rescue in net/server/channel/handlers/ChangeMapHandler.java.
+	if target == henesys && !s.srv.mapExists(me.Map.ID()) {
+		if me.Char.HP > 0 {
+			return s.changeMap(henesys, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(0) })
+		}
+		return s.respawnTo(henesys)
+	}
+	portal := mapData(me.Map).PortalByName(name)
+	p.Skip(1)
+	wheel := p.ReadSignedByte() > 0
 	if p.ReadSignedByte() == 1 && me.Char.GMLevel > 1 && p.Available() == 8 {
 		me.chasing = true
 		me.Position = packet.Point{X: p.ReadInt(), Y: p.ReadInt()}
 		me.publishPosition()
 	}
 
+	if target != -1 && wheel && me.Char.HP < 1 {
+		used, err := s.useWheel()
+		if err != nil {
+			s.send(chat.EnableActions())
+			return err
+		}
+		if used {
+			target = -1 // revived where it was
+		}
+	}
 	if target != -1 {
 		if err := s.changeMapTo(target); err != nil {
 			s.send(chat.EnableActions())
@@ -83,11 +104,14 @@ func (s *session) handleChangeMap(p *packet.Reader) error {
 		}
 	}
 	// Java goes on after that, with the portal of the map the player was on.
+	if portal != nil && !s.srv.portalOpen(from, portal) {
+		s.send(blockedMap(1))
+		s.send(chat.EnableActions())
+		return nil
+	}
+	s.finishEventRun()
 	switch {
 	case portal == nil:
-		s.send(chat.EnableActions())
-	case !portal.Status:
-		s.send(blockedMap(1))
 		s.send(chat.EnableActions())
 	case distanceSq(portal, me.Position) > portalReach:
 		s.send(chat.EnableActions())
@@ -139,15 +163,29 @@ func introLeadsTo(from, to int32) bool {
 // respawn, without what it does to buffs and safety charms.
 func (s *session) respawn() error {
 	me := s.player
+	// An event may see to its dead itself. Port of the eim in ChangeMapHandler.java.
+	if in := s.eventInstance(); in != nil && !in.RevivePlayer(s.npcTalk().client) {
+		return nil
+	}
 	town := int32(gamemap.MapIDNone)
 	if m := mapData(me.Map); m != nil {
 		town = int32(m.ReturnMap)
 	}
+	return s.respawnTo(town)
+}
+
+// respawnTo is client/Character.java respawn(int).
+func (s *session) respawnTo(town int32) error {
+	me := s.player
 	if err := s.changeMap(town, randomSpawnPoint); err != nil {
 		return err
 	}
-	me.Char.HP = revivedHP
-	s.send(hpChanged(revivedHP))
+	if me.safetyCharm {
+		s.healByCharm()
+	} else {
+		me.Char.HP = revivedHP
+		s.send(hpChanged(revivedHP))
+	}
 	me.Stance = 0
 	me.publishPosition()
 	return nil
@@ -179,7 +217,15 @@ func distanceSq(portal *gamemap.Portal, at packet.Point) int64 {
 // Port of server/maps/GenericPortal.java enterPortal.
 func (s *session) enterPortal(portal *gamemap.Portal) error {
 	me := s.player
+	portal = s.srv.scripted(me.field(), portal)
 	target := int32(portal.TargetMap)
+	// A gate leads nowhere until its stage is cleared, which gives it its script.
+	// Port of isGateClosed in server/maps/GenericPortal.java.
+	if portal.Type == gamemap.PortalTypeGate && portal.Script == "" {
+		s.send(blockedMap(1))
+		s.send(chat.EnableActions())
+		return nil
+	}
 	switch {
 	case portal.Script != "":
 		if s.npcTalk().isPortalBlocked(portal.Script) {
@@ -224,18 +270,22 @@ func isFreeMarketRoom(mapID int32) bool {
 // Port of client/Character.java changeMap(MapleMap, Portal) and changeMapInternal, and of
 // server/maps/MapleMap.java removePlayer.
 func (s *session) changeMap(id int32, choose func(*gamemap.Map) *gamemap.Portal) error {
-	return s.moveTo(id, choose, nil)
+	return s.moveTo(id, choose, nil, nil)
 }
 
 // changeMapAt takes the player to a place on another map that is no portal.
 // Port of client/Character.java changeMap(MapleMap, Point).
 func (s *session) changeMapAt(id int32, at packet.Point) error {
-	return s.moveTo(id, func(*gamemap.Map) *gamemap.Portal { return nil }, &at)
+	return s.moveTo(id, func(*gamemap.Map) *gamemap.Portal { return nil }, &at, nil)
 }
 
-// moveTo is changeMap, or with a place changeMapAt.
-func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, place *packet.Point) error {
+// moveTo is changeMap, or with a place changeMapAt. A forced change goes to the map of that
+// instance number, 0 for the channel's own, and leaves the event's hooks to who forces it.
+func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, place *packet.Point, forced *int32) error {
 	srv, me := s.srv, s.player
+	if me.chat.inCashShop { // on no map, and not to be found by Java's warps
+		return nil
+	}
 	// The map may have to be read from the disk, so this comes before the lock.
 	to, err := srv.maps.Map(id)
 	if err != nil {
@@ -259,29 +309,83 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 		at, portal = *place, firstDoorPortal
 		me.chasing, me.Position = true, at
 	}
+	// The event hears of it first and may drop the player, who then goes to the channel's
+	// map. Port of client/Character.java changeMap(MapleMap, Portal) and getWarpMap.
+	var number int32
+	if forced != nil {
+		number = *forced
+	} else {
+		if in := s.eventInstance(); in != nil {
+			c := s.npcTalk().client
+			s.eventHook(func() { in.ChangedMap(c, to.ID()) })
+			defer func() {
+				if now := s.eventInstance(); now != nil {
+					s.eventHook(func() { now.AfterChangedMap(c, to.ID()) })
+				}
+			}()
+		}
+		number = srv.instanceNumber(s.eventInstance())
+	}
+	s.leaveArena(false) // Port of client/Character.java leaveMap
+	s.cancelStat(buffPuppet)
+	s.unregisterChairBuff() // removePlayer
+	// Port of client/Character.java closePlayerInteractions in changeMapInternal
+	s.cancelTrade(economyOf(srv), tradeAnotherMap, tradeAnotherMap)
+	if err := s.piHandleExit(context.Background(), economyOf(srv)); err != nil {
+		return err
+	}
+	dragon := me.hasDragon()
 	warp := warpToMap(me, to.ID(), portal, srv.now())
 	from := me.field()
 	me.chasing, me.mapLoaded, me.shop = false, false, nil
 	me.Map, me.Char.MapID, me.Position = to, to.ID(), at
+	me.instance = number
 	me.Foothold = 0 // the stance stays
 	me.placePets()
+	me.placeDragon()
+	me.dragonOnMap = me.hasDragon()
 	if isFreeMarketRoom(to.ID()) {
 		me.chat.chalkboard = "" // MapleMap.java:2439
 	}
-	now := srv.viewOf(me)
 	srv.loadField(me.field(), to)
+	srv.attachInstance(me.field())
+	s.moveSummons(at)
+	now := srv.viewOf(me)
 
+	defer s.exchangePartyHP()               // once srv.mu is free, and after the next
+	defer s.updatePartyMemberAndBroadcast() // once srv.mu is free
+	defer s.updateCards()                   // once srv.mu is free
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	s.send(warp)
-	srv.othersOn(me, from.mapID, func(o *member, _ *view) { o.send(removePlayer(me.Char.ID)) })
+	srv.onField(from, func(o *member, _ *view) {
+		if o != me.member {
+			o.send(removePlayer(me.Char.ID))
+			if dragon {
+				o.send(removeDragon(me.Char.ID))
+			}
+		}
+	})
 	me.member.now.Store(now) // from here on the others see it on the new map
 	srv.releaseMobs(from, me.member)
+	endBossBar(me.member)
+	srv.leaveDungeon(me, from)
 	srv.enterMap(me)
+	srv.enterDungeon(me)
 	if partner := srv.partner(me); partner != nil {
 		partner.send(partnerMoved(me.Char.ID, to.ID()))
 	}
 	s.send(movingObstacles(srv.fields[me.field()]))
+	s.enterCarnival()
+	s.showGuildBoss()
+	// Port of the clock and the gate in server/maps/MapleMap.java addPlayer.
+	if in := s.eventInstance(); in != nil {
+		if in.IsTimerStarted() {
+			s.send(clockShown(int32(in.TimeLeft() / 1000)))
+		}
+		c := s.npcTalk().client
+		defer in.RecoverOpenedGate(c, to.ID())
+	}
 	return nil
 }
 
@@ -289,6 +393,12 @@ func (s *session) moveTo(id int32, choose func(*gamemap.Map) *gamemap.Portal, pl
 // Port of net/server/channel/handlers/PlayerMapTransitionHandler.java.
 func (s *session) handleMapLoaded() {
 	s.player.mapLoaded = true
+	// a beacon's mark does not come along, see PlayerMapTransitionHandler.java
+	if b := s.player.best(buffHomingBeacon); b != nil {
+		id := b.source
+		s.cancelStat(buffHomingBeacon)
+		s.send(giveHomingBeacon(id, 0))
+	}
 	s.srv.mu.Lock()
 	s.srv.showMobsAgain(s.player)
 	s.srv.mu.Unlock()

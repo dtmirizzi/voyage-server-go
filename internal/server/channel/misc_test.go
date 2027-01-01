@@ -3,6 +3,7 @@ package channel
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -62,7 +63,7 @@ func TestShownSkills(t *testing.T) {
 	p.says(t, req(opcodes.Recv_SKILL_EFFECT, 1000, []byte{1, 2, 3, 4}), nil, nil)
 	p.says(t, req(opcodes.Recv_LEFT_KNOCKBACK), []string{pkt(opcodes.Send_LEFT_KNOCK_BACK), enabled}, nil)
 	p.says(t, req(opcodes.Recv_USE_HAMMER), []string{pkt(opcodes.Send_VICIOUS_HAMMER, "3d", le32(0))}, nil)
-	p.says(t, req(opcodes.Recv_WEDDING_TALK), []string{pkt(opcodes.Send_WEDDING_CEREMONY_END, le32(0), le32(0)), enabled}, nil)
+	p.says(t, req(opcodes.Recv_WEDDING_TALK, int8(0)), []string{pkt(opcodes.Send_WEDDING_CEREMONY_END, le32(0), le32(0)), enabled}, nil)
 	p.says(t, req(opcodes.Recv_CUSTOM_PACKET, 7), nil, nil) // no game master
 	for _, op := range []opcodes.RecvOpcode{opcodes.Recv_USE_INNER_PORTAL, opcodes.Recv_CANCEL_DEBUFF, opcodes.Recv_ADMIN_LOG} {
 		p.says(t, req(op), nil, nil)
@@ -75,7 +76,7 @@ func TestAranCombo(t *testing.T) {
 	p.says(t, req(opcodes.Recv_ARAN_COMBO_COUNTER), nil, nil) // an Evan
 	p.change(t, 200, func(p *Player) {
 		p.Char.Job = 2110
-		p.Char.Skills.Change(skillComboAbility, character.Skill{Level: 1})
+		p.Char.Skills.Change(skillComboAbility, character.Skill{Level: 1, Expiration: -1})
 	})
 	combo := func(n int32) []string { return []string{pkt(opcodes.Send_SHOW_COMBO, le32(n))} }
 	p.says(t, req(opcodes.Recv_ARAN_COMBO_COUNTER), combo(1), nil)
@@ -342,6 +343,11 @@ func TestNewYearCard(t *testing.T) {
 	got, _ := p.evan.receiveAll(quietPeriod)
 	if all := hexes(got); len(all) == 0 || !strings.HasPrefix(all[len(all)-1], pkt(opcodes.Send_NEW_YEAR_CARD_RES, "04", le32(500), evanID, mapleString("Evan"), "00")) {
 		t.Fatalf("got %v", all)
+	}
+	// the reminders start with the sending: NotiArrived to whoever it is for
+	reminded, _ := p.spouse.receiveAll(quietPeriod)
+	if want := pkt(opcodes.Send_NEW_YEAR_CARD_RES, "0c", le32(500), mapleString("Evan")); !slices.Contains(hexes(reminded), want) {
+		t.Errorf("not reminded: %v", hexes(reminded))
 	}
 	p.says(t, req(opcodes.Recv_NEW_YEAR_CARD_REQUEST, send("Spouse")...), failed("11"), nil) // the card is used
 

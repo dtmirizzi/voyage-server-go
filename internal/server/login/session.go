@@ -122,6 +122,9 @@ func (s *session) run(ctx context.Context) {
 	defer stop()
 	// logging out must still reach the database when ctx is done
 	work := context.WithoutCancel(ctx)
+	if !s.srv.cfg.Coordinator.CanStartLogin(s.remoteIP) { // LoginServerInitializer.java
+		return
+	}
 
 	keyRequired := s.srv.cfg.AuthenticatedClient
 	if keyRequired {
@@ -237,6 +240,9 @@ func (s *session) readPacket() ([]byte, error) {
 // send encrypts and writes a packet. After the connection has ended it does nothing.
 // Port of client/Client.java sendPacket.
 func (s *session) send(w *packet.Writer) {
+	if b := w.Bytes(); s.srv.cfg.ShowPackets && len(b) >= 2 {
+		packet.Trace(s.log, "ServerSend", opcodes.SendOpcode(int(b[0])|int(b[1])<<8), b, packet.SentTraceLimit)
+	}
 	s.write(s.ciphers.Send.EncodePacket(w.Bytes()))
 }
 
@@ -266,6 +272,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		return
 	}
 	op := opcodes.RecvOpcode(p.ReadShort())
+	if s.srv.cfg.ShowPackets {
+		// Java shows the bytes too; here they are left out, as they may hold a password
+		s.log.Info("ClientSend:"+op.String(), "length", len(payload))
+	}
 	h, ok := handlers[op]
 	if !ok {
 		s.log.Debug("no handler for packet", "opcode", op)
@@ -366,6 +376,7 @@ func (s *session) endSession() {
 	only := s
 	if s.hwid != "" {
 		only = nil
+		s.srv.cfg.Coordinator.CloseGame(s.hwid)
 	}
 	s.hwid = ""
 	s.srv.online.remove(s.accountID, only)
@@ -411,6 +422,7 @@ func (s *session) forceDisconnect() {
 // connectionEnded logs the account out unless it is moving to a channel server.
 // Port of client/Client.java closeMapleSession and SessionCoordinator.java closeLoginSession.
 func (s *session) connectionEnded(ctx context.Context) {
+	s.srv.cfg.Coordinator.CloseLogin(s.remoteIP, s.hwid)
 	if s.hwid != "" {
 		s.srv.online.remove(s.accountID, s)
 	}

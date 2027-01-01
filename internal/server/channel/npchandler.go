@@ -43,6 +43,7 @@ type NPCs struct {
 	mobs    func() *data.Node // String/Mob.img, nil if it can't be read
 	book    *questBook
 	random  func(n int32) int32 // a number from 0 to below n
+	home    string              // the folder that holds scripts, and beside it handbook
 }
 
 // WithNPCs adds the conversations in scriptsDir, the Java server's scripts folder, to the
@@ -62,10 +63,13 @@ func WithNPCs(game GameData, assetsDir, scriptsDir string, log *slog.Logger) (*N
 		return nil, err
 	}
 	loader := script.Loader{CustomsDir: filepath.Join(assetsDir, "customs"), ScriptsDir: scriptsDir}
+	scripts := script.NewManager(loader, book, log)
+	scripts.Cannot = cannotScript
 	return &NPCs{
 		GameData: game,
-		scripts:  script.NewManager(loader, book, log),
+		scripts:  scripts,
 		book:     book,
+		home:     filepath.Dir(scriptsDir),
 		random:   rand.Int32N,
 		names: sync.OnceValue(func() *data.Node {
 			n, err := strs.GetData("Npc.img")
@@ -138,11 +142,7 @@ func spawnNPC(n mapNPC) *packet.Writer {
 
 // npcsHere returns the NPCs on the player's map.
 func (s *session) npcsHere() []mapNPC {
-	guests := s.srv.npcKeepers.guestsOf(s.player.field())
-	if m, ok := s.player.Map.(npcMap); ok {
-		return append(m.npcs(), guests...)
-	}
-	return guests
+	return s.srv.npcsOn(s.player.field(), s.player.Map)
 }
 
 // showNPCs shows the client the NPCs on its map, in the middle of entering it. Who comes first
@@ -151,6 +151,7 @@ func (s *session) npcsHere() []mapNPC {
 // Port of server/maps/MapleMap.java sendObjectPlacement and server/life/NPC.java
 // sendSpawnData.
 func (s *session) showNPCs() {
+	s.showPlayerNPCs()
 	list := s.npcsHere()
 	if len(list) == 0 {
 		return
@@ -171,8 +172,7 @@ func (s *session) showNPCs() {
 // like the player, and scripts run there too, so reading the player takes no lock.
 //
 // It is the script.Player of the conversations. All scripts can look at the player and
-// talk. Those of quests can also change it, see scriptchanges.go; for others the methods
-// that would do so end the conversation with refuse.
+// talk, and change it, see scriptchanges.go.
 type npcTalk struct {
 	s         *session
 	p         *Player
@@ -180,14 +180,23 @@ type npcTalk struct {
 	cooldown  time.Time // when the last conversation ended
 	reacting  bool      // the script of a reactor is running
 	portaling bool      // going through a portal script (set by enterPortal)
+	eventing  bool      // the script of an event is at work
+	// remote collects what the event must be told once it is done, see eventPlayer.do.
+	remote *[]func()
 
 	// blockedPortals remembers portal script names that are blocked for this player.
-	// A blocked portal cannot be re-entered for 4 hours.
 	// Port of client/Character.java blockedPortals.
-	blockedPortals map[string]time.Time
+	blockedPortals map[string]bool
 
-	dojoEnergy int32 // dojo energy (Mu Lung Dojo)
-	team       int32 // team (CPQ: 0 or 1)
+	dojoEnergy int32            // of the Mu Lung Dojo
+	entered    map[int32]string // the script seen on each map, see ScriptMemory
+	festival   int32            // points of the Monster Carnival
+	played     int32            // how long its last match lasted, in seconds
+	votePoints int32            // as getVotePoints last read them
+	arena      *arena           // the match of the Ariant Coliseum that the player is or was in
+	pyramid    *pyramid         // the run of Nett's pyramid that the player is in
+	tombClock  *time.Timer      // takes it out of Pharaoh Yeti's Tomb
+	beauty     *beautyVisit     // the latest visit to a beauty salon
 
 	delayed []func()      // news about quests, sent when the conversation ends
 	timers  []*time.Timer // that end quests with a time limit
@@ -201,7 +210,7 @@ func (t *npcTalk) game() *NPCs {
 
 func (s *session) npcTalk() *npcTalk {
 	if s.npc == nil {
-		s.npc = &npcTalk{s: s, p: s.player, blockedPortals: make(map[string]time.Time)}
+		s.npc = &npcTalk{s: s, p: s.player}
 		s.npc.client = &script.Client{Player: s.npc, Sink: s.npc}
 	}
 	return s.npc
@@ -221,10 +230,15 @@ func (s *session) endNPCTalk() {
 	s.npc = nil
 }
 
+// busy reports whether the player is in a conversation.
+func (t *npcTalk) busy(game *NPCs) bool {
+	return game.scripts.NPCConversation(t.client) != nil || game.scripts.QuestConversation(t.client) != nil
+}
+
 // handleNPCTalk starts a conversation with the NPC that was clicked. The NPC must be on
 // the player's map; like Java, it does not check how far away the player is.
 //
-// Not ported: Duey, the customs folder's shops and player NPCs. Java sends nothing
+// Not ported: Duey. Java sends nothing
 // for an NPC with neither a script nor a shop; here the client is always let go on.
 //
 // Port of net/server/channel/handlers/NPCTalkHandler.java.
@@ -243,17 +257,42 @@ func (s *session) handleNPCTalk(p *packet.Reader) {
 		}
 	}
 	if id == 0 {
+		if !talk.busy(game) {
+			s.talkToPlayerNPC(game, oid)
+		}
 		return
 	}
-	if id == npcDuey || game.scripts.NPCConversation(talk.client) != nil || game.scripts.QuestConversation(talk.client) != nil {
+	if s.srv.cfg.game().UseDebug {
+		s.tell(chat.NoticePinkText, "Talking to NPC "+strconv.Itoa(int(id)))
+	}
+	if id == npcDuey || talk.busy(game) {
 		s.send(chat.EnableActions())
+		return
+	}
+	// hair, faces and skins of the customs folder this NPC gives: offered beside what it
+	// does otherwise
+	if !s.talkAtSalon(game, id, oid) {
+		s.talkToNPC(game, id, oid)
+	}
+}
+
+// isMapleTV reports whether the NPC is one of the screens, which share a script.
+func isMapleTV(game *NPCs, npc int32) bool { return strings.HasSuffix(game.name(npc), "Maple TV") }
+
+// talkToNPC is what an NPC does when talked to: its shop, or its script.
+// Port of talk in net/server/channel/handlers/NPCTalkHandler.java.
+func (s *session) talkToNPC(game *NPCs, id, oid int32) {
+	talk := s.npcTalk()
+	// a shop the customs folder gives the NPC opens, unless that folder has a script of its own for it
+	if s.srv.adminShopOf(id) != nil && !s.srv.hasOwnScript(id) {
+		s.openAdminShop(id)
 		return
 	}
 	started := false
 	switch {
 	case id >= npcGachaponMin && id <= npcGachaponMax:
 		started = game.scripts.StartNPC(talk.client, id, -1, "gachapon")
-	case strings.HasSuffix(game.name(id), "Maple TV"):
+	case isMapleTV(game, id):
 		started = game.scripts.StartNPC(talk.client, id, -1, "mapleTV")
 	default:
 		started = game.scripts.StartNPC(talk.client, id, oid, "")
@@ -344,9 +383,10 @@ const cannotYet = "This NPC can't do that yet."
 
 // refuse ends the conversation, by failing the script, and tells the player why. It is for
 // what is not ported, and for everything that would change the player in the script of an
-// NPC. Those use much that is missing. If only some of it worked, a script could take the
-// player's mesos and then fail to give what they were for. Quest scripts are looked
-// through for that before they start, see script.Manager.QuestGaps.
+// NPC that mentions something of that kind, see script.Client.Unported. If only some of
+// such a script worked, it could take the player's mesos and then fail to give what they
+// were for. Quest scripts are looked through for that before they start, see
+// script.Manager.QuestGaps.
 func (t *npcTalk) refuse() {
 	t.tell(chat.NoticePinkText, cannotYet)
 	t.s.send(chat.EnableActions())
@@ -387,14 +427,39 @@ func (t *npcTalk) Meso() int32 {
 	return t.p.Char.Meso
 }
 
-// IsPartyLeader is false, as there are no parties yet.
-func (t *npcTalk) IsPartyLeader() bool { return false }
+// IsPartyLeader returns whether the player leads their party.
+// Port of client/Character.java isPartyLeader.
+func (t *npcTalk) IsPartyLeader() bool { return t.s.srv.leadsPartyByID(t.p.Char.ID) }
 
-// QuestExpRate is 1, as in config.yaml.
-func (t *npcTalk) QuestExpRate() int32 { return 1 }
+// leadsPartyByID reports whether a character leads its party.
+func (srv *Server) leadsPartyByID(charID int32) bool {
+	hub := srv.social()
+	hub.mu.Lock()
+	defer hub.mu.Unlock()
+	party := hub.parties[hub.partyByChar[charID]]
+	return party != nil && party.leaderID == charID
+}
 
-// QuestMesoRate is 1, as in config.yaml.
-func (t *npcTalk) QuestMesoRate() int32 { return 1 }
+// QuestExpRate is what a quest's exp is multiplied by: the world's exp rate, and with
+// USE_QUEST_RATE its quest rate too. Port of server/quest/actions/ExpAction.java.
+func (t *npcTalk) QuestExpRate() int32 {
+	if t.s.srv.cfg.game().UseQuestRate { // getQuestExpRate has no coupon
+		rates := t.s.ch.World().Rates()
+		return int32(rates.Exp * rates.Quest)
+	}
+	return t.s.expRate()
+}
+
+// QuestMesoRate is what a quest's mesos are multiplied by: the player's meso rate, or with
+// USE_QUEST_RATE the world's meso and quest rates. Port of
+// server/quest/actions/MesoAction.java.
+func (t *npcTalk) QuestMesoRate() int32 {
+	if t.s.srv.cfg.game().UseQuestRate {
+		rates := t.s.ch.World().Rates()
+		return int32(rates.Meso * rates.Quest)
+	}
+	return t.s.mesoRate()
+}
 
 // ItemQuantity is the port of client/Character.java getItemQuantity.
 func (t *npcTalk) ItemQuantity(itemID int32, checkEquipped bool) int32 {
@@ -500,7 +565,7 @@ func (t *npcTalk) PlayerCount(mapID int32) int32 {
 	defer t.s.srv.mu.Unlock()
 	n := int32(0)
 	for _, o := range t.s.srv.players {
-		if o.world == t.p.world && o.channel == t.p.channel && o.now.Load().mapID == mapID {
+		if v := o.now.Load(); o.world == t.p.world && o.channel == t.p.channel && v.mapID == mapID && v.instance == 0 {
 			n++
 		}
 	}

@@ -9,12 +9,15 @@ import (
 	"log/slog"
 	"net"
 	"runtime/debug"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/crypto"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
@@ -33,7 +36,8 @@ const (
 // without waiting for its client.
 // Port of client/Client.java (Type.CHANNEL) and net/netty/ServerChannelInitializer.java.
 type session struct {
-	npc *npcTalk // its NPC conversations, nil before the first
+	routed bool     // it came by the port that serves every channel, see fleet.go
+	npc    *npcTalk // its NPC conversations, nil before the first
 
 	srv            *Server
 	ch             *world.Channel
@@ -48,6 +52,11 @@ type session struct {
 
 	inbox   chan func(*Player) // what others want done with the player, see post
 	leaving chan struct{}      // closed when nothing more is done from the inbox
+	gone    chan struct{}      // closed when run has ended, with the player saved
+
+	event     atomic.Pointer[script.EventInstance] // the event the player is in
+	eventOnce sync.Once
+	eventSide *script.Client // see eventClient
 
 	enteredMaps map[int32]bool // maps whose onFirstUserEnter ran this session
 	player      *Player        // nil until it entered the world
@@ -70,6 +79,7 @@ func newSession(srv *Server, ch *world.Channel, conn net.Conn) *session {
 		out:      make(chan []byte, sendQueue),
 		inbox:    make(chan func(*Player), inboxSize),
 		leaving:  make(chan struct{}),
+		gone:     make(chan struct{}),
 	}
 }
 
@@ -101,7 +111,9 @@ func RemoteIP(addr net.Addr) string {
 // run serves the connection until it ends or ctx is done.
 // Port of net/netty/ServerChannelInitializer.java initPipeline and setUpHandlers.
 func (s *session) run(ctx context.Context) {
+	defer close(s.gone)
 	defer s.close()
+	defer s.srv.ownEvents(s)()
 	// closing the connection is what wakes a blocked read or write
 	stop := context.AfterFunc(ctx, s.close)
 	defer stop()
@@ -132,6 +144,13 @@ func (s *session) run(ctx context.Context) {
 		for {
 			select {
 			case b := <-s.out:
+				if b == nil { // closeAfterSend: what was sent before it has been written
+					s.close()
+					return
+				}
+				if s.srv.cfg.game().UseDebugShowPacket {
+					s.traceSent(b)
+				}
 				if !s.write(s.ciphers.Send.EncodePacket(b)) {
 					return
 				}
@@ -188,9 +207,11 @@ func (s *session) loop(ctx context.Context, packets <-chan []byte) {
 			}
 			idle.Reset(s.srv.timing.idle)
 			s.within(ctx, func(ctx context.Context) { s.dispatch(ctx, payload) })
+			s.watchPartyHP()
 		case do := <-s.inbox: // only a player in the world is known to anyone
 			if s.player != nil { // it may have left for another channel
 				do(s.player)
+				s.watchPartyHP()
 			}
 		case <-idle.C:
 			// Port of client/Client.java checkIfIdle.
@@ -252,6 +273,13 @@ func (s *session) write(data []byte) bool {
 	return true
 }
 
+func (s *session) traceSent(b []byte) {
+	if len(b) >= 2 {
+		op := opcodes.SendOpcode(int(b[0]) | int(b[1])<<8)
+		packet.Trace(s.log, "ServerSend", op, b, packet.SentTraceLimit)
+	}
+}
+
 // close closes the connection; run then ends. Port of client/Client.java closeSession.
 func (s *session) close() { _ = s.conn.Close() }
 
@@ -264,6 +292,10 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 		return
 	}
 	op := opcodes.RecvOpcode(p.ReadShort())
+	s.logPacket(op, payload)
+	if s.srv.cfg.game().UseDebugShowPacket {
+		packet.Trace(s.log, "ClientSend", op, payload, packet.ReceivedTraceLimit)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			s.log.Error("panic in packet handler", "opcode", op, "panic", r, "stack", string(debug.Stack()))
@@ -271,6 +303,9 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 	}()
 	err := func() (err error) {
 		defer packet.Recover(&err)
+		if s.player != nil && s.switchedOff(op) {
+			return nil
+		}
 		switch op {
 		case opcodes.Recv_PONG:
 			s.pongs++
@@ -344,9 +379,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 				return s.handleAttack(p, attackMagic)
 			}
 		case opcodes.Recv_TOUCH_MONSTER_ATTACK:
-			// Java's TouchMonsterDamageHandler.java hits only with a full energy bar or Body
-			// Pressure, and nobody can have either yet.
-			s.log.Debug("ignored an attack by touch")
+			return s.handleTouchAttack(p)
 		case opcodes.Recv_SPECIAL_MOVE:
 			if s.player != nil {
 				return s.handleSpecialMove(p)
@@ -361,7 +394,7 @@ func (s *session) dispatch(ctx context.Context, payload []byte) {
 			}
 		case opcodes.Recv_CHANGE_MAP:
 			if s.player != nil {
-				return s.handleChangeMap(p)
+				return s.handleChangeMap(ctx, p)
 			}
 		case opcodes.Recv_PLAYER_MAP_TRANSFER:
 			if s.player != nil {
@@ -595,8 +628,33 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 	if p == nil {
 		return
 	}
+	// Port of client/Character.java closePlayerInteractions: shops, rooms and trades end,
+	// and what was in them comes back before the character is saved.
+	if err := s.piHandleExit(ctx, economyOf(s.srv)); err != nil {
+		s.log.Warn("closing the player's rooms", "err", err)
+	}
+	s.leaveMessenger()
+	s.handlePartySearchStop()
+	s.dropIncomingInvites()
+	s.eventLeft(state != database.NotLoggedIn)
+	s.leaveArena(state == database.NotLoggedIn) // before endNPCTalk, which forgets it
+	if state == database.NotLoggedIn && s.npcTalk().arena == nil && isAriantLobby(p.Map.ID()) {
+		s.leaveWaitingRoom()
+	}
+	if in := p.misc.carnival; in != nil && state == database.NotLoggedIn { // before the player is gone
+		s.carnivalLeave(in.match, false)
+	}
+	s.unregisterChairBuff() // before the buffs are kept
 	s.endNPCTalk()
 	s.srv.closeDoor(p)
+	// in the shop they were kept on the way there
+	if state == database.ServerTransition && !p.chat.inCashShop {
+		s.srv.keepBuffs(p)
+	}
+	p.resumeFromShop(s.srv.now())
+	if state == database.NotLoggedIn { // not for a change of channel
+		s.groupsLeft()
+	}
 	s.player = nil
 	close(s.leaving)
 	func() {
@@ -611,12 +669,28 @@ func (s *session) leaveAs(ctx context.Context, state database.LoginState) {
 		if partner := s.srv.partner(p); partner != nil {
 			partner.send(partnerMoved(p.Char.ID, -1))
 		}
-		s.srv.groups.PartyOnline(p, false)
-		s.srv.othersOnMap(p, func(o *member, _ *view) { o.send(removePlayer(p.Char.ID)) })
+		s.srv.othersOnMap(p, func(o *member, _ *view) {
+			o.send(removePlayer(p.Char.ID))
+			if p.hasDragon() {
+				o.send(removeDragon(p.Char.ID))
+			}
+		})
 		s.srv.releaseMobs(p.field(), p.member)
+		s.srv.leaveDungeon(p, p.field())
 		s.srv.tellBuddies(p, -1)
 	}()
+	if state == database.NotLoggedIn && isDojo(p.Map.ID()) {
+		s.srv.freeDojoIfEmpty(channelKey{p.world, p.channel}, p.Map.ID())
+	}
+	if state == database.NotLoggedIn { // not for a change of channel
+		s.srv.pq.dismiss(p.Char.ID)
+	}
+	s.srv.pq.setLobbyTimer(p.Char.ID, nil)
+	s.srv.pq.setChallenged(p.Char.ID, false)
 	s.ch.RemovePlayer()
+	if state == database.NotLoggedIn {
+		s.srv.cfg.Coordinator.CloseGame(s.hwid)
+	}
 	// before the account is logged out: the next login must find what is saved here
 	if err := s.srv.saveLast(ctx, p); err != nil {
 		s.log.Error("could not save the character", "character", p.Char.ID, "name", p.Char.Name, "err", err)

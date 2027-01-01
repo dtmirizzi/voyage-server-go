@@ -25,7 +25,7 @@ func TestCov3MobDrop(t *testing.T) {
 	ts := startServer(t, storeOn(1, func(p *Player) {
 		if p.Char.ID == 200 {
 			p.Char.Level = 120
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 		}
 	}), maps, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)

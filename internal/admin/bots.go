@@ -225,6 +225,9 @@ func (s *Server) botAccount(which any) (int, int, error) {
 	case float64:
 		err = s.db.QueryRow("SELECT id, bot, loggedin FROM accounts WHERE id = ?", int(v)).Scan(&aid, &bot, &loggedIn)
 	case string:
+		if strings.TrimSpace(v) == "" {
+			return 0, 0, botsErr("Which account?")
+		}
 		err = s.db.QueryRow("SELECT id, bot, loggedin FROM accounts WHERE name = ?", strings.TrimSpace(v)).Scan(&aid, &bot, &loggedIn)
 	default:
 		return 0, 0, botsErr("Which account?")
@@ -243,8 +246,8 @@ func (s *Server) botAccount(which any) (int, int, error) {
 
 // botsInGame checks if a character is currently in-game.
 func (s *Server) botsInGame(cid int) bool {
-	if s.rt != nil {
-		for _, c := range s.rt.OnlineCharacters() {
+	if rt := s.runtime(); rt != nil {
+		for _, c := range rt.OnlineCharacters() {
 			if c.ID == int32(cid) {
 				return true
 			}
@@ -284,12 +287,13 @@ func (s *Server) botsList() (any, error) {
 		Characters []charJSON `json:"characters"`
 	}
 
-	onlineChars := make(map[int]int) // cid → channel
-	if s.rt != nil {
-		for _, lc := range s.rt.OnlineCharacters() {
-			onlineChars[int(lc.ID)] = lc.Channel
+	live := make(map[int]LiveCharacter) // by character id
+	if rt := s.runtime(); rt != nil {
+		for _, lc := range rt.OnlineCharacters() {
+			live[int(lc.ID)] = lc
 		}
 	}
+	onlineCount := 0 // bot characters in the game
 
 	rows, err := s.db.Query(`SELECT a.id, a.name, a.gender, a.loggedin,
 		c.id, c.name, c.level, c.job, c.map, c.world, c.gender
@@ -340,10 +344,13 @@ func (s *Server) botsList() (any, error) {
 			World:  int(cworld.Int64),
 			Gender: int(cgender.Int64),
 		}
-		if chn, ok := onlineChars[cidv]; ok {
+		if lc, ok := live[cidv]; ok {
+			// the game may know more than what is saved yet
+			ch.Name, ch.Level, ch.Job, ch.Map = lc.Name, int(lc.Level), int(lc.Job), int(lc.MapID)
 			ch.Online = true
-			ch.Channel = chn
-		} else if loggedIn > 0 && s.rt == nil {
+			ch.Channel = lc.Channel
+			onlineCount++
+		} else if loggedIn > 0 && s.runtime() == nil {
 			ch.Online = true
 		}
 		acc.Characters = append(acc.Characters, ch)
@@ -355,13 +362,6 @@ func (s *Server) botsList() (any, error) {
 	accounts := make([]*accJSON, 0, len(accOrder))
 	for _, aid := range accOrder {
 		accounts = append(accounts, accMap[aid])
-	}
-
-	onlineCount := 0
-	for _, ch := range onlineChars {
-		if ch > 0 || ch == 0 {
-			onlineCount++
-		}
 	}
 
 	return map[string]any{
@@ -591,16 +591,19 @@ func (s *Server) botsSetup(body map[string]any) (any, error) {
 		err = s.db.QueryRow(`SELECT c.id, c.accountid, a.bot, a.loggedin
 			FROM characters c JOIN accounts a ON a.id = c.accountid WHERE c.id = ?`, int(v)).Scan(&cid, &aid, &bot, &loggedIn)
 	case string:
+		if strings.TrimSpace(v) == "" {
+			return nil, botsErr("Which character?")
+		}
 		err = s.db.QueryRow(`SELECT c.id, c.accountid, a.bot, a.loggedin
 			FROM characters c JOIN accounts a ON a.id = c.accountid WHERE c.name = ?`, strings.TrimSpace(v)).Scan(&cid, &aid, &bot, &loggedIn)
 	default:
 		return nil, botsErr("Which character?")
 	}
-	if err == sql.ErrNoRows || bot != 1 {
-		return nil, botsErr(fmt.Sprintf("There is no bot character %v.", which))
-	}
-	if err != nil {
+	if err != nil && err != sql.ErrNoRows {
 		return nil, err
+	}
+	if err != nil || bot != 1 {
+		return nil, botsErr(fmt.Sprintf("There is no bot character %v.", which))
 	}
 	if loggedIn > 0 || s.botsInGame(cid) {
 		return nil, botsErr("That bot is logged in: log it out first.")
@@ -887,7 +890,7 @@ func (s *Server) botsSetup(body map[string]any) (any, error) {
 
 	// Update inventory (worn + bag, preserving cash items)
 	if body["equipped"] != nil || body["items"] != nil {
-		if err := s.botsSaveInventory(tx, cid, worn, bag); err != nil {
+		if err := s.botsSaveInventory(tx, cid, body["equipped"] != nil, body["items"] != nil, worn, bag); err != nil {
 			return nil, err
 		}
 	}
@@ -900,13 +903,15 @@ func (s *Server) botsSetup(body map[string]any) (any, error) {
 	return map[string]any{"ok": true, "character": cid}, nil
 }
 
-// botsSaveInventory saves equipped and bag items, preserving existing cash items.
-// Port of ItemFactory.saveItemsCommon.
-func (s *Server) botsSaveInventory(tx *sql.Tx, cid int, worn []wornRec, bag []bagRec) error {
-	// Delete non-cash inventory items for this character (type=1 = INVENTORY)
+// botsSaveInventory replaces what is worn (newWorn) and the Equip, Use, Set-up
+// and Etc. tabs (newBag); what was not given stays. Port of BotApi.setup.
+func (s *Server) botsSaveInventory(tx *sql.Tx, cid int, newWorn, newBag bool, worn []wornRec, bag []bagRec) error {
+	// type 1 is INVENTORY; inventorytype -1 is EQUIPPED, 5 is CASH.
 	_, err := tx.Exec(`DELETE inventoryitems, inventoryequipment FROM inventoryitems
 		LEFT JOIN inventoryequipment ON inventoryitems.inventoryitemid = inventoryequipment.inventoryitemid
-		WHERE inventoryitems.type = 1 AND inventoryitems.characterid = ? AND inventoryitems.inventorytype != 5`, cid)
+		WHERE inventoryitems.type = 1 AND inventoryitems.characterid = ?
+		AND ((? AND inventoryitems.inventorytype = -1) OR (? AND inventoryitems.inventorytype NOT IN (-1, 5)))`,
+		cid, newWorn, newBag)
 	if err != nil {
 		return err
 	}

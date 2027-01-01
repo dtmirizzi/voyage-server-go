@@ -24,16 +24,16 @@ go run gen.go "$PP"
 # script API surface). java_send_opcodes.txt: every SendOpcode the Java server emits.
 if [ -f "$PP" ]; then
   JSRC="$JAVA/src/main/java"
-  : > parity/java_script_api.txt
+  : > java_script_api.txt
   for f in scripting/AbstractPlayerInteraction.java scripting/npc/NPCConversationManager.java \
            scripting/quest/QuestActionManager.java scripting/map/MapScriptMethods.java \
            scripting/portal/PortalPlayerInteraction.java scripting/reactor/ReactorActionManager.java \
            scripting/event/EventInstanceManager.java scripting/event/EventManager.java; do
     [ -f "$JSRC/$f" ] || continue
     cls=$(basename "$f" .java)
-    grep -oE 'public +(static +)?(final +)?[A-Za-z0-9_<>\[\],\.\? ]+ +([A-Za-z0-9_]+)\(' "$JSRC/$f" \
+    grep -oE 'public +(static +)?(final +)?[]A-Za-z0-9_<>[,.? ]+ +([A-Za-z0-9_]+)\(' "$JSRC/$f" \
       | sed -E 's/.* +([A-Za-z0-9_]+)\($/\1/' | grep -vx "$cls"
-  done | sort -u > parity/java_script_api.txt
-  grep -rhoE 'SendOpcode\.[A-Z0-9_]+' "$JSRC" | sed 's/SendOpcode\.//' | sort -u > parity/java_send_opcodes.txt
-  echo "api lists: $(wc -l < parity/java_script_api.txt | tr -d ' ') script methods, $(wc -l < parity/java_send_opcodes.txt | tr -d ' ') send opcodes"
+  done | sort -u > java_script_api.txt
+  grep -rhoE 'SendOpcode\.[A-Z0-9_]+' "$JSRC" | sed 's/SendOpcode\.//' | sort -u > java_send_opcodes.txt
+  echo "api lists: $(wc -l < java_script_api.txt | tr -d ' ') script methods, $(wc -l < java_send_opcodes.txt | tr -d ' ') send opcodes"
 fi

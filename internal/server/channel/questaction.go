@@ -20,7 +20,7 @@ const (
 
 // cannotScript is what scripts can ask for and the channel cannot do. See
 // script.Manager.QuestGaps.
-var cannotScript = []string{"warpMap", "saveLocation", "getSavedLocation", "blockPortal", "unblockPortal"}
+var cannotScript []string
 
 // handleQuestAction is what the player does in the quest book or picks from an NPC's quests.
 // The client itself knows which quests an NPC has, and asks for one of them: an NPC_TALK
@@ -45,12 +45,12 @@ func (s *session) handleQuestAction(p *packet.Reader) {
 		}
 	case questStart:
 		npc := p.ReadInt()
-		if t.isNear(p, q, npc, !q.autoStart && !q.autoComplete) && t.canStart(q, npc) && t.supports(q, atStart) {
+		if t.isNear(p, q, npc, !q.autoStart && !q.autoComplete) && t.canStart(q, npc) {
 			t.start(q, npc)
 		}
 	case questComplete:
 		npc := p.ReadInt()
-		if t.isNear(p, q, npc, !q.autoStart && !q.autoComplete) && t.canComplete(q, npc) && t.supports(q, atEnd) {
+		if t.isNear(p, q, npc, !q.autoStart && !q.autoComplete) && t.canComplete(q, npc) {
 			selection := int32(-1)
 			if p.Available() >= 4 {
 				selection = p.ReadInt()
@@ -70,17 +70,6 @@ func (s *session) handleQuestAction(p *packet.Reader) {
 			game.scripts.EndQuest(t.client, id, npc)
 		}
 	}
-}
-
-func (t *npcTalk) supports(q *questDef, part int) bool {
-	missing := q.unsupported[part]
-	if missing == "" {
-		return true
-	}
-	t.s.log.Warn("quest needs something that is not ported", "quest", q.id, "needs", missing)
-	t.tell(chat.NoticePinkText, cannotYet)
-	t.s.send(chat.EnableActions())
-	return false
 }
 
 func (t *npcTalk) supportsScript(quest int16) bool {

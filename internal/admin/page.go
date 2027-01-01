@@ -3,14 +3,16 @@ package admin
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
+	"math"
 	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -231,21 +233,22 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 
 // ---- route handlers ----
 
-func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	out := make(map[string]any)
-	online := false
-	since := s.started
-	players := 0
-	bots := 0
-	var worlds []map[string]any
+// noChannel answers what needs the game when this process has none to reach.
+const noChannel = "No game channel is running in this process, so this cannot reach the game."
 
-	if s.rt != nil {
-		si := s.rt.StatusInfo()
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	since := s.started
+	online := false
+	players, bots := 0, 0
+	worlds := []map[string]any{}
+	var memory map[string]int64
+
+	if rt := s.runtime(); rt != nil {
+		si := rt.StatusInfo()
 		online = si.Online
 		if !si.Since.IsZero() {
 			since = si.Since
 		}
-
 		for _, w := range si.Worlds {
 			channels := make([]map[string]any, 0, len(w.Channels))
 			for _, ch := range w.Channels {
@@ -262,65 +265,45 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			})
 			players += w.Players
 		}
-
-		// Count online bots from DB
-		bots = s.countOnlineBots()
-
-		mem := si.Memory
-		if mem == nil {
-			mem = map[string]int64{"used": 0, "max": 0}
-		}
-		out["memory"] = mem
-	} else {
-		// Derive from DB
-		if s.db != nil {
-			var count int
-			err := s.db.QueryRow("SELECT COUNT(*) FROM characters WHERE loggedin > 0").Scan(&count)
-			if err == nil {
-				players = count
-			}
-			bots = s.countOnlineBots()
-		}
-		// One default world
-		worlds = []map[string]any{
-			{
-				"id":   0,
-				"name": "Scania",
-				"channels": []map[string]any{
-					{"id": 0, "players": players},
-				},
-				"players": players,
-			},
-		}
-		out["memory"] = map[string]int64{"used": 0, "max": 0}
+		bots = s.countBots(si.Accounts)
+		memory = si.Memory
+	}
+	if memory == nil {
+		memory = map[string]int64{"used": 0, "max": 0}
 	}
 
-	out["online"] = online
-	out["since"] = since.UnixMilli()
-	out["players"] = players
-	out["bots"] = bots
-	out["worlds"] = worlds
-	out["assets"] = s.cfg.AssetsDir
-	out["customs"] = ""
-
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"online": online, "since": since.UnixMilli(), "players": players, "bots": bots,
+		"worlds": worlds, "memory": memory, "assets": s.cfg.AssetsDir, "customs": "",
+	})
 }
 
-func (s *Server) countOnlineBots() int {
-	if s.db == nil {
+// countBots returns how many of the accounts in the game are bots'.
+// Port of BotApi.online.
+func (s *Server) countBots(accounts []int32) int {
+	if s.db == nil || len(accounts) == 0 {
 		return 0
 	}
-	var count int
-	err := s.db.QueryRow(`
-		SELECT COUNT(*)
-		FROM characters c
-		JOIN accounts a ON a.id = c.accountid
-		WHERE a.bot = 1 AND c.loggedin > 0
-	`).Scan(&count)
+	rows, err := s.db.Query("SELECT id FROM accounts WHERE bot = 1")
 	if err != nil {
+		s.log.Error("Admin page: could not read the bot accounts", "error", err)
 		return 0
 	}
-	return count
+	defer func() { _ = rows.Close() }()
+	bots := map[int32]bool{}
+	for rows.Next() {
+		var id int32
+		if err := rows.Scan(&id); err == nil {
+			bots[id] = true
+		}
+	}
+	n := 0
+	for _, id := range accounts {
+		if bots[id] {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Server) handleGetPlayers(w http.ResponseWriter, r *http.Request) {
@@ -345,12 +328,13 @@ func (s *Server) handleKick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.rt == nil {
-		writeErr(w, http.StatusBadRequest, name+" is not in the game.")
+	rt := s.runtime()
+	if rt == nil {
+		writeErr(w, http.StatusServiceUnavailable, noChannel)
 		return
 	}
 
-	if !s.rt.Kick(name, "You have been kicked from the server.") {
+	if !rt.Kick(name, "You have been kicked from the server.") {
 		writeErr(w, http.StatusBadRequest, name+" is not in the game.")
 		return
 	}
@@ -381,23 +365,16 @@ func (s *Server) handleBan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// A missing or null "minutes" is a ban for good; anything else must be a
+	// whole number of minutes in range.
 	minutes := int64(0)
-	if asked, ok := body["minutes"]; ok {
-		switch v := asked.(type) {
-		case float64:
-			minutes = int64(v)
-		case int64:
-			minutes = v
-		case json.Number:
-			minutes, _ = v.Int64()
-		default:
+	if asked := body["minutes"]; asked != nil {
+		v, ok := asked.(float64)
+		if !ok || v != math.Trunc(v) || v < 0 || v > float64(mostMinutes) {
 			writeErr(w, http.StatusBadRequest, "A ban lasts from a minute to ten years, in whole minutes (or 0 for good).")
 			return
 		}
-		if minutes < 0 || minutes > mostMinutes {
-			writeErr(w, http.StatusBadRequest, "A ban lasts from a minute to ten years, in whole minutes (or 0 for good).")
-			return
-		}
+		minutes = int64(v)
 	}
 
 	length := "permanently"
@@ -409,55 +386,88 @@ func (s *Server) handleBan(w http.ResponseWriter, r *http.Request) {
 		reason += ": " + given
 	}
 
+	if s.db == nil {
+		writeErr(w, http.StatusInternalServerError, "No database.")
+		return
+	}
+	aid := s.characterAccountID(name)
+	if aid <= 0 {
+		writeErr(w, http.StatusBadRequest, "There is no character called "+name+".")
+		return
+	}
+	rt := s.runtime()
+	if minutes <= 0 && rt != nil && rt.IsOnline(name) {
+		s.banMacs(aid)
+	}
 	if minutes > 0 {
-		// Timed ban
-		aid := s.characterAccountID(name)
-		if aid <= 0 {
-			writeErr(w, http.StatusBadRequest, "There is no character called "+name+".")
-			return
-		}
-		if s.db == nil {
-			writeErr(w, http.StatusInternalServerError, "No database.")
-			return
-		}
-		_, err := s.db.Exec(
+		_, err = s.db.Exec(
 			"UPDATE accounts SET banreason = ?, tempban = ?, greason = ? WHERE id = ?",
 			reason, time.Now().Add(time.Duration(minutes)*time.Minute), timedBanReason, aid,
 		)
-		if err != nil {
-			s.log.Error("Admin page: ban update failed", "error", err)
-			writeErr(w, http.StatusInternalServerError, "Could not ban.")
-			return
-		}
 	} else {
-		// Permanent ban: use the Runtime if character is online, else DB
-		if s.rt != nil {
-			// Try kicking the player first; the Runtime handles the ban
-			_ = s.rt.Kick(name, "You have been banned permanently."+func() string {
-				if given != "" {
-					return "\r\nReason: " + given
-				}
-				return ""
-			}())
+		_, err = s.db.Exec("UPDATE accounts SET banned = 1, banreason = ? WHERE id = ?", reason, aid)
+	}
+	if err != nil {
+		s.log.Error("Admin page: ban update failed", "error", err)
+		writeErr(w, http.StatusInternalServerError, "Could not ban.")
+		return
+	}
+	// A player in the game is told for how long and why, and is disconnected,
+	// after a timed ban as after one for good.
+	if rt != nil {
+		told := "You have been banned " + length + "."
+		if given != "" {
+			told += "\r\nReason: " + given
 		}
-		if s.db == nil {
-			writeErr(w, http.StatusInternalServerError, "No database.")
-			return
-		}
-		// Simple ban via DB
-		_, err := s.db.Exec(
-			"UPDATE accounts SET banned = 1, banreason = ? WHERE id = (SELECT accountid FROM characters WHERE name = ?)",
-			reason, name,
-		)
-		if err != nil {
-			s.log.Error("Admin page: permanent ban failed", "error", err)
-			writeErr(w, http.StatusInternalServerError, "Could not ban.")
-			return
-		}
+		_ = rt.Kick(name, told)
 	}
 
 	s.log.Warn("Admin page: banned", "name", name, "reason", reason)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// banMacs bans the machines of an account, but for those that macfilters excuses.
+// A ban for good of a character in the game does it.
+// Port of client/Client.java loadMacsIfNescessary and banMacs. An address that is
+// banned already is passed over; Java gives up on the rest of the list there.
+func (s *Server) banMacs(aid int32) {
+	var macs sql.NullString
+	if err := s.db.QueryRow("SELECT macs FROM accounts WHERE id = ?", aid).Scan(&macs); err != nil {
+		s.log.Error("Admin page: could not read the machine ids", "error", err)
+		return
+	}
+	rows, err := s.db.Query("SELECT filter FROM macfilters")
+	if err != nil {
+		s.log.Error("Admin page: could not read the machine id filters", "error", err)
+		return
+	}
+	defer func() { _ = rows.Close() }()
+	var filters []*regexp.Regexp
+	for rows.Next() {
+		var filter string
+		if err := rows.Scan(&filter); err != nil {
+			s.log.Error("Admin page: could not read a machine id filter", "error", err)
+			return
+		}
+		re, err := regexp.Compile("^(?:" + filter + ")$") // String.matches takes all of it
+		if err != nil {
+			s.log.Error("Admin page: bad machine id filter", "filter", filter, "error", err)
+			return
+		}
+		filters = append(filters, re)
+	}
+	if err := rows.Err(); err != nil {
+		s.log.Error("Admin page: could not read the machine id filters", "error", err)
+		return
+	}
+	for _, mac := range strings.Split(macs.String, ", ") {
+		if mac == "" || slices.ContainsFunc(filters, func(re *regexp.Regexp) bool { return re.MatchString(mac) }) {
+			continue
+		}
+		if _, err := s.db.Exec("INSERT IGNORE INTO macbans (mac, aid) VALUES (?, ?)", mac, strconv.Itoa(int(aid))); err != nil {
+			s.log.Error("Admin page: could not ban a machine id", "error", err)
+		}
+	}
 }
 
 func (s *Server) handleUnban(w http.ResponseWriter, r *http.Request) {
@@ -526,14 +536,26 @@ func (s *Server) handleGM(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The character in the game comes first: it saves its level with the rest of
+	// itself, so a row written before would be overwritten by a save.
+	if rt := s.runtime(); rt != nil {
+		if _, err := rt.SetGMLevel(name, gmLevel); err != nil {
+			s.log.Error("Admin page: set GM level in the game failed", "name", name, "error", err)
+			writeErr(w, http.StatusServiceUnavailable, name+" did not answer: the level was not set. Try again.")
+			return
+		}
+	}
+
 	res, err := s.db.Exec("UPDATE characters SET gm = ? WHERE name = ?", gmLevel, name)
 	if err != nil {
 		s.log.Error("Admin page: set GM level failed", "error", err)
 		writeErr(w, http.StatusInternalServerError, "Could not set GM level.")
 		return
 	}
+	// MySQL counts changed rows, not matched ones: a character that already has
+	// this level is not a missing character.
 	rows, _ := res.RowsAffected()
-	if rows == 0 {
+	if rows == 0 && s.characterAccountID(name) <= 0 {
 		writeErr(w, http.StatusBadRequest, "There is no character called "+name+".")
 		return
 	}
@@ -553,23 +575,6 @@ func (s *Server) handleNewAccount(w http.ResponseWriter, r *http.Request) {
 	name = strings.TrimSpace(name)
 	password, _ := body["password"].(string)
 
-	var gender int
-	if g, ok := body["gender"]; ok {
-		switch v := g.(type) {
-		case float64:
-			gender = int(v)
-		case int64:
-			gender = int(v)
-		default:
-			writeErr(w, http.StatusBadRequest, "Which gender?")
-			return
-		}
-		if gender != 0 && gender != 1 {
-			writeErr(w, http.StatusBadRequest, "Which gender?")
-			return
-		}
-	}
-
 	// Validate
 	matchName, _ := regexp.MatchString(`^[A-Za-z0-9]{4,12}$`, name)
 	if !matchName {
@@ -581,6 +586,13 @@ func (s *Server) handleNewAccount(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "A password is 4 to 12 letters, digits or symbols, with no spaces.")
 		return
 	}
+
+	g, ok := body["gender"].(float64)
+	if !ok || (g != 0 && g != 1) {
+		writeErr(w, http.StatusBadRequest, "Which gender?")
+		return
+	}
+	gender := int(g)
 
 	if s.db == nil {
 		writeErr(w, http.StatusInternalServerError, "No database.")
@@ -684,7 +696,7 @@ func (s *Server) handleGetLog(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, map[string]any{"lines": lines})
+	writeJSON(w, http.StatusOK, lines) // the page takes a bare list, as AdminServer.java sends
 }
 
 // ---- notice ----
@@ -702,9 +714,12 @@ func (s *Server) handleNotice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.rt != nil {
-		s.rt.Notice(text)
+	rt := s.runtime()
+	if rt == nil {
+		writeErr(w, http.StatusServiceUnavailable, noChannel)
+		return
 	}
+	rt.Notice(text)
 	s.log.Info("Admin page: notice sent", "text", text)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -730,16 +745,22 @@ func (s *Server) handleControl(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	stop := s.stop
+	if rt := s.runtime(); rt != nil {
+		stop = rt.Shutdown
+	}
+	if stop == nil {
+		writeErr(w, http.StatusServiceUnavailable, noChannel)
+		return
+	}
 	s.log.Warn("Admin page: control", "action", action)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 
 	// Answer first, then shut down after a tiny delay
-	if s.rt != nil {
-		go func() {
-			time.Sleep(100 * time.Millisecond)
-			s.rt.Shutdown(restart)
-		}()
-	}
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		stop(restart)
+	}()
 }
 
 // ---- helpers ----
@@ -790,6 +811,19 @@ type settingEntry struct {
 
 var entryPattern = regexp.MustCompile(`^(\s*(?:- )?)([A-Za-z_0-9]+):(\s*)(.*)$`)
 
+var (
+	worldHeadPattern     = regexp.MustCompile(`^\s*#\s*Properties for (.+?)\s+\d+\s*$`)
+	worldsSectionPattern = regexp.MustCompile(`^worlds:\s*$`)
+	serverSectionPattern = regexp.MustCompile(`^server:\s*$`)
+	commentLinePattern   = regexp.MustCompile(`^\s*#\s*`)
+	notePattern          = regexp.MustCompile(`^#\s*`)
+	doubleEscapePattern  = regexp.MustCompile(`\\(["\\])`)
+	// A plain scalar may not start with an indicator, hold ": " or " #", or be a YAML word.
+	yamlIndicatorPattern = regexp.MustCompile("^[-?:,\\[\\]{}#&*!|>'\"%@`]")
+	yamlSeparatorPattern = regexp.MustCompile(`: |\s#`)
+	yamlWordPattern      = regexp.MustCompile(`(?i)^(null|~|yes|no|on|off)$`)
+)
+
 func parseEntry(line string) *settingEntry {
 	m := entryPattern.FindStringSubmatch(line)
 	if m == nil {
@@ -815,7 +849,7 @@ func parseEntry(line string) *settingEntry {
 			}
 			continue
 		}
-		if c == '#' && (i == 0 || rest[i-1] == ' ') {
+		if c == '#' && (i == 0 || rest[i-1] == ' ' || rest[i-1] == '\t') {
 			comment = rest[i:]
 			rest = rest[:i]
 			break
@@ -859,7 +893,10 @@ func unquote(raw string) string {
 		return raw
 	}
 	inner := raw[1 : len(raw)-1]
-	return inner
+	if q == '"' {
+		return doubleEscapePattern.ReplaceAllString(inner, "$1")
+	}
+	return strings.ReplaceAll(inner, "''", "'")
 }
 
 func readSettings(path string) (map[string]any, error) {
@@ -872,18 +909,16 @@ func readSettings(path string) (map[string]any, error) {
 	worlds := make([]map[string]any, 0)
 	groups := make([]map[string]any, 0)
 
-	section := ""
-	var currentWorld map[string]any
-	var currentGroup map[string]any
+	section, worldName := "", ""
+	var currentWorld, currentGroup, blockOption map[string]any
+	blockDepth := -1
 
 	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-
-		if trimmed == "worlds:" {
+		if worldsSectionPattern.MatchString(line) {
 			section = "worlds"
 			continue
 		}
-		if trimmed == "server:" {
+		if serverSectionPattern.MatchString(line) {
 			section = "server"
 			continue
 		}
@@ -891,13 +926,14 @@ func readSettings(path string) (map[string]any, error) {
 			section = ""
 			continue
 		}
+		trimmed := strings.TrimSpace(line)
 		if section == "" || trimmed == "" {
 			continue
 		}
 
 		if section == "worlds" {
-			// Check for world header comments
-			if strings.HasPrefix(trimmed, "#") && strings.Contains(trimmed, "Properties for") {
+			if head := worldHeadPattern.FindStringSubmatch(line); head != nil {
+				worldName = head[1]
 				continue
 			}
 			e := parseEntry(line)
@@ -905,11 +941,11 @@ func readSettings(path string) (map[string]any, error) {
 				continue
 			}
 			if strings.Contains(e.lead, "-") {
-				currentWorld = make(map[string]any)
-				currentWorld["index"] = len(worlds)
-				currentWorld["name"] = "World " + strconv.Itoa(len(worlds))
-				currentWorld["fields"] = make(map[string]any)
-				currentWorld["last"] = i
+				name := worldName
+				if name == "" {
+					name = "World " + strconv.Itoa(len(worlds))
+				}
+				currentWorld = map[string]any{"index": len(worlds), "name": name, "fields": make(map[string]any), "last": i}
 				worlds = append(worlds, currentWorld)
 			}
 			if currentWorld == nil {
@@ -920,64 +956,63 @@ func readSettings(path string) (map[string]any, error) {
 				"value": unquote(e.raw),
 				"kind":  kindOf(e.raw),
 				"line":  i,
-				"note":  strings.TrimPrefix(strings.TrimSpace(e.comment), "# "),
+				"note":  notePattern.ReplaceAllString(e.comment, ""),
 			}
 			currentWorld["last"] = i
 			continue
 		}
 
-		if section == "server" {
-			if strings.HasPrefix(trimmed, "#") {
-				note := strings.TrimSpace(strings.TrimPrefix(trimmed, "#"))
-				if currentGroup == nil {
-					currentGroup = make(map[string]any)
-					currentGroup["title"] = note
-					currentGroup["notes"] = make([]string, 0)
-					currentGroup["options"] = make([]map[string]any, 0)
-					groups = append(groups, currentGroup)
-				} else {
-					opts := currentGroup["options"].([]map[string]any)
-					if len(opts) == 0 {
-						notes := currentGroup["notes"].([]string)
-						currentGroup["notes"] = append(notes, note)
-					}
-				}
-				continue
-			}
-
-			e := parseEntry(line)
-			if e == nil {
-				continue
-			}
-			if currentGroup == nil {
-				currentGroup = make(map[string]any)
-				currentGroup["title"] = "Settings"
-				currentGroup["notes"] = make([]string, 0)
-				currentGroup["options"] = make([]map[string]any, 0)
+		// A comment heads a new group, or adds a note to a group with no options yet.
+		if strings.HasPrefix(trimmed, "#") {
+			note := commentLinePattern.ReplaceAllString(line, "")
+			if currentGroup == nil || len(currentGroup["options"].([]map[string]any)) > 0 {
+				currentGroup = map[string]any{"title": note, "notes": []string{}, "options": []map[string]any{}}
 				groups = append(groups, currentGroup)
-			}
-			secret := secretPattern.MatchString(e.key)
-			opt := map[string]any{
-				"key":   e.key,
-				"kind":  "text",
-				"value": "",
-				"note":  strings.TrimPrefix(strings.TrimSpace(e.comment), "# "),
-				"line":  i,
-			}
-			if e.raw == "" {
-				opt["kind"] = "block"
 			} else {
-				opt["kind"] = kindOf(e.raw)
-				if !secret {
-					opt["value"] = unquote(e.raw)
-				}
+				currentGroup["notes"] = append(currentGroup["notes"].([]string), note)
 			}
-			if secret {
-				opt["secret"] = true
-				opt["set"] = unquote(e.raw) != ""
+			blockOption = nil
+			continue
+		}
+
+		e := parseEntry(line)
+		depth := len(line) - len(strings.TrimLeft(line, " \t"))
+		if blockOption != nil && depth > blockDepth {
+			was := blockOption["value"].(string)
+			if was != "" {
+				was += "\n"
 			}
-			opts := currentGroup["options"].([]map[string]any)
-			currentGroup["options"] = append(opts, opt)
+			blockOption["value"] = was + trimmed
+			continue
+		}
+		blockOption = nil
+		if e == nil {
+			continue
+		}
+		if currentGroup == nil {
+			currentGroup = map[string]any{"title": "Settings", "notes": []string{}, "options": []map[string]any{}}
+			groups = append(groups, currentGroup)
+		}
+		secret := secretPattern.MatchString(e.key)
+		opt := map[string]any{
+			"key":    e.key,
+			"kind":   "block",
+			"value":  "",
+			"secret": secret,
+			"note":   notePattern.ReplaceAllString(e.comment, ""),
+			"line":   i,
+		}
+		if e.raw != "" {
+			opt["kind"] = kindOf(e.raw)
+		}
+		if secret {
+			opt["set"] = unquote(e.raw) != ""
+		} else {
+			opt["value"] = unquote(e.raw)
+		}
+		currentGroup["options"] = append(currentGroup["options"].([]map[string]any), opt)
+		if e.raw == "" {
+			blockOption, blockDepth = opt, depth
 		}
 	}
 
@@ -1072,7 +1107,10 @@ func writeSettings(path string, changes map[string]any) (int, error) {
 		var wcs []worldChange
 		for _, w := range worldsList {
 			if wm, ok := w.(map[string]any); ok {
-				idx := int(wm["index"].(float64))
+				idx := -1
+				if n, ok := wm["index"].(float64); ok {
+					idx = int(n)
+				}
 				fm := make(map[string]any)
 				if f, ok := wm["fields"].(map[string]any); ok {
 					fm = f
@@ -1157,8 +1195,12 @@ func writeSettings(path string, changes map[string]any) (int, error) {
 	if changed > 0 {
 		// Write backup
 		backupPath := path + ".before-admin"
-		_ = os.WriteFile(backupPath, []byte(text), 0644)
-		_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0644)
+		if err := os.WriteFile(backupPath, []byte(text), 0644); err != nil {
+			return 0, err
+		}
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0644); err != nil {
+			return 0, err
+		}
 	}
 
 	return changed, nil
@@ -1180,7 +1222,7 @@ func writtenValue(kind, was string, value any, key string) (string, error) {
 		switch v := value.(type) {
 		case float64:
 			n = int64(v)
-			if float64(n) != v {
+			if float64(n) != v || math.Abs(v) >= 1e15 {
 				return "", &settingsBad{msg: key + " is a whole number."}
 			}
 		case int64:
@@ -1203,7 +1245,12 @@ func writtenValue(kind, was string, value any, key string) (string, error) {
 		default:
 			return "", &settingsBad{msg: key + " is a number."}
 		}
-		return fmt.Sprintf("%v", d), nil
+		// A whole number keeps its ".0", so the setting stays a number.
+		out := strconv.FormatFloat(d, 'f', -1, 64)
+		if !strings.Contains(out, ".") {
+			out += ".0"
+		}
+		return out, nil
 	default: // text
 		text, ok := value.(string)
 		if !ok || strings.Contains(text, "\n") || strings.Contains(text, "\r") {
@@ -1214,19 +1261,8 @@ func writtenValue(kind, was string, value any, key string) (string, error) {
 			return "'" + strings.ReplaceAll(text, "'", "''") + "'", nil
 		}
 		plain := q == 0 && text != "" && text == strings.TrimSpace(text) &&
-			!strings.HasPrefix(text, "-") && !strings.HasPrefix(text, ":") &&
-			!strings.HasPrefix(text, "?") && !strings.HasPrefix(text, "{") &&
-			!strings.HasPrefix(text, "}") && !strings.HasPrefix(text, "[") &&
-			!strings.HasPrefix(text, "]") && !strings.HasPrefix(text, "#") &&
-			!strings.HasPrefix(text, "&") && !strings.HasPrefix(text, "*") &&
-			!strings.HasPrefix(text, "!") && !strings.HasPrefix(text, ">") &&
-			!strings.HasPrefix(text, "'") && !strings.HasPrefix(text, "\"") &&
-			!strings.HasPrefix(text, "%") && !strings.HasPrefix(text, "@") &&
-			!strings.HasPrefix(text, "`") &&
-			!strings.Contains(text, ": ") && !strings.Contains(text, " #") &&
-			!strings.HasSuffix(text, ":") &&
-			kindOf(text) == "text" &&
-			!regexp.MustCompile(`(?i)^null|~|yes|no|on|off$`).MatchString(text)
+			!yamlIndicatorPattern.MatchString(text) && !yamlSeparatorPattern.MatchString(text) &&
+			!strings.HasSuffix(text, ":") && kindOf(text) == "text" && !yamlWordPattern.MatchString(text)
 		if plain {
 			return text, nil
 		}

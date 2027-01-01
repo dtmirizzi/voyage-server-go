@@ -35,7 +35,14 @@ type miscState struct {
 	itemEffect int32
 	chair      int32 // an item, a seat of the map plus 1, or 0
 	combo      int16
+	comboWatk  int32 // of the buff of an Aran's combo
 	comboAt    time.Time
+
+	// Berserk, see berserk.go. berserkRun tells a showing that another took its place.
+	berserk      bool
+	berserkHP    uint64 // what was looked at last
+	berserkRun   int
+	berserkTimer *time.Timer
 
 	reportsUsed int
 	healedHP    time.Time
@@ -44,7 +51,9 @@ type miscState struct {
 
 	rps      *rpsGame
 	summons  []*summon
+	energy   int32     // of an Energy Charge, 15000 when it is full
 	aura     time.Time // when the Beholder last healed
+	hex      time.Time // when it last gave a stat of its Hex
 	carnival *carnivalPlayer
 }
 
@@ -76,7 +85,7 @@ func (s *session) handleMisc(ctx context.Context, op opcodes.RecvOpcode, p *pack
 	case opcodes.Recv_USE_HAMMER:
 		s.handleHammer()
 	case opcodes.Recv_WEDDING_TALK:
-		s.handleWeddingTalk()
+		s.handleWeddingTalk(p)
 	case opcodes.Recv_CUSTOM_PACKET:
 		s.handleCustomPacket(p)
 	case opcodes.Recv_USE_INNER_PORTAL, opcodes.Recv_CANCEL_DEBUFF, opcodes.Recv_ADMIN_LOG, opcodes.Recv_PARTY_SEARCH_REGISTER:
@@ -147,6 +156,8 @@ func (s *session) handleMisc(ctx context.Context, op opcodes.RecvOpcode, p *pack
 		s.handleMobBomb(p)
 	case opcodes.Recv_MOB_BANISH_PLAYER:
 		return s.handleBanish(p)
+	case opcodes.Recv_GUILD_BOSS_PULLEY_HIT:
+		s.handlePulleyHit()
 	case opcodes.Recv_MOB_DAMAGE_MOB:
 		s.handleMobHitsMob(p)
 	case opcodes.Recv_MOB_DAMAGE_MOB_FRIENDLY:
@@ -201,7 +212,7 @@ func (s *session) showOthers(w *packet.Writer) {
 // those are other game masters. srv.mu must be held.
 func (srv *Server) witnesses(p *Player, f func(*member, *view)) {
 	srv.othersOnMap(p, func(o *member, v *view) {
-		if !p.chat.hidden || o.gmLevel > 1 {
+		if !p.chat.hidden || o.gmLevel.Load() > 1 {
 			f(o, v)
 		}
 	})
@@ -245,7 +256,8 @@ func (s *session) handleFace(p *packet.Reader) {
 	emote, now := p.ReadInt(), s.srv.now()
 	if emote > freeFaces {
 		item := faceItems + emote
-		if item < firstFaceItem || item > lastFaceItem || s.player.Char.Inventory(character.InventoryCash).FindByID(item) == nil {
+		own := slices.Contains(s.srv.beautyOffered().expressions, item)
+		if !own && (item < firstFaceItem || item > lastFaceItem) || s.player.Char.Inventory(character.InventoryCash).FindByID(item) == nil {
 			return
 		}
 	} else if emote < 1 {
@@ -265,20 +277,22 @@ const (
 	maxCombo          = 30000
 )
 
-// handleAranCombo counts the hits in a row of an Aran. The buff that every tenth one gives
-// waits for buffs. Port of net/server/channel/handlers/AranComboHandler.java and of
-// setCombo in client/Character.java.
+// handleAranCombo counts the hits in a row of an Aran, and gives the buff of every tenth
+// one. Port of net/server/channel/handlers/AranComboHandler.java.
 func (s *session) handleAranCombo() {
 	c, m, now := s.player.Char, &s.player.misc, s.srv.now()
 	skill, _ := c.Skills.Get(skillComboAbility)
 	if c.Job != legend && (!c.Job.IsAran() || skill.Level <= 0) {
 		return
 	}
+	count := m.combo
 	if now.Sub(m.comboAt) > comboLasts {
-		m.combo = 0
+		count = 0
 	}
-	m.combo, m.comboAt = min(m.combo+1, maxCombo), now
-	s.send(ints(opcodes.Send_SHOW_COMBO, int32(m.combo)))
+	count = min(count+1, maxCombo)
+	s.comboBuff(count, int32(skill.Level))
+	s.setCombo(count)
+	m.comboAt = now
 }
 
 // The effects that are not bought.
@@ -312,7 +326,7 @@ func (s *session) handleDeathItem(p *packet.Reader) {
 
 // handleChair sits the player on a chair it has with it.
 // Port of net/server/channel/handlers/UseChairHandler.java and of sitChair in
-// client/Character.java, without fishing.
+// client/Character.java.
 func (s *session) handleChair(p *packet.Reader) {
 	me, item := s.player, p.ReadInt()
 	if item/10000 != 301 || me.Char.Inventory(character.InventorySetup).FindByID(item) == nil {
@@ -328,7 +342,7 @@ func (s *session) handleChair(p *packet.Reader) {
 
 // handleSeat sits the player on a seat of its map, or has it stand up.
 // Port of net/server/channel/handlers/CancelChairHandler.java and of sitChair in
-// client/Character.java. The healing of chairs is off in config.yaml.
+// client/Character.java.
 func (s *session) handleSeat(p *packet.Reader) {
 	me, seat := s.player, p.ReadShort()
 	seats := 0
@@ -344,13 +358,22 @@ func (s *session) handleSeat(p *packet.Reader) {
 			return
 		}
 		me.misc.chair = int32(seat) + 1
+		if s.registerChairBuff() {
+			s.showOthers(foreignChairShown(me.Char.ID))
+		}
 		w.WriteByteInt(1)
 		w.WriteShort(int(seat))
 		s.send(w)
 		return
 	}
+	if me.misc.chair == fishingChair {
+		s.stopFishing()
+	}
 	if me.misc.chair != 0 {
 		me.misc.chair = 0
+		if s.unregisterChairBuff() {
+			s.showOthers(foreignChairGone(me.Char.ID))
+		}
 		s.srv.publish(me)
 		s.showOthers(ints(opcodes.Send_SHOW_CHAIR, me.Char.ID, 0))
 	}
@@ -407,14 +430,6 @@ func (s *session) handleHammer() {
 	w.WriteByteInt(0x3D)
 	w.WriteInt(0)
 	s.send(w)
-}
-
-// handleWeddingTalk is for a wedding's guest. As there are no weddings yet, it always gets
-// the answer of one outside of a wedding.
-// Port of net/server/channel/handlers/WeddingTalkHandler.java.
-func (s *session) handleWeddingTalk() {
-	s.send(ints(opcodes.Send_WEDDING_CEREMONY_END, 0, 0))
-	s.send(chat.EnableActions())
 }
 
 // handleCustomPacket sends a game master what it asks for.

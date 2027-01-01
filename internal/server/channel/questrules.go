@@ -58,7 +58,10 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 		add(4, func(t *npcTalk, _ int32) bool { return t.p.Char.Level <= number })
 	case "end":
 		until, err := time.ParseInLocation("2006010215", data.GetStringDefault(n, ""), time.Local)
-		add(5, func(t *npcTalk, _ int32) bool { return err == nil && !until.Before(t.s.srv.now()) })
+		holiday := q.id >= 28002 && q.id <= 28004 // Quest.java HOLIDAY_PQ
+		add(5, func(t *npcTalk, _ int32) bool {
+			return holiday && t.s.srv.cfg.game().HolidayPQ || err == nil && !until.Before(t.s.srv.now())
+		})
 	case "mob":
 		counts := make(map[int32]int)
 		for _, c := range n.Children() {
@@ -78,6 +81,7 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 			return true
 		})
 	case "npc":
+		q.npcs[part] = number
 		add(7, func(_ *npcTalk, npc int32) bool { return npc == number })
 	case "fieldEnter":
 		field := intOf(n, "0", -1)
@@ -85,6 +89,7 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 	case "interval":
 		q.repeatable = q.repeatable || part == atStart
 		interval := int64(number) * time.Minute.Milliseconds()
+		q.interval = interval
 		add(9, func(t *npcTalk, _ int32) bool {
 			old := t.p.quest(q.id)
 			if old == nil || old.Status != questCompleted {
@@ -103,6 +108,9 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 		var pets []int32
 		for _, c := range n.Children() {
 			pets = append(pets, intOf(c, "id", 0))
+		}
+		if part == atEnd {
+			q.completionPets = pets
 		}
 		add(11, func(t *npcTalk, _ int32) bool {
 			return slices.ContainsFunc(t.p.Pets[:], func(p *Pet) bool { return p != nil && slices.Contains(pets, p.ItemID) })
@@ -143,8 +151,12 @@ func (q *questDef) addRequirement(b *questBook, part int, n *data.Node) {
 			t.tell(chat.NoticePinkText, "You don't have enough mesos to complete this quest.")
 			return false
 		})
-	case "buff": // nobody has a buff yet
-		add(22, func(*npcTalk, int32) bool { return false })
+	case "buff", "exceptbuff":
+		// an item's buff goes by the item's id below 0
+		source, want := -int32(data.GetIntConvert(n, 0)), n.Name() == "buff"
+		add(22, func(t *npcTalk, _ int32) bool {
+			return want == slices.ContainsFunc(t.p.buffs, func(b *buff) bool { return b.source == source })
+		})
 	}
 }
 
@@ -231,8 +243,30 @@ func (q *questDef) addAction(b *questBook, part int, n *data.Node) {
 		add(6, func(t *npcTalk, _ int32) { t.gainFame(number) })
 	case "info":
 		add(16, func(t *npcTalk, _ int32) { t.setProgress(int32(q.id), 0, data.GetStringDefault(n, "")) })
-	case "buffItemID", "petskill", "pettameness", "petspeed":
-		q.unsupported[part] = n.Name()
+	case "buffItemID":
+		add(7, func(t *npcTalk, _ int32) {
+			t.ApplyItemEffect(number)
+			t.s.cureByData(number)
+		})
+	case "petskill":
+		// It only goes through for a quest that was forfeited and is not started, and with
+		// a pet out. The flag it sets on the pet is neither saved nor shown, in Java too.
+		q.actions[part] = append(q.actions[part], questAction{
+			order: 8,
+			check: func(t *npcTalk, _ int32) bool {
+				old := t.p.quest(q.id)
+				return old != nil && old.Status != questStarted && old.Status != questCompleted && old.Forfeited > 0 && t.p.Pets[0] != nil
+			},
+			run: func(*npcTalk, int32) {},
+		})
+	case "pettameness": // only the pet that leads
+		add(14, func(t *npcTalk, _ int32) {
+			if t.p.Pets[0] != nil {
+				t.s.feedPet(0, number, 0, false)
+			}
+		})
+	case "petspeed":
+		add(15, func(t *npcTalk, _ int32) { t.s.givePetOwnerSpeed() })
 	}
 }
 

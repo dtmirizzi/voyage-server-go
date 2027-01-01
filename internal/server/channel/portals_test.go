@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
@@ -16,6 +17,9 @@ const tutorquestMap = 130030002 // forest3
 const tutorquestNext = 130030003
 
 // tutorquestAssets returns the game assets and scripts directories, or skips.
+// portalQuiet is longer than quietPeriod: under -race a portal script on a real map is slow.
+const portalQuiet = 2 * time.Second
+
 func tutorquestData(t *testing.T) (assets, scripts string) {
 	t.Helper()
 	home, _ := os.UserHomeDir()
@@ -52,7 +56,7 @@ func TestScriptedPortalRefused(t *testing.T) {
 	store := storeOn(tutorquestMap, nil)
 	ts := startServer(t, store, realMaps(t), game, nil)
 	c, _ := ts.enter(t, 20, 200)
-	c.receiveAll(quietPeriod)
+	c.receiveAll(portalQuiet)
 
 	// Load map and walk to the portal
 	c.send(mapLoaded())
@@ -61,7 +65,7 @@ func TestScriptedPortalRefused(t *testing.T) {
 	c.send(changeMapRequest("west00"))
 
 	// Should get a pink text message and EnableActions (no warp)
-	got, _ := c.receiveAll(quietPeriod)
+	got, _ := c.receiveAll(portalQuiet)
 
 	// The tutorquest script should refuse: no warp packet (SET_FIELD)
 	hasWarp := false
@@ -115,7 +119,7 @@ func TestScriptedPortalWarp(t *testing.T) {
 	})
 	ts := startServer(t, store, realMaps(t), game, nil)
 	c, _ := ts.enter(t, 20, 200)
-	c.receiveAll(quietPeriod)
+	c.receiveAll(portalQuiet)
 
 	// Load map and walk to the portal
 	c.send(mapLoaded())
@@ -123,7 +127,7 @@ func TestScriptedPortalWarp(t *testing.T) {
 	c.send(changeMapRequest("west00"))
 
 	// Should warp to 130030003
-	got, _ := c.receiveAll(quietPeriod)
+	got, _ := c.receiveAll(portalQuiet)
 	if len(got) == 0 {
 		t.Fatal("no packets received after portal entry")
 	}
@@ -178,13 +182,13 @@ func TestPlainPortalStillWorks(t *testing.T) {
 	store := storeOn(forest1, nil)
 	ts := startServer(t, store, realMaps(t), game, nil)
 	c, _ := ts.enter(t, 20, 200)
-	c.receiveAll(quietPeriod)
+	c.receiveAll(portalQuiet)
 
 	c.send(mapLoaded())
 	inspectPlayer(t, ts, 200, func(p *Player) int { p.Position = packet.Point{X: -2670, Y: -90}; return 0 })
 	c.send(changeMapRequest("west00"))
 
-	got, _ := c.receiveAll(quietPeriod)
+	got, _ := c.receiveAll(portalQuiet)
 	if len(got) == 0 {
 		t.Fatal("no packets received")
 	}
@@ -229,13 +233,13 @@ func TestScriptedPortalWithNPCsData(t *testing.T) {
 	store := storeOn(forest1, nil)
 	ts := startServer(t, store, realMaps(t), game, nil)
 	c, _ := ts.enter(t, 20, 200)
-	c.receiveAll(quietPeriod)
+	c.receiveAll(portalQuiet)
 
 	// Test refused portal: walk to scr00 (has script but no NPCs session)
 	c.send(mapLoaded())
 	inspectPlayer(t, ts, 200, func(p *Player) int { p.Position = packet.Point{X: -2670, Y: -90}; return 0 })
 	c.send(changeMapRequest("scr00"))
-	got, _ := c.receiveAll(quietPeriod)
+	got, _ := c.receiveAll(portalQuiet)
 	if len(got) == 0 {
 		t.Fatal("no packets from scr00")
 	}
@@ -284,13 +288,13 @@ func TestScriptedPortalPanicRecovery(t *testing.T) {
 	store := storeOn(tutorquestMap, nil)
 	ts := startServer(t, store, realMaps(t), game, nil)
 	c, _ := ts.enter(t, 20, 200)
-	c.receiveAll(quietPeriod)
+	c.receiveAll(portalQuiet)
 
 	c.send(mapLoaded())
 	inspectPlayer(t, ts, 200, func(p *Player) int { p.Position = packet.Point{X: -1422, Y: 27}; return 0 })
 	c.send(changeMapRequest("west00"))
 
-	got, _ := c.receiveAll(quietPeriod)
+	got, _ := c.receiveAll(portalQuiet)
 	if len(got) == 0 {
 		t.Fatal("no packets - connection may have been closed")
 	}

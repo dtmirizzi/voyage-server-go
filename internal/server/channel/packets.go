@@ -6,6 +6,7 @@ import (
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/crypto"
+	"github.com/dtmirizzi/voyage-go/internal/movement"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -704,182 +705,6 @@ func familyPrivileges() *packet.Writer {
 	return w
 }
 
-// ---- combat / growth
-
-// Port of tools/PacketCreator.java levelUpMessage.
-func levelUpMessage(kind int, level int32, charname string) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_NOTIFY_LEVELUP)
-	w.WriteByteInt(kind)
-	w.WriteInt(level)
-	w.WriteMapleString(charname)
-	return w
-}
-
-// Port of tools/PacketCreator.java jobMessage.
-func jobMessage(kind int, job int32, charname string) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_NOTIFY_JOB_CHANGE)
-	w.WriteByteInt(kind)
-	w.WriteInt(job)
-	w.WriteMapleString("> " + charname)
-	return w
-}
-
-// Port of tools/PacketCreator.java removeSummon.
-func removeSummon(ownerID, summonOID int32, animated bool) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_SPECIAL_MAPOBJECT)
-	w.WriteInt(ownerID)
-	w.WriteInt(summonOID)
-	if animated {
-		w.WriteByteInt(4)
-	} else {
-		w.WriteByteInt(1)
-	}
-	return w
-}
-
-// Port of tools/PacketCreator.java removeMist.
-func removeMist(objID int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_MIST)
-	w.WriteInt(objID)
-	return w
-}
-
-// Port of tools/PacketCreator.java removeDragon.
-func removeDragon(chrID int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_DRAGON)
-	w.WriteInt(chrID)
-	return w
-}
-
-// Port of tools/PacketCreator.java removeNPC.
-func removeNPC(objID int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_REMOVE_NPC)
-	w.WriteInt(objID)
-	return w
-}
-
-// Port of tools/PacketCreator.java showForcedEquip.
-func showForcedEquip(team int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_FORCED_MAP_EQUIP)
-	if team > -1 {
-		w.WriteByteInt(int(team))
-	}
-	return w
-}
-
-// Port of tools/PacketCreator.java aranGodlyStats.
-func aranGodlyStats() *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_FORCED_STAT_SET)
-	w.WriteBytes([]byte{
-		0x1F, 0x0F, 0, 0,
-		0xE7, 3, 0xE7, 3,
-		0xE7, 3, 0xE7, 3,
-		0xFF, 0, 0xE7, 3,
-		0xE7, 3, 0x78, 0x8C,
-	})
-	return w
-}
-
-// Port of tools/PacketCreator.java showEventInstructions.
-func showEventInstructions() *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_GMEVENT_INSTRUCTIONS)
-	w.WriteByteInt(0)
-	return w
-}
-
-// ---- script-originated packets (also defined in script/packets.go)
-
-// Port of tools/PacketCreator.java showIntro.
-func showIntro(path string) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_ITEM_GAIN_INCHAT)
-	w.WriteByteInt(0x12)
-	w.WriteMapleString(path)
-	return w
-}
-
-// Port of tools/PacketCreator.java environmentChange.
-func environmentChange(env string, mode int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_FIELD_EFFECT)
-	w.WriteByteInt(int(mode))
-	w.WriteMapleString(env)
-	return w
-}
-
-// Port of tools/PacketCreator.java showInfo.
-func showInfo(path string) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_ITEM_GAIN_INCHAT)
-	w.WriteByteInt(0x17)
-	w.WriteMapleString(path)
-	w.WriteInt(1)
-	return w
-}
-
-// Port of tools/PacketCreator.java getShowQuestCompletion.
-func showQuestCompletion(questID int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_QUEST_CLEAR)
-	w.WriteShort(int(questID))
-	return w
-}
-
-// Port of tools/PacketCreator.java getClock.
-func showClock(seconds int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_CLOCK)
-	w.WriteByteInt(2)
-	w.WriteInt(seconds)
-	return w
-}
-
-// Port of tools/PacketCreator.java dojoWarpUp.
-func dojoWarpUp() *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_DOJO_WARP_UP)
-	w.WriteByteInt(0)
-	w.WriteByteInt(6)
-	return w
-}
-
-// Port of tools/PacketCreator.java openUI.
-func openUI(ui int8) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_OPEN_UI)
-	w.WriteByteInt(int(ui))
-	return w
-}
-
-// Port of tools/PacketCreator.java sendHint.
-func sendHint(text string, width, height int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_PLAYER_HINT)
-	w.WriteMapleString(text)
-	w.WriteShort(int(width))
-	w.WriteShort(int(height))
-	w.WriteByteInt(1)
-	return w
-}
-
-// Port of tools/PacketCreator.java spawnGuide.
-func spawnGuide(spawn bool) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_SPAWN_GUIDE)
-	w.WriteBool(spawn)
-	return w
-}
-
-// Port of tools/PacketCreator.java talkGuide.
-func talkGuide(talk string) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_TALK_GUIDE)
-	w.WriteByteInt(0)
-	w.WriteMapleString(talk)
-	w.WriteInt(200)
-	w.WriteInt(4000)
-	return w
-}
-
-// Port of tools/PacketCreator.java guideHint.
-func guideHint(hint int32) *packet.Writer {
-	w := packet.NewOpcodeWriter(opcodes.Send_TALK_GUIDE)
-	w.WriteByteInt(1)
-	w.WriteInt(hint)
-	w.WriteInt(7000)
-	return w
-}
-
 // Port of tools/PacketCreator.java getEmptyFamilyInfo.
 func noFamily() *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_FAMILY_INFO_RESULT)
@@ -950,12 +775,33 @@ func resetForcedStats() *packet.Writer { return packet.NewOpcodeWriter(opcodes.S
 
 // Port of tools/PacketCreator.java spawnDragon, for an Evan's dragon at its feet.
 func spawnDragon(p *Player) *packet.Writer {
+	return dragonPacket(p.Char.ID, shownDragon{job: int16(p.Char.Job), at: movement.Position{X: p.Position.X, Y: p.Position.Y}})
+}
+
+// shownDragon is what others see of an Evan's dragon. job is 0 if there is none.
+type shownDragon struct {
+	job int16
+	at  movement.Position
+}
+
+// hasDragon is Port of client/Character.java getDragon being there.
+func (p *Player) hasDragon() bool { return p.Char.Job.HasSPTable() && p.Char.Job != evanBeginner }
+
+// dragonNow is the dragon that who comes to the map is shown, see server/maps/Dragon.java.
+func (p *Player) dragonNow() shownDragon {
+	if !p.hasDragon() || !p.dragonOnMap {
+		return shownDragon{}
+	}
+	return shownDragon{job: int16(p.Char.Job), at: p.dragon}
+}
+
+func dragonPacket(owner int32, d shownDragon) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SPAWN_DRAGON)
-	w.WriteInt(p.Char.ID)
-	w.WriteInt(int32(p.Position.X))
-	w.WriteInt(int32(p.Position.Y))
-	w.WriteByteInt(0) // stance
-	w.WriteShort(int(p.Char.Job))
+	w.WriteInt(owner)
+	w.WriteInt(int32(d.at.X))
+	w.WriteInt(int32(d.at.Y))
+	w.WriteByteInt(int(d.at.Stance))
+	w.WriteShort(int(d.job))
 	return w
 }
 
@@ -967,12 +813,13 @@ func removePlayer(characterID int32) *packet.Writer {
 }
 
 // spawnPlayer shows a player to another one: dropping in from above if entering, or else the
-// way its last move left it. look is from member.look. There is nothing yet that could give a
-// player buffs, a shop, a chalkboard and so on, so they are all written as absent,
-// and so is the guild.
+// way its last move left it. look is from member.look. The guild and the room sign are
+// read as they are now; they belong to the social and economy hubs, not to the player.
 // Port of tools/PacketCreator.java spawnPlayerMapObject.
 func spawnPlayer(viewer *view, m *member, v *view, look []byte, entering bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_SPAWN_PLAYER)
+	w.WriteBytes(v.looks.head)
+	m.session.srv.writeGuild(w, m.id)
 	w.WriteBytes(look)
 	at, stance, foothold := v.position, v.stance, v.foothold
 	if entering {
@@ -982,22 +829,29 @@ func spawnPlayer(viewer *view, m *member, v *view, look []byte, entering bool) *
 	w.WritePos(at)
 	w.WriteByteInt(int(stance))
 	w.WriteShort(int(foothold))
+	w.WriteBytes(v.looks.pets)
+	m.session.srv.writeRoomSign(w, m.id)
 	w.WriteBytes(v.looks.rest)
 	addMarriageRingLook(w, viewer, m.id, v.looks.ring)
 	w.WriteBytes(v.looks.end)
 	return w
 }
 
-// spawnStart is what spawnPlayer writes up to the position, with these items worn.
+// spawnHead is what spawnPlayer writes before the guild.
+func spawnHead(p *Player) []byte {
+	w := packet.NewWriter()
+	w.WriteInt(p.Char.ID)
+	w.WriteByteInt(int(p.Char.Level))
+	w.WriteMapleString(p.Char.Name)
+	return w.Bytes()
+}
+
+// spawnStart is what spawnPlayer writes from the guild up to the position, with these
+// items worn.
 func spawnStart(p *Player, worn []*character.Item) []byte {
 	c := p.Char
 	w := packet.NewWriter()
-	w.WriteInt(c.ID)
-	w.WriteByteInt(int(c.Level))
-	w.WriteMapleString(c.Name)
-	w.WriteMapleString("") // guild
-	w.WriteZeroBytes(6)
-	addForeignBuffs(w)
+	p.foreignBuffs(w)
 	w.WriteShort(int(c.Job))
 	addCharLook(w, p, worn)
 	w.WriteInt(int32(c.Inventory(character.InventoryCash).CountByID(heartShapedChocolate)))
@@ -1006,9 +860,8 @@ func spawnStart(p *Player, worn []*character.Item) []byte {
 	return w.Bytes()
 }
 
-// spawnRest is what spawnPlayer writes between the foothold and the marriage ring.
-func spawnRest(p *Player) []byte {
-	c := p.Char
+// spawnPets is what spawnPlayer writes between the foothold and the room sign.
+func spawnPets(p *Player) []byte {
 	w := packet.NewWriter()
 	w.WriteByteInt(0)
 	for i, pet := range p.Pets {
@@ -1017,11 +870,20 @@ func spawnRest(p *Player) []byte {
 		}
 	}
 	w.WriteByteInt(0)
-	w.WriteInt(c.Mount.Level)
-	w.WriteInt(c.Mount.Exp)
-	w.WriteInt(c.Mount.Tiredness)
-	w.WriteByteInt(0) // shop or minigame
-	w.WriteByteInt(0) // chalkboard
+	w.WriteInt(p.Char.Mount.Level) // a loaded character has a mount
+	w.WriteInt(p.Char.Mount.Exp)
+	w.WriteInt(p.Char.Mount.Tiredness)
+	return w.Bytes()
+}
+
+// spawnRest is what spawnPlayer writes between the room sign and the marriage ring.
+func spawnRest(p *Player) []byte {
+	w := packet.NewWriter()
+	board := p.chat.chalkboard
+	w.WriteBool(board != "")
+	if board != "" {
+		w.WriteMapleString(board)
+	}
 	addRingLook(w, p.CrushRings)
 	addRingLook(w, p.FriendshipRings)
 	return w.Bytes()
@@ -1038,32 +900,14 @@ func spawnEnd(p *Player) []byte {
 			w.WriteInt(card.ID)
 		}
 	}
-	w.WriteBool(false) // berserk
+	w.WriteBool(p.misc.berserk)
 	w.WriteByteInt(0)
-	w.WriteByteInt(0) // team
+	w.WriteByteInt(p.misc2.team)
 	return w.Bytes()
 }
 
 // heartShapedChocolate shows how many a character has. Port of constants/id/ItemId.java.
 const heartShapedChocolate = 5110000
-
-// addForeignBuffs writes a player without any buff.
-// Port of tools/PacketCreator.java writeForeignBuffs and twoState.
-func addForeignBuffs(w *packet.Writer) {
-	w.WriteInt(0)
-	w.WriteInt(0x01FC0000) // the states that are always written
-	w.WriteInt(0)
-	w.WriteInt(0)
-	w.WriteShort(0)
-	const state = 4 + 4 + 1 + 4
-	w.WriteZeroBytes(state + 2)         // Energy Charge
-	w.WriteZeroBytes(state + 2)         // Dash, speed
-	w.WriteZeroBytes(state + 2)         // Dash, jump
-	w.WriteZeroBytes(state)             // riding
-	w.WriteZeroBytes(state + 1 + 4 + 2) // Speed Infusion
-	w.WriteZeroBytes(state + 4)         // Homing Beacon
-	w.WriteZeroBytes(state + 2)
-}
 
 // Port of tools/PacketCreator.java addCharLook, with mega false.
 func addCharLook(w *packet.Writer, p *Player, worn []*character.Item) {

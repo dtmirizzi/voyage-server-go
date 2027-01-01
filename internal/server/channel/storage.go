@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
@@ -26,19 +27,18 @@ func (s *session) storage() *script.Storage {
 	if me.misc2.storage != nil {
 		return me.misc2.storage
 	}
-	data := script.StorageData{
+	items := script.StorageData{
 		WriteItem: func(w *packet.Writer, it *character.Item) { s.srv.addItemDetails(w, me, it) },
-		// TODO: info/trunkPut and info/trunkGet of the NPC; these are what Java takes for one without.
-		Fees: func(int32) (int32, int32) { return 100, 0 },
+		Fees:      s.srv.trunkFees,
 	}
 	db := misc2Of(s.srv).db
 	if db == nil {
-		me.misc2.storage = script.NewStorage(0, 4, 0, nil, data)
+		me.misc2.storage = script.NewStorage(0, 4, 0, nil, items)
 		return me.misc2.storage
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	storage, err := script.LoadStorage(ctx, db, me.Char.AccountID, int32(me.world), data)
+	storage, err := script.LoadStorage(ctx, db, me.Char.AccountID, int32(me.world), items)
 	if err != nil {
 		s.log.Error("could not load a storage", "account", me.Char.AccountID, "err", err)
 		return nil
@@ -47,14 +47,27 @@ func (s *session) storage() *script.Storage {
 	return storage
 }
 
+// trunkFees is what a storage keeper asks for each item put in and taken out.
+// Port of server/Storage.java getStoreFee and getTakeOutFee.
+func (srv *Server) trunkFees(npc int32) (put, get int32) {
+	put = 100
+	book := srv.book()
+	if book == nil || book.npc == nil {
+		return put, get
+	}
+	n := book.npc(npc)
+	if n == nil {
+		return put, get
+	}
+	return int32(data.GetIntConvertPath("info/trunkPut", n, int(put))), int32(data.GetIntConvertPath("info/trunkGet", n, int(get)))
+}
+
 const (
 	storageFull      = 0x11
 	storageNoMesos   = 0x0B
 	storageNoSpace   = 0x0A
 	storageHasUnique = 0x0C
 	storageRefused   = 0x12
-
-	minStorageGM = 4 // MINIMUM_GM_LEVEL_TO_USE_STORAGE
 )
 
 func (s *session) storageError(code int) {
@@ -63,7 +76,7 @@ func (s *session) storageError(code int) {
 	s.send(w)
 }
 
-func isWeddingToken(id int32) bool { return id == 4031357 || id == 4031358 }
+func isWeddingToken(id int32) bool { return id >= 4031357 && id <= 4031364 }
 
 // handleStorage moves things into and out of the storage whose window is open. Every
 // request has exactly one answer.
@@ -82,7 +95,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 		s.enableActions()
 		return
 	}
-	blocked := c.IsGM() && c.GMLevel < minStorageGM
+	blocked := c.IsGM() && c.GMLevel < s.srv.cfg.game().MinGMLevelToUseStorage
 	if blocked && (mode == 4 || mode == 5 || mode == 7) {
 		s.popup("You cannot use the storage as a GM of this level.")
 		s.storageError(storageRefused)
@@ -93,6 +106,7 @@ func (s *session) handleStorage(p *packet.Reader) {
 	case 4: // take out
 		kind, slot := character.InventoryType(p.ReadSignedByte()), p.ReadSignedByte()
 		if slot < 0 || slot > storage.Slots() {
+			s.autobanAlert(abPacketEdit, c.Name+" tried to packet edit with storage.")
 			s.hangUp("a bad storage slot", "slot", slot)
 			return
 		}
@@ -115,13 +129,14 @@ func (s *session) handleStorage(p *packet.Reader) {
 				s.addMeso(-fee, false, false)
 			}
 			clearKarma(it)
-			s.addFromDrop(it.Copy())
+			s.putFromDrop(it.Copy())
 			storage.SendTakenOut(t.client, kind)
 		}
 	case 5: // put in
 		slot, id, quantity := p.ReadShort(), p.ReadInt(), p.ReadShort()
 		inv := c.Inventory(character.ItemInventoryType(id))
 		if inv == nil || slot < 1 || slot > int16(inv.SlotLimit()) {
+			s.autobanAlert(abPacketEdit, c.Name+" tried to packet edit with storage.")
 			s.hangUp("a bad inventory slot to store", "slot", slot)
 			return
 		}
@@ -145,14 +160,19 @@ func (s *session) handleStorage(p *packet.Reader) {
 			clearKarma(stored)
 			s.take(inv, it, quantity, false)
 			if fee != 0 {
-				s.addMeso(-fee, false, false)
+				s.addMeso(-fee, false, true)
 			}
 			storage.Store(stored)
 			me.unsaved = true
 			storage.SendStored(t.client, inv.Type())
 		}
-	case 6: // arrange; Storage has no arrangeItems, so nothing moves
-		s.storageError(storageRefused)
+	case 6: // arrange
+		if s.srv.cfg.game().UseStorageItemSort {
+			storage.Arrange(t.client, s.arrangeStored)
+			me.unsaved = true
+		} else {
+			s.storageError(storageRefused)
+		}
 		s.enableActions()
 	case 7: // mesos: more than 0 takes out
 		meso, have, held := int64(p.ReadInt()), int64(storage.Meso()), int64(c.Meso)
@@ -164,13 +184,19 @@ func (s *session) handleStorage(p *packet.Reader) {
 			}
 			return
 		}
-		if have-meso > math.MaxInt32 || held+meso > math.MaxInt32 {
+		if have-meso > math.MaxInt32 {
 			s.storageError(storageRefused)
 			return
 		}
+		if held+meso > math.MaxInt32 { // only what there is room for
+			if meso = math.MaxInt32 - held; meso > have {
+				s.storageError(storageRefused)
+				return
+			}
+		}
 		storage.SetMeso(int32(have - meso))
 		me.unsaved = true
-		s.addMeso(int32(meso), false, false)
+		s.addMeso(int32(meso), false, true)
 		storage.SendMeso(t.client)
 	case 8:
 		storage.Close()

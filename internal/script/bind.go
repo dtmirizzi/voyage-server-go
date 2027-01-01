@@ -40,11 +40,30 @@ type list []any
 // array is a Java array, which scripts see as an array of their own.
 type array []any
 
-func (l list) methods() methods {
+// listRef is the parameter of methods that take a List.
+type listRef struct{ items *[]any }
+
+// handle is the list as scripts see it, which another method can take back.
+func (l listRef) handle() handle {
+	return handle{l, l.methods()}
+}
+
+func (l listRef) methods() methods {
+	all := func() list { return *l.items }
 	return methods{
-		"size":    {func() int32 { return int32(len(l)) }},
-		"isEmpty": {func() bool { return len(l) == 0 }},
+		"add": {func(item any) bool {
+			*l.items = append(*l.items, item)
+			return true
+		}},
+		"addAll": {func(other listRef) bool {
+			*l.items = append(*l.items, *other.items...)
+			return len(*other.items) > 0
+		}},
+		"toArray": {func() array { return array(all()) }},
+		"size":    {func() int32 { return int32(len(all())) }},
+		"isEmpty": {func() bool { return len(all()) == 0 }},
 		"get": {func(n int32) any {
+			l := all()
 			if n < 0 || int(n) >= len(l) {
 				panic(fmt.Sprintf("Index %d out of bounds for length %d", n, len(l)))
 			}
@@ -53,8 +72,9 @@ func (l list) methods() methods {
 		"iterator": {func() methods {
 			next := 0
 			return methods{
-				"hasNext": {func() bool { return next < len(l) }},
+				"hasNext": {func() bool { return next < len(all()) }},
 				"next": {func() any {
+					l := all()
 					if next >= len(l) {
 						panic("NoSuchElementException")
 					}
@@ -118,9 +138,10 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 		}
 		return object
 	case list:
-		obj := bind(vm, v.methods())
-		// Add stream() method with access to the runtime.
 		items := []any(v)
+		ref := listRef{&items}
+		obj := toValue(vm, ref.handle()).(*goja.Object)
+		// Add stream() method with access to the runtime.
 		_ = obj.Set("stream", func(goja.FunctionCall) goja.Value {
 			return streamObject(vm, items)
 		})
@@ -132,6 +153,11 @@ func toValue(vm *goja.Runtime, value any) goja.Value {
 		}
 		return vm.NewArray(values...)
 	case *string:
+		if v == nil {
+			return goja.Null()
+		}
+		return vm.ToValue(*v)
+	case *int32:
 		if v == nil {
 			return goja.Null()
 		}
@@ -205,6 +231,27 @@ func convertArgs(vm *goja.Runtime, fn reflect.Type, args []goja.Value) ([]reflec
 
 func convertArg(vm *goja.Runtime, t reflect.Type, arg goja.Value) (reflect.Value, bool) {
 	v := reflect.New(t).Elem()
+	if t == reflect.TypeOf(list(nil)) { // a java.util.List that a method returned
+		object, ok := arg.(*goja.Object)
+		if !ok {
+			return v, false
+		}
+		hidden := object.GetSymbol(hostKey)
+		if hidden == nil {
+			return v, false
+		}
+		var all list
+		switch host := (*hidden.Export().(*any)).(type) {
+		case list:
+			all = host
+		case listRef: // with what scripts have added to it since
+			all = *host.items
+		default:
+			return v, false
+		}
+		v.Set(reflect.ValueOf(all))
+		return v, true
+	}
 	switch t.Kind() {
 	case reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		if !goja.IsNumber(arg) {

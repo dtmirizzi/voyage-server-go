@@ -1,10 +1,13 @@
 package channel
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"time"
+	"unicode/utf16"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/chat"
@@ -25,9 +28,6 @@ import (
 const (
 	itemMoveCooldown = 300 * time.Millisecond
 	petFoodCooldown  = 500 * time.Millisecond
-
-	// gmLevelToDrop is MINIMUM_GM_LEVEL_TO_DROP in config.yaml. Players may drop, too.
-	gmLevelToDrop = 4
 
 	// Port of constants/id/ItemId.java.
 	itemSpikesScroll    = 2040727
@@ -116,6 +116,7 @@ func (s *session) take(inv *character.Inventory, it *character.Item, quantity in
 	}
 	s.player.unsaved = true
 	s.send(s.srv.inventoryChange(s.player, enable, &character.ModifyInventory{Mode: mode, Item: it}))
+	s.hitNumbersGone(it.ItemID)
 }
 
 // takeByID takes one of an item, wherever it is. Port of
@@ -286,6 +287,9 @@ func (s *session) wear(from, to int16) {
 	it.Position = to
 	worn.AddItemFromDB(it)
 	s.player.wearRing(it, true)
+	if to == mountSlot {
+		s.player.gear.mountItem = it.ItemID
+	}
 	if old != nil {
 		old.Position = from
 		bag.AddItemFromDB(old)
@@ -322,6 +326,8 @@ func (s *session) mayWear(it *character.Item, slot int16) bool {
 	c := s.player.Char
 	if !fitsSlot(s.srv.book().use(it.ItemID).slot, slot, s.srv.isCash(it.ItemID)) {
 		s.log.Warn("equipment for another slot", "character", c.ID, "item", it.ItemID, "slot", slot)
+		s.warnGMs(chat.YellowTip(fmt.Sprintf("[Warning]: %s tried to equip %s into slot %d.", c.Name, s.srv.book().name(it.ItemID), slot)))
+		s.autobanAlert(abPacketEdit, c.Name+" tried to forcibly equip an item.")
 		return false
 	}
 	if c.Job.IsGM() {
@@ -364,6 +370,7 @@ func (p *Player) wearRing(it *character.Item, worn bool) {
 // it allows. Port of client/Character.java equipChanged.
 func (s *session) equipChanged() {
 	me := s.player
+	s.pendantChanged()
 	s.srv.publish(me)
 	start := packet.NewOpcodeWriter(opcodes.Send_UPDATE_CHAR_LOOK)
 	start.WriteInt(me.Char.ID)
@@ -393,6 +400,9 @@ func (s *session) equipChanged() {
 // Port of net/server/channel/handlers/InventoryMergeHandler.java.
 func (s *session) handleItemMerge(p *packet.Reader) {
 	p.Skip(4)
+	if s.setTimestamp(stampMerge, 4) {
+		return
+	}
 	kind := p.ReadSignedByte()
 	inv, book := s.tab(kind), s.srv.book()
 	if inv == nil {
@@ -449,6 +459,9 @@ func (s *session) finishSort(op opcodes.SendOpcode, kind int8) {
 // Port of net/server/channel/handlers/InventorySortHandler.java.
 func (s *session) handleItemSort(p *packet.Reader) {
 	p.Skip(4)
+	if s.setTimestamp(stampSort, 4) {
+		return
+	}
 	kind := p.ReadSignedByte()
 	inv := s.tab(kind)
 	if inv == nil {
@@ -465,7 +478,7 @@ func (s *session) handleItemSort(p *packet.Reader) {
 		changes = append(changes, change(inventoryRemove, it, 0))
 		inv.RemoveSlot(it.Position)
 	}
-	s.srv.book().sortItems(items, inv.Type())
+	s.srv.book().sortItems(items, s.srv.cfg.game().UseItemSortByName, inv.Type() == character.InventoryEquip)
 	for _, it := range items {
 		inv.AddItem(it)
 		changes = append(changes, change(inventoryAdd, it, 0))
@@ -474,26 +487,31 @@ func (s *session) handleItemSort(p *packet.Reader) {
 	s.finishSort(opcodes.Send_SORT_ITEM_RESULT, kind)
 }
 
-// sortItems sorts by item, and then by quantity or, for equipment, by the scrolls that
-// worked. Strong stars, bullets and arrows come before weak ones, more or less.
+// sortItems sorts by item, or by name with USE_ITEM_SORT_BY_NAME, and then by quantity
+// or, for an inventory of equipment, by the scrolls that worked. Strong stars, bullets and
+// arrows come before weak ones, more or less, if what sorts first is of the use inventory.
 //
 // Where that leaves a choice it must be Java's, or the client would see another order, so
 // this is its quicksort with all its habits: i goes on from where the left half left it.
 //
 // Port of PairedQuicksort in net/server/channel/handlers/InventorySortHandler.java.
-func (b *questBook) sortItems(items []*character.Item, kind character.InventoryType) {
+func (b *questBook) sortItems(items []*character.Item, byName, byLevel bool) {
 	if len(items) == 0 {
 		return
 	}
 	i, j := 0, 0
-	partition := func(from, to int, key func(*character.Item) int32) {
+	type order func(x, y *character.Item) int
+	by := func(key func(*character.Item) int32) order {
+		return func(x, y *character.Item) int { return cmp.Compare(key(x), key(y)) }
+	}
+	partition := func(from, to int, compare order) {
 		i, j = from, to
-		x := key(items[(i+j)/2])
+		x := items[(i+j)/2]
 		for i <= j {
-			for x > key(items[i]) {
+			for compare(x, items[i]) > 0 {
 				i++
 			}
-			for x < key(items[j]) {
+			for compare(x, items[j]) < 0 {
 				j--
 			}
 			if i <= j {
@@ -503,18 +521,26 @@ func (b *questBook) sortItems(items []*character.Item, kind character.InventoryT
 			}
 		}
 	}
-	var sort func(from, to int, key func(*character.Item) int32)
-	sort = func(from, to int, key func(*character.Item) int32) {
-		partition(from, to, key)
+	var sort func(from, to int, compare order)
+	sort = func(from, to int, compare order) {
+		partition(from, to, compare)
 		if from < j {
-			sort(from, j, key)
+			sort(from, j, compare)
 		}
 		if i < to {
-			sort(i, to, key)
+			sort(i, to, compare)
 		}
 	}
-	sort(0, len(items)-1, func(it *character.Item) int32 { return it.ItemID })
-	if kind == character.InventoryUse {
+	primary := by(func(it *character.Item) int32 { return it.ItemID })
+	if byName {
+		primary = func(x, y *character.Item) int {
+			xn, _ := b.ItemName(x.ItemID)
+			yn, _ := b.ItemName(y.ItemID)
+			return javaCompare(xn, yn)
+		}
+	}
+	sort(0, len(items)-1, primary)
+	if items[0].InventoryType() == character.InventoryUse {
 		for _, group := range []int32{206, 207, 233} {
 			in := func(it *character.Item) bool { return it.ItemID/10000 == group }
 			if from := slices.IndexFunc(items, in); from >= 0 {
@@ -522,18 +548,18 @@ func (b *questBook) sortItems(items []*character.Item, kind character.InventoryT
 				for to+1 < len(items) && in(items[to+1]) {
 					to++
 				}
-				partition(from, to, func(it *character.Item) int32 { return -int32(b.itemInfo(it.ItemID).stats.WAtk) })
+				partition(from, to, by(func(it *character.Item) int32 { return -int32(b.itemInfo(it.ItemID).stats.WAtk) }))
 			}
 		}
 	}
-	second := func(it *character.Item) int32 { return int32(it.Quantity) }
-	if kind == character.InventoryEquip {
-		second = func(it *character.Item) int32 {
+	second := by(func(it *character.Item) int32 { return int32(it.Quantity) })
+	if byLevel {
+		second = by(func(it *character.Item) int32 {
 			if it.Equip == nil {
 				return 0
 			}
 			return int32(it.Equip.Level)
-		}
+		})
 	}
 	for from := 0; from < len(items); {
 		to := from + 1
@@ -543,6 +569,11 @@ func (b *questBook) sortItems(items []*character.Item, kind character.InventoryT
 		sort(from, to-1, second)
 		from = to
 	}
+}
+
+// javaCompare is java/lang/String.java compareTo, which compares UTF-16 units.
+func javaCompare(a, b string) int {
+	return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b)))
 }
 
 // Using items.
@@ -561,7 +592,7 @@ func (s *session) itemInUse(p *packet.Reader) *character.Item {
 // handleUseItem uses a potion or a return scroll. The latter is only gone if it worked.
 //
 // Of buffs only the plain stats are ported, see skills.go, so what only gives others is not
-// used up. Nobody can be poisoned or cursed yet, and the cures do nothing.
+// used up. For the cures see diseases.go.
 //
 // Port of net/server/channel/handlers/UseItemHandler.java.
 func (s *session) handleUseItem(p *packet.Reader) {
@@ -573,7 +604,7 @@ func (s *session) handleUseItem(p *packet.Reader) {
 	}
 	id, use, inv := it.ItemID, s.srv.book().use(it.ItemID).effect, s.player.Char.Inventory(character.InventoryUse)
 	switch {
-	case id == itemAllCure, id == itemEyedrop, id == itemTonic, id == itemHolyWater:
+	case s.cure(id):
 		s.take(inv, it, 1, false)
 		s.enableActions()
 	case use.onlyBuffs() && !s.srv.hasItemBuff(id):
@@ -581,6 +612,8 @@ func (s *session) handleUseItem(p *packet.Reader) {
 		s.enableActions()
 	case id >= itemFirstTownScroll:
 		if s.applyItem(use) {
+			s.useItemBuff(id)
+			s.cureByData(id)
 			s.take(inv, it, 1, false)
 		}
 		s.enableActions()
@@ -589,6 +622,7 @@ func (s *session) handleUseItem(p *packet.Reader) {
 		s.enableActions()
 		if s.applyItem(use) {
 			s.useItemBuff(id)
+			s.cureByData(id)
 		}
 		if id == itemHappyBirthday {
 			s.srv.mu.Lock()
@@ -610,7 +644,11 @@ func (e itemEffect) onlyBuffs() bool {
 func (s *session) applyItem(e itemEffect) bool {
 	c := s.player.Char
 	maxHP, maxMP := s.player.maxPools()
-	hp := s.alchemy(int32(e.hp)) + int32(float64(maxHP)*e.hpR)
+	hp, share := s.alchemy(int32(e.hp)), int32(float64(maxHP)*e.hpR)
+	if s.player.ailment(diseaseZombify) != nil { // it halves what heals
+		hp, share = hp/2, share/2
+	}
+	hp += share
 	mp := s.alchemy(int32(e.mp)) + int32(float64(maxMP)*e.mpR)
 	deadly := hp != 0 && c.HP+hp <= 0
 	if deadly || mp != 0 && c.MP+mp < 0 {
@@ -749,7 +787,8 @@ func isChaosScroll(id int32) bool    { return id >= 2049100 && id <= 2049103 }
 // takesScroll reports whether a scroll can be used on equipment.
 // Port of the checks in ScrollHandler.java handlePacket, and of its canScroll.
 func (b *questBook) takesScroll(it *character.Item, scroll int32) bool {
-	if isCleanSlate(scroll) && !b.takesCleanSlate(it) || !isCleanSlate(scroll) && !isModifierScroll(scroll) && it.Equip.UpgradeSlots < 1 {
+	// A Clean Slate too needs a slot left: ScrollHandler.java's second check does not except it.
+	if isCleanSlate(scroll) && !b.takesCleanSlate(it) || !isModifierScroll(scroll) && it.Equip.UpgradeSlots < 1 {
 		return false
 	}
 	if only := b.use(scroll).scrolls; len(only) > 0 && !slices.Contains(only, it.ItemID) {
@@ -772,15 +811,16 @@ func (b *questBook) takesCleanSlate(it *character.Item) bool {
 	return slots != 0 && int(it.Equip.UpgradeSlots)+int(it.Equip.Level) < slots+int(it.Equip.Vicious)
 }
 
-// scroll changes equipment as a scroll does, with a Vega's Spell or 0. A game master's scrolls
-// always work, and cost no slot (USE_PERFECT_GM_SCROLL in config.yaml).
+// scroll changes equipment as a scroll does, with a Vega's Spell or 0. With
+// USE_PERFECT_GM_SCROLL a game master's scrolls always work, and cost no slot.
 //
 // Java takes the slot of a White Scroll's failure as spared only; what it says here of the
 // result is what ScrollHandler.java finds out afterwards.
 //
 // Port of server/ItemInformationProvider.java scrollEquipWithId.
 func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int32) scrollResult {
-	e, use, perfect := it.Equip, s.srv.book().use(scroll), s.player.Char.IsGM()
+	game := s.srv.cfg.game()
+	e, use, perfect := it.Equip, s.srv.book().use(scroll), game.UsePerfectGMScroll && s.player.Char.IsGM()
 	free := isCleanSlate(scroll) || isModifierScroll(scroll) || perfect // of an upgrade slot
 	chance := use.success
 	if vega == itemVegas10 && chance == 10 {
@@ -788,8 +828,8 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 	} else if vega == itemVegas60 && chance == 60 {
 		chance = 90
 	}
-	if !perfect && s.srv.random(100) < 100-chance {
-		if !free && !white {
+	if !perfect && !s.scrollSucceeds(chance) {
+		if !free && !white && !game.UsePerfectScrolling {
 			e.UpgradeSlots--
 		}
 		if s.srv.random(100) < use.cursed {
@@ -806,11 +846,7 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 		e.UpgradeSlots++
 		return scrollWorked
 	case isChaosScroll(scroll) && scroll != 2049103: // Java's switch forgets that one
-		for _, stat := range equipStats(e) {
-			if *stat > 0 {
-				*stat = int16(min(max(int32(*stat)+s.srv.random(11)-5, 0), math.MaxInt16))
-			}
-		}
+		s.chaosStats(e)
 	default:
 		add := s.srv.book().itemInfo(scroll).stats
 		stats := equipStats(e)
@@ -824,6 +860,55 @@ func (s *session) scroll(it *character.Item, scroll int32, white bool, vega int3
 	}
 	e.Level++
 	return scrollWorked
+}
+
+// scrollSucceeds rolls a chance out of 100, SCROLL_CHANCE_ROLLS times.
+// Port of server/ItemInformationProvider.java rollSuccessChance.
+func (s *session) scrollSucceeds(chance int32) bool {
+	rolls := s.srv.cfg.game().ScrollChanceRolls
+	if rolls == 1 {
+		return s.srv.random(100) >= 100-chance
+	}
+	const fine = 1 << 30
+	failed := math.Pow(1-float64(chance)/100, float64(rolls))
+	return float64(s.srv.random(fine))/fine >= failed
+}
+
+// chaosStats rerolls the stats of equipment that it has, within CHSCROLL_STAT_RANGE. With
+// CHSCROLL_STAT_RATE over 0 the best of that many rolls counts, and USE_ENHANCED_CHSCROLL
+// never lowers a stat, each roll starting from the best so far.
+// Port of server/ItemInformationProvider.java scrollEquipWithChaos.
+func (s *session) chaosStats(e *character.Equip) {
+	game := s.srv.cfg.game()
+	spread, rolls, enhanced := game.ChaosStatRange, game.ChaosStatRolls, game.UseEnhancedChaos
+	random := func() int32 { return s.srv.random(2*spread+1) - spread }
+	most := func(a, b int32) int32 { return min(max(a, b), math.MaxInt16) }
+	for _, stat := range equipStats(e) {
+		old := int32(*stat)
+		if old <= 0 {
+			continue
+		}
+		floor := int32(0)
+		if enhanced {
+			floor = old
+		}
+		if rolls <= 0 {
+			*stat = int16(most(floor, old+random()))
+			continue
+		}
+		best := int32(math.MinInt16)
+		if enhanced {
+			best = old
+		}
+		for range rolls {
+			from := old
+			if enhanced {
+				from = best
+			}
+			best = most(from+random(), best)
+		}
+		*stat = int16(max(0, best))
+	}
 }
 
 // equipStats returns what scrolls can change, in the order in which a Chaos Scroll does.
@@ -913,12 +998,14 @@ const (
 
 // handleCatchItem catches a monster that is weak enough.
 //
-// Not ported: the score of the Ariant Coliseum.
-//
 // Port of net/server/channel/handlers/UseCatchItemHandler.java.
 func (s *session) handleCatchItem(p *packet.Reader) {
 	defer s.enableActions()
-	p.Skip(4 + 2)
+	p.Skip(4)
+	if s.setTimestamp(stampCatch, 4) {
+		return
+	}
+	p.Skip(2)
 	id, oid := p.ReadInt(), p.ReadInt()
 	me, book, now := s.player, s.srv.book(), s.srv.now()
 	inv := me.Char.Inventory(character.InventoryUse)
@@ -980,6 +1067,9 @@ func (s *session) handleCatchItem(p *packet.Reader) {
 	if caught {
 		s.takeByID(character.InventoryUse, id, 1, true)
 		s.give(how.gives, 1)
+		if how.gives == ariantJewel {
+			s.updateAriantScore(0)
+		}
 	}
 }
 
@@ -1029,6 +1119,9 @@ func (s *session) handlePetFood(p *packet.Reader) {
 		return
 	}
 	me.lastPetFood = now
+	if s.setTimestamp(stampPetFood, 3) {
+		return
+	}
 	p.Skip(4)
 	hungriest := 0
 	for i, pet := range me.Pets {

@@ -26,6 +26,8 @@ const (
 type Handoff struct {
 	mu    sync.Mutex
 	hosts map[string]machine
+	// the channel each character was last sent to, see fleet.go
+	routes map[int32]channelKey
 }
 
 type machine struct {
@@ -78,6 +80,11 @@ func (h *Handoff) Take(remoteIP string) (hwid string, ok bool) {
 // the player is added to the channel (line 228).
 func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 	id := r.ReadInt()
+	if s.routed && !s.routeTo(id) {
+		s.log.Info("refused a character that was sent to no channel here", "character", id)
+		s.close()
+		return nil
+	}
 	s.srv.mu.Lock()
 	online := s.srv.player(s.world, id)
 	s.srv.mu.Unlock()
@@ -109,6 +116,10 @@ func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 		s.log.Debug("client came from the login server", "character", id, "hwid", hwid)
 	}
 
+	if !s.srv.cfg.Coordinator.ValidateTransition(s.remoteIP, id) {
+		s.log.Info("refused a character that was not chosen at this address", "character", id)
+		return nil
+	}
 	if _, busy := s.srv.attempting.LoadOrStore(account, nil); busy {
 		s.send(afterLoginError(10))
 		return nil
@@ -131,6 +142,7 @@ func (s *session) handleLoggedIn(ctx context.Context, r *packet.Reader) error {
 	}
 	s.setLoginState(ctx, account, database.LoggedIn)
 	s.enterWorld(ctx, p)
+	s.recallEvent() // PlayerLoggedinHandler.java:436, not under enterWorld's lock
 	return nil
 }
 

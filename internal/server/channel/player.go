@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/movement"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
 
@@ -19,6 +20,8 @@ const noMap = 999999999
 // Port of the fields client/Character.java loadCharFromDB fills with channelserver true,
 // as far as something uses them yet.
 type Player struct {
+	mapDamageRuns int // on a map that drains HP
+
 	Char *character.Character
 
 	LinkedName  string // the account's highest other character, "" for none
@@ -39,16 +42,24 @@ type Player struct {
 	Cards           []MonsterCard
 	Quests          []*Quest
 	Cooldowns       []Cooldown
+	diseases        []*ailment
 	NewYearCards    []NewYearCard
 	Buddies         []*Buddy
 	BuddyRequests   []BuddyRequest
+	giftNotes       int              // gifts received that may still be answered with a note
+	askedBuddies    map[int32]*Buddy // who has asked and does not show yet; not saved
 	Keys            map[int32]KeyBinding
 	Quickslots      [8]byte
 
 	Map      MapHandle
+	instance int32 // of the event whose maps the player is on
 	Position packet.Point
-	Stance   int8  // as its last move left it
-	Foothold int16 // the one it stands on, 0 in the air or before its first move
+	dragon   movement.Position // an Evan's, see dragonNow
+	// dragonOnMap is true once a change of map has put the dragon among what the map
+	// shows: at login Java makes it after addPlayer (PlayerLoggedinHandler.java).
+	dragonOnMap bool
+	Stance      int8  // as its last move left it
+	Foothold    int16 // the one it stands on, 0 in the air or before its first move
 
 	session *session
 	member  *member // what the others have; nil until it enters the world
@@ -63,13 +74,30 @@ type Player struct {
 
 	lastItemMove, lastPetFood, lastCatch, lastCashItem time.Time
 
+	nextWarning time.Time // of exp it can't get, see showUnderleveledInfo
+	safetyCharm bool      // it has used one since it came, see death.go
+
 	shop *Shop // the one it is in, or nil
 
 	buffs []*buff // those in effect, the newest last
+	gear  gearState
 
 	// unsaved is set for good once the items, skills, quests, areas or settings (keys,
 	// macros and so on) have changed. Until then saves leave their rows alone.
 	unsaved bool
+
+	hitNumbers int32       // the item whose numbers are on, see host_hitnumbers.go
+	adminShop  *adminVisit // the NPC shop of the customs folder it was last at, or nil
+
+	savedLocations map[string]savedLocation // by the name of its kind, see host_locations.go
+
+	fitness, ola    *eventRun // the clocks of the GM events it takes part in
+	awaySince       time.Time // when it went to the Cash Shop or the MTS
+	cashShopBlocked bool      // while a Vega's Spell shows
+	mesosTraded     int64     // received in trades, below level 15, since it entered
+	expGained       int64     // of the gain that goes to the exp log
+	lawnWarning     time.Time // no warning about another's lawn before this
+	autoban         autobanState
 }
 
 // Pet is a row of the pets table. Port of the stored fields of client/inventory/Pet.java.
@@ -124,6 +152,7 @@ type Quest struct {
 	Forfeited, Completed int32   // how often
 	MedalMaps            []int32 // visited for a medal
 	NPC                  int32   // where it was started or completed, 0 if unknown; not stored
+	custom               *string // the custom data that scripts write; not stored
 }
 
 type questProgress struct {
@@ -304,6 +333,14 @@ func (p *Player) maxPools() (hp, mp int32) {
 			hp += int32(it.Equip.HP)
 			mp += int32(it.Equip.MP)
 		}
+	}
+	hp, mp = min(maxPool, hp), min(maxPool, mp)
+	// Hyper Body. Port of client/Character.java reapplyLocalStats.
+	if v, ok := p.buffValue(buffHyperbodyhp); ok {
+		hp += int32(float64(v) / 100 * float64(hp))
+	}
+	if v, ok := p.buffValue(buffHyperbodymp); ok {
+		mp += int32(float64(v) / 100 * float64(mp))
 	}
 	return min(maxPool, hp), min(maxPool, mp)
 }

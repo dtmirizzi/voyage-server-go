@@ -16,6 +16,7 @@ import (
 func (p *corpusPlayer) GetAreaInfo(int16) string { return "" }
 
 func (p *corpusPlayer) Map() script.Map             { return corpusMap{p, p.mapID} }
+func (p *corpusPlayer) MarketPortalID(int32) int32  { return 0 }
 func (p *corpusPlayer) WarpMap(id int32) script.Map { return corpusMap{p, id} }
 func (*corpusPlayer) Position() script.Point        { return script.Point{} }
 func (p *corpusPlayer) client() *script.Client      { return &script.Client{Player: p, Sink: p} }
@@ -25,6 +26,11 @@ var (
 	reIntProperty = regexp.MustCompile(`getIntProperty\("(\w+)"( \+)?`)
 	reFirstMap    = regexp.MustCompile(` - (\d{9})\) / `)
 	reReactorID   = regexp.MustCompile(`getReactorById\((\d+)\)`)
+	// reactors whose names end in a number that the script adds, as sMob1 to sMob4
+	reReactorSeries = regexp.MustCompile(`getReactorByName\("(\w+)" \+`)
+	// the maps that a script's NPC or portal is on, when it looks itself up by its map:
+	// a taxi's list of where it is, and the rooms of a portal
+	reOwnMaps = regexp.MustCompile(`var inMap = \[(\d{9})|const (?:rooms|purified) = \{\s*(\d{9}):`)
 )
 
 // setUp gives the world what the script of that source expects there: the reactors that it
@@ -72,12 +78,29 @@ func (p *corpusPlayer) setUp(src string) {
 	for _, m := range reReactorName.FindAllStringSubmatch(src, -1) {
 		add(0, m[1])
 	}
+	for _, m := range reReactorSeries.FindAllStringSubmatch(src, -1) {
+		for n := range 4 {
+			add(0, m[1]+strconv.Itoa(n+1))
+		}
+	}
+	// A script that only a few maps have is run on one of them.
+	if m := reOwnMaps.FindStringSubmatch(src); m != nil {
+		if id, err := strconv.Atoi(m[1] + m[2]); err == nil {
+			p.mapID = int32(id)
+		}
+	}
 	for _, m := range reReactorID.FindAllStringSubmatch(src, -1) {
 		if id, err := strconv.Atoi(m[1]); err == nil {
 			add(id, "")
 		}
 	}
 }
+
+// A party quest's records have one rank that asks for nothing, and an NPC that starts it.
+func (*corpusPlayer) PartyQuestRanks(int32) []script.PartyQuestRank {
+	return []script.PartyQuestRank{{Name: "F"}}
+}
+func (*corpusPlayer) StartNPC(int32) int32 { return 9010000 }
 
 func (*corpusPlayer) World() int32              { return 0 }
 func (*corpusPlayer) Channel() int32            { return 1 }
@@ -97,6 +120,8 @@ func (*corpusPlayer) EventManager(name string) *script.EventManager {
 		Name:     name,
 		Start:    func(script.EventStart) bool { return true },
 		Eligible: func(online []script.PartyMember) []script.PartyMember { return online },
+		// nobody's guild has its turn
+		GuildTurn: func(*script.Client) int32 { return 0 },
 	}
 }
 
@@ -160,6 +185,17 @@ func (corpusMap) ForceReactor(int32, int8)                        {}
 func (corpusMap) HitReactor(int32, *script.Client, time.Duration) {}
 func (corpusMap) ShuffleReactors()                                {}
 func (corpusMap) TakeItem(int32)                                  {}
+func (corpusMap) AllowSummonState(bool)                           {}
+func (corpusMap) KillAllMonstersNotFriendly()                     {}
+func (corpusMap) ClearDrops()                                     {}
+func (corpusMap) ResetReactors()                                  {}
+func (corpusMap) InstanceMapRespawn()                             {}
+func (corpusMap) InstanceMapForceRespawn()                        {}
+func (corpusMap) KillMonsters(int32, bool)                        {}
+func (corpusMap) BroadcastShip(bool)                              {}
+func (corpusMap) BroadcastEnemyShip(bool)                         {}
+
+func (corpusMap) GetReactorsByIDRange(int32, int32) []script.MapObject { return nil }
 
 func (corpusMap) ApplyMobSkill(int32, int32, int32) {}
 
@@ -190,7 +226,16 @@ func (*corpusPlayer) Guild() *script.Guild {
 	return &script.Guild{ID: 1, Capacity: 10, GainGP: func(int32) {}}
 }
 func (*corpusPlayer) EvolvePet(script.Pet, int32, time.Duration) bool { return true }
-func (*corpusPlayer) UnclaimedGifts() []script.ItemStack              { return nil }
+func (*corpusPlayer) EvolvingPet(int32) int32                         { return -1 }
+func (*corpusPlayer) LevelToEvolve(int32) int32                       { return 0 }
+func (*corpusPlayer) EvolutionOf(int32) int32                         { return -1 }
+func (*corpusPlayer) BeautyVisit() script.BeautyVisit                 { return nil }
+func (*corpusPlayer) ClearPartyQuest()                                {}
+func (*corpusPlayer) SpawnMonsterAt(int32, int32, int32)              {}
+func (*corpusPlayer) UnclaimedGifts() []*character.Item               { return nil }
+func (*corpusPlayer) GainAndEquip(int32, int16)                       {}
+func (*corpusPlayer) AvailableMasteryBooks() []int32                  { return nil }
+func (*corpusPlayer) MaxMastery()                                     {}
 func (*corpusPlayer) AnswerChallenge(bool)                            {}
 func (*corpusPlayer) SetChallenged(bool)                              {}
 func (*corpusPlayer) HasPlayerNPC(int32) bool                         { return false }
@@ -236,6 +281,7 @@ func (*corpusPlayer) Pets() [3]*script.Pet {
 // The interfaces of script/javaclasses.go: an empty inventory, and no buffs.
 
 func (*corpusPlayer) Slots(character.InventoryType) (used, limit int32)          { return 0, 24 }
+func (*corpusPlayer) NextFreeSlot(character.InventoryType) int16                 { return 1 }
 func (*corpusPlayer) BuffSource(int64) int32                                     { return -1 }
 func (*corpusPlayer) RemoveFromSlot(character.InventoryType, int16, int16, bool) {}
 func (*corpusPlayer) GiveMarriageRings(*script.Client, int32)                    {}
@@ -265,3 +311,52 @@ func (*corpusPlayer) SetDojoStage(int32)                                {}
 func (m corpusMap) StartMapEffect(string, int32, int64) {}
 
 func (p *corpusPlayer) RaiseQuestMobCount(int32) {}
+
+// The party quests: no dojo has been entered, no carnival field is taken, and the player is
+// in no arena and in no pyramid.
+
+func (*corpusPlayer) ResetDojo(int32)                          {}
+func (*corpusPlayer) DismissDojoSchedule(int32, *script.Party) {}
+func (*corpusPlayer) SetDojoProgress(int32) bool               { return true }
+func (*corpusPlayer) DojoStage() int32                         { return 0 }
+func (*corpusPlayer) VanquisherStage() int32                   { return 0 }
+func (*corpusPlayer) SetVanquisherStage(int32)                 {}
+func (*corpusPlayer) VanquisherKills() int32                   { return 0 }
+func (*corpusPlayer) SetVanquisherKills(int32)                 {}
+func (*corpusPlayer) FinishedDojoTutorial() bool               { return false }
+func (*corpusPlayer) SetFinishedDojoTutorial()                 {}
+func (*corpusPlayer) ShowDojoClock()                           {}
+func (*corpusPlayer) EnteredScript(string, int32)              {}
+func (*corpusPlayer) HasEntered(string) bool                   { return false }
+func (*corpusPlayer) HasEnteredMap(string, int32) bool         { return false }
+func (*corpusPlayer) ResetEnteredScript()                      {}
+func (*corpusPlayer) CPQFields(bool) string                    { return "" }
+func (*corpusPlayer) CPQWaitingParty(bool, int32) ([]script.PartyMember, bool) {
+	return nil, false
+}
+func (*corpusPlayer) WhyNotCPQ(bool) string             { return "" }
+func (*corpusPlayer) WhyNotCPQField(bool, int32) string { return "" }
+func (*corpusPlayer) EnterCPQLobby(bool, int32) string  { return "" }
+func (*corpusPlayer) ChallengeCPQ(bool, int32) string   { return "" }
+func (*corpusPlayer) StartCPQ(*script.Client, bool)     {}
+func (*corpusPlayer) CancelCPQLobby()                   {}
+func (*corpusPlayer) InMonsterCarnival() bool           { return false }
+func (*corpusPlayer) FestivalPoints() int32             { return 0 }
+func (*corpusPlayer) SetFestivalPoints(int32)           {}
+func (*corpusPlayer) FestivalSeconds() int32            { return 0 }
+func (*corpusPlayer) SetFestivalSeconds(int32)          {}
+func (*corpusPlayer) AddHP(int32)                       {}
+func (*corpusPlayer) CancelBuffStats(int64)             {}
+func (*corpusPlayer) RecordQuest(int32)                 {}
+func (*corpusPlayer) QuestCustomData(int32) *string     { return nil }
+func (*corpusPlayer) SetQuestCustomData(int32, *string) {}
+func (*corpusPlayer) StartPyramid(int32, bool) string   { return "" }
+func (*corpusPlayer) EnterPharaohsTomb(int32) bool      { return true }
+func (*corpusPlayer) Pyramid() script.Pyramid           { return nil }
+func (*corpusPlayer) StartAriantBattle(string, *script.Expedition, int32) string {
+	return ""
+}
+func (*corpusPlayer) AriantPoints() int32              { return 0 }
+func (*corpusPlayer) GainAriantPoints(int32)           {}
+func (*corpusPlayer) Arena() script.Arena              { return nil }
+func (*corpusPlayer) StartAriantBattleWhenFull(string) {}

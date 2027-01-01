@@ -101,85 +101,7 @@ func (s *session) handleGuildOperation(ctx context.Context, p *packet.Reader) er
 		s.send(showGuildInfoPacket(snap))
 
 	case 0x02: // create guild
-		if me.Char.GuildID > 0 {
-			s.send(chat.ServerNotice(chat.NoticePopup, "You cannot create a new Guild while in one."))
-			return nil
-		}
-		if me.Char.Meso < guildCreateCost {
-			s.send(chat.ServerNotice(chat.NoticePopup, "You do not have 1,500,000 mesos to create a Guild."))
-			return nil
-		}
-		guildName := p.ReadLengthPrefixedString()
-		if !isGuildNameAcceptable(guildName) {
-			s.send(chat.ServerNotice(chat.NoticePopup, "The Guild name you have chosen is not accepted."))
-			return nil
-		}
-		lower := strings.ToLower(guildName)
-
-		hub.mu.Lock()
-		if hub.guildByChar[me.Char.ID] > 0 {
-			hub.mu.Unlock()
-			s.send(genericGuildMessage(33))
-			return nil
-		}
-		if _, exists := hub.guildByName[lower]; exists {
-			hub.mu.Unlock()
-			s.send(genericGuildMessage(28))
-			return nil
-		}
-		hub.nextGuildID++
-		gid := hub.nextGuildID
-		hub.mu.Unlock()
-
-		// Persist to MySQL guilds table when running with *DB.
-		if db := s.srv.socialDB(); db != nil {
-			res, err := db.sql.ExecContext(ctx,
-				"INSERT INTO guilds (`leader`, `name`, `signature`) VALUES (?, ?, ?)",
-				me.Char.ID, guildName, 1)
-			if err != nil {
-				s.log.Warn("guild create DB insert failed", "guild", guildName, "err", err)
-				s.send(genericGuildMessage(38))
-				return nil
-			}
-			if inserted, err := res.LastInsertId(); err == nil && inserted > 0 {
-				gid = int32(inserted)
-			}
-		}
-
-		leader := &guildMember{
-			id:           me.Char.ID,
-			name:         me.Char.Name,
-			job:          int32(me.Char.Job),
-			level:        me.Char.Level,
-			guildRank:    1,
-			allianceRank: 5,
-			online:       true,
-		}
-		g := &socialGuild{
-			id:         gid,
-			world:      me.world,
-			name:       guildName,
-			leaderID:   me.Char.ID,
-			capacity:   guildDefaultCap,
-			signature:  1,
-			rankTitles: defaultGuildRanks,
-			members:    []*guildMember{leader},
-		}
-		hub.mu.Lock()
-		hub.guilds[gid] = g
-		hub.guildByChar[me.Char.ID] = gid
-		hub.guildByName[lower] = gid
-		snap := g.clone()
-		hub.mu.Unlock()
-
-		me.Char.GuildID = gid
-		me.Char.GuildRank = 1
-		me.Char.Meso -= guildCreateCost
-		s.send(statChanged(me, true, statValue{character.StatMeso, me.Char.Meso}))
-		s.send(showGuildInfoPacket(snap))
-		s.srv.broadcastToMap(me, guildNameChangedPacket(me.Char.ID, snap.name))
-		s.srv.broadcastToMap(me, guildMarkChangedPacket(me.Char.ID, snap))
-		s.saveCharGuildStatus(ctx, me.Char.ID, gid, 1, 5)
+		s.startGuildCreation(p)
 
 	case 0x05: // invite
 		targetName := p.ReadLengthPrefixedString()
@@ -290,6 +212,15 @@ func (s *session) handleGuildOperation(ctx context.Context, p *packet.Reader) er
 		}
 		leavingCopy := *leaving
 		disband := g.leaderID == me.Char.ID || len(g.members) <= 1
+		if disband {
+			hub.mu.Unlock()
+			(&npcTalk{s: s, p: me}).leaveUnion(gid) // as Guild.disbandGuild does first
+			hub.mu.Lock()
+			if hub.guilds[gid] != g {
+				hub.mu.Unlock()
+				return nil
+			}
+		}
 		var memberIDs []int32
 		if disband {
 			memberIDs = g.memberIDs()
@@ -417,8 +348,12 @@ func (s *session) handleGuildOperation(ctx context.Context, p *packet.Reader) er
 		bgColor := p.ReadSignedByte()
 		logo := p.ReadShort()
 		logoColor := p.ReadSignedByte()
-		if me.Char.Meso < guildEmblemCost {
-			s.send(chat.ServerNotice(chat.NoticePopup, "You do not have 5,000,000 mesos to change the Guild emblem."))
+		if me.Char.GuildID <= 0 || me.Char.GuildRank != 1 || me.Map.ID() != guildHQMap {
+			return nil
+		}
+		cost := s.srv.cfg.game().ChangeEmblemCost
+		if me.Char.Meso < cost {
+			s.popup("You do not have " + commas(cost) + " mesos to change the Guild emblem.")
 			return nil
 		}
 		hub.mu.Lock()
@@ -430,13 +365,20 @@ func (s *session) handleGuildOperation(ctx context.Context, p *packet.Reader) er
 		}
 		g.logoBG, g.logoBGColor, g.logo, g.logoColor = bg, bgColor, logo, logoColor
 		ids := g.memberIDs()
-		snap := g.clone()
+		var others []int32
+		var allied []*socialGuild
+		if a := hub.alliances[g.allianceID]; a != nil {
+			_, allied, others = hub.allianceSnapshotLocked(a)
+		}
 		hub.mu.Unlock()
 
-		me.Char.Meso -= guildEmblemCost
+		me.Char.Meso -= cost
 		s.send(statChanged(me, true, statValue{character.StatMeso, me.Char.Meso}))
 		s.srv.broadcastToIDs(me.world, ids, 0, guildEmblemChangePacket(gid, bg, bgColor, logo, logoColor))
-		s.srv.broadcastToMap(me, guildMarkChangedPacket(me.Char.ID, snap))
+		if allied != nil {
+			s.srv.broadcastToIDs(me.world, others, 0, getGuildAlliancesPacket(allied))
+		}
+		s.srv.guildLooksChanged(me.world, gid)
 		if db := s.srv.socialDB(); db != nil {
 			_, _ = db.sql.ExecContext(ctx,
 				"UPDATE guilds SET logoBG = ?, logoBGColor = ?, logo = ?, logoColor = ? WHERE guildid = ?",
@@ -469,11 +411,8 @@ func (s *session) handleGuildOperation(ctx context.Context, p *packet.Reader) er
 			_, _ = db.sql.ExecContext(ctx, "UPDATE guilds SET notice = ? WHERE guildid = ?", notice, gid)
 		}
 
-	case 0x1E: // guild creation partner confirmation (MatchChecker stub)
-		_ = p.ReadInt()
-		if p.Available() > 0 {
-			_ = p.ReadUnsignedByte()
-		}
+	case 0x1E: // an answer to a new guild
+		s.answerGuildCreation(ctx, p)
 	}
 	return nil
 }

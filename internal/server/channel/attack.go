@@ -79,6 +79,10 @@ type attack struct {
 	rangedDirection          byte
 	charge                   int32
 	targets                  []attackTarget
+	bomb                     *packet.Point // where a Poison Bomb fell
+	exploded                 []int32       // the mesos that a Meso Explosion blew up
+	delay                    int16         // until it hits, of a Meso Explosion
+	strike                   *strike       // what it does to monsters besides damage
 }
 
 // attackTarget is a monster and the damage of each blow. A critical one is less than 0: it
@@ -104,11 +108,12 @@ func (t attackTarget) total() int32 {
 // parseAttack reads an attack. It fails for a skill the character does not have, as Java
 // does.
 //
-// Damage is the client's business in this version of the game. Java only logs what is too
-// much; here a negative number, which Java would take for a huge one, counts as a miss.
+// Damage is the client's business in this version of the game: what is too much is only told
+// to the autoban, see damagecheck.go. A negative number, which Java would take for a huge
+// one, counts as a miss.
 //
 // Port of net/server/channel/handlers/AbstractDealDamageHandler.java parseDamage and
-// parseMesoExplosion, without the checks.
+// parseMesoExplosion.
 func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error) {
 	a := &attack{kind: kind, speed: 4}
 	p.Skip(1)
@@ -118,6 +123,9 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 	if a.skill != 0 {
 		skill, _ := s.player.Char.Skills.Get(a.skill)
 		a.level = int32(skill.Level)
+		if a.level == 0 && isPqSkillMap(s.player.Map.ID()) && isPqSkill(a.skill) {
+			a.level = 1
+		}
 		effect, ok := s.srv.data.SkillEffect(a.skill, a.level)
 		if !ok {
 			return nil, fmt.Errorf("channel: attack with skill %d at level %d", a.skill, a.level)
@@ -150,9 +158,9 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 		p.Skip(4)
 	}
 
-	limit := int64(math.MaxInt64)
-	if kind != attackMagic && !exploding {
-		limit = s.criticalOver(a)
+	var check *damageCheck
+	if !exploding {
+		check = s.newDamageCheck(a)
 	}
 	for range a.reached {
 		t := attackTarget{oid: p.ReadInt()}
@@ -163,16 +171,18 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 		} else {
 			t.delay = p.ReadShort()
 		}
+		var seen mobSight
+		if check != nil {
+			seen = check.see(t.oid)
+			check.against(seen)
+		}
 		for i := range blows {
-			damage, over := max(p.ReadInt(), 0), limit
-			if i > 3 && slices.Contains(barrages, a.skill) && limit < math.MaxInt32 {
-				over <<= i - 3
-			}
+			damage := max(p.ReadInt(), 0)
 			if a.skill == skillSnipe {
-				damage, over = 195000+rand.Int32N(5000), 0
+				damage = 195000 + rand.Int32N(5000)
 			}
-			if int64(damage) > over {
-				damage |= math.MinInt32
+			if check != nil {
+				damage = check.blow(i, damage, seen)
 			}
 			t.blows = append(t.blows, damage)
 		}
@@ -183,42 +193,23 @@ func (s *session) parseAttack(p *packet.Reader, kind attackKind) (*attack, error
 			a.targets = append(a.targets, t)
 		}
 	}
-	return a, nil // of Meso Explosion the mesos follow, but there are no drops yet
-}
-
-// criticalOver returns the damage above which a blow must be a critical one, which only some
-// jobs deal. The client does not say.
-//
-// Not ported: that monsters weak to a skill's element are hit harder without that, buffs, and
-// Shadow Web. It matters only to how the others see the number.
-//
-// Port of those parts of parseDamage that make up calcDmgMax for such a job.
-func (s *session) criticalOver(a *attack) int64 {
-	c := s.player.Char
-	switch job := c.Job; {
-	case job.IsA(character.Bowman), job.IsA(character.Thief), job.IsA(character.NightWalker1), job.IsA(character.WindArcher1),
-		job == character.Aran3, job == character.Aran4, job == character.Marauder, job == character.Buccaneer:
-	default:
-		return math.MaxInt64
+	if a.skill == skillPoisonBomb {
+		p.Skip(4)
+		at := p.ReadPos()
+		a.bomb = &at
 	}
-	str, dex, luk, watk := s.fightingStats()
-	limit := int64(0)
-	if slices.Contains(luckSkills, a.skill) {
-		limit = int64(float64(luk*5) * math.Ceil(float64(watk)/100))
-	} else {
-		limit = maxBaseDamage(c, str, dex, luk, watk)
-	}
-	if a.effect != nil {
-		switch {
-		case a.effect.FixDamage > 0:
-			limit = int64(a.effect.FixDamage)
-		case a.skill == skillShadowMeso:
-			limit = int64(a.effect.MoneyCon) * 15
-		default:
-			limit = limit * int64(a.effect.Damage) / 100
+	if exploding {
+		p.Skip(4)
+		for range max(p.ReadSignedByte(), 0) {
+			a.exploded = append(a.exploded, p.ReadInt())
+			p.Skip(1)
+		}
+		a.delay = p.ReadShort()
+		for i := range a.targets {
+			a.targets[i].delay = a.delay
 		}
 	}
-	return limit
+	return a, nil
 }
 
 // fightingStats returns the character's stats with its equipment and what it shoots with.
@@ -240,6 +231,16 @@ func (s *session) fightingStats() (str, dex, luk, watk int32) {
 	}
 	buffed, _ := s.player.buffValue(buffWAtk)
 	watk += buffed
+	if _, ok := s.player.buffValue(buffAranCombo); ok {
+		watk += s.player.misc.comboWatk
+	}
+	if id, level := s.player.energySkill(); level > 0 && s.player.misc.energy == energyCharged {
+		effect, _ := s.srv.data.SkillEffect(id, level)
+		watk += effect.WAtk
+	}
+	if percent, ok := s.player.buffValue(buffMapleWarrior); ok {
+		str, dex, luk = str+c.Str*percent/100, dex+c.Dex*percent/100, luk+c.Luk*percent/100
+	}
 	blessing, _ := c.Skills.Get(c.Job.Type()*10000000 + 12)
 	watk += int32(blessing.Level)
 	if game := s.npcTalk().game(); game != nil {
@@ -349,7 +350,7 @@ func (s *session) skillEffect(id int32) SkillEffect {
 //
 // Not ported, as there is none of it yet: the buffs of attacks, so neither combo orbs, which
 // finishers need, nor energy, Shadow Partner and the like; what skills do to monsters other than damage; drops
-// and with them Steal and Pickpocket; the dojo and its Bamboo; summons and mists.
+// and with them Steal and Pickpocket; summons and mists.
 //
 // Port of handlePacket in net/server/channel/handlers/CloseRangeDamageHandler.java and
 // MagicDamageHandler.java.
@@ -358,8 +359,12 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 	if err != nil {
 		return err
 	}
-	if a.skill%10000000 == skillBamboo {
-		return nil // needs dojo energy
+	bamboo := a.skill%10000000 == skillBamboo
+	if bamboo && kind == attackClose && s.npcTalk().dojoEnergy < dojoEnergyFull {
+		return nil
+	}
+	if a.reached > 0 {
+		s.gainDojoEnergy(s.srv.cfg.game().DojoEnergyAttack)
 	}
 	if kind == attackRanged {
 		s.shoot(a)
@@ -370,10 +375,22 @@ func (s *session) handleAttack(p *packet.Reader, kind attackKind) error {
 		hp := int64(a.targets[0].blows[0]) * int64(a.effect.X) / 100
 		s.changePools(-int32(min(hp, int64(s.player.Char.HP)-1)), 0)
 	}
-	if isFinisher(a.skill) || !s.startCooldown(a) {
+	if kind == attackClose && !s.afterMelee(a) {
+		return nil
+	}
+	if bamboo && kind == attackClose {
+		s.useDojoEnergy()
+	} else if isRage(a.skill) && kind == attackClose {
+		if !s.useRage() {
+			return nil
+		}
+	} else if !s.startCooldown(a) {
 		return nil
 	}
 	s.applyAttack(a)
+	if kind == attackMagic {
+		s.eatMP(a)
+	}
 	return nil
 }
 
@@ -406,9 +423,15 @@ func (s *session) shoot(a *attack) {
 			used = int16(e.BulletConsume)
 		}
 	}
+	// Shadow Partner throws twice as many. Soul Arrow and Shadow Stars take none.
+	if _, ok := s.player.buffValue(buffShadowpartner); ok {
+		bullets, used = bullets*2, used*2
+	}
+	_, arrows := s.player.buffValue(buffSoulArrow)
+	_, stars := s.player.buffValue(buffShadowClaw)
 	ammo := findAmmo(c, weapon.ItemID, bullets)
 	free := slices.Contains([]int32{skillSoulBlade, skillSharkWave, skillVampire}, a.skill)
-	if ammo == nil && !free && a.skill != skillShadowMeso && a.skill != skillStormBreak {
+	if ammo == nil && !arrows && !free && a.skill != skillShadowMeso && a.skill != skillStormBreak {
 		return
 	}
 	shown := int32(0)
@@ -420,16 +443,24 @@ func (s *session) shoot(a *attack) {
 					break
 				}
 			}
-		} else if free || slices.Contains([]int32{3111004, 3211004, skillStormBreak}, a.skill) {
+		} else if arrows || free || slices.Contains([]int32{3111004, 3211004, skillStormBreak}, a.skill) {
 			shown = 0
 		}
-		if !free {
+		if !free && !arrows && !stars {
 			s.useUp(ammo, used)
 		}
 	}
 	s.showAttack(a, shown)
 	if s.startCooldown(a) {
 		s.applyAttack(a)
+	}
+	if a.reached > 0 {
+		if b := s.player.best(buffDarkSight); b != nil && b.source != 9101004 {
+			s.revealed([]int32{14100005}, buffDarkSight)
+		}
+		if _, ok := s.player.buffValue(buffWindWalk); ok {
+			s.revealed([]int32{13101006}, buffWindWalk)
+		}
 	}
 }
 
@@ -509,8 +540,19 @@ func (s *session) startCooldown(a *attack) bool {
 // Port of net/server/channel/handlers/AbstractDealDamageHandler.java applyAttack.
 func (s *session) applyAttack(a *attack) {
 	me := s.player
+	if s.lawnRestricted() || me.autoban.banned {
+		return
+	}
 	alive := me.Char.HP > 0
 	if a.effect != nil {
+		if _, action := s.skillTraits(a.skill); int8(a.display) > 80 && !action {
+			s.autobanNow(abFastAttack, fmt.Sprintf("WZ Edit; adding action to a skill: %d", int8(a.display)))
+			s.send(chat.EnableActions())
+			return
+		}
+		if me.Char.MP < a.effect.MPCon {
+			s.autobanPoint(abMPCon, fmt.Sprintf("Skill: %d; Player MP: %d; MP Needed: %d", a.skill, me.Char.MP, a.effect.MPCon))
+		}
 		most := int(a.effect.MobCount)
 		switch {
 		case a.skill == skillHeal:
@@ -521,6 +563,7 @@ func (s *session) applyAttack(a *attack) {
 			most = 15
 		default:
 			s.payFor(a.effect)
+			s.attackSkill(a)
 			if slices.Contains(finalAttacks, a.skill) {
 				most = 15
 			} else if slices.Contains(hiddenAranSkills, a.skill) {
@@ -528,6 +571,7 @@ func (s *session) applyAttack(a *attack) {
 			}
 		}
 		if a.reached > most {
+			s.autobanNow(abMobCount, fmt.Sprintf("Skill: %d; Count: %d Max: %d", a.skill, a.reached, a.effect.MobCount))
 			s.log.Warn("an attack on too many monsters", "character", me.Char.ID, "skill", a.skill, "monsters", a.reached)
 			return
 		}
@@ -535,8 +579,11 @@ func (s *session) applyAttack(a *attack) {
 	if !alive {
 		return
 	}
+	s.checkReach(a)
+	s.beforeHits(a)
 	healed := int32(0)
 	maxHP, _ := me.maxPools()
+	a.strike = s.planStrike(a)
 	for _, r := range s.srv.hitMobs(me, a, func(mobMaxHP int32, total int64) {
 		if slices.Contains(drainSkills, a.skill) {
 			part := min(total*int64(a.effect.X)/100, int64(maxHP/2), int64(mobMaxHP))
@@ -548,6 +595,14 @@ func (s *session) applyAttack(a *attack) {
 	if healed > 0 {
 		s.changePools(healed, 0)
 	}
+	total := int64(0)
+	for _, t := range a.targets {
+		total += int64(max(t.total(), 0))
+		if e := a.effect; e != nil && e.FixDamage != -1 && t.total() != e.FixDamage && t.total() != 0 {
+			s.autobanNow(abFixDamage, fmt.Sprintf("%d damage", t.total()))
+		}
+	}
+	s.comboDrain(total)
 }
 
 // payFor takes what using a skill costs, if the player can pay. A game master always can.
@@ -568,17 +623,7 @@ func (s *session) payFor(e *SkillEffect) {
 			}
 		}
 	}
-	mp := e.MPCon
-	for job, amplifier := range map[character.Job]int32{
-		character.FPMage: 2110001, character.ILMage: 2210001, character.BlazeWizard2: 12110001, character.Evan7: 22150000,
-	} {
-		if !c.Job.IsA(job) {
-			continue
-		}
-		if x := s.skillEffect(amplifier).X; x > 0 {
-			mp = int32(float64(mp) * (float64(x) / 100))
-		}
-	}
+	mp := s.mpCost(e.MPCon)
 	if (e.HPCon != 0 && c.HP <= e.HPCon || c.MP < mp) && !c.IsGM() {
 		s.send(chat.EnableActions())
 		return

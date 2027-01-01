@@ -9,9 +9,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/data"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
 // questBook is the game data of quests and of the items they give and take, each read when
@@ -21,13 +24,29 @@ type questBook struct {
 	item  func(itemID int32) *data.Node // the node of an item, nil if there is none
 	name  func(itemID int32) string     // of a piece of equipment
 	skill func(job int32) *data.Node    // a file of the Skill folder
+	text  func(name string) *data.Node  // a file of the String folder, nil if there is none
+	etc   func(name string) *data.Node  // a file of the Etc folder, nil if there is none
+	// canName is client/Character.java canCreateChar, which needs the characters there are.
+	canName func(name string) bool
 
 	quests onceMap[int16, *questDef]
-	items  onceMap[int32, itemInfo]
-	uses   onceMap[int32, itemUse]
+	// skillbooks is where each skill book can be had, see skillBooks.
+	skillbooks onceMap[struct{}, map[int32]script.SkillBookSource]
+	items      onceMap[int32, itemInfo]
+	uses       onceMap[int32, itemUse]
 
 	customs string // the customs folder, "" for none
-	custom  onceMap[struct{}, *data.Node]
+	// npc is the data of an NPC in the Npc folder, nil if it has none.
+	npc func(id int32) *data.Node
+	// npcExists reports whether the Npc folder has an NPC of an id.
+	npcExists func(id int32) bool
+
+	// adminShops are the NPC shops of the customs folder, see host_adminshop.go.
+	adminShops adminShops
+	custom     onceMap[struct{}, *data.Node]
+	// customReactors is the same for reactor-drops.json.
+	customReactors onceMap[struct{}, *data.Node]
+	beauty         beautyCache // player.json, see host_beauty.go
 
 	infoNumbers onceMap[struct{}, map[int16]int16]
 }
@@ -56,13 +75,30 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 		return n
 	}
 	var roots onceMap[string, *data.Node] // every quest is in the same few files
+	var texts onceMap[string, *data.Node]
 	b := &questBook{
+		text: func(name string) *data.Node {
+			n, _ := texts.get(name, func() (*data.Node, error) { return read("String", name), nil })
+			return n
+		},
 		customs: filepath.Join(dir, "customs"),
 		quest: func(name string) *data.Node {
 			n, _ := roots.get(name, func() (*data.Node, error) { return read("Quest", name), nil })
 			return n
 		},
 		skill: func(job int32) *data.Node { return read("Skill", fmt.Sprintf("%03d.img", job)) },
+	}
+	b.etc = func(name string) *data.Node { // few need it, so a server may lack it
+		p, err := data.NewProvider(filepath.Join(dir, "Etc"))
+		if err != nil {
+			log.Error("could not read game data", "folder", "Etc", "err", err)
+			return nil
+		}
+		n, err := p.GetData(name)
+		if err != nil {
+			log.Error("could not read game data", "folder", "Etc", "file", name, "err", err)
+		}
+		return n
 	}
 	// Port of server/ItemInformationProvider.java getItemData.
 	b.item = func(itemID int32) *data.Node {
@@ -96,6 +132,35 @@ func openQuestBook(dir string, log *slog.Logger) (*questBook, error) {
 		}
 		return "MISSINGNO"
 	}
+	// Port of server/life/PlayerNPCFactory.java isExistentScriptid.
+	npcFiles := sync.OnceValue(func() map[string]bool {
+		found := map[string]bool{}
+		for _, folder := range []string{filepath.Join(dir, "Npc"), filepath.Join(dir, "customs", "Npc")} {
+			p, err := data.NewProvider(folder)
+			if err != nil {
+				log.Debug("no NPC data", "folder", folder, "err", err)
+				continue
+			}
+			for _, f := range p.Root().Files() {
+				found[strings.TrimSuffix(f.Name(), ".img")] = true
+			}
+		}
+		return found
+	})
+	npcs := sync.OnceValues(func() (*data.Provider, error) { return data.NewProvider(filepath.Join(dir, "Npc")) })
+	b.npc = func(id int32) *data.Node {
+		p, err := npcs()
+		if err != nil {
+			log.Error("could not read game data", "folder", "Npc", "err", err)
+			return nil
+		}
+		n, err := p.GetData(strconv.Itoa(int(id)) + ".img")
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			log.Error("could not read game data", "folder", "Npc", "npc", id, "err", err)
+		}
+		return n
+	}
+	b.npcExists = func(id int32) bool { return npcFiles()[strconv.Itoa(int(id))] }
 	return b, nil
 }
 
@@ -115,11 +180,15 @@ type itemInfo struct {
 	quest       bool // isQuestItem
 	untradeable bool // isUntradeableRestricted
 	spikes      bool
+	partyQuest  bool // isPartyQuestItem
 	slots       int8
 	stats       character.Equip
 }
 
 func (b *questBook) itemInfo(itemID int32) itemInfo {
+	if b == nil { // no item data
+		return itemInfo{}
+	}
 	info, _ := b.items.get(itemID, func() (itemInfo, error) {
 		n := b.item(itemID)
 		if n == nil {
@@ -138,6 +207,7 @@ func (b *questBook) itemInfo(itemID int32) itemInfo {
 			quest:       get("quest") == 1,
 			untradeable: get("tradeBlock") == 1,
 			spikes:      get("fs") > 0,
+			partyQuest:  get("pquest") == 1,
 			slots:       int8(get("tuc")),
 			stats: character.Equip{
 				Str: stat("STR"), Dex: stat("DEX"), Int: stat("INT"), Luk: stat("LUK"),
@@ -176,6 +246,7 @@ type questDef struct {
 	id                         int16
 	autoStart, autoPreComplete bool
 	autoComplete, repeatable   bool
+	interval                   int64 // of the interval requirement, in milliseconds
 	timeLimit                  int32 // seconds, 0 for none
 	timeLimit2                 int64 // milliseconds, 0 for none
 	medal                      bool
@@ -183,13 +254,14 @@ type questDef struct {
 	mobCounts                  map[int32]int      // how many of them complete it
 	itemCounts                 [2]map[int32]int32 // that it asks for
 	requirements               [2][]questRequirement
+	npcs                       [2]int32 // whom they ask for, 0 for none
 	actions                    [2][]questAction
 	scripted                   [2]bool
 	infoNumber                 [2]int16
 	infoEx                     [2][]string
 	hasNext                    bool
-	unsupported                [2]string // an action that is not ported, "" for none
 	startItems                 []questItem
+	completionPets             []int32 // one of which must be out to complete it
 }
 
 // questRequirement tells whether a player meets it. npc is the NPC asked.

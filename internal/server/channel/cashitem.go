@@ -19,6 +19,9 @@ const (
 
 	itemNameTag     = 5060000
 	itemSealingLock = 5060001
+	itemIncubator   = 5060002
+
+	itemViciousHammer = 5570000
 
 	travelStore = 1338 // the shop of MiuMiu
 
@@ -33,20 +36,20 @@ var sealDays = map[int32]int64{itemSealingLock: 0, 5061000: 7, 5061001: 30, 5061
 // Java leaves the client waiting after some requests that a changed client makes. Here all
 // have an answer.
 //
-// Not ported, as there is none of it yet: AP and SP resets; Maple TV; kites; notes; weather;
-// Duey; avatar megaphones; taking back a new name or world; Maple Life; and
-// the incubator, which gives nothing in Java either. They are not used up.
-//
 // Port of net/server/channel/handlers/UseCashItemHandler.java.
 func (s *session) handleCashItem(p *packet.Reader) {
 	me, now := s.player, s.srv.now()
+	slot, id := p.ReadShort(), p.ReadInt()
+	if isHitNumbers(id) { // put on and taken off as clothes are: no wait between two
+		s.useHitNumbers(slot, id)
+		return
+	}
 	if now.Sub(me.lastCashItem) < cashItemCooldown {
 		s.tell(chat.NoticePopup, "You have used a cash item recently. Wait a moment, then try again.")
 		s.enableActions()
 		return
 	}
 	me.lastCashItem = now
-	slot, id := p.ReadShort(), p.ReadInt()
 	inv := me.Char.Inventory(character.InventoryCash)
 	it := inv.Item(slot)
 	if it == nil || it.ItemID != id {
@@ -56,20 +59,41 @@ func (s *session) handleCashItem(p *packet.Reader) {
 		s.enableActions()
 		return
 	}
+	if s.useBeautyCoupon(id) {
+		return
+	}
 	used := false
 	switch id / 10000 {
 	case 504:
 		used = s.teleportRock(id, p)
+	case 505: // AP and SP resets
+		if me.Char.HP > 0 {
+			if id > itemAPReset {
+				used = s.spReset(p)
+			} else {
+				used = s.apReset(p)
+			}
+		}
 	case 506:
-		used = s.markItem(id, p)
+		if id == itemIncubator {
+			used = s.incubate(p)
+		} else {
+			used = s.markItem(id, p)
+		}
 	case 507:
 		used = s.megaphone(id, p)
+	case 508:
+		used = s.flyKite(id, p.ReadLengthPrefixedString())
+	case 509:
+		used = s.sendCashNote(p)
 	case 510:
 		w := packet.NewOpcodeWriter(opcodes.Send_PLAY_JUKEBOX)
 		w.WriteInt(id)
 		w.WriteMapleString(me.Char.Name)
 		s.toMap(w)
 		used = true
+	case 512:
+		used = s.weather(id, p)
 	case 517:
 		used = s.renamePet(p.ReadLengthPrefixedString())
 	case 520:
@@ -85,13 +109,22 @@ func (s *session) handleCashItem(p *packet.Reader) {
 	case 524:
 		used = s.feedCashFood(id)
 	case 530:
-		if effect := s.srv.book().use(id).effect; effect.onlyBuffs() {
-			s.tell(chat.NoticePinkText, "This item can't be used yet.")
-		} else {
-			used = s.applyItem(effect)
+		// Java takes the card whatever its effect did.
+		if s.applyItem(s.srv.book().use(id).effect) {
+			s.useItemBuff(id)
 		}
+		used = true
+	case 533: // quick delivery: the ticket goes when a parcel does
+		s.send(dueyMsg(dueyQuickOpen))
 	case 537: // which is never used up
 		s.writeChalkboard(p.ReadLengthPrefixedString())
+	case 539:
+		s.avatarMegaphone(id, p)
+		used = true
+	case 540:
+		used = s.cancelTransfer(id, p)
+	case 543:
+		used = s.mapleLife(id, p)
 	case 545:
 		if me.shop == nil {
 			if sh := s.srv.shop(travelStore, false); sh != nil {
@@ -99,6 +132,7 @@ func (s *session) handleCashItem(p *packet.Reader) {
 				used = true
 			}
 		}
+	case 550: // Java does nothing for one that extends an expiration
 	case 552:
 		used = s.allowTrade(p)
 	case 557:
@@ -129,7 +163,7 @@ func (s *session) teleportRock(id int32, p *packet.Reader) bool {
 			(m.ForcedReturnMap == gamemap.MapIDNone || isMapleIsland(int32(m.ID)))
 	}
 	me, anywhere := s.player, id/1000 >= 5041
-	to, choose := int32(0), randomSpawnPoint
+	to, instance, choose := int32(0), int32(0), randomSpawnPoint // a map by its id is the channel's
 	why := illegal
 	if byName := p.ReadSignedByte() == 1; !byName {
 		to = p.ReadInt()
@@ -145,17 +179,18 @@ func (s *session) teleportRock(id int32, p *packet.Reader) bool {
 		if o == nil {
 			return refuse("Player could not be found in this channel.")
 		}
-		if o.gmLevel > 1 && o.gmLevel > me.Char.GMLevel {
+		if o.gmLevel.Load() > 1 && o.gmLevel.Load() > me.Char.GMLevel {
 			return refuse(illegal)
 		}
 		v := o.now.Load()
-		to, choose, why = v.mapID, closestSpawn(v.position), "You cannot teleport to this map."
+		to, instance, why = v.mapID, v.instance, "You cannot teleport to this map."
+		choose = closestSpawn(v.position)
 	}
 	m, err := s.srv.maps.Map(to)
 	if err != nil || !allows(mapData(m)) {
 		return refuse(why)
 	}
-	if err := s.changeMap(to, choose); err != nil {
+	if err := s.forceChangeMap(to, instance, choose); err != nil {
 		s.log.Warn("a teleport rock leads nowhere", "map", to, "err", err)
 		return refuse(why)
 	}
@@ -207,6 +242,22 @@ func (s *session) markItem(id int32, p *packet.Reader) bool {
 	return true
 }
 
+// incubate takes the egg that is pointed at, and reports whether the incubator goes too.
+// Java asks for an amount of its prizes that is always none, so nothing is given.
+// Port of the incubator of UseCashItemHandler.java and getIncubatedItem.
+func (s *session) incubate(p *packet.Reader) bool {
+	inv, slot := s.tab(int8(p.ReadInt())), int16(p.ReadInt())
+	if inv == nil {
+		return false
+	}
+	egg := inv.Item(slot)
+	if egg == nil || s.player.Char.Inventory(character.InventoryCash).IsFull(0) {
+		return false
+	}
+	s.take(inv, egg, 1, false)
+	return true
+}
+
 // pointedAt reads an inventory and a slot, and returns the item there or nil.
 func (s *session) pointedAt(p *packet.Reader) *character.Item {
 	inv, slot := s.tab(int8(p.ReadInt())), int16(p.ReadInt())
@@ -226,6 +277,8 @@ func (s *session) megaphone(id int32, p *packet.Reader) bool {
 	channel := 0 // all of them
 	var w *packet.Writer
 	switch id / 1000 % 10 {
+	case 5:
+		return s.mapleTV(id, name, p)
 	case 1:
 		if c.Level < 10 {
 			s.tell(chat.NoticePopup, "You may not use this until you're level 10.")
@@ -273,9 +326,8 @@ func (s *session) megaphone(id int32, p *packet.Reader) bool {
 		}
 		w.WriteByteInt(s.channel - 1)
 		w.WriteBool(p.ReadSignedByte() == 1)
-	default:
-		s.tell(chat.NoticePinkText, "This item can't be used yet.")
-		return false
+	default: // Java uses up the others, the heart and skull megaphones too, and says nothing
+		return true
 	}
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()
@@ -353,7 +405,8 @@ func (s *session) allowTrade(p *packet.Reader) bool {
 func (s *session) hammer(p *packet.Reader) bool {
 	p.Skip(4)
 	it := s.player.Char.Inventory(character.InventoryEquip).Item(int16(p.ReadInt()))
-	if it == nil || it.Equip == nil || it.Equip.Vicious >= 2 {
+	hammers := s.player.Char.Inventory(character.InventoryCash).FindByID(itemViciousHammer)
+	if it == nil || it.Equip == nil || it.Equip.Vicious >= 2 || hammers == nil {
 		return false
 	}
 	it.Equip.Vicious++
@@ -404,8 +457,10 @@ func (s *session) vegasSpell(id int32, p *packet.Reader) bool {
 	}
 	s.take(use, scroll, 1, false)
 	s.player.unsaved = true
+	s.player.cashShopBlocked = true
 	time.AfterFunc(vegaDelay, func() {
 		s.post(func(p *Player) {
+			p.cashShopBlocked = false
 			if p.Char.Inventory(character.InventoryEquip).Item(it.Position) == it {
 				s.refresh(it)
 			}

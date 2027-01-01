@@ -87,8 +87,8 @@ func OpenDB(ctx context.Context, dsn string) (*DB, error) {
 		return nil, fmt.Errorf("channel: %w", err)
 	}
 	pool := sql.OpenDB(connector)
-	pool.SetMaxOpenConns(10)
-	pool.SetMaxIdleConns(10)
+	pool.SetMaxOpenConns(database.PoolSize())
+	pool.SetMaxIdleConns(database.PoolSize())
 	pool.SetConnMaxLifetime(30 * time.Minute)
 	return &DB{DB: accounts, sql: pool}, nil
 }
@@ -126,8 +126,8 @@ func (d *DB) one(ctx context.Context, dest []any, query string, args ...any) (bo
 //
 // Java also deletes the cooldowns, the diseases and the pending buddy requests it loads,
 // and writes back what is left of them when the character is saved. Here they stay in the
-// database: the cooldowns until a save of the progress replaces them, the requests for
-// good, and diseases are not looked at.
+// database: the cooldowns and diseases until a save of the progress replaces them, the
+// requests for good.
 //
 // Port of client/Character.java loadCharFromDB, with channelserver true, without the
 // parts that need the map or the game data.
@@ -151,6 +151,8 @@ func (d *DB) Player(ctx context.Context, id int32) (*Player, error) {
 		{"buddies", d.loadBuddies},
 		{"skills", d.loadSkills},
 		{"rest", d.loadRest},
+		{"saved locations", d.loadLocations},
+		{"diseases", d.loadDiseases},
 	} {
 		if err := part.load(ctx, p); err != nil {
 			return nil, fmt.Errorf("channel: load character %d: %s: %w", id, part.name, err)

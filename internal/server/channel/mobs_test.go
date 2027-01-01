@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,7 +59,7 @@ func (ts *testServer) fieldOf(t *testing.T, mapID int32, f func(*field)) {
 	t.Helper()
 	ts.mu.Lock()
 	defer ts.mu.Unlock()
-	field := ts.fields[fieldKey{0, 1, mapID}]
+	field := ts.fields[fieldKey{0, 1, mapID, 0}]
 	if field == nil {
 		t.Fatalf("map %d has no field", mapID)
 	}
@@ -269,11 +270,16 @@ func TestMobRespawn(t *testing.T) {
 	unknown := snail(0, 0)
 	unknown.ID = unknownMob
 	maps := mobMaps{1: newMobMap(1, once, snail(10, 0), snail(20, 30), unknown)}
+	var clock sync.Mutex
 	var now time.Time
 	store := storeOn(1, nil)
 	ts := startServer(t, store, maps, fakeData{}, func(srv *Server) {
 		now = testNow
-		srv.now = func() time.Time { return now } // changed when no session asks
+		srv.now = func() time.Time {
+			clock.Lock()
+			defer clock.Unlock()
+			return now
+		}
 		srv.timing.respawn = time.Hour
 	})
 	c, packets := ts.enter(t, 20, 200)
@@ -290,9 +296,9 @@ func TestMobRespawn(t *testing.T) {
 	}
 	// after returns what a respawn after d more brings.
 	after := func(d time.Duration) []string {
-		ts.mu.Lock()
+		clock.Lock()
 		now = now.Add(d)
-		ts.mu.Unlock()
+		clock.Unlock()
 		ts.updateFields(ts.ch)
 		got, _ := c.receiveAll(quietPeriod)
 		return mobPackets(got)
@@ -326,9 +332,9 @@ func TestMobRespawn(t *testing.T) {
 	kill()
 	_ = c.conn.Close()
 	waitFor(t, func() bool { return store.state(20) == database.NotLoggedIn })
-	ts.mu.Lock()
+	clock.Lock()
 	now = now.Add(time.Hour)
-	ts.mu.Unlock()
+	clock.Unlock()
 	ts.updateFields(ts.ch)
 	ts.fieldOf(t, 1, func(f *field) {
 		if len(f.mobs) != 0 {
@@ -343,7 +349,7 @@ func TestMobRespawnCount(t *testing.T) {
 		{1, 4, 500, 3}, {1, 20, 500, 15}, {2, 20, 500, 16}, {6, 20, 500, 20}, {9, 20, 500, 20}, {6, 20, 7, 7}, {6, 20, -1, 20},
 	} {
 		srv := New(DefaultConfig(), nil, nil, fakeData{}, nil, discard)
-		f := &field{key: fieldKey{0, 1, 1}, capacity: tt.capacity}
+		f := &field{key: fieldKey{0, 1, 1, 0}, capacity: tt.capacity}
 		for range tt.places {
 			f.points = append(f.points, &spawnPoint{life: snail(0, 0)})
 		}

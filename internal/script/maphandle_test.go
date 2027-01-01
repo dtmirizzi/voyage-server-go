@@ -25,6 +25,8 @@ func (g *game) WarpMap(id int32) Map {
 	return g.where(id)
 }
 
+func (*game) MarketPortalID(int32) int32 { return 0 }
+
 func (g *game) where(id int32) *fakeMap {
 	if g.maps == nil {
 		g.maps = map[int32]*fakeMap{}
@@ -71,8 +73,11 @@ func (f *fakeMap) GetReactorsByIDRange(first, last int32) []MapObject {
 	f.g.note("map %d reactors %d-%d", f.id, first, last)
 	return nil
 }
-func (f *fakeMap) InstanceMapRespawn()      { f.g.note("map %d respawn", f.id) }
-func (f *fakeMap) InstanceMapForceRespawn() { f.g.note("map %d force respawn", f.id) }
+func (f *fakeMap) KillMonsters(id int32, drops bool) { f.g.note("map %d kill %d %v", f.id, id, drops) }
+func (f *fakeMap) BroadcastShip(docked bool)         { f.g.note("map %d ship %v", f.id, docked) }
+func (f *fakeMap) BroadcastEnemyShip(docked bool)    { f.g.note("map %d enemy ship %v", f.id, docked) }
+func (f *fakeMap) InstanceMapRespawn()               { f.g.note("map %d respawn", f.id) }
+func (f *fakeMap) InstanceMapForceRespawn()          { f.g.note("map %d force respawn", f.id) }
 
 func (f *fakeMap) Portal(name string) *MapPortal {
 	for n := range f.portals {
@@ -92,7 +97,7 @@ func (g *game) checks(conditions ...string) {
 		g.m = NewManager(inline(g.t, map[string]string{
 			"npc/1.js": "function start() { if ((" + condition + ") !== true) throw new Error('is false'); cm.sendOk('ok'); }",
 		}), m.quests, m.log)
-		g.m.Settings = m.Settings
+		g.m.Settings, g.m.BossLog = m.Settings, m.BossLog
 		g.m.now = m.now
 		g.events = nil
 		g.log.Reset()

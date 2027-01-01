@@ -54,18 +54,46 @@ type bypassEntry struct {
 	expires time.Time
 }
 
-// loginBypass remembers machines that recently gave an account's PIN or PIC, so they
+// Bypass remembers machines that recently gave an account's PIN or PIC, so they
 // aren't asked again. Java's cleanup task removes expired entries; here they are
 // ignored, and dropped when next looked at.
 // Port of net/server/coordinator/login/LoginBypassCoordinator.java.
-type loginBypass struct {
+type Bypass struct {
+	fly     sync.Map // the accounts that may fly, which the channel's !fly says
 	mu      sync.Mutex
 	entries map[bypassKey]bypassEntry
 }
 
+// CanFly and SetFly keep who has turned !fly on, until the server stops.
+// Port of net/server/Server.java canFly and changeFly.
+func (l *Bypass) CanFly(accountID int32) bool {
+	_, on := l.fly.Load(accountID)
+	return on
+}
+
+// SetFly turns it on or off for an account.
+func (l *Bypass) SetFly(accountID int32, on bool) {
+	if on {
+		l.fly.Store(accountID, true)
+	} else {
+		l.fly.Delete(accountID)
+	}
+}
+
+// LoginBypass is the server's list of who need not give a PIN or PIC again.
+func (s *Server) LoginBypass() *Bypass { return &s.bypass }
+
+// Forget drops a machine's entry for an account. Port of LoginBypassCoordinator.java
+// unregisterLoginBypassEntry.
+func (l *Bypass) Forget(hwid string, accountID int32) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.entries, bypassKey{hwid, accountID})
+}
+
 // allowed reports whether the PIN (or, with pic, the PIC) may be skipped.
 // Port of LoginBypassCoordinator.java canLoginBypass.
-func (l *loginBypass) allowed(hwid string, accountID int32, pic bool) bool {
+func (l *Bypass) allowed(hwid string, accountID int32, pic bool) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	key := bypassKey{hwid, accountID}
@@ -78,7 +106,7 @@ func (l *loginBypass) allowed(hwid string, accountID int32, pic bool) bool {
 }
 
 // register adds or extends an entry. Port of LoginBypassCoordinator.java registerLoginBypassEntry.
-func (l *loginBypass) register(hwid string, accountID int32, pic bool, valid time.Duration) {
+func (l *Bypass) register(hwid string, accountID int32, pic bool, valid time.Duration) {
 	if valid <= 0 {
 		return
 	}

@@ -17,6 +17,7 @@ type npcKeepers struct {
 	m  map[fieldKey]npcKeeper
 
 	guests map[fieldKey][]mapNPC // those that are not in the map data
+	gone   map[fieldKey][]int32  // the object ids of those of the map data that scripts took away
 }
 
 type npcKeeper struct {
@@ -36,12 +37,6 @@ func (k *npcKeepers) claim(key fieldKey, m *member, npcs []mapNPC) bool {
 		k.m[key] = npcKeeper{m, npcs}
 	}
 	return k.m[key].who == m
-}
-
-func (k *npcKeepers) guestsOf(key fieldKey) []mapNPC {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	return slices.Clone(k.guests[key])
 }
 
 // addNPC adds an NPC that everyone on the map has been shown, and has someone control it.

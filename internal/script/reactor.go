@@ -22,6 +22,12 @@ type Reactor interface {
 	Drop(d ReactorDrop)
 	// DropFrom is ReactorActionManager.java dropFrom: drops specific items with delays.
 	DropFrom(d ReactorDropFrom)
+	// DropOwn drops what the customs folder gives this reactor.
+	DropOwn()
+	// DropItemFor drops one item that lasts this many minutes.
+	DropItemFor(item, minutes int32)
+	// Step is step(inside): somebody stepped into the reactor, or out of it.
+	Step(inside bool)
 
 	MapID() int32
 	// AllInState is isAllReactorState.
@@ -31,6 +37,13 @@ type Reactor interface {
 	HasMonster(id int32) bool
 	KillMonsters(id int32, withDrops bool)
 	SpawnNPC(id, x, y int32)
+	// DestroyNPC is MapleMap.java destroyNPC.
+	DestroyNPC(id int32)
+	// SpawnFakeMonster is spawnFakeMonsterOnGroundBelow: a monster that nobody can hit yet.
+	SpawnFakeMonster(id, x, y int32)
+	// CreateMapMonitor is server/maps/MapMonitor.java: once nobody is on the map, it starts
+	// over and the portal of that name opens.
+	CreateMapMonitor(mapID int32, portal string)
 	// MoveEnvironment moves a part of the map: 1 sets it going, 2 stops it. ToggleEnvironment
 	// does whichever it does not do yet.
 	MoveEnvironment(name string, kind int32)
@@ -51,6 +64,7 @@ type ReactorDrop struct {
 // DropEntry is a single item to drop from dropFrom.
 type DropEntry struct {
 	ItemID, Quantity int32
+	Chance           int32 // in a million
 }
 
 // ReactorDropFrom is a set of items to drop from dropFrom.
@@ -118,7 +132,13 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 	where := func() handle {
 		h := handle{methods: notPorted(mapNotPorted)}
 		if host, ok := i.player().(MapHost); ok {
-			h = m.mapHandle(host.Map())
+			on := host.Map()
+			if on.ID() != r.MapID() { // the player has left the reactor's map
+				if theirs := host.WarpMap(r.MapID()); theirs != nil {
+					on = theirs
+				}
+			}
+			h = m.mapHandle(on)
 		}
 		h.methods = h.methods.extend(methods{
 			"getId":                {r.MapID},
@@ -142,7 +162,7 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 		}
 		return h
 	}
-	return i.methods().extend(notPorted(reactorNotPorted)).extend(methods{
+	rm := i.methods().extend(notPorted(reactorNotPorted)).extend(methods{
 		"hitReactor": {r.Hit},
 		"getReactor": {func() methods {
 			return methods{
@@ -188,6 +208,15 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 				i.broadcast(serverNotice(6, message))
 			})
 		}},
+		"destroyNpc":       {r.DestroyNPC},
+		"dropOwn":          {r.DropOwn},
+		"dropItemFor":      {r.DropItemFor},
+		"step":             {r.Step},
+		"createMapMonitor": {r.CreateMapMonitor},
+		"spawnFakeMonster": {func(id int32) {
+			x, y := above()
+			r.SpawnFakeMonster(id, x, y)
+		}},
 		"dropFrom": {func(contents ...int32) {
 			if len(contents) < 3 || len(contents)%3 != 0 {
 				return
@@ -196,19 +225,20 @@ func reactorMethods(m *Manager, c *Client, r Reactor) methods {
 			var entries []DropEntry
 			for i := 0; i+2 < len(contents); i += 3 {
 				itemID, qty, chance := contents[i], contents[i+1], contents[i+2]
-				if chance <= 0 || int64(chance) >= 1000000 {
-					continue
-				}
-				entries = append(entries, DropEntry{itemID, qty})
+				entries = append(entries, DropEntry{itemID, qty, chance})
 			}
 			if len(entries) > 0 {
 				r.DropFrom(ReactorDropFrom{Entries: entries, X: x, Y: y})
 			}
 		}},
 	})
+	if guardian, ok := r.(GuardianReactor); ok {
+		rm["dispelAllMonsters"] = []any{guardian.DispelAllMonsters}
+	}
+	return rm
 }
 
 func pointAt(x, y int32) handle { return pointHandle(Point{x, y}) }
 
-// These need events, fake monsters, map monitors or the carnival's guardians.
-var reactorNotPorted = []string{"createMapMonitor", "destroyNpc", "dispelAllMonsters", "spawnFakeMonster"}
+// This needs the carnival's guardians.
+var reactorNotPorted = []string{"dispelAllMonsters"}

@@ -3,6 +3,7 @@ package channel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,15 +22,14 @@ import (
 //
 // Everyone on a map sees all of it, but for quest items, which only those see who need them.
 //
-// Not ported, as there is none of it yet: parties, which share what their members' monsters
-// drop; pets that pick up; buffs that raise what drops; and the
+// Parties are in partydrops.go, what raises drops in droprates.go.
+//
+// Not ported: the cards' buffs that raise what drops, as nothing gives them yet, and the
 // scripts of items that run when they are picked up.
 
 const (
-	ownedFor     = 15 * time.Second       // by whoever killed the monster
-	dropLifetime = 180 * time.Second      // ITEM_EXPIRE_TIME in config.yaml
-	dropsPerMap  = 200                    // ITEM_LIMIT_ON_MAP
-	pickupAfter  = 400 * time.Millisecond // so that one can't take what is still falling
+	ownedFor    = 15 * time.Second       // by whoever killed the monster
+	pickupAfter = 400 * time.Millisecond // so that one can't take what is still falling
 
 	// How far one can be from what one picks up.
 	pickupReachX = 800
@@ -46,6 +46,7 @@ const (
 // The kinds of drops, by who may take them.
 const (
 	dropOwned     = 0 // at first only the owner
+	dropParty     = 1 // at first only the owner's party; the number of dropGone
 	dropGone      = 1 // nobody: it vanishes as it falls
 	dropFree      = 2
 	dropExploding = 3 // free, and spread further
@@ -70,6 +71,7 @@ type drop struct {
 	at       packet.Point
 	dropper  int32 // the object it comes from
 	owner    int32
+	party    int32 // of the owner, 0 or less for none
 	kind     int
 	byPlayer bool
 	quest    int32 // only for those who need it for this one; 0 or less for none
@@ -78,8 +80,11 @@ type drop struct {
 }
 
 func (d *drop) free(now time.Time) bool {
-	return d.kind >= dropFree || now.Sub(d.since) >= ownedFor
+	return d.kind >= dropFree || d.freeAfterTime(now)
 }
+
+// freeAfterTime is MapItem.java hasExpiredOwnershipTime.
+func (d *drop) freeAfterTime(now time.Time) bool { return now.Sub(d.since) >= ownedFor }
 
 // newDrop makes a drop that is on no map yet. Port of the constructors of
 // server/maps/MapItem.java.
@@ -104,7 +109,7 @@ func (f *field) drop(oid int32) *drop {
 // falls from. If there are too many the oldest goes. srv.mu must be held.
 // Port of server/maps/MapleMap.java spawnDrop, spawnMesoDrop and instantiateItemDrop.
 func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
-	for len(f.drops) >= dropsPerMap {
+	for len(f.drops) >= srv.cfg.game().ItemLimitOnMap {
 		i := slices.IndexFunc(f.drops, func(o *drop) bool { return !o.taken })
 		if i < 0 {
 			break
@@ -114,6 +119,9 @@ func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
 	f.lastID++
 	d.oid = f.lastID
 	f.drops = append(f.drops, d)
+	if owner := srv.player(f.key.world, d.owner); owner != nil && d.party <= 0 {
+		d.party = owner.party.Load()
+	}
 	srv.onField(f.key, func(o *member, _ *view) { srv.showDrop(o, f, d, dropFalls, from, delay) })
 	srv.feedReactors(f, d)
 }
@@ -123,7 +131,7 @@ func (srv *Server) addDrop(f *field, d *drop, from packet.Point, delay int16) {
 // Whether a quest needs it is for the player's own session to say, and takes game data.
 func (srv *Server) showDrop(o *member, f *field, d *drop, how int, from packet.Point, delay int16) {
 	if d.quest <= 0 {
-		o.send(dropShown(d, o.id, how, from, delay, srv.now()))
+		o.send(dropShown(d, o, how, from, delay, srv.now()))
 		return
 	}
 	o.session.post(func(p *Player) {
@@ -133,7 +141,7 @@ func (srv *Server) showDrop(o *member, f *field, d *drop, how int, from packet.P
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
 		if p.field() == f.key && f.drop(d.oid) == d { // both may be gone by now
-			p.send(dropShown(d, o.id, how, from, delay, srv.now()))
+			p.send(dropShown(d, o, how, from, delay, srv.now()))
 		}
 	})
 }
@@ -161,9 +169,9 @@ func (srv *Server) expireDrops(f *field) {
 	if f.land != nil && f.land.Everlast {
 		return
 	}
-	now := srv.now()
+	now, life := srv.now(), time.Duration(srv.cfg.game().ItemExpireTime)*time.Millisecond
 	for _, d := range slices.Clone(f.drops) {
-		if !d.taken && now.Sub(d.since) > dropLifetime {
+		if !d.taken && now.Sub(d.since) > life {
 			srv.removeDrop(f, d, dropRemoved(d.oid, 0, 0))
 		}
 	}
@@ -176,9 +184,10 @@ func (f *field) landing(at, or packet.Point) packet.Point {
 }
 
 // Port of tools/PacketCreator.java dropItemFromMapObject.
-func dropShown(d *drop, viewer int32, how int, from packet.Point, delay int16, now time.Time) *packet.Writer {
+func dropShown(d *drop, viewer *member, how int, from packet.Point, delay int16, now time.Time) *packet.Writer {
 	kind := d.kind
-	if kind < dropExploding && (d.owner == viewer || now.Sub(d.since) >= ownedFor) {
+	// MapItem.java hasClientsideOwnership.
+	if kind < dropExploding && (d.owner == viewer.id || d.party > 0 && d.party == viewer.party.Load() || d.freeAfterTime(now)) {
 		kind = dropFree
 	}
 	w := packet.NewOpcodeWriter(opcodes.Send_DROP_ITEM_FROM_MAPOBJECT)
@@ -186,7 +195,7 @@ func dropShown(d *drop, viewer int32, how int, from packet.Point, delay int16, n
 	w.WriteInt(d.oid)
 	w.WriteBool(d.item == nil)
 	w.WriteInt(d.id)
-	w.WriteInt(d.owner)
+	w.WriteInt(d.clientOwner())
 	w.WriteByteInt(kind)
 	w.WritePos(d.at)
 	w.WriteInt(d.dropper)
@@ -218,7 +227,7 @@ func dropRemoved(oid int32, how int, characterID int32) *packet.Writer {
 // mayDrop reports whether the player's rank allows it to drop things, and tells it if not.
 func (s *session) mayDrop(what string) bool {
 	c := s.player.Char
-	if c.IsGM() && c.GMLevel < gmLevelToDrop {
+	if c.IsGM() && c.GMLevel < s.srv.cfg.game().MinGMLevelToDrop {
 		s.tell(chat.NoticePinkText, "You cannot drop "+what+" at your GM level.")
 		return false
 	}
@@ -257,6 +266,9 @@ func (s *session) dropItem(inv *character.Inventory, slot, quantity int16) {
 		}
 	}
 	s.throw(newDrop(gone, 0, s.player.Char.ID, s.srv.now()), s.vanishes(gone))
+	if gone.ItemID == ariantJewel { // Java counts what is left as dropped
+		s.updateAriantScore(int32(s.player.Char.Inventory(character.InventoryEtc).CountByID(ariantJewel)))
+	}
 }
 
 // vanishes is the port of isDisappearingItemDrop in InventoryManipulator.java.
@@ -265,8 +277,8 @@ func (s *session) vanishes(it *character.Item) bool {
 		slices.Contains(weddingRings, it.ItemID)
 }
 
-// handleMesoDrop drops mesos. Port of net/server/channel/handlers/MesoDropHandler.java, without
-// fishing, which config.yaml has off.
+// handleMesoDrop drops mesos, or takes them as bait, see fishing.go.
+// Port of net/server/channel/handlers/MesoDropHandler.java.
 func (s *session) handleMesoDrop(p *packet.Reader) {
 	p.Skip(4)
 	mesos, c := p.ReadInt(), s.player.Char
@@ -275,7 +287,7 @@ func (s *session) handleMesoDrop(p *packet.Reader) {
 		return
 	}
 	s.addMeso(-mesos, false, true)
-	s.throw(newDrop(nil, mesos, c.ID, s.srv.now()), false)
+	s.throw(newDrop(nil, mesos, c.ID, s.srv.now()), s.attemptCatchFish(mesos))
 }
 
 // onGround reports whether the player's map can hold drops.
@@ -300,13 +312,13 @@ func (s *session) throw(d *drop, vanishes bool) {
 		d.kind = dropGone
 		f.lastID++
 		d.oid = f.lastID
-		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o.id, dropVanishes, me.Position, 0, srv.now())) })
+		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o, dropVanishes, me.Position, 0, srv.now())) })
 		return
 	}
 	d.kind, d.byPlayer = dropFree, true
 	srv.addDrop(f, d, me.Position, 0)
 	if d.item != nil {
-		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o.id, dropMoves, me.Position, 0, srv.now())) })
+		srv.onField(f.key, func(o *member, _ *view) { o.send(dropShown(d, o, dropMoves, me.Position, 0, srv.now())) })
 	}
 }
 
@@ -323,11 +335,18 @@ func (s *session) handlePickup(p *packet.Reader) {
 	defer s.enableActions()
 	p.Skip(4 + 1 + 4)
 	oid := p.ReadInt()
+	if s.srv.book() != nil {
+		s.pickUpDrop(oid, true)
+	}
+}
+
+// pickUpDrop takes a drop off the player's map, if it may have it. reach says whether it
+// must be near, as for a player's own hands.
+func (s *session) pickUpDrop(oid int32, reach bool) {
 	srv, me := s.srv, s.player
 	key := me.field()
-	if srv.book() == nil {
-		return
-	}
+	members := srv.party(me.Char.ID)
+	party := srv.partyOf(me.Char.ID)
 	var d *drop
 	unavailable := false
 	func() {
@@ -341,11 +360,11 @@ func (s *session) handlePickup(p *packet.Reader) {
 		if found == nil {
 			return
 		}
-		if dx, dy := me.Position.X-found.at.X, me.Position.Y-found.at.Y; max(dx, -dx) > pickupReachX || max(dy, -dy) > pickupReachY {
+		if dx, dy := me.Position.X-found.at.X, me.Position.Y-found.at.Y; reach && (max(dx, -dx) > pickupReachX || max(dy, -dy) > pickupReachY) {
 			s.log.Warn("tried to pick up something too far away", "character", me.Char.ID, "map", key.mapID, "at", me.Position, "drop", found.at)
 			return
 		}
-		if now.Sub(found.since) < pickupAfter || found.owner != me.Char.ID && !found.free(now) {
+		if now.Sub(found.since) < pickupAfter || !found.claim(me.Char.ID, party, members, found.free(now)) {
 			return
 		}
 		if unavailable = found.taken; !unavailable {
@@ -379,7 +398,7 @@ func (s *session) pickUp(d *drop) bool {
 		if !s.mayHave(d) {
 			return false
 		}
-		s.addMeso(d.id, true, true)
+		s.takeMeso(d.id)
 		return true
 	case d.id == itemNXCard100, d.id == itemNXCard250:
 		return s.mayHave(d) && s.takeNX(d.id)
@@ -393,7 +412,18 @@ func (s *session) pickUp(d *drop) bool {
 		s.showFull()
 		return false
 	}
-	return s.mayHave(d) && s.addFromDrop(it)
+	if npc, script, runs := s.srv.runsOnPickup(d.id); runs {
+		if !s.mayHave(d) {
+			return false
+		}
+		s.runPickedUp(npc, script)
+		return true
+	}
+	took := s.mayHave(d) && s.addFromDrop(it)
+	if took && d.id == ariantJewel {
+		s.updateAriantScore(0)
+	}
+	return took
 }
 
 // mayHave reports whether the player may take a drop, and tells it if not: one that only a
@@ -417,13 +447,27 @@ func (s *session) mayHave(d *drop) bool {
 // stays in it.
 // Port of client/inventory/manipulator/InventoryManipulator.java addFromDrop.
 func (s *session) addFromDrop(it *character.Item) bool {
+	quantity := it.Quantity
+	if !s.putFromDrop(it) {
+		return false
+	}
+	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO) // getShowItemGain, not in the chat
+	w.WriteShort(0)
+	w.WriteInt(it.ItemID)
+	w.WriteInt(int32(quantity))
+	s.send(w)
+	return true
+}
+
+// putFromDrop is addFromDrop with show false: the gain is not shown.
+func (s *session) putFromDrop(it *character.Item) bool {
 	info, t := s.srv.book().itemInfo(it.ItemID), s.npcTalk()
+	slotMax := s.slotMax(it.ItemID) // ItemInformationProvider.getSlotMax
 	if info.only && s.has(it.ItemID) || it.Equip != nil && it.Quantity != 1 {
 		s.send(s.srv.inventoryChange(s.player, true, nil))
 		s.send(inventoryStatus(0xFE))
 		return false
 	}
-	quantity := it.Quantity
 	switch {
 	case it.InventoryType() == character.InventoryEquip:
 		if !t.addNew(it) {
@@ -436,7 +480,7 @@ func (s *session) addFromDrop(it *character.Item) bool {
 		s.enableActions()
 	default:
 		for _, have := range s.player.Char.Inventory(it.InventoryType()).ListByID(it.ItemID) {
-			n := min(it.Quantity, info.slotMax-have.Quantity)
+			n := min(it.Quantity, slotMax-have.Quantity)
 			if n <= 0 || have.Flag != it.Flag || have.Owner != it.Owner {
 				continue
 			}
@@ -444,25 +488,20 @@ func (s *session) addFromDrop(it *character.Item) bool {
 			have.Quantity += n
 			t.changed(inventoryQuantity, have)
 		}
-		for it.Quantity > 0 && info.slotMax > 0 {
+		for it.Quantity > 0 && slotMax > 0 {
 			more := it.Copy()
-			more.Quantity = min(it.Quantity, info.slotMax)
+			more.Quantity = min(it.Quantity, slotMax)
 			if !t.addNew(more) {
 				return false
 			}
 			it.Quantity -= more.Quantity
 		}
 	}
-	w := packet.NewOpcodeWriter(opcodes.Send_SHOW_STATUS_INFO) // getShowItemGain, not in the chat
-	w.WriteShort(0)
-	w.WriteInt(it.ItemID)
-	w.WriteInt(int32(quantity))
-	s.send(w)
 	return true
 }
 
-// takeNX adds what a card is worth to the account, which nobody is told (see
-// USE_ANNOUNCE_NX_COUPON_LOOT in config.yaml). Java stores it with the next save.
+// takeNX adds what a card is worth to the account, which nobody is told unless
+// USE_ANNOUNCE_NX_COUPON_LOOT is on. Java stores it with the next save.
 func (s *session) takeNX(card int32) bool {
 	store, ok := s.srv.store.(ItemStore)
 	if !ok {
@@ -478,16 +517,12 @@ func (s *session) takeNX(card int32) bool {
 		s.log.Error("could not add NX", "account", s.player.Char.AccountID, "err", err)
 		return false
 	}
-	return true
-}
-
-// consumeDrop uses an item that is never in an inventory: food, and cards of the monster
-// book. Port of client/Character.java applyConsumeOnPickup, without its buffs.
-func (s *session) consumeDrop(id int32) {
-	s.applyItem(s.srv.book().use(id).effect)
-	if id/10000 == 238 {
-		s.addCard(id)
+	if s.srv.cfg.game().UseAnnounceNxCouponLoot {
+		if info, err := economyOf(s.srv).store.AccountEconomy(ctx, s.player.Char.AccountID); err == nil {
+			s.showHint(fmt.Sprintf("You have earned #e#b%d NX#k#n. (%d NX)", worth, info.NXCredit), 300)
+		}
 	}
+	return true
 }
 
 // addCard is the port of client/MonsterBook.java addCard.
@@ -612,13 +647,23 @@ type loot struct {
 	owner  int32
 	hurtBy []*member // those still on its map
 	delay  int16
+
+	looter   *member // the owner
+	showdown int32   // the monster's, in percent
+	baseRate bool    // no rate applies, as for what friendly monsters are given
+	stolen   bool    // it is one thing taken from a living monster, see attackmesos.go
+
+	coupon int32             // the looter's own drop rate: coupon and level, 0 for none
+	meso   int32             // its own meso rate, likewise
+	cards  map[int32]float32 // by item id, what the looter's cards raise
 }
 
 // lootOf returns the loot of a monster that a player has killed. It belongs to who did the
 // most damage and is still there. srv.mu must be held.
 // Port of the end of killBy in server/life/Monster.java and of its getHighestDamagerId.
 func (srv *Server) lootOf(f *field, m *mob, p *Player, delay int16) *loot {
-	l := &loot{srv: srv, field: f, mob: m, at: packet.Point{X: m.at.X, Y: m.at.Y}, owner: p.Char.ID, delay: delay}
+	l := &loot{srv: srv, field: f, mob: m, at: packet.Point{X: m.at.X, Y: m.at.Y}, owner: p.Char.ID, delay: delay,
+		looter: p.member, showdown: m.showdown()}
 	most, best := int64(0), int32(0)
 	for _, h := range m.hurtBy {
 		if h.damage > most {
@@ -630,7 +675,7 @@ func (srv *Server) lootOf(f *field, m *mob, p *Player, delay int16) *loot {
 			if o.id == h.character {
 				l.hurtBy = append(l.hurtBy, o)
 				if o.id == best {
-					l.owner = o.id
+					l.owner, l.looter = o.id, o
 				}
 			}
 		})
@@ -655,9 +700,18 @@ func (l *loot) drop(p *Player) {
 	if len(table) == 0 {
 		return
 	}
-	type answer struct{ lacks, needs []bool } // by row
+	type answer struct {
+		lacks, needs []bool // by row
+		mesoUp       int32  // Meso Up, 0 for none
+		coupon, meso int32
+		cards        map[int32]float32
+	}
 	answerOf := func(p *Player) (a answer) {
+		a.mesoUp, _ = p.buffValue(buffMesoup)
+		_, a.meso, a.coupon = p.session.ownRates()
+		a.cards = map[int32]float32{}
 		for _, d := range table {
+			a.cards[d.ItemID] = p.cardRate(d.ItemID)
 			a.lacks = append(a.lacks, d.Quest <= 0 || p.session.lacks(d.Quest, d.ItemID))
 			a.needs = append(a.needs, p.session.needs(d.Quest, d.ItemID))
 		}
@@ -666,7 +720,8 @@ func (l *loot) drop(p *Player) {
 	fall := func(answers map[*member]answer) {
 		var rows, visible, hidden []MobDrop
 		for i, d := range table {
-			relevant := d.Quest <= 0
+			// USE_SPAWN_RELEVANT_LOOT off: every row falls, wanted or not
+			relevant := d.Quest <= 0 || !srv.cfg.game().UseSpawnRelevantLoot
 			mine := false
 			for o, a := range answers {
 				relevant = relevant || a.lacks[i]
@@ -683,12 +738,19 @@ func (l *loot) drop(p *Player) {
 			}
 		}
 		if len(rows)+len(visible)+len(hidden) > 0 {
-			l.fall(rows, visible, hidden)
+			mesoUp := int32(0)
+			for o, a := range answers {
+				if o == l.looter {
+					mesoUp, l.coupon, l.meso, l.cards = a.mesoUp, a.coupon, a.meso, a.cards
+				}
+			}
+			l.fall(rows, visible, hidden, mesoUp)
 		}
 	}
 	quests := slices.ContainsFunc(table, func(d MobDrop) bool { return d.Quest > 0 })
 	answers := map[*member]answer{p.member: answerOf(p)}
-	if !quests || !slices.ContainsFunc(l.hurtBy, func(o *member) bool { return o != p.member }) {
+	others := quests && slices.ContainsFunc(l.hurtBy, func(o *member) bool { return o != p.member })
+	if !others && l.looter == p.member {
 		fall(answers)
 		return
 	}
@@ -696,7 +758,7 @@ func (l *loot) drop(p *Player) {
 		ctx, cancel := context.WithTimeout(context.Background(), askForQuests)
 		defer cancel()
 		for _, o := range l.hurtBy {
-			if o == p.member {
+			if o == p.member || !quests && o != l.looter {
 				continue
 			}
 			if a, err := ask(ctx, o.session, answerOf); err == nil { // else it has just left
@@ -711,15 +773,22 @@ func (l *loot) drop(p *Player) {
 // and the others to its right and left in turn.
 // Port of server/maps/MapleMap.java dropItemsFromMonsterOnMap and
 // dropGlobalItemsFromMonsterOnMap.
-func (l *loot) fall(rows, visible, hidden []MobDrop) {
+func (l *loot) fall(rows, visible, hidden []MobDrop, mesoUp int32) {
 	srv, book, info := l.srv, l.srv.book(), l.mob.info
 	kind, step := dropOwned, int32(25)
 	switch {
+	case !info.Explodes && !info.FreeForAll && l.looter.party.Load() > 0:
+		kind = dropParty
+	case l.stolen: // MapleMap.java dropItemsFromMonster
+		if l.looter.party.Load() > 0 {
+			kind = dropParty
+		}
 	case info.Explodes:
 		kind, step = dropExploding, 40
 	case info.FreeForAll:
 		kind = dropFree
 	}
+	rate := l.dropRate()
 	now := srv.now()
 	between := func(d MobDrop) int32 { return srv.random(d.Max-d.Min) + d.Min }
 	var drops []*drop
@@ -730,7 +799,11 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 			table[i], table[j] = table[j], table[i]
 		}
 		for _, d := range table {
-			if srv.random(999999) >= d.Chance || global && d.ItemID == 0 {
+			chance := d.Chance // what all drop anywhere has no rate
+			if !global {
+				chance = dropChance(d.Chance, rate, l.cardRate(d.ItemID))
+			}
+			if srv.random(999999) >= chance || global && d.ItemID == 0 {
 				continue
 			}
 			right := step * ((index + 1) / 2)
@@ -750,6 +823,7 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 				if mesos <= 0 {
 					continue
 				}
+				mesos = l.mesoDropped(mesos, mesoUp)
 				made = newDrop(nil, mesos, l.owner, now)
 			} else {
 				it := character.NewItem(d.ItemID, 0, 1)
@@ -767,7 +841,9 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 		}
 	}
 	roll(rows, false)
-	roll(srv.globalDrops(l.field.key.mapID), true)
+	if !l.stolen {
+		roll(srv.globalDrops(l.field.key.mapID), true)
+	}
 	roll(visible, false)
 	roll(hidden, false)
 
@@ -782,6 +858,20 @@ func (l *loot) fall(rows, visible, hidden []MobDrop) {
 // more than once is in it that often. The customs folder comes before the database.
 // Port of server/life/MonsterInformationProvider.java retrieveEffectiveDrop and retrieveDrop.
 func (srv *Server) mobDrops(id int32) []MobDrop {
+	table := srv.mobDropTable(id)
+	all := slices.Clone(table)
+	for _, d := range table {
+		if character.ItemInventoryType(d.ItemID) == character.InventoryEquip && d.Max > 1 {
+			for range srv.random(d.Max-d.Min+1) + d.Min - 1 {
+				all = append(all, d)
+			}
+		}
+	}
+	return all
+}
+
+// mobDropTable is MonsterInformationProvider.java retrieveDrop. It is not to be changed.
+func (srv *Server) mobDropTable(id int32) []MobDrop {
 	table, err := srv.loot.mobs.get(id, func() ([]MobDrop, error) {
 		if custom, ok := srv.book().customDrops(id); ok {
 			return custom, nil
@@ -797,15 +887,7 @@ func (srv *Server) mobDrops(id int32) []MobDrop {
 	if err != nil {
 		srv.log.Error("could not load what a monster drops", "monster", id, "err", err)
 	}
-	all := slices.Clone(table)
-	for _, d := range table {
-		if character.ItemInventoryType(d.ItemID) == character.InventoryEquip && d.Max > 1 {
-			for range srv.random(d.Max-d.Min+1) + d.Min - 1 {
-				all = append(all, d)
-			}
-		}
-	}
-	return all
+	return table
 }
 
 // globalDrops returns what every monster on a map can drop, in a list of its own.
@@ -832,13 +914,21 @@ func (srv *Server) globalDrops(mapID int32) (drops []MobDrop) {
 }
 
 // customDrops returns what the customs folder has a monster drop, and whether it says so.
-// Port of server/life/CustomDrops.java. Unlike there, a change takes a restart.
+// Port of server/life/CustomDrops.java. Unlike there, a change takes a reload or a restart.
 func (b *questBook) customDrops(mobID int32) (drops []MobDrop, ok bool) {
-	root := b.customLoot()
+	return customEntries(b.customLoot(&b.custom, "mob-drops.json"), mobID)
+}
+
+// customReactorDrops is the same for a reactor: CustomDrops.java ofReactor.
+func (b *questBook) customReactorDrops(reactorID int32) (drops []MobDrop, ok bool) {
+	return customEntries(b.customLoot(&b.customReactors, "reactor-drops.json"), reactorID)
+}
+
+func customEntries(root *data.Node, id int32) (drops []MobDrop, ok bool) {
 	if root == nil {
 		return nil, false
 	}
-	n := root.ChildByPath(strconv.Itoa(int(mobID)))
+	n := root.ChildByPath(strconv.Itoa(int(id)))
 	if n == nil {
 		return nil, false
 	}
@@ -853,19 +943,19 @@ func (b *questBook) customDrops(mobID int32) (drops []MobDrop, ok bool) {
 	return drops, true
 }
 
-func (b *questBook) customLoot() *data.Node {
-	n, _ := b.custom.get(struct{}{}, func() (*data.Node, error) {
+func (b *questBook) customLoot(kept *onceMap[struct{}, *data.Node], name string) *data.Node {
+	n, _ := kept.get(struct{}{}, func() (*data.Node, error) {
 		if b.customs == "" {
 			return nil, nil
 		}
-		src, err := os.ReadFile(filepath.Join(b.customs, "server", "mob-drops.json"))
+		src, err := os.ReadFile(filepath.Join(b.customs, "server", name))
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
 		if err != nil {
 			return nil, err
 		}
-		return data.Parse(src, "mob-drops.json")
+		return data.Parse(src, name)
 	})
 	return n
 }

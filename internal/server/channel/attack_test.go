@@ -2,6 +2,7 @@ package channel
 
 import (
 	"encoding/hex"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -91,7 +92,7 @@ func TestCloseRangeAttack(t *testing.T) {
 	ts := startServer(t, storeOn(1, func(p *Player) {
 		if p.Char.ID == 200 {
 			p.Char.Level, p.Char.Exp = 20, 100
-			p.Char.Skills.Change(1100000, character.Skill{Level: 1})
+			p.Char.Skills.Change(1100000, character.Skill{Level: 1, Expiration: -1})
 		}
 	}), maps, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
@@ -205,7 +206,7 @@ func TestSharedExp(t *testing.T) {
 func TestSkillAttack(t *testing.T) {
 	ts := startServer(t, storeOn(1, func(p *Player) {
 		p.Char.HP, p.Char.MP = 50, 20
-		p.Char.Skills.Change(1001005, character.Skill{Level: 1})
+		p.Char.Skills.Change(1001005, character.Skill{Level: 1, Expiration: -1})
 	}), mobMaps{1: newMobMap(1, snail(10, 0), snail(20, 0))}, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
 	spouse, _ := ts.enter(t, 21, 210)
@@ -248,7 +249,7 @@ func TestRangedAttack(t *testing.T) {
 		c := p.Char
 		c.Job, c.MP = character.Bowman, 100
 		c.Str, c.Dex = 10, 100
-		c.Skills.Change(3001005, character.Skill{Level: 1})
+		c.Skills.Change(3001005, character.Skill{Level: 1, Expiration: -1})
 		worn, use := c.Inventory(character.InventoryEquipped), c.Inventory(character.InventoryUse)
 		for _, it := range worn.Items() {
 			worn.RemoveSlot(it.Position)
@@ -305,7 +306,7 @@ func TestRangedAttack(t *testing.T) {
 }
 
 func TestMagicAttack(t *testing.T) {
-	ts := startServer(t, storeOn(1, func(p *Player) { p.Char.Skills.Change(2001004, character.Skill{Level: 1}) }),
+	ts := startServer(t, storeOn(1, func(p *Player) { p.Char.Skills.Change(2001004, character.Skill{Level: 1, Expiration: -1}) }),
 		mobMaps{1: newMobMap(1, snail(10, 0))}, fakeData{}, nil)
 	evan, _ := ts.enter(t, 20, 200)
 	spouse, _ := ts.enter(t, 21, 210)
@@ -322,9 +323,9 @@ func TestParseAttack(t *testing.T) {
 	c := character.New()
 	c.Job = character.Assassin
 	data := anySkill{}
-	s := &session{srv: New(DefaultConfig(), nil, nil, data, nil, discard), player: NewPlayer(c)}
+	s := &session{srv: New(DefaultConfig(), nil, nil, data, nil, discard), player: NewPlayer(c), log: discard}
 	for _, id := range []int32{skillMesoExplosion, 3121004, 2121001, skillSnipe} {
-		c.Skills.Change(id, character.Skill{Level: 2})
+		c.Skills.Change(id, character.Skill{Level: 2, Expiration: -1})
 	}
 	parse := func(kind attackKind, op opcodes.RecvOpcode, skill int32, targets ...blows) *attack {
 		t.Helper()
@@ -352,7 +353,8 @@ func TestParseAttack(t *testing.T) {
 	if a = parse(attackMagic, opcodes.Recv_MAGIC_ATTACK, 2121001, blows{5, []int32{99999}}); a.charge != 777 {
 		t.Errorf("charge %d", a.charge)
 	}
-	want(a, attackTarget{5, 0, []int32{99999}})
+	// A thief may deal critical blows with any skill, and this one does no damage of its own.
+	want(a, attackTarget{5, 0, []int32{99999 | math.MinInt32}})
 	// One named twice counts once.
 	want(parse(attackClose, opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{5, []int32{0}}, blows{5, []int32{1}}), attackTarget{5, 0, []int32{1}})
 	// Snipe's damage is the server's, and always critical.
@@ -385,8 +387,9 @@ func TestBoss(t *testing.T) {
 	})
 	bar := func(hp string) string { return "8a00" + "05" + snailID + hp + "0f000000" + "0105" }
 	evan.send(attackRequest(opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{firstMob, []int32{5}}))
-	expectHexes(t, "who hits a boss", evan, bar("0a000000"))
-	if got, _ := spouse.receiveAll(quietPeriod); len(got) != 2 || hex.EncodeToString(got[1]) != bar("0a000000") {
+	hidden := wire(serverMessage("")) // announceDisableServerMessage, before the first bar
+	expectHexes(t, "who hits a boss", evan, hidden, bar("0a000000"))
+	if got, _ := spouse.receiveAll(quietPeriod); len(got) != 3 || hex.EncodeToString(got[1]) != hidden || hex.EncodeToString(got[2]) != bar("0a000000") {
 		t.Errorf("who sees it: %v", hexes(got))
 	}
 	evan.send(attackRequest(opcodes.Recv_CLOSE_RANGE_ATTACK, 0, blows{firstMob, []int32{5}}))

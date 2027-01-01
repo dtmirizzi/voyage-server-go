@@ -1036,6 +1036,11 @@ var coveredPhases = map[string]bool{
 // every opcode sequence and masked payload byte-for-byte, and fails on any new
 // divergence in covered flows.
 func TestGoldenDiffLiveJava(t *testing.T) {
+	// It plays on the running Java server, so VOYAGE_TEST_DB must be that server's database,
+	// which this test then writes to. Ask for that explicitly.
+	if os.Getenv("VOYAGE_GOLDEN") != "1" {
+		t.Skip("VOYAGE_GOLDEN=1 runs this against a live Java server and its database")
+	}
 	// Probe live Java login port; skip cleanly when offline or sandboxed.
 	probe, err := net.DialTimeout("tcp", javaLoginAddr, 1*time.Second)
 	if err != nil {
@@ -1048,7 +1053,7 @@ func TestGoldenDiffLiveJava(t *testing.T) {
 		t.Skipf("assets/scripts unavailable: %v", err)
 	}
 
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 

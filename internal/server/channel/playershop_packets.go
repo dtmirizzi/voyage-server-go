@@ -90,20 +90,7 @@ func playerShopRemoveVisitorPacket(slot int) *packet.Writer {
 func updatePlayerShopBoxPacket(shop *playerShop) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_UPDATE_CHAR_BOX)
 	w.WriteInt(shop.ownerID)
-	_ = w.WriteByte(4)
-	w.WriteInt(shop.objID)
-	w.WriteMapleString(shop.description)
-	_ = w.WriteByte(0)
-	_ = w.WriteByte(byte(shop.itemID % 100))
-	cur := 1
-	for _, v := range shop.visitors {
-		if v != nil {
-			cur++
-		}
-	}
-	w.WriteByteInt(cur)
-	_ = w.WriteByte(4)
-	_ = w.WriteByte(0)
+	writeShopSign(w, shop)
 	return w
 }
 

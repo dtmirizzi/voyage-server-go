@@ -13,6 +13,9 @@ type MapHost interface {
 	// WarpMap is client/Character.java getWarpMap outside of an event: the map of that id
 	// on the player's channel, or nil if there is none.
 	WarpMap(mapID int32) Map
+	// MarketPortalID returns the id of a map's market portal, or a spawn point if there
+	// is none. Port of AbstractPlayerInteraction.java getMarketPortalId.
+	MarketPortalID(mapID int32) int32
 }
 
 // Map is what scripts can see of server/maps/MapleMap.java.
@@ -68,6 +71,12 @@ type MapChanger interface {
 	InstanceMapRespawn()
 	// InstanceMapForceRespawn is MapleMap.java instanceMapForceRespawn.
 	InstanceMapForceRespawn()
+	// KillMonsters is MapleMap.java killMonster(int), or killMonsterWithDrops.
+	KillMonsters(mobID int32, withDrops bool)
+	// BroadcastShip and BroadcastEnemyShip are MapleMap.java broadcastShip and
+	// broadcastEnemyShip: a boat, or a Crimson Balrog's, comes to the dock or leaves.
+	BroadcastShip(docked bool)
+	BroadcastEnemyShip(docked bool)
 }
 
 // MobGenController is a Map whose mob spawn can be toggled.
@@ -119,6 +128,7 @@ type MapPortal struct {
 	ID       int32
 	Name     string
 	Position Point
+	Target   string // the name of the portal it leads to
 	// SetState and SetScript are setPortalState and setScriptName of GenericPortal.java.
 	SetState  func(open bool)
 	SetScript func(name string)
@@ -141,7 +151,8 @@ type MapObject struct {
 	ID       int32 // the monster's, NPC's, reactor's or item's id
 	Name     string
 	Position Point
-	State    int8 // of a reactor
+	State    int8  // of a reactor
+	HP       int32 // of a monster
 }
 
 // mapRef, pointRef and itemRef are the parameters of methods that take a map, a position
@@ -211,9 +222,19 @@ func (m *Manager) mapHandle(where Map) handle {
 		"isCPQWinnerMap": {func() bool { return isCarnivalMap(where.ID(), 3) }},
 		"isCPQLoserMap":  {func() bool { return isCarnivalMap(where.ID(), 4) }},
 		"countPlayers":   {func() int32 { return int32(len(where.Players())) }},
-		"getPlayers":     players,
-		"getAllPlayers":  players,
-		"getCharacters":  players,
+		"getGuildBoss": {func() handle {
+			boss, ok := where.(GuildBossMap)
+			if !ok {
+				panic("this method is not ported yet")
+			}
+			if !boss.HasGuildBoss() {
+				return handle{}
+			}
+			return handle{methods: methods{"start": {func(mob liveMobRef) { boss.StartGuildBoss(mob.OID) }}}}
+		}},
+		"getPlayers":    players,
+		"getAllPlayers": players,
+		"getCharacters": players,
 		"getCharacterById": {func(id int32) handle {
 			for _, c := range where.Players() {
 				if c.Player.ID() == id {
@@ -237,14 +258,17 @@ func (m *Manager) mapHandle(where Map) handle {
 		// dropMessage calls broadcastStringMessage.
 		"dropMessage":            notice,
 		"broadcastStringMessage": notice,
-		"getPortal":              {func(name string) handle { return where.Portal(name).handle() }},
-		"getMonsters":            all(Monsters),
-		"countMonsters":          count(Monsters),
-		"countMonster":           {func(id int32) int32 { return countMonster(id, id) }, countMonster},
-		"getMonsterById":         byID(Monsters),
-		"getNPCById":             byID(NPCs),
-		"getReactors":            all(Reactors),
-		"getReactorById":         byID(Reactors),
+		"getPortal":              portalGetters(where),
+		"containsNPC": {func(id int32) bool {
+			return slices.ContainsFunc(where.Objects(NPCs), func(o MapObject) bool { return o.ID == id })
+		}},
+		"getMonsters":    all(Monsters),
+		"countMonsters":  count(Monsters),
+		"countMonster":   {func(id int32) int32 { return countMonster(id, id) }, countMonster},
+		"getMonsterById": byID(Monsters),
+		"getNPCById":     byID(NPCs),
+		"getReactors":    all(Reactors),
+		"getReactorById": byID(Reactors),
 		"getReactorByName": {func(name string) handle {
 			return object(Reactors, func(o MapObject) bool { return o.Name == name })
 		}},
@@ -277,13 +301,31 @@ func (m *Manager) mapHandle(where Map) handle {
 			return m.mapHandle(host.ReturnMap())
 		}}
 	}
+	if portals, ok := where.(interface{ PortalByID(int32) *MapPortal }); ok {
+		h["getPortal"] = append(h["getPortal"], func(id int32) handle { return portals.PortalByID(id).handle() })
+	}
 	if areas, ok := where.(MapAreas); ok {
 		h.extend(m.areaMethods(where, areas))
 	}
 	if change, ok := where.(MapChanger); ok {
 		h.extend(changerMethods(where, change))
 	}
+	h.extend(shipMethods(where))
+	if dojo, ok := where.(DojoArena); ok {
+		h["spawnDojoMonster"] = []any{func(mob mobRef) { dojo.SpawnDojoMonster(mob.id, mob.boss == nil || *mob.boss) }}
+	}
+	m.tendedMapMethods(where, h)
 	return handle{mapRef{where}, h}
+}
+
+// portalGetters are the overloads of getPortal: by name, and, on a map that can find one
+// by its id, by id.
+func portalGetters(where Map) []any {
+	overloads := []any{func(name string) handle { return where.Portal(name).handle() }}
+	if host, ok := where.(interface{ PortalByID(id int32) *MapPortal }); ok {
+		overloads = append(overloads, func(id int32) handle { return host.PortalByID(id).handle() })
+	}
+	return overloads
 }
 
 // isCarnivalMap tells whether a map is the room of that number of a monster carnival: 3 for
@@ -339,9 +381,27 @@ func changerMethods(where Map, change MapChanger) methods {
 		"killAllMonsters": {change.KillAllMonsters},
 		"spawnMonsterOnGroundBelow": {
 			func(id, x, y int32) { change.SpawnMonster(id, Point{x, y}) },
-			func(mob mobRef, at pointRef) { change.SpawnMonster(mob.id, at.Point) },
+			func(mob mobRef, at pointRef) {
+				if mob.options != nil && mob.options.noDrops {
+					tender, ok := where.(MonsterTender)
+					if !ok {
+						panic("this method is not ported yet")
+					}
+					tender.SpawnMonsterNoDrops(mob.id, at.Point)
+					return
+				}
+				change.SpawnMonster(mob.id, at.Point)
+			},
 		},
-		"destroyNPC":  {change.DestroyNPC},
+		"destroyNPC": {change.DestroyNPC},
+		// spawnMonster leaves it where setPosition put it, in the air if need be.
+		"spawnMonster": {func(mob mobRef) {
+			host, ok := where.(AirSpawner)
+			if !ok || mob.options == nil || mob.options.at == nil {
+				panic("this method is not ported yet")
+			}
+			host.SpawnInAir(mob.id, *mob.options.at)
+		}},
 		"toggleDrops": {change.ToggleDrops},
 		"setMobGen": {func(mobID int32, on bool) {
 			if m, ok := where.(MobGenController); ok {
@@ -383,6 +443,10 @@ func changerMethods(where Map, change MapChanger) methods {
 		}},
 		"instanceMapRespawn":      {change.InstanceMapRespawn},
 		"instanceMapForceRespawn": {change.InstanceMapForceRespawn},
+		"killMonster":             {func(id int32) { change.KillMonsters(id, false) }},
+		"killMonsterWithDrops":    {func(id int32) { change.KillMonsters(id, true) }},
+		"broadcastShip":           {change.BroadcastShip},
+		"broadcastEnemyShip":      {change.BroadcastEnemyShip},
 	}
 }
 
@@ -393,6 +457,7 @@ func (p *MapPortal) handle() handle {
 	h := methods{
 		"getId":          {func() int32 { return p.ID }},
 		"getName":        {func() string { return p.Name }},
+		"getTarget":      {func() string { return p.Target }},
 		"getPosition":    {func() handle { return pointHandle(p.Position) }},
 		"setPortalState": notPortedOverloads,
 		"setScriptName":  notPortedOverloads,
@@ -416,11 +481,20 @@ func objectHandle(where Map, kind ObjectKind, o MapObject) handle {
 		"getPosition": {func() handle { return pointHandle(o.Position) }},
 	}
 	switch kind {
+	case Monsters:
+		h["getHp"] = []any{func() int32 { return o.HP }}
+		if tender, ok := where.(MonsterTender); ok {
+			h["heal"] = []any{func(hp, mp int32) { tender.HealMonster(o.OID, hp, mp) }}
+		}
 	case Items:
 		delete(h, "getId") // MapItem.java has only getItemId
 		h["getItemId"] = []any{func() int32 { return o.ID }}
 	case Reactors:
 		h["getState"] = []any{func() int8 { return o.State }}
+		if mover, ok := where.(ReactorMover); ok {
+			h["setState"] = []any{func(state int8) { mover.SetReactorState(o.OID, state) }}
+			h["setEventState"] = []any{func(state int8) { mover.SetReactorEventState(o.OID, state) }}
+		}
 		h["hitReactor"], h["forceHitReactor"] = notPortedOverloads, notPortedOverloads
 		h["delayedHitReactor"] = notPortedOverloads
 		if change, ok := where.(MapChanger); ok {
@@ -485,7 +559,22 @@ func (i *interaction) mapMethods() methods {
 // first two take objects that scripts can only make with Java classes, but for an overload
 // of the second.
 // mobRef is the parameter of methods that take a Monster that is on no map yet.
-type mobRef struct{ id int32 }
+type mobRef struct {
+	id      int32
+	boss    *bool // what setBoss said, nil if it said nothing
+	options *mobOptions
+}
+
+// AirSpawner is a Map that can have a monster where it is put, above any floor.
+type AirSpawner interface {
+	SpawnInAir(mobID int32, at Point)
+}
+
+// mobOptions is what scripts have changed of a monster before it is on a map.
+type mobOptions struct {
+	noDrops bool
+	at      *Point // what setPosition said
+}
 
 var mapNotPorted = []string{
 	"broadcastMessage", "spawnMonsterOnGroundBelow",
@@ -493,5 +582,7 @@ var mapNotPorted = []string{
 	"setAllowSpawnPointInBox", "spawnHorntailOnGroundBelow", "spawnItemDrop",
 	"killAllMonsters", "makeDisappearItemFromMap", "resetMapObjects",
 	"resetPQ", "setReactorState", "shuffleReactors", "spawnAllMonstersFromMapSpawnList",
-	"toggleDrops",
+	"toggleDrops", "allowSummonState", "killAllMonstersNotFriendly", "clearDrops", "resetReactors",
+	"getReactorsByIdRange", "instanceMapRespawn", "instanceMapForceRespawn", "killMonster",
+	"killMonsterWithDrops", "broadcastShip", "broadcastEnemyShip",
 }

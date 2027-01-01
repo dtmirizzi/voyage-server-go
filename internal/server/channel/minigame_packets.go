@@ -194,7 +194,7 @@ func miniGameResultPacket(g *miniGame, tie, result, forfeit int) *packet.Writer 
 	return w
 }
 
-func miniGameBoxPacket(g *miniGame, amount int) *packet.Writer {
+func miniGameBoxPacket(g *miniGame, amount int, playing bool) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_UPDATE_CHAR_BOX)
 	w.WriteInt(g.ownerID)
 	_ = w.WriteByte(g.roomType())
@@ -204,6 +204,6 @@ func miniGameBoxPacket(g *miniGame, amount int) *packet.Writer {
 	_ = w.WriteByte(g.pieceType)
 	w.WriteByteInt(amount)
 	_ = w.WriteByte(2)
-	_ = w.WriteByte(0)
+	w.WriteBool(playing)
 	return w
 }

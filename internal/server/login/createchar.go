@@ -124,7 +124,6 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 		return nil
 	}
 
-	// COLLECTIVE_CHARSLOT is false in config.yaml: slots are counted per world.
 	world := s.world
 	chars, err := s.srv.store.Characters(ctx, s.accountID, world)
 	if err != nil {
@@ -134,7 +133,11 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 	if err != nil {
 		return err
 	}
-	if int32(len(chars)) >= int32(slots) {
+	used := len(chars)
+	if s.srv.cfg.CollectiveCharSlot { // the slots are the account's, not each world's
+		used = s.accountCharacters(ctx)
+	}
+	if used >= int(slots) {
 		s.send(newCharEntry(nil, 9))
 		return nil
 	}
@@ -145,6 +148,16 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 	}
 	if !allowed {
 		s.send(newCharEntry(nil, 0x1E))
+		return nil
+	}
+
+	// CharacterFactory.java refuses with -2 what the game does not offer
+	if ok := s.srv.cfg.ValidLooks; ok != nil && !ok(Looks{
+		Job: recipe.job, Gender: int(gender), Face: face, Hair: hair + hairColor, Skin: skinColor,
+		Top: top, Bottom: bottom, Shoes: shoes, Wear: weapon,
+	}) {
+		s.log.Warn("tried to packet edit in character creation", "account", s.accountName)
+		s.send(newCharEntry(nil, 9))
 		return nil
 	}
 
@@ -174,6 +187,12 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 	if weapon > 0 {
 		items = append(items, database.StartingItem{ItemID: weapon, InventoryType: -1, Position: -11, Quantity: 1})
 	}
+	if make := s.srv.cfg.NewEquip; make != nil {
+		for i := range items {
+			it := make(items[i].ItemID)
+			items[i].Equip, items[i].Flag = it.Equip, it.Flag
+		}
+	}
 	items = append(items, database.StartingItem{ItemID: recipe.guide, InventoryType: 4, Position: 1, Quantity: 1})
 
 	id, err := s.srv.store.CreateCharacter(ctx, c, items)
@@ -197,6 +216,11 @@ func (s *session) handleCreateChar(ctx context.Context, p *packet.Reader) error 
 		s.characterWorlds = map[int32]int8{}
 	}
 	s.characterWorlds[id] = int8(world)
+	defer func() { // after the entry, as in CharacterFactory.java
+		if tell := s.srv.cfg.CharacterCreated; tell != nil {
+			tell(world, s.accountName, name)
+		}
+	}()
 
 	for i := range chars {
 		if chars[i].ID == id {

@@ -117,6 +117,7 @@ func handleWhisperSend(now time.Time, message string, user, target WhisperPlayer
 		return WhisperOutcomePacketEdit
 	}
 
+	logChat(user, "Whisper To "+target.Name(), message)
 	target.SendPacket(WhisperReceive(user.Name(), user.Channel()-1, IsGM(user.GMLevel()), message))
 
 	hidden := target.Hidden() && target.GMLevel() > user.GMLevel()
@@ -209,21 +210,25 @@ func HandleMultiChat(
 		if router != nil {
 			router.BuddyChat(recipients, sender.ID(), sender.Name(), text)
 			delivered = true
+			logChat(sender, "Buddy", text)
 		}
 	case MultiChatParty:
 		if sender.HasParty() && router != nil {
 			router.PartyChat(sender.ID(), sender.Name(), text)
 			delivered = true
+			logChat(sender, "Party", text)
 		}
 	case MultiChatGuild:
 		if sender.GuildID() > 0 && router != nil {
 			router.GuildChat(sender.GuildID(), sender.ID(), sender.Name(), text)
 			delivered = true
+			logChat(sender, "Guild", text)
 		}
 	case MultiChatAlliance:
 		if sender.AllianceID() > 0 && router != nil {
 			router.AllianceChat(sender.AllianceID(), sender.ID(), sender.Name(), text)
 			delivered = true
+			logChat(sender, "Ally", text)
 		}
 	}
 
@@ -264,5 +269,6 @@ func HandleSpouseChat(sender SpouseChatSender, lookup PlayerLookup, r *packet.Re
 	pkt := SpouseChat(sender.Name(), msg, true)
 	spouse.SendPacket(pkt)
 	sender.SendPacket(pkt)
+	logChat(sender, "Spouse", msg)
 	return true, nil
 }

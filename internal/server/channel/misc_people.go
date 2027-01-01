@@ -58,6 +58,7 @@ func (s *session) handleFame(ctx context.Context, p *packet.Reader) error {
 		s.send(fameResponse(fameTooLow))
 		return nil
 	case mode != 0 && mode != 1:
+		s.autobanAlert(abPacketEdit, me.Char.Name+" tried to packet edit fame.")
 		s.hangUp("strange fame", "mode", mode)
 		return nil
 	case !me.misc.faming.IsZero() && now.Sub(me.misc.faming) < workTimeout:
@@ -368,11 +369,15 @@ var characterName = regexp.MustCompile(`^[a-zA-Z0-9]{3,12}$`)
 // canName reports whether a new character may have a name.
 // Port of client/Character.java canCreateChar.
 func (s *session) canName(ctx context.Context, name string) (bool, error) {
+	return s.srv.canName(ctx, name)
+}
+
+func (srv *Server) canName(ctx context.Context, name string) (bool, error) {
 	lower := strings.ToLower(name)
 	if !characterName.MatchString(name) || slices.ContainsFunc(blockedNames, func(b string) bool { return strings.Contains(lower, b) }) {
 		return false, nil
 	}
-	id, _, err := s.srv.store.CharacterID(ctx, name)
+	id, _, err := srv.store.CharacterID(ctx, name)
 	return id < 0, err
 }
 

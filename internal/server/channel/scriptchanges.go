@@ -7,22 +7,23 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 	"github.com/dtmirizzi/voyage-go/internal/script"
 )
 
-// The methods of script.Player that change the player. They work for quest and
-// reactor scripts only,
-// see refuse.
+// The methods of script.Player that change the player. Any script may call them, as in
+// Java, except an NPC's that also needs something the server cannot do, see refuse.
 
-// changing refuses if it is not a quest's or a reactor's script that wants something changed.
+// changing refuses if the NPC or item script that wants something changed could not do all
+// that it goes on to ask for. Quest scripts are checked for that before they start, and
+// those of reactors, portals, maps and events are let do what they can.
 func (t *npcTalk) changing() {
-	if !t.reacting && !t.portaling && t.game().scripts.QuestConversation(t.client) == nil {
+	if !t.reacting && !t.portaling && !t.eventing && len(t.client.Unported()) > 0 {
 		t.refuse()
 	}
 }
@@ -65,9 +66,6 @@ func (t *npcTalk) warp(mapID int32, choose func(*gamemap.Map) *gamemap.Portal) {
 	}
 }
 
-// WarpEveryone is not ported yet.
-func (t *npcTalk) WarpEveryone(int32) { t.refuse() }
-
 // CanHoldAll is the port of client/inventory/Inventory.java checkSpots.
 func (t *npcTalk) CanHoldAll(items []script.ItemStack) bool {
 	t.changing() // scripts ask it before they give items
@@ -82,7 +80,7 @@ func (t *npcTalk) CanHoldAfterRemoving(item script.ItemStack, removeID, removeQu
 }
 
 // AddItem is the port of scripting/AbstractPlayerInteraction.java gainItem for a quantity
-// of 0 or more. Pets are not ported.
+// of 0 or more.
 func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64) bool {
 	t.changing()
 	inv := t.p.Char.Inventory(character.ItemInventoryType(item.ID))
@@ -90,13 +88,18 @@ func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64
 	if inv == nil || !book.itemInfo(item.ID).known {
 		panic(fmt.Sprintf("there is no item %d", item.ID))
 	}
-	if character.IsPet(item.ID) {
-		t.refuse()
-	}
 	if _, ok := t.space(inv, item, 0); !ok {
 		return false
 	}
 	it := character.NewItem(item.ID, 0, item.Quantity)
+	if character.IsPet(item.ID) {
+		pet, ok := t.newPet(item.ID)
+		if !ok {
+			return false
+		}
+		it.PetID = pet.ID
+		t.p.keepPet(pet)
+	}
 	if inv.Type() == character.InventoryEquip {
 		it = book.newEquip(item.ID)
 		if accessory := item.ID >= 1110000 && item.ID < 1140000; accessory && it.Equip.UpgradeSlots <= 0 {
@@ -108,8 +111,11 @@ func (t *npcTalk) AddItem(item script.ItemStack, randomStats bool, expires int64
 	}
 	if expires >= 0 {
 		it.SetExpiration(t.s.srv.now().UnixMilli() + expires)
+	} else if it.PetID > -1 { // without an end it would be a doll from the start
+		it.SetExpiration(t.s.srv.now().Add(book.petLife(item.ID)).UnixMilli())
 	}
-	if it.Equip != nil {
+	// A pet does not stack, so it is added as it is, which also keeps its number.
+	if it.Equip != nil || it.PetID > -1 {
 		return t.addNew(it)
 	}
 	return t.addStack(book, it, false)
@@ -211,13 +217,17 @@ func (t *npcTalk) UpdateAreaInfo(area int16, info string) {
 	t.s.send(w)
 }
 
-// BlockPortal marks a portal as blocked for this player for 4 hours.
-// Port of client/Character.java blockPortal.
+// BlockPortal keeps the player out of the portals of a script until it is unblocked or the
+// session ends. Port of client/Character.java blockPortal.
 func (t *npcTalk) BlockPortal(scriptName string) {
-	if t.blockedPortals == nil {
-		t.blockedPortals = make(map[string]time.Time)
+	if t.blockedPortals[scriptName] {
+		return
 	}
-	t.blockedPortals[scriptName] = t.s.srv.now().Add(4 * time.Hour)
+	if t.blockedPortals == nil {
+		t.blockedPortals = make(map[string]bool)
+	}
+	t.blockedPortals[scriptName] = true
+	t.s.send(chat.EnableActions())
 }
 
 // UnblockPortal removes a portal block.
@@ -227,27 +237,8 @@ func (t *npcTalk) UnblockPortal(scriptName string) {
 }
 
 // isPortalBlocked reports whether a portal script is blocked for this player.
-// Port of client/Character.java containsPortalBlockedByScript.
-func (t *npcTalk) isPortalBlocked(scriptName string) bool {
-	if t.blockedPortals == nil {
-		return false
-	}
-	expiry, ok := t.blockedPortals[scriptName]
-	if !ok {
-		return false
-	}
-	if t.s.srv.now().After(expiry) {
-		delete(t.blockedPortals, scriptName)
-		return false
-	}
-	return true
-}
-
-// SaveLocation is not ported yet.
-func (t *npcTalk) SaveLocation(string) { t.refuse() }
-
-// SavedLocation is not ported yet. It also clears what it returns.
-func (t *npcTalk) SavedLocation(string) int32 { t.refuse(); return 0 }
+// Port of client/Character.java getBlockedPortals.
+func (t *npcTalk) isPortalBlocked(scriptName string) bool { return t.blockedPortals[scriptName] }
 
 // ---- GROUP D: guilds, alliances, marriage, CPQ & dungeons ----
 
@@ -290,6 +281,17 @@ func (t *npcTalk) CanBeUsedAllianceName(name string) bool {
 	if strings.Contains(name, " ") || len(name) > 12 {
 		return false
 	}
+	if records := t.s.srv.allianceStore(); records != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+		defer cancel()
+		taken, err := records.AllianceNameTaken(ctx, name)
+		if err != nil {
+			t.s.log.Error("could not look up an alliance name", "name", name, "err", err)
+		}
+		if err != nil || taken {
+			return false
+		}
+	}
 	hub := t.s.srv.social()
 	hub.mu.Lock()
 	defer hub.mu.Unlock()
@@ -331,6 +333,22 @@ func (t *npcTalk) CreateAlliance(name string) *script.Alliance {
 		return nil
 	}
 
+	// The guild masters' ranks are written, as saveGuildStatus does.
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	for i, cid := range guildMasters {
+		t.s.saveCharGuildStatus(ctx, cid, guildIDs[i], 1, int8(i+1))
+	}
+	if db := t.s.srv.socialDB(); db != nil {
+		for _, gid := range guildIDs {
+			if _, err := db.sql.ExecContext(ctx, "UPDATE guilds SET allianceId = ? WHERE guildid = ?", a.id, gid); err != nil {
+				t.s.log.Warn("create alliance", "guild", gid, "err", err)
+			}
+		}
+	}
+
+	t.s.srv.saveRanks(guildIDs...)
+
 	// Broadcast alliance creation packets to all members.
 	hub.mu.Lock()
 	asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
@@ -365,6 +383,8 @@ func (t *npcTalk) DisbandAlliance(allianceID int32) {
 	}
 	delete(hub.alliances, allianceID)
 	hub.mu.Unlock()
+	t.s.srv.deleteAlliance(allianceID)
+	t.s.srv.saveRanks(guildIDs...)
 
 	// Broadcast disband packet to all members.
 	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, disbandAlliancePacket(allianceID))
@@ -396,91 +416,11 @@ func (t *npcTalk) UpgradeAlliance() {
 	a.capacity++
 	asnap, gsnaps, allIDs := hub.allianceSnapshotLocked(a)
 	hub.mu.Unlock()
+	t.s.srv.saveAlliance(asnap.id)
 
 	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, getGuildAlliancesPacket(gsnaps))
 	t.s.srv.broadcastToIDs(t.p.world, allIDs, 0, allianceNoticePacket(asnap.id, asnap.notice))
 	t.s.send(updateAllianceInfoPacket(asnap, gsnaps))
-}
-
-// SendMarriageWishlist sends the marriage wishlist packet.
-// Port of NPCConversationManager.java sendMarriageWishlist.
-func (t *npcTalk) SendMarriageWishlist(groom bool) {
-	hub := misc2Of(t.s.srv)
-	key := channelKey{t.p.world, t.p.channel}
-	hub.mu.Lock()
-	wed := hub.weddings[key]
-	if wed == nil {
-		hub.mu.Unlock()
-		return
-	}
-	side := 0
-	if groom {
-		side = 1
-	}
-	var mode byte
-	var myID int32
-	if groom {
-		myID = wed.groom
-	} else {
-		myID = wed.bride
-	}
-	if t.p.Char.ID == myID {
-		mode = 0x0A // Load own wishlist
-	} else {
-		mode = 0x09 // Load wedding registry
-	}
-	wishes := slices.Clone(wed.wishes[side])
-	gifts := slices.Clone(wed.gifts[side])
-	hub.mu.Unlock()
-
-	pkt := packet.NewOpcodeWriter(opcodes.Send_WEDDING_GIFT_RESULT)
-	pkt.WriteByteInt(int(mode))
-	if mode == 0x09 {
-		pkt.WriteByteInt(len(wishes))
-		for _, name := range wishes {
-			pkt.WriteMapleString(name)
-		}
-	} else {
-		pkt.WriteLong(32)
-		pkt.WriteByteInt(len(gifts))
-		for _, it := range gifts {
-			t.s.srv.addItemDetails(pkt, t.p, it)
-		}
-	}
-	t.s.send(pkt)
-}
-
-// CreateMarriageWishlist opens the wishlist input dialog for the player's marriage.
-// Port of NPCConversationManager.java createMarriageWishlist.
-func (t *npcTalk) CreateMarriageWishlist() bool {
-	hub := misc2Of(t.s.srv)
-	key := channelKey{t.p.world, t.p.channel}
-	hub.mu.Lock()
-	wed := hub.weddings[key]
-	if wed == nil {
-		hub.mu.Unlock()
-		return false
-	}
-	var side int
-	if wed.groom == t.p.Char.ID {
-		side = 1
-	} else if wed.bride == t.p.Char.ID {
-		side = 0
-	} else {
-		hub.mu.Unlock()
-		return false
-	}
-	if len(wed.wishes[side]) > 0 {
-		hub.mu.Unlock()
-		return false
-	}
-	hub.mu.Unlock()
-
-	// Send MARRIAGE_REQUEST with byte 9 (open wishlist dialog).
-	pkt := packet.NewOpcodeWriter(opcodes.Send_MARRIAGE_REQUEST)
-	pkt.WriteByteInt(9)
-	t.s.send(pkt)
-	return true
 }
 
 // partyGuildMasters returns character IDs of party members who are guild masters
@@ -500,6 +440,7 @@ func (t *npcTalk) partyGuildMasters() []int32 {
 		hub.mu.Unlock()
 		return nil
 	}
+	leaderID := party.leaderID // the party may change once the lock is free
 	var guildMasters []int32
 	for _, m := range party.members {
 		g := hub.guilds[hub.guildByChar[m.id]]
@@ -516,95 +457,15 @@ func (t *npcTalk) partyGuildMasters() []int32 {
 		return nil
 	}
 	// Ensure the party leader is first.
-	if guildMasters[0] != party.leaderID {
+	if guildMasters[0] != leaderID {
 		for i, id := range guildMasters {
-			if id == party.leaderID {
+			if id == leaderID {
 				guildMasters[0], guildMasters[i] = guildMasters[i], guildMasters[0]
 				break
 			}
 		}
 	}
 	return guildMasters
-}
-
-// DivideTeams sets the player's team. Port of NPCConversationManager.java divideTeams.
-func (t *npcTalk) DivideTeams() {
-	// Without an event instance, set team 0.
-	t.team = 0
-}
-
-// DojoEnergy sends the dojo energy packet.
-// Port of AbstractPlayerInteraction.java dojoEnergy.
-func (t *npcTalk) DojoEnergy() {
-	t.s.send(dojoEnergyPacket(t.dojoEnergy))
-}
-
-// ResetDojoEnergy sets the player's dojo energy to 0.
-// Port of AbstractPlayerInteraction.java resetDojoEnergy.
-func (t *npcTalk) ResetDojoEnergy() {
-	t.dojoEnergy = 0
-}
-
-// ResetPartyDojoEnergy resets dojo energy for all party members on the same map.
-// Port of AbstractPlayerInteraction.java resetPartyDojoEnergy.
-func (t *npcTalk) ResetPartyDojoEnergy() {
-	t.dojoEnergy = 0
-	t.s.srv.mu.Lock()
-	defer t.s.srv.mu.Unlock()
-	for _, m := range t.s.srv.players {
-		if m.world == t.p.world && m.channel == t.p.channel && m.now.Load().mapID == t.p.Map.ID() {
-			if m.id != t.p.Char.ID {
-				if talk := m.session.npc; talk != nil {
-					talk.dojoEnergy = 0
-				}
-			}
-		}
-	}
-}
-
-// StartDungeonInstance checks if a mini-dungeon instance can be started.
-// Port of AbstractPlayerInteraction.java startDungeonInstance.
-func (t *npcTalk) StartDungeonInstance(dungeonID int32) bool {
-	// Mini-dungeons are not ported yet. Return false to indicate failure.
-	return false
-}
-
-// GuildMessage sends a message to the player's guild.
-// Port of AbstractPlayerInteraction.java guildMessage.
-func (t *npcTalk) GuildMessage(message string) {
-	// Guild messaging is not ported yet.
-}
-
-// SpawnMonster spawns a monster on the player's map.
-// Port of AbstractPlayerInteraction.java spawnMonster.
-func (t *npcTalk) SpawnMonster(id, x, y int32) {
-	// Monster spawning is not ported yet.
-}
-
-// SpawnNPC spawns an NPC on the player's map.
-// Port of AbstractPlayerInteraction.java spawnNpc.
-func (t *npcTalk) SpawnNPC(id, x, y int32) {
-	// NPC spawning is not ported yet.
-}
-
-// GetChrById finds a character by their ID.
-// Port of NPCConversationManager.java getChrById.
-func (t *npcTalk) GetChrById(id int32) *Player {
-	// Character lookup is not ported yet.
-	return nil
-}
-
-// GetMapleCharacter finds a character by their name.
-// Port of NPCConversationManager.java getMapleCharacter.
-func (t *npcTalk) GetMapleCharacter(name string) *Player {
-	// Character lookup is not ported yet.
-	return nil
-}
-
-// DoGachapon runs a gachapon roll.
-// Port of NPCConversationManager.java doGachapon.
-func (t *npcTalk) DoGachapon(npcID int32) {
-	// Gachapon is not ported yet.
 }
 
 // dojoEnergyPacket builds the dojo energy packet.

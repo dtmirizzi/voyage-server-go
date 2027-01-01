@@ -10,7 +10,7 @@ import (
 
 var (
 	comments     = regexp.MustCompile(`(?s)/\*.*?\*/|(?:^|\s)//[^\n]*`)
-	managerCalls = regexp.MustCompile(`\b[qc]m\.(\w+)`)
+	managerCalls = regexp.MustCompile(`\b[qci]m\.(\w+)`)
 	playerCalls  = regexp.MustCompile(`\bget(?:Player|Char)\(\)\.(\w+)`)
 	memberCalls  = regexp.MustCompile(`\.(\w+)\(`)
 )
@@ -28,12 +28,17 @@ func (m *Manager) QuestGaps(c *Client, quest int16, cannot ...string) []string {
 	if file == "" {
 		return nil
 	}
+	return m.gapsIn(c, file, newQuestConversation(m, c, quest, 0, true).methods(), cannot)
+}
+
+// gapsIn is QuestGaps for any script file. known are the methods of the object that the
+// script gets: qm, cm or im.
+func (m *Manager) gapsIn(c *Client, file string, known methods, cannot []string) []string {
 	src, err := os.ReadFile(file)
 	if err != nil {
 		return []string{err.Error()}
 	}
 	text := comments.ReplaceAllString(string(src), " ")
-	known := newQuestConversation(m, c, quest, 0, true).methods()
 	var gaps []string
 	for _, call := range managerCalls.FindAllStringSubmatch(text, -1) {
 		if _, exists := known[call[1]]; exists && !known.isPorted(call[1]) || slices.Contains(cannot, call[1]) {
@@ -53,7 +58,7 @@ func (m *Manager) QuestGaps(c *Client, quest int16, cannot ...string) []string {
 		if class, ok := javaClasses[use[1]]; ok {
 			found := class(javaEnv{m, c})
 			objects = append(objects, found.statics, found.instance)
-		} else if call != "Java.to" {
+		} else if call != "Java.to" && call != "Java.from" {
 			gaps = append(gaps, call)
 		}
 	}
@@ -80,7 +85,14 @@ func (m *Manager) handles(c *Client) []methods {
 		all = append(all, m.mapHandle(host.Map()).methods)
 	}
 	if host, ok := c.Player.(EventHost); ok {
-		all = append(all, m.managerHandle(host.EventManager("")).methods, notPorted(eventNotPorted))
+		manager := m.managerHandle(host.EventManager("")).methods
+		// The unscripted manager that stands in here has no queue; scripted events do.
+		for _, name := range []string{"callNextGuild", "registerGuild", "startGuildQuest"} {
+			if manager != nil {
+				manager[name] = []any{func() {}}
+			}
+		}
+		all = append(all, manager, notPorted(eventNotPorted))
 	}
 	return all
 }

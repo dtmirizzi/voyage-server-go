@@ -31,12 +31,8 @@ import (
 const (
 	partyMaxMembers     = 6
 	guildDefaultCap     = 10
-	guildCreateCost     = 1500000 // config.yaml CREATE_GUILD_COST
-	guildEmblemCost     = 5000000 // config.yaml CHANGE_EMBLEM_COST
-	allianceDefaultCap  = 5
 	messengerMaxMembers = 3
 	familyMaxJuniors    = 2
-	familyMaxGen        = 100
 )
 
 var (
@@ -59,6 +55,7 @@ type socialHub struct {
 	nextAllianceID  int32
 	nextMessengerID int32
 	nextFamilyID    int32
+	familiesLoaded  bool
 
 	parties      map[int32]*socialParty
 	partyByChar  map[int32]int32
@@ -68,6 +65,7 @@ type socialHub struct {
 	guildByChar  map[int32]int32
 	guildByName  map[string]int32 // lowercase guild name -> guildID
 	guildInvites map[int32]socialInvite
+	guildMatches map[int32]*guildMatch // foundings, by everyone asked
 
 	alliances       map[int32]*socialAlliance
 	allianceInvites map[int32]socialInvite // target guild leader charID -> invite
@@ -80,6 +78,9 @@ type socialHub struct {
 	familyByChar  map[int32]*socialFamilyEntry
 	familyInvites map[int32]socialInvite
 	summonInvites map[int32]socialSummonInvite
+
+	load   sync.Mutex // held while the records are read
+	loaded bool
 }
 
 type socialInvite struct {
@@ -87,6 +88,7 @@ type socialInvite struct {
 	fromID    int32
 	fromName  string
 	guildName string
+	ticks     int // runs of the invitation task it has seen
 }
 
 type socialSummonInvite struct {
@@ -94,6 +96,9 @@ type socialSummonInvite struct {
 	fromName   string
 	familyName string
 	mapID      int32
+	channel    int   // of the one who summons
+	instance   int32 // of its map
+	ticks      int
 }
 
 func (srv *Server) social() *socialHub {

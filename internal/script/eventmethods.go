@@ -6,26 +6,24 @@ import (
 
 // ── EventInstance methods ─────────────────────────────────────────────────────
 
-// AddEventTimer adds time to the event timer, or starts one if none is running.
+// AddEventTimer adds time to the event timer, or starts one if none is running. The
+// players' clocks are not told of the time added.
 // Port of EventInstanceManager.java addEventTimer.
 func (in *EventInstance) AddEventTimer(milliseconds int64) {
 	in.mu.Lock()
+	defer in.mu.Unlock()
 	if in.disposed {
-		in.mu.Unlock()
 		return
 	}
-	timer := in.timer
-	in.mu.Unlock()
-
-	if timer != nil {
-		left := in.TimeLeft()
-		if left < 0 {
-			left = 0
-		}
-		in.StopTimer()
-		in.StartTimer(left + milliseconds)
-	} else {
+	if in.timer == nil {
+		in.mu.Unlock()
 		in.StartTimer(milliseconds)
+		in.mu.Lock()
+		return
+	}
+	if in.timer.Stop() { // else it is timing out just now
+		in.ends = in.ends.Add(time.Duration(milliseconds) * time.Millisecond)
+		in.timer = in.timeout(time.Until(in.ends))
 	}
 }
 
@@ -130,8 +128,8 @@ func (in *EventInstance) RecoverOpenedGate(c *Client, mapID int32) {
 	in.mu.Lock()
 	gate, ok := in.gates[mapID]
 	in.mu.Unlock()
-	if ok && gate != "" {
-		c.send(environmentChange(gate, 2))
+	if ok {
+		c.send(environmentChange(gate.object, gate.state))
 	}
 }
 
@@ -219,7 +217,7 @@ func (em *EventManager) Cancel() {
 // Port of EventManager.java disposeInstance.
 func (em *EventManager) DisposeInstance(name string) {
 	delay := em.GetLobbyDelay()
-	time.AfterFunc(time.Duration(delay)*time.Millisecond, func() {
+	time.AfterFunc(time.Duration(delay)*time.Second, func() {
 		em.mu.Lock()
 		delete(em.instances, name)
 		em.mu.Unlock()

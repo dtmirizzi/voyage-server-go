@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/movement"
@@ -284,7 +285,7 @@ func TestSpawnPet(t *testing.T) {
 	if got := out(); got != [3]int32{31} {
 		t.Errorf("out: %v", got)
 	}
-	p.change(t, 200, func(p *Player) { p.Char.Skills.Change(skillFollowTheLead, character.Skill{Level: 1}) })
+	p.change(t, 200, func(p *Player) { p.Char.Skills.Change(skillFollowTheLead, character.Skill{Level: 1, Expiration: -1}) })
 	spawn(1, 1) // to lead
 	if got := out(); got != [3]int32{30, 31} {
 		t.Errorf("out: %v", got)
@@ -301,7 +302,7 @@ func TestSummons(t *testing.T) {
 	t.Parallel()
 	p := newDuo(t, miscMobs{}, newMobMap(1, snail(0, 0)), func(p *Player) {
 		p.Char.Job, p.Char.HP = 1320, 500
-		p.Char.Skills.Change(skillAuraOfBeholder, character.Skill{Level: 1})
+		p.Char.Skills.Change(skillAuraOfBeholder, character.Skill{Level: 1, Expiration: -1})
 	})
 	p.change(t, 200, func(p *Player) {
 		p.misc.summons = []*summon{{oid: 77, skill: skillBeholder, level: 1, hp: 10}, {oid: 78, skill: 3111002, level: 1}}
@@ -397,27 +398,30 @@ func TestRPS(t *testing.T) {
 
 func TestCarnival(t *testing.T) {
 	t.Parallel()
-	red, blue := snail(-50, 0), snail(50, 0)
-	red.Team, blue.Team = 0, 1
-	m := newMobMap(1, red, blue)
-	m.m.Carnival = &gamemap.Carnival{Mobs: []gamemap.CarnivalMob{{ID: 9300127, Cost: 7}, {ID: 9300128, Cost: 50}}, MaxMobs: 2}
+	m := newMobMap(1, snail(0, 0))
+	m.m.Carnival = &gamemap.Carnival{Mobs: []gamemap.CarnivalMob{{ID: 9300127, Cost: 7}, {ID: 9300128, Cost: 50}},
+		MaxMobs: 1, Spawns: []gamemap.CarnivalSpawn{{Pos: data.Point{X: 50}, Team: 1}}}
 	p := newDuo(t, fakeData{}, m, nil)
 	refused := func(why string) []string {
 		return []string{pkt(opcodes.Send_MONSTER_CARNIVAL_MESSAGE, why), enabled}
 	}
-	buy := func(tab, n int8) *packet.Writer { return req(opcodes.Recv_MONSTER_CARNIVAL, tab, n) }
-	p.says(t, buy(0, 0), refused("01"), nil) // it is in no match
-	match := &carnival{}
-	p.change(t, 200, func(p *Player) { p.misc.carnival = &carnivalPlayer{match: match, team: 1, cp: 30, total: 40} })
+	buy := func(tab int8, n int32) *packet.Writer { return req(opcodes.Recv_MONSTER_CARNIVAL, tab, n) }
+	p.says(t, buy(0, 0), refused("05"), nil) // it is in no match
+	match := &carnival{mapID: 1, where: channelKey{0, 1}, rules: m.m.Carnival, land: m.m,
+		teams: [2]carnivalTeam{1: {players: []int32{200}, summoned: make([]int, 2)}}}
+	p.change(t, 200, func(p *Player) {
+		p.misc.carnival = &carnivalPlayer{match: match, team: 1, cp: 30, total: 40}
+		p.session.srv.fields[p.field()].carnival = match
+	})
 	p.says(t, buy(0, 1), refused("01"), nil)
-	p.says(t, buy(0, 9), refused("01"), nil)
-	p.says(t, buy(2, 0), refused("03"), nil)
+	p.says(t, buy(0, 9), refused("05"), nil)
+	p.says(t, buy(2, 0), refused("05"), nil) // fakeData knows no protectors
 
 	p.evan.send(buy(0, 0))
 	got, _ := p.evan.receiveAll(quietPeriod)
 	all := strings.Join(hexes(got), " ")
 	for _, want := range []string{le32(9300127), pkt(opcodes.Send_MONSTER_CARNIVAL_OBTAINED_CP, le16(23), le16(40)),
-		pkt(opcodes.Send_MONSTER_CARNIVAL_SUMMON, "0000", mapleString("Evan"))} {
+		pkt(opcodes.Send_MONSTER_CARNIVAL_SUMMON, "00"+"00", mapleString("Evan"))} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no %s in %s", want, all)
 		}
@@ -427,12 +431,10 @@ func TestCarnival(t *testing.T) {
 			t.Errorf("a %d at %v", last.id, last.at)
 		}
 	})
-	p.evan.send(buy(0, 0))
-	p.evan.receiveAll(quietPeriod)
 	p.spouse.receiveAll(quietPeriod)
-	p.says(t, buy(0, 0), refused("02"), nil) // two is the most
+	p.says(t, buy(0, 0), refused("02"), nil) // one is the most
 	p.change(t, 200, func(p *Player) {
-		if p.misc.carnival.cp != 16 {
+		if p.misc.carnival.cp != 23 {
 			t.Errorf("%d CP left", p.misc.carnival.cp)
 		}
 	})

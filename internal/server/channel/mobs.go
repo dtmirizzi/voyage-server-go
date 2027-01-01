@@ -14,6 +14,7 @@ import (
 	"github.com/dtmirizzi/voyage-go/internal/movement"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
+	"github.com/dtmirizzi/voyage-go/internal/script"
 	"github.com/dtmirizzi/voyage-go/internal/world"
 )
 
@@ -24,9 +25,10 @@ import (
 //
 // What players do to them is in mobdamage.go and mobaggro.go.
 //
-// Not ported yet: their skills, statuses, puppets, and monsters that go away by themselves
-// (removeAfter). Neither are events,
-// the Monster Carnival, monsters of the plife table, and the preference for players over bots.
+// Their skills are in mobskills.go, their statuses in mobstatus.go.
+//
+// Not ported yet: monsters of the plife table, and the preference for players over
+// bots.
 
 const (
 	respawnInterval = 10 * time.Second // RESPAWN_INTERVAL in config.yaml
@@ -44,9 +46,17 @@ type MobInfo struct {
 	AttackMP      []int32       // what each of its attacks costs
 	Exp           int32
 	Boss          bool
-	TagColor      byte // of its HP bar, 0 for none
-	TagBackground byte
-	Revives       []int32 // the monsters that take its place when it has died
+	CP            int32 // what it gives in the Monster Carnival
+	// In Nett's pyramid: whether a blow of CoolDamage or more may count as Cool, with
+	// CoolDamageProb percent, and whether a miss takes it away.
+	Cool                       bool
+	CoolDamage, CoolDamageProb int32
+	RemoveOnMiss               bool
+	TagColor                   byte // of its HP bar, 0 for none
+	TagBackground              byte
+	Revives                    []int32       // the monsters that take its place when it has died
+	Friendly                   bool          // players protect it, and others attack it
+	DropPeriod                 time.Duration // between what a friendly one drops
 
 	// Attack and defense, weapon and magic.
 	PADamage, MADamage, PDDamage, MDDamage int32
@@ -61,6 +71,17 @@ type MobInfo struct {
 
 	Explodes   bool // what it drops is anyone's, and spread further
 	FreeForAll bool // what it drops is anyone's
+
+	Skills []*MobSkill
+	Hits   []MobHit // what its attacks do besides damage
+	// LoseItems are what its blows knock out of a bag.
+	LoseItems []loseItem
+	Elements  map[byte]int // how elements fare against it
+	// RemoveAfter is after how many seconds it goes away by itself, 0 for never. For one
+	// that destroys itself, SelfDestructAfter counts instead.
+	RemoveAfter       int32
+	HasSelfDestruct   bool
+	SelfDestructAfter int32
 }
 
 // Banish is where a monster sends players. Port of server/life/LifeFactory.java BanishInfo.
@@ -81,6 +102,11 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 		get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
 		m := MobInfo{Level: get("level"), HP: get("maxHP"), MP: get("maxMP"), AttackMP: attackMP(root)}
 		m.Exp, m.Boss = get("exp"), get("boss") > 0
+		m.CP = get("getCP")
+		m.Cool, m.CoolDamage, m.CoolDamageProb = n.Child("coolDamage") != nil, get("coolDamage"), get("coolDamageProb")
+		m.RemoveOnMiss = get("removeOnMiss") > 0
+		m.Friendly = get("damagedByMob") == 1
+		m.DropPeriod = time.Duration(get("dropItemPeriod")) * 10 * time.Second
 		m.Explodes, m.FreeForAll = get("explosiveReward") > 0, get("publicReward") > 0
 		m.PADamage, m.MADamage, m.PDDamage, m.MDDamage = get("PADamage"), get("MADamage"), get("PDDamage"), get("MDDamage")
 		if ban := n.Child("ban"); ban != nil {
@@ -102,6 +128,16 @@ func (a *Assets) Mob(id int32) (MobInfo, bool) {
 			m.SelfDestructHP = int32(data.GetIntConvertPath("hp", sd, -1))
 			m.SelfDestructs = m.SelfDestructHP > -1
 			m.SelfDestructPlays = data.GetIntConvertPath("action", sd, 0)
+		}
+		a.mobCombat(root, &m)
+		if lose := n.Child("loseItem"); lose != nil {
+			for _, c := range lose.Children() {
+				m.LoseItems = append(m.LoseItems, loseItem{
+					id:   int32(data.GetIntConvertPath("id", c, 0)),
+					prop: int32(data.GetIntConvertPath("prop", c, 0)),
+					x:    int32(data.GetIntConvertPath("x", c, 0)),
+				})
+			}
 		}
 		// Of one that links to another only the attacks are the other's too, unless it has
 		// its own.
@@ -149,30 +185,43 @@ type field struct {
 	points   []*spawnPoint // those where monsters come back
 	mobs     []*mob        // the living ones, in the order they came
 	drops    []*drop       // in the order they fell
+	mists    []*mist
+	mapState // what scripts have changed
 	reactors []*reactor
 	moving   []movingPart // in the order they were last changed
 	land     *gamemap.Map
 	lastID   int32
+
+	event    *script.EventInstance // of an instance's map, or nil
+	carnival *carnival             // the match on it, or nil
+	events   *channelEvents
+	boss     *guildBoss // the healer of the guild quest's boss, once a script started it
+
+	lawnOwner int32 // the character that leases the map, 0 for none, see lawn.go
+	lawnSeen  time.Time
 }
 
 type fieldKey struct {
 	world, channel int
 	mapID          int32
+	instance       int32 // see Server.instanceNumber
 }
 
 // spawnPoint is a place where one monster at a time appears.
 // Port of server/life/SpawnPoint.java.
 type spawnPoint struct {
-	life  gamemap.LifeSpawn
-	info  MobInfo
-	at    packet.Point
-	taken bool
-	next  time.Time // not before this
+	life   gamemap.LifeSpawn
+	info   MobInfo
+	at     packet.Point
+	taken  bool
+	next   time.Time // not before this
+	denied bool      // closed by a script, see MapleMap.java closeMapSpawnPoints
 }
 
 // mob is a monster on a map. Port of the fields of server/life/Monster.java that something
 // uses yet.
 type mob struct {
+	puppeted   bool // its controller was last shown it near a puppet
 	oid, id    int32
 	info       MobInfo
 	at         movement.Position
@@ -181,8 +230,16 @@ type mob struct {
 	controller *member     // nil while nobody is there
 	angry      bool        // it is after its controller
 	point      *spawnPoint // nil for one that does not come back
-	hurtBy     []hurt      // the players who hit it, in the order they first did
-	anger      []*anger    // at them, the worst first
+	fake       bool        // it cannot be hit yet, see host_maps_mobs.go
+	statuses   []mobStatus // what skills have done to it
+	mobFight
+	mobExtra          // what only scripts change, see host_events_objects.go
+	hurtBy   []hurt   // the players who hit it, in the order they first did
+	anger    []*anger // at them, the worst first
+
+	stolen    bool          // something has been stolen from it
+	dropEvery time.Duration // see dropsForFriends, 0 unless a blow makes it start over
+	nextDrop  time.Time
 }
 
 // loadField makes the field of a map when there is none yet. It may read files, so not while
@@ -225,18 +282,27 @@ func (srv *Server) loadField(key fieldKey, m MapHandle) {
 	}
 
 	srv.addReactors(f, d)
+	npcs := srv.addMapLife(f, now)
 
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if srv.fields[key] == nil { // someone may have been faster
+		defer func() {
+			for _, n := range npcs {
+				srv.placeNPC(f, n)
+			}
+		}()
 		srv.fields[key] = f
 		for _, r := range f.reactors {
 			srv.enterState(f, r)
 		}
+		for _, m := range f.mobs {
+			srv.removeAfter(f, m)
+		}
 	}
 }
 
-func (p *Player) field() fieldKey { return fieldKey{p.world, p.channel, p.Map.ID()} }
+func (p *Player) field() fieldKey { return fieldKey{p.world, p.channel, p.Map.ID(), p.instance} }
 
 func standing(at packet.Point, foothold int) movement.Position {
 	return movement.Position{X: at.X, Y: at.Y, Stance: mobStance, Foothold: int16(foothold)}
@@ -244,7 +310,7 @@ func standing(at packet.Point, foothold int) movement.Position {
 
 // Port of server/life/SpawnPoint.java shouldSpawn.
 func (p *spawnPoint) ready(now time.Time) bool {
-	return p.life.MobTime >= 0 && !p.taken && !p.next.After(now)
+	return !p.denied && p.life.MobTime >= 0 && !p.taken && !p.next.After(now)
 }
 
 // mob makes the monster that appears here now. Port of server/life/SpawnPoint.java getMonster.
@@ -266,6 +332,9 @@ func (f *field) add(m *mob) bool {
 	f.lastID++
 	m.oid, m.hp, m.mp = f.lastID, m.info.HP, m.info.MP
 	f.mobs = append(f.mobs, m)
+	if f.event != nil && !m.info.Friendly {
+		f.event.RegisterMonster(m)
+	}
 	return true
 }
 
@@ -297,7 +366,8 @@ func (srv *Server) respawnLoop(ctx context.Context, ch *world.Channel) {
 }
 
 // Port of server/maps/MapManager.java updateMaps and server/maps/MapleMap.java
-// mobMpRecovery.
+// mobMpRecovery. net/server/task/RespawnTask.java has only the channel's own maps updated:
+// an event's copy gets no monsters back and no MP, unless the event sees to it.
 func (srv *Server) updateFields(ch *world.Channel) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
@@ -305,8 +375,11 @@ func (srv *Server) updateFields(ch *world.Channel) {
 		if key.world != ch.WorldID() || key.channel != ch.ID() {
 			continue
 		}
-		srv.respawnMobs(f)
 		srv.expireDrops(f)
+		if key.instance != 0 {
+			continue
+		}
+		srv.respawnMobs(f)
 		for _, m := range f.mobs {
 			m.mp = min(m.mp+m.info.Level, m.info.MP)
 		}
@@ -319,11 +392,14 @@ func (srv *Server) updateFields(ch *world.Channel) {
 func (srv *Server) respawnMobs(f *field) {
 	players := 0
 	srv.onField(f.key, func(*member, *view) { players++ })
-	if players == 0 {
+	if players == 0 || f.noSummons {
 		return
 	}
 	rate := 0.70 + float64(0.05*float64(min(6, players))) // the conversion rounds it, as Java does
 	missing := int(math.Ceil(rate*float64(len(f.points)))) - len(f.mobs)
+	if srv.cfg.game().UseEnableFullRespawn {
+		missing = len(f.points) - len(f.mobs)
+	}
 	now := srv.now()
 	for _, i := range rand.Perm(len(f.points)) {
 		if missing <= 0 {
@@ -349,6 +425,10 @@ func (srv *Server) showNewMob(f *field, m *mob) {
 	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
 	srv.giveMob(f, m)
 	srv.showBossHP(f, m)
+	srv.dropsForFriends(f, m)
+	srv.buffNewMob(f, m)
+	srv.removeAfter(f, m)
+	srv.seizeLawn(f, m)
 }
 
 // removeMob kills a monster without a killer. Its place is free again after its mobTime, or
@@ -356,10 +436,9 @@ func (srv *Server) showNewMob(f *field, m *mob) {
 // Port of server/maps/MapleMap.java killMonster for no character, and of monsterKilled in
 // server/life/SpawnPoint.java.
 func (srv *Server) removeMob(f *field, m *mob) {
-	f.take(m, srv.now())
-	w := killMob(m.oid, 1)
-	srv.onField(f.key, func(o *member, _ *view) { o.send(w) })
-	m.release()
+	if hear := srv.takeMob(f, m); hear != nil {
+		go hear() // srv.mu is held
+	}
 }
 
 // take takes a dead monster off the map, and lets its place have another in time.
@@ -369,6 +448,9 @@ func (f *field) take(m *mob, now time.Time) {
 			f.mobs = append(f.mobs[:i:i], f.mobs[i+1:]...)
 			break
 		}
+	}
+	if m.caller != nil {
+		m.caller.called--
 	}
 	if p := m.point; p != nil {
 		wait := m.info.DeathTime
@@ -388,6 +470,10 @@ func (srv *Server) showMobs(p *Player) {
 		return
 	}
 	for _, m := range f.mobs {
+		if m.fake {
+			p.send(spawnFakeMob(m))
+			continue
+		}
 		p.send(spawnMob(m, false))
 		srv.giveMob(f, m)
 	}
@@ -410,6 +496,10 @@ func (srv *Server) showMobsAgain(p *Player) {
 		p.send(killMob(m.oid, 1))
 		if mine {
 			m.release()
+		}
+		if m.fake {
+			p.send(spawnFakeMob(m))
+			continue
 		}
 		p.send(spawnMob(m, false))
 		m.control(p.member, false)
@@ -437,16 +527,21 @@ func (srv *Server) releaseMobs(key fieldKey, m *member) {
 // anyone alive before the dead. A hidden game master controls none.
 // Port of server/life/Monster.java aggroUpdateController and getNextControllerCandidate.
 func (srv *Server) giveMob(f *field, m *mob) {
-	if m.controller != nil {
+	if m.controller != nil || m.fake {
 		return
 	}
 	var next *member
-	var dead bool
+	var dead, found bool
 	srv.onField(f.key, func(o *member, v *view) {
 		if v.hidden {
 			return
 		}
-		if next == nil || dead && !v.dead || dead == v.dead && o.mobs < next.mobs {
+		if found {
+			return
+		}
+		if nearPuppet(f, m, o) { // a puppet settles it
+			next, found = o, true
+		} else if next == nil || dead && !v.dead || dead == v.dead && o.mobs < next.mobs {
 			next, dead = o, v.dead
 		}
 	})
@@ -480,9 +575,9 @@ func (m *mob) release() {
 
 // handleMoveMob moves a monster as its controller says, and shows it to the others.
 //
-// The controller gets an answer to every move, or it would let the monster stand still. As
-// there are no monster skills yet, it is never told to use one. An attack that the monster
-// lacks the MP for is not shown to the others.
+// The controller gets an answer to every move, or it would let the monster stand still. The
+// answer may tell it to use a skill, see mobskills.go. An attack that the monster lacks the MP
+// for is not shown to the others.
 //
 // Port of net/server/channel/handlers/MoveLifeHandler.java handlePacket.
 func (s *session) handleMoveMob(p *packet.Reader) error {
@@ -520,10 +615,20 @@ func (s *session) handleMoveMob(p *packet.Reader) error {
 	isSkill := act >= firstSkill
 	if act < firstAttack {
 		target = [2]byte{}
-	} else if !isSkill && !m.attack(int(act-firstAttack)/2) {
+	} else if isSkill {
+		s.srv.castMobSkill(f, m, me.member, int32(target[0]), int32(target[1]))
+	} else if !m.attack(int(act-firstAttack) / 2) {
 		act, option = -1, 0
 	}
-	s.send(mobMoveAnswer(m, moveID))
+	var next *MobSkill
+	if !isSkill && flags == 0 {
+		next = m.nextMobSkill()
+	}
+	if s.srv.cmds.showMoveLife.Load() { // Port of the log of MoveLifeHandler.java
+		s.log.Debug("moved a monster", "monster", m.id, "rawAct", act, "opt", option, "skill", target[0],
+			"level", target[1], "allowSkill", !isSkill && flags == 0, "mobMp", m.mp)
+	}
+	s.send(mobMoveAnswer(m, moveID, next))
 
 	m.at = movement.ApplyOffset(m.at, cmds, movement.MonsterYOffset)
 	if errors.Is(pathErr, movement.ErrEmpty) {
@@ -578,12 +683,18 @@ func writeMob(w *packet.Writer, m *mob, isNew bool) {
 		w.WriteByteInt(1)
 	}
 	w.WriteInt(m.id)
-	w.WriteZeroBytes(16) // no statuses
+	writeMobStatuses(w, m)
 	w.WritePos(packet.Point{X: m.at.X, Y: m.at.Y})
 	w.WriteByteInt(int(m.at.Stance))
 	w.WriteShort(int(m.at.Foothold))
 	w.WriteShort(0) // its first foothold, which Java never sets
-	if isNew {
+	if m.parent != nil && m.parent.hp > 0 {
+		w.WriteByteInt(-3)
+		w.WriteInt(m.parent.oid)
+	} else if m.effect > 0 { // encodeParentlessMobSpawnEffect
+		w.WriteByteInt(int(m.effect))
+		w.WriteInt(0)
+	} else if isNew {
 		w.WriteByteInt(-2)
 	} else {
 		w.WriteByteInt(-1)
@@ -610,14 +721,19 @@ func killMob(oid int32, animation int) *packet.Writer {
 }
 
 // mobMoveAnswer lets a controller go on moving a monster, says whether it is after the player,
-// and lets it use no skill. Port of tools/PacketCreator.java moveMonsterResponse.
-func mobMoveAnswer(m *mob, moveID int16) *packet.Writer {
+// and which skill it is to use, if any. Port of tools/PacketCreator.java moveMonsterResponse.
+func mobMoveAnswer(m *mob, moveID int16, next *MobSkill) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_MOVE_MONSTER_RESPONSE)
 	w.WriteInt(m.oid)
 	w.WriteShort(int(moveID))
 	w.WriteBool(m.angry)
 	w.WriteShort(int(m.mp))
-	w.WriteZeroBytes(2)
+	if next == nil {
+		w.WriteZeroBytes(2)
+	} else {
+		w.WriteByteInt(int(next.ID))
+		w.WriteByteInt(int(next.Level))
+	}
 	return w
 }
 

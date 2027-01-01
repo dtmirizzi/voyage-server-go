@@ -150,6 +150,13 @@ CHANNEL_ADVERTISE_PORT=<channel TCP proxy port>
 clients `HOST:7575`, which is not the public port, and they hang on "connecting to channel".
 The Go server has the same thing as `VOYAGE_HOST`/`VOYAGE_CHANNEL_ADVERTISE_PORT`.
 
+**One port (Go).** A TCP proxy forwards one port, so with `VOYAGE_CHANNEL_ADVERTISE_PORT` set
+every world and channel is served by the one channel port (7585 here), and each client is taken
+to the channel it chose.
+
+**Restarts (Go).** The admin page's Restart starts a new process in place; a restart policy only
+has to cover crashes.
+
 **Do not deploy the repository's `./Dockerfile`** — it is `mysql:8.4.0` + Java and starts its own
 database. On Railway that is a second MySQL that loses its data on every redeploy.
 

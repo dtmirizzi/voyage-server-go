@@ -15,22 +15,28 @@ func (l *lever) add(format string, args ...any) {
 	l.events = append(l.events, fmt.Sprintf(format, args...))
 }
 
-func (*lever) ID() int32                           { return 2001 }
-func (*lever) ObjectID() int32                     { return 77 }
-func (*lever) Name() string                        { return "lever" }
-func (*lever) State() int32                        { return 3 }
-func (*lever) Position() (x, y int32)              { return 10, 20 }
-func (*lever) HitByAttack() bool                   { return true }
-func (*lever) MapID() int32                        { return 1000000 }
-func (*lever) AllInState(id, state int32) bool     { return id == 2001 && state == 3 }
-func (*lever) HasMonster(id int32) bool            { return id == 100100 }
-func (l *lever) Hit()                              { l.add("hit") }
-func (l *lever) Drop(d ReactorDrop)                { l.add("drop %+v", d) }
-func (l *lever) DropFrom(d ReactorDropFrom)        { l.add("dropFrom %+v", d) }
-func (l *lever) KillMonsters(id int32, d bool)     { l.add("kill %d %v", id, d) }
-func (l *lever) SpawnNPC(id, x, y int32)           { l.add("npc %d %d,%d", id, x, y) }
-func (l *lever) MoveEnvironment(s string, k int32) { l.add("move %s %d", s, k) }
-func (l *lever) ToggleEnvironment(s string)        { l.add("toggle %s", s) }
+func (*lever) ID() int32                            { return 2001 }
+func (*lever) ObjectID() int32                      { return 77 }
+func (*lever) Name() string                         { return "lever" }
+func (*lever) State() int32                         { return 3 }
+func (*lever) Position() (x, y int32)               { return 10, 20 }
+func (*lever) HitByAttack() bool                    { return true }
+func (*lever) MapID() int32                         { return 1000000 }
+func (*lever) AllInState(id, state int32) bool      { return id == 2001 && state == 3 }
+func (*lever) HasMonster(id int32) bool             { return id == 100100 }
+func (l *lever) Hit()                               { l.add("hit") }
+func (l *lever) Drop(d ReactorDrop)                 { l.add("drop %+v", d) }
+func (l *lever) DropFrom(d ReactorDropFrom)         { l.add("dropFrom %+v", d) }
+func (l *lever) DropOwn()                           { l.add("dropOwn") }
+func (l *lever) DropItemFor(item, minutes int32)    { l.add("dropItemFor %d %d", item, minutes) }
+func (l *lever) Step(inside bool)                   { l.add("step %v", inside) }
+func (l *lever) KillMonsters(id int32, d bool)      { l.add("kill %d %v", id, d) }
+func (l *lever) SpawnNPC(id, x, y int32)            { l.add("npc %d %d,%d", id, x, y) }
+func (l *lever) DestroyNPC(id int32)                { l.add("destroy npc %d", id) }
+func (l *lever) SpawnFakeMonster(id, x, y int32)    { l.add("fake %d %d,%d", id, x, y) }
+func (l *lever) CreateMapMonitor(m int32, p string) { l.add("monitor %d %s", m, p) }
+func (l *lever) MoveEnvironment(s string, k int32)  { l.add("move %s %d", s, k) }
+func (l *lever) ToggleEnvironment(s string)         { l.add("toggle %s", s) }
 func (l *lever) SpawnMonsters(id, n, x, y int32, ground bool) {
 	l.add("spawn %d %d %d,%d %v", id, n, x, y, ground)
 }
@@ -80,7 +86,7 @@ func TestReactorScript(t *testing.T) {
 
 func TestReactorEvents(t *testing.T) {
 	g := newGame(t, inline(t, map[string]string{
-		"reactor/2001.js": `var n = 0; function act() { if (n++ == 0) rm.hitReactor(); } function touch() { rm.createMapMonitor(1, "in00"); }`,
+		"reactor/2001.js": `var n = 0; function act() { if (n++ == 0) rm.hitReactor(); } function touch() { rm.dispelAllMonsters(1, 1); }`,
 	}))
 	l := &lever{}
 	g.m.RunReactor(g.c, l, ReactorHit) // may be missing

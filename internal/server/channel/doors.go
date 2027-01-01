@@ -16,8 +16,7 @@ import (
 //
 // They come from a skill, see castDoor in skills.go.
 //
-// Not ported: doors stay at their portal when the party changes, and are not in the packets
-// that list the party.
+// What a change of party does to them is in groups_doors.go.
 
 const (
 	firstDoorPortal = 0x80 // of a town; each member of a party has the next one
@@ -36,12 +35,13 @@ const (
 )
 
 // door is a Mystic Door, both ends of it. Port of server/maps/Door.java and DoorObject.java.
-// It does not change; Server.mu guards the list of them.
+// Only portal and linkAt change, under Server.mu, which guards the list of them too.
 type door struct {
 	owner      int32
 	area, town fieldKey
 	at, townAt packet.Point
-	portal     int32 // the one in town
+	portal     int32        // the one in town
+	linkAt     packet.Point // where that one is, for the area's end
 	opened     time.Time
 }
 
@@ -98,10 +98,13 @@ func (s *session) openDoor() (problem string) {
 		}
 	}
 	d := &door{
-		owner: me.Char.ID, area: me.field(), town: fieldKey{me.world, me.channel, to.ID()},
+		owner: me.Char.ID, area: me.field(), town: fieldKey{me.world, me.channel, to.ID(), 0},
 		at: packet.Point{X: int32(at.X), Y: int32(at.Y)}, portal: int32(portal.ID),
 		townAt: packet.Point{X: int32(portal.Pos.X), Y: int32(portal.Pos.Y)}, opened: srv.now(),
 	}
+	d.linkAt = d.townAt
+	info := d.listed()
+	srv.listDoor(me.world, d.owner, &info) // before it is shown, as in Java
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	if old := srv.doorOf(me.world, d.owner); old != nil {
@@ -125,10 +128,16 @@ func (srv *Server) closeDoor(p *Player) {
 		return
 	}
 	party := srv.party(d.owner)
+	world, owner := p.world, d.owner
 	remove := func() {
-		srv.mu.Lock()
-		defer srv.mu.Unlock()
-		srv.removeDoor(d, party)
+		removed := func() bool {
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			return srv.removeDoor(d, party)
+		}()
+		if removed {
+			srv.listDoor(world, owner, nil)
+		}
 	}
 	if wait := doorOpens - srv.now().Sub(d.opened); wait > 0 {
 		srv.after(wait, remove)
@@ -137,12 +146,13 @@ func (srv *Server) closeDoor(p *Player) {
 	remove()
 }
 
-// removeDoor takes a door away, unless it is gone. srv.mu must be held.
+// removeDoor takes a door away, unless it is gone, and reports whether it did. srv.mu must
+// be held.
 // Port of server/maps/Door.java broadcastRemoveDoor.
-func (srv *Server) removeDoor(d *door, party []int32) {
+func (srv *Server) removeDoor(d *door, party []int32) bool {
 	i := slices.Index(srv.doors, d)
 	if i < 0 {
-		return
+		return false
 	}
 	srv.doors = slices.Delete(srv.doors, i, i+1)
 	hide := func(key fieldKey, w *packet.Writer) {
@@ -158,6 +168,7 @@ func (srv *Server) removeDoor(d *door, party []int32) {
 	gone.WriteInt(d.owner)
 	hide(d.area, gone)
 	hide(d.town, ints(opcodes.Send_SPAWN_PORTAL, noMap, noMap))
+	return true
 }
 
 // show shows someone the end of a door on the map key. party is that of the owner, and
@@ -165,13 +176,17 @@ func (srv *Server) removeDoor(d *door, party []int32) {
 // Port of server/maps/DoorObject.java sendSpawnData and sendPartyDoor.
 func (d *door) show(o *member, key fieldKey, party []int32, opened bool) {
 	if slot := slices.Index(party, d.owner); slot >= 0 && slot < doorMostSlots && slices.Contains(party, o.id) {
-		o.send(partyDoor(slot, d.town.mapID, d.area.mapID, d.townAt))
+		at := d.townAt
+		if key != d.town {
+			at = d.linkAt
+		}
+		o.send(partyDoor(slot, d.town.mapID, d.area.mapID, at))
 	}
 	if key == d.town {
 		o.send(portalShown(d.town.mapID, d.area.mapID, d.at))
 		return
 	}
-	o.send(portalShown(d.area.mapID, d.town.mapID, d.townAt))
+	o.send(portalShown(d.area.mapID, d.town.mapID, d.linkAt))
 	w := packet.NewOpcodeWriter(opcodes.Send_SPAWN_DOOR)
 	w.WriteBool(opened)
 	w.WriteInt(d.owner)
@@ -208,6 +223,10 @@ func (s *session) handleUseDoor(p *packet.Reader) error {
 	key := me.field()
 	srv.mu.Lock()
 	d := srv.doorOf(me.world, owner)
+	if d != nil {
+		now := *d // the party may move it
+		d = &now
+	}
 	srv.mu.Unlock()
 	party := srv.party(me.Char.ID)
 	if d == nil || d.area != key && d.town != key || owner != me.Char.ID && !slices.Contains(party, owner) {
@@ -225,7 +244,7 @@ func (s *session) handleUseDoor(p *packet.Reader) error {
 	case party == nil:
 		err = s.changeMap(d.town.mapID, func(m *gamemap.Map) *gamemap.Portal { return m.PortalByID(int(d.portal)) })
 	default:
-		err = s.changeMapAt(d.town.mapID, d.townAt)
+		err = s.changeMapAt(d.town.mapID, d.linkAt)
 	}
 	if err != nil {
 		s.send(chat.EnableActions())

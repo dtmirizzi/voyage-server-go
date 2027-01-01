@@ -2,6 +2,7 @@ package channel
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -25,9 +26,6 @@ const (
 
 // handleSpawnPet lets a pet out, or puts it away.
 //
-// Not ported: eggs do not hatch, as that takes a new row in the pets table, and pets do not
-// get hungry.
-//
 // Port of net/server/channel/handlers/SpawnPetHandler.java and of
 // client/processor/action/SpawnPetProcessor.java.
 func (s *session) handleSpawnPet(p *packet.Reader) {
@@ -39,9 +37,8 @@ func (s *session) handleSpawnPet(p *packet.Reader) {
 	if it == nil || it.PetID < 0 || me.PetData[it.PetID] == nil {
 		return
 	}
-	if it.ItemID == dragonEgg || it.ItemID == roboEgg {
-		s.log.Info("eggs do not hatch yet", "character", me.Char.ID, "item", it.ItemID)
-		s.send(chat.EnableActions())
+	if e := s.srv.book().evolution(it.ItemID); e != nil && e.item == 0 { // an egg: called out, it hatches
+		s.hatch(it, e)
 		return
 	}
 	pet := me.PetData[it.PetID]
@@ -70,6 +67,48 @@ func (s *session) handleSpawnPet(p *packet.Reader) {
 	s.send(petStats(me))
 	s.send(chat.EnableActions())
 	me.sendExclusions()
+	s.startHunger(i)
+}
+
+// hatch turns an egg into one of the pets it holds, which does not come out yet.
+// Port of the eggs of client/processor/action/SpawnPetProcessor.java.
+func (s *session) hatch(egg *character.Item, e *petEvolution) {
+	book := s.srv.book()
+	for _, into := range e.into {
+		if !s.has(into) {
+			continue
+		}
+		name := "Dragon egg"
+		switch egg.ItemID {
+		case dragonEgg:
+		case roboEgg:
+			name = "Robo egg"
+		default:
+			name, _ = book.ItemName(egg.ItemID)
+		}
+		baby, _ := book.ItemName(into)
+		s.tell(chat.NoticePinkText, "You can't hatch your "+name+" if you already have a "+baby+".")
+		s.send(chat.EnableActions())
+		return
+	}
+	id := s.srv.pickEvolution(egg.ItemID)
+	if id == -1 {
+		s.send(chat.EnableActions())
+		return
+	}
+	t := s.npcTalk()
+	born, ok := t.newPet(id)
+	if !ok {
+		return
+	}
+	s.savePet(born)
+	it := character.NewItem(born.ItemID, 0, 1)
+	it.PetID, it.Expiration = born.ID, egg.Expiration
+	s.take(s.player.Char.Inventory(character.InventoryCash), egg, 1, false)
+	s.player.keepPet(born)
+	t.addNew(it)
+	s.player.unsaved = true
+	s.send(chat.EnableActions())
 }
 
 // putPetAway is the port of client/Character.java unequipPet. shift moves up the ones
@@ -82,6 +121,7 @@ func (s *session) putPetAway(i int, shift bool) {
 	w.WriteBool(false) // it is not hungry
 	me.Pets[i].Summoned = false
 	s.savePet(me.Pets[i])
+	s.stopHunger(i)
 	me.Pets[i] = nil
 	if shift {
 		copy(me.Pets[i:], me.Pets[i+1:])
@@ -159,6 +199,7 @@ func (s *session) handlePetChat(p *packet.Reader) {
 	}
 	text := p.ReadLengthPrefixedString()
 	if len(text) > maxPetSpeech {
+		s.autobanAlert(abPacketEdit, me.Char.Name+" tried to packet edit with pets.")
 		s.hangUp("a pet that says too much")
 		return
 	}
@@ -169,6 +210,7 @@ func (s *session) handlePetChat(p *packet.Reader) {
 	w.WriteMapleString(text)
 	w.WriteBool(me.Char.Inventory(character.InventoryEquipped).Item(petQuoteSlots[i]) != nil)
 	s.toMap(w)
+	s.logChat("Pet", text)
 }
 
 // handlePetCommand has a pet obey, or not.
@@ -215,6 +257,7 @@ func (s *session) handlePetExclusions(p *packet.Reader) {
 	for n := p.ReadSignedByte(); n > 0; n-- {
 		item := p.ReadInt()
 		if bad = item < 0; bad {
+			s.autobanAlert(abPacketEdit, fmt.Sprintf("negative item id value in PetExcludeItemsHandler (%d)", item))
 			break
 		}
 		if !slices.Contains(e.Items, item) {

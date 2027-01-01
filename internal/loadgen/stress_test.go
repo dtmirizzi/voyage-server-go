@@ -47,7 +47,7 @@ func TestStressOneMap(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	probeCtx, probeCancel := context.WithTimeout(ctx, 3*time.Second)
 	probe, err := openRawMySQL(probeCtx, dsn)
 	probeCancel()

@@ -111,6 +111,7 @@ func createPQAccounts(ctx context.Context, db *sql.DB, n int, tag byte, mapID in
 		c.Name = name
 		c.MapID = mapID
 		c.SpawnPoint = 0
+		c.Level = 10 // below it no party can be made, in Java too
 		query, args := character.InsertCharacterSQL(c)
 		res, err = db.ExecContext(ctx, query, args...)
 		if err != nil {
@@ -271,6 +272,21 @@ func formPartyInGame(ctx context.Context, sessions []*pqSession) (int32, error) 
 				return 0, fmt.Errorf("join broadcast name %q, want %q", name, member.name)
 			}
 		}
+
+		// Those on the joiner's map are shown each other's HP: the joiner is sent its own and
+		// that of everyone there, then everyone there is sent the joiner's.
+		// See client/Character.java receivePartyMemberHP and updatePartyMemberHP.
+		for _, s := range []*pqSession{leader, member} {
+			bars := 1
+			if s == member {
+				bars = i + 2
+			}
+			for range bars {
+				if _, _, err := s.client.Expect(ctx, opcodes.Send_UPDATE_PARTYMEMBER_HP); err != nil {
+					return 0, fmt.Errorf("wait HP bar for %q: %w", s.name, err)
+				}
+			}
+		}
 	}
 
 	return partyID, nil
@@ -373,7 +389,7 @@ func bootPQGoServer(ctx context.Context, t *testing.T, dsn, assetsDir, scriptsDi
 // TestPQOrchestratorPartyLifecycle tests party formation with multiple clients
 // against the in-process Go server. This is the foundation for PQ testing.
 func TestPQOrchestratorPartyLifecycle(t *testing.T) {
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -437,7 +453,7 @@ func TestPQOrchestratorPartyLifecycle(t *testing.T) {
 
 // TestPQOrchestratorPartyInviteDeny tests the full invite/deny cycle.
 func TestPQOrchestratorPartyInviteDeny(t *testing.T) {
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -547,7 +563,7 @@ func TestPQOrchestratorPartyInviteDeny(t *testing.T) {
 // TestPQOrchestratorHenesysPQAttempt attempts to start HenesysPQ via Tory NPC.
 // This test documents the current state of PQ event script support in the Go server.
 func TestPQOrchestratorHenesysPQAttempt(t *testing.T) {
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -783,7 +799,7 @@ func TestPQOrchestratorJavaGolden(t *testing.T) {
 	}
 	_ = probe.Close()
 
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -870,7 +886,7 @@ func createPQAccountsAtLevel(ctx context.Context, db *sql.DB, n int, tag byte, m
 //
 // This test documents the current state of ElnathPQ support in the Go server.
 func TestPQOrchestratorElnathPQAttempt(t *testing.T) {
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -999,7 +1015,7 @@ func TestPQOrchestratorElnathPQJavaGolden(t *testing.T) {
 	}
 	_ = probe.Close()
 
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
@@ -1057,7 +1073,7 @@ func TestPQOrchestratorElnathPQJavaGolden(t *testing.T) {
 
 // TestPQOrchestratorPartyDisband tests that the leader leaving disbands the party.
 func TestPQOrchestratorPartyDisband(t *testing.T) {
-	dsn := database.DSNFromEnv()
+	dsn := database.TestDSN()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 

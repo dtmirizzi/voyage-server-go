@@ -415,16 +415,16 @@ func TestChannelAddr(t *testing.T) {
 }
 
 func TestWorldCapacity(t *testing.T) {
-	if got := (&World{Channels: 3}).capacityStatus(100); got != 0 {
+	if got := (&World{Channels: 3}).capacityStatus(100, 0); got != 0 {
 		t.Errorf("empty world: %d", got)
 	}
-	if got := (&World{}).capacityStatus(100); got != 2 {
+	if got := (&World{}).capacityStatus(100, 0); got != 2 {
 		t.Errorf("world without channels: %d", got)
 	}
 }
 
 func TestLoginBypassExpires(t *testing.T) {
-	var b loginBypass
+	var b Bypass
 	b.register("h", 1, true, 0)
 	if b.allowed("h", 1, false) {
 		t.Error("allowed with bypassing off")

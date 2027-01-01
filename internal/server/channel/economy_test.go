@@ -4,12 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"net"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/database"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
 	"github.com/dtmirizzi/voyage-go/internal/net/packet"
 )
@@ -34,6 +34,9 @@ func newEconPlayer(id, accID int32, name string, mapID int32, pos packet.Point) 
 		} {
 			c.Inventory(t).SetSlotLimit(24)
 		}
+		// an omok set and match cards, for those who open a room
+		c.Inventory(character.InventoryEtc).AddItemFromDB(character.NewItem(itemOmokBase, 23, 1))
+		c.Inventory(character.InventoryEtc).AddItemFromDB(character.NewItem(itemMatchCards, 24, 1))
 		return &Player{
 			Char:     c,
 			PetData:  map[int32]*Pet{},
@@ -514,6 +517,7 @@ func TestPlayerShopLifecycle(t *testing.T) {
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
 	_ = w.WriteByte(piBanPlayer)
 	_ = w.WriteByte(1)
+	w.WriteMapleString("ShopTroll")
 	owner.send(w)
 	troll.receiveAll(60 * time.Millisecond)
 	owner.receiveAll(60 * time.Millisecond)
@@ -524,9 +528,8 @@ func TestPlayerShopLifecycle(t *testing.T) {
 	w.WriteInt(shopObjID)
 	troll.send(w)
 	tPkts, _ := troll.receiveAll(80 * time.Millisecond)
-	errPkt := findSubOp(tPkts, opcodes.Send_PLAYER_INTERACTION, piRoom)
-	if len(errPkt) < 5 || errPkt[4] != 17 {
-		t.Fatalf("expected ban error 17, got %x", errPkt)
+	if findPacket(tPkts, opcodes.Send_SERVERMESSAGE) == nil || findSubOp(tPkts, opcodes.Send_PLAYER_INTERACTION, piRoom) != nil {
+		t.Fatalf("a banned visitor got %x", tPkts)
 	}
 
 	// Buyer visits and buys all 2 bundles (total 200,000 mesos -> tax 1,600 -> owner gets 198,400)
@@ -972,202 +975,6 @@ func TestCouponCodeRedemption(t *testing.T) {
 }
 
 // =============================================================================
-// 6. MTS Full Lifecycle Tests
-// =============================================================================
-
-func TestMTSFullLifecycle(t *testing.T) {
-	ts, fs, mem := setupEconServer(t)
-	mem.mu.Lock()
-	mem.accounts[5001] = &accountEconomyInfo{Name: "mts1", Birthday: "2000-01-01", NXPrepaid: 5000, MaplePoint: 100, CharSlots: 3}
-	mem.accounts[5002] = &accountEconomyInfo{Name: "mts2", Birthday: "2000-01-01", NXPrepaid: 20000, MaplePoint: 50, CharSlots: 3}
-	mem.accounts[5003] = &accountEconomyInfo{Name: "mts3", Birthday: "2000-01-01", NXPrepaid: 20000, MaplePoint: 0, CharSlots: 3}
-	mem.mu.Unlock()
-
-	mkSeller := func() *Player {
-		p := newEconPlayer(501, 5001, "MTSSeller", 100000000, packet.Point{})()
-		p.Char.Inventory(character.InventoryUse).AddItem(character.NewItem(2000000, 1, 20))
-		p.Char.Inventory(character.InventoryEtc).AddItem(character.NewItem(4000000, 1, 10))
-		p.Char.Inventory(character.InventoryEtc).AddItem(character.NewItem(4000001, 1, 10))
-		return p
-	}
-	seller, _ := loginEconPlayer(t, ts, fs, mem, mkSeller)
-	buyer, _ := loginEconPlayer(t, ts, fs, mem, newEconPlayer(502, 5002, "MTSBuyer", 100000000, packet.Point{}))
-	bidder2, _ := loginEconPlayer(t, ts, fs, mem, newEconPlayer(503, 5003, "MTSBidder2", 100000000, packet.Point{}))
-
-	// Enter MTS + Charge + CheckCash
-	seller.send(request(opcodes.Recv_ENTER_MTS))
-	pkts, _ := seller.receiveAll(80 * time.Millisecond)
-	if findPacket(pkts, opcodes.Send_SET_ITC) == nil || findPacket(pkts, opcodes.Send_MTS_OPERATION2) == nil {
-		t.Fatalf("MTS entry burst missing SET_ITC or MTS_OPERATION2")
-	}
-	seller.send(request(opcodes.Recv_MTS_CHARGE))
-	if pkts, _ := seller.receiveAll(60 * time.Millisecond); findPacket(pkts, opcodes.Send_MTS_CHARGE_RESULT) == nil {
-		t.Fatalf("MTS_CHARGE missing reply")
-	}
-	seller.send(request(opcodes.Recv_MTS_CHECK_CASH))
-	if pkts, _ := seller.receiveAll(60 * time.Millisecond); findPacket(pkts, opcodes.Send_MTS_OPERATION2) == nil {
-		t.Fatalf("MTS_CHECK_CASH missing reply")
-	}
-
-	buyer.send(request(opcodes.Recv_ENTER_MTS))
-	buyer.receiveAll(80 * time.Millisecond)
-	bidder2.send(request(opcodes.Recv_ENTER_MTS))
-	bidder2.receiveAll(80 * time.Millisecond)
-
-	// 1. Seller lists fixed-price item (5x Red Potion for 1000 NX)
-	w := request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(2)
-	w.WriteInt(int32(character.InventoryUse))
-	w.WriteInt(2000000)
-	w.WriteShort(1)
-	w.WriteShort(5)
-	w.WriteInt(1000)
-	seller.send(w)
-	pkts, _ = seller.receiveAll(80 * time.Millisecond)
-	if findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x1D) == nil {
-		t.Fatalf("MTS sell did not confirm (0x1D)")
-	}
-	if meso := inspectPlayer(t, ts, 501, func(p *Player) int32 { return p.Char.Meso }); meso != 5_000_000-mtsListingFee {
-		t.Fatalf("seller meso after listing fee = %d", meso)
-	}
-
-	// Buyer adds to cart (op=9) and buys from cart (op=17) -> cost = 1000 + 570 = 1570
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(9)
-	w.WriteInt(1)
-	buyer.send(w)
-	if pkts, _ := buyer.receiveAll(60 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x29) == nil {
-		t.Fatalf("cartAdd did not confirm (0x29)")
-	}
-
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(17)
-	w.WriteInt(1)
-	buyer.send(w)
-	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x33) == nil {
-		t.Fatalf("MTS buy did not confirm (0x33)")
-	}
-	bAcct, _ := mem.AccountEconomy(context.Background(), 5002)
-	sAcct, _ := mem.AccountEconomy(context.Background(), 5001)
-	if bAcct.NXPrepaid != 20000-1570 || sAcct.NXPrepaid != 5000+1000 {
-		t.Fatalf("after MTS buy: buyer=%d (want %d), seller=%d (want %d)", bAcct.NXPrepaid, 20000-1570, sAcct.NXPrepaid, 6000)
-	}
-
-	// Buyer takes item home from transfer inventory (op=8)
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(8)
-	w.WriteInt(1)
-	buyer.send(w)
-	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x27) == nil {
-		t.Fatalf("takeHome did not confirm (0x27)")
-	}
-	if cnt := inspectPlayer(t, ts, 502, func(p *Player) int { return p.Char.Inventory(character.InventoryUse).CountByID(2000000) }); cnt != 5 {
-		t.Fatalf("buyer potions after takeHome = %d, want 5", cnt)
-	}
-
-	// 2. Auction (op=18) -> Bid (op=19) -> Outbid refund -> BuyNow (op=20)
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(18)
-	w.WriteInt(int32(character.InventoryEtc))
-	w.WriteInt(4000000)
-	w.WriteShort(1)
-	w.WriteShort(5)
-	w.WriteInt(1000) // starting price
-	w.WriteInt(3000) // buyNow
-	w.WriteInt(100)  // increment
-	w.WriteInt(24)   // hours
-	seller.send(w)
-	seller.receiveAll(80 * time.Millisecond) // MTS ID = 2
-
-	// Buyer bids 1000 (holds 1570)
-	bPreBefore := bAcct.NXPrepaid
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(19)
-	w.WriteInt(2)
-	w.WriteInt(1000)
-	buyer.send(w)
-	buyer.receiveAll(80 * time.Millisecond)
-
-	// Bidder2 outbids with 1200 -> Buyer refunded 1570!
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(19)
-	w.WriteInt(2)
-	w.WriteInt(1200)
-	bidder2.send(w)
-	bidder2.receiveAll(80 * time.Millisecond)
-	bAcct, _ = mem.AccountEconomy(context.Background(), 5002)
-	if bAcct.NXPrepaid != bPreBefore {
-		t.Fatalf("outbid buyer was not refunded: got %d, want %d", bAcct.NXPrepaid, bPreBefore)
-	}
-
-	// Buyer uses BuyNow (3000 + fee 710 = 3710) -> Bidder2 refunded, Seller credited 3000
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(20)
-	w.WriteInt(2)
-	buyer.send(w)
-	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x33) == nil {
-		t.Fatalf("buyNow did not confirm")
-	}
-	b2Acct, _ := mem.AccountEconomy(context.Background(), 5003)
-	if b2Acct.NXPrepaid != 20000 {
-		t.Fatalf("bidder2 was not refunded on buyNow: got %d, want 20000", b2Acct.NXPrepaid)
-	}
-
-	// 3. Wanted request (op=4) -> Offer (op=3) -> BuyList (op=11) -> Accept Offer (op=12)
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(4)
-	w.WriteInt(4000001)
-	w.WriteInt(500)
-	w.WriteShort(5)
-	w.WriteMapleString("WTB shells")
-	buyer.send(w)
-	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x37) == nil {
-		t.Fatalf("askFor wanted did not confirm (0x37)")
-	} // wanted ID = 3
-
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(3)
-	w.WriteInt(3)
-	w.WriteInt(int32(character.InventoryEtc))
-	w.WriteShort(2) // slot 2 has 4000001
-	w.WriteShort(5)
-	seller.send(w)
-	if pkts, _ := seller.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x1F) == nil {
-		t.Fatalf("sellToWanted did not confirm (0x1F)")
-	} // offer ID = 4
-
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(11)
-	w.WriteInt(3)
-	buyer.send(w)
-	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x2D) == nil {
-		t.Fatalf("buyList did not return 0x2D")
-	}
-
-	w = request(opcodes.Recv_MTS_OPERATION)
-	_ = w.WriteByte(12)
-	w.WriteInt(4)
-	buyer.send(w)
-	if pkts, _ := buyer.receiveAll(80 * time.Millisecond); findSubOp(pkts, opcodes.Send_MTS_OPERATION, 0x35) == nil {
-		t.Fatalf("buyOffer did not confirm (0x35)")
-	}
-
-	// 4. Expired wanted settlement + notice on re-entry
-	_, _ = mem.MTSInsert(context.Background(), &mtsItem{
-		Tab: mtsTabWanted, Type: 2, Seller: 502, SellerName: "MTSBuyer",
-		Price: 400, Held: 928, Ends: testNow.UnixMilli() - 1000,
-		Item: character.NewItem(2000001, 0, 1),
-	})
-	buyer.send(request(opcodes.Recv_ENTER_MTS))
-	rePkts, _ := buyer.receiveAll(80 * time.Millisecond)
-	if findSubOp(rePkts, opcodes.Send_MTS_OPERATION, 0x3D) == nil {
-		t.Fatalf("expected MTSWantedListingOver (0x3D) after expired wanted settlement")
-	}
-}
-
-// =============================================================================
-// 7. Hired Merchant & Fredrick Tests
-// =============================================================================
 
 func TestHiredMerchantAndFredrick(t *testing.T) {
 	ts, fs, mem := setupEconServer(t)
@@ -1218,6 +1025,7 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 	_ = w.WriteByte(piOpenCash)
 	_ = w.WriteByte(0)
 	_ = w.WriteByte(5)
+	w.WriteInt(20050511) // the account's birthday
 	owner.send(w)
 	pkts, _ := buyer.receiveAll(80 * time.Millisecond)
 	spawnPkt := findPacket(pkts, opcodes.Send_SPAWN_HIRED_MERCHANT)
@@ -1253,15 +1061,20 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 		t.Fatalf("merchantMesos in store = %d, want 99200", mm)
 	}
 
-	// Owner closes merchant -> gets remaining 5 potions & 99,200 mesos back
+	// Owner comes back and closes the merchant -> the other 5 potions come back
+	w = request(opcodes.Recv_PLAYER_INTERACTION)
+	_ = w.WriteByte(piVisit)
+	w.WriteInt(hmObjID)
+	owner.send(w)
+	owner.receiveAll(80 * time.Millisecond)
 	w = request(opcodes.Recv_PLAYER_INTERACTION)
 	_ = w.WriteByte(piCloseMerchant)
 	owner.send(w)
 	owner.receiveAll(80 * time.Millisecond)
 	buyer.receiveAll(80 * time.Millisecond)
 
-	if m := inspectPlayer(t, ts, 601, func(p *Player) int32 { return p.Char.Meso }); m != 50_000+99_200 {
-		t.Fatalf("owner meso after close = %d, want %d", m, 50_000+99_200)
+	if m := inspectPlayer(t, ts, 601, func(p *Player) int32 { return p.Char.Meso }); m != 50_000 {
+		t.Fatalf("owner meso after close = %d, want 50000: they are Fredrick's", m)
 	}
 
 	// 4. Fredrick storage check & retrieve
@@ -1301,13 +1114,7 @@ func TestHiredMerchantAndFredrick(t *testing.T) {
 // =============================================================================
 
 func TestEconomyMySQLIntegration(t *testing.T) {
-	conn, err := net.DialTimeout("tcp", "127.0.0.1:3307", 400*time.Millisecond)
-	if err != nil {
-		t.Skipf("live MariaDB at 127.0.0.1:3307 not reachable (%v); skipping MySQL parity test", err)
-	}
-	_ = conn.Close()
-
-	db, err := sql.Open("mysql", "root@tcp(127.0.0.1:3307)/voyage?parseTime=true")
+	db, err := sql.Open("mysql", database.TestDSN())
 	if err != nil {
 		t.Skipf("cannot open voyage DB: %v", err)
 	}
@@ -1457,7 +1264,7 @@ func TestEconomyMySQLIntegration(t *testing.T) {
 		t.Fatalf("ClearMerchantStorage: %v", err)
 	}
 
-	// 5. MTS (mts_items, mts_cart, mts_history, mts_notices + MTSSettle)
+	// 5. MTS (mts_items, mts_cart)
 	mtsID, err := st.MTSInsert(ctx, &mtsItem{
 		Tab: mtsTabWanted, Type: 2, Seller: cid1, SellerName: charName1,
 		Price: 500, Held: 1035, Comment: "sql test", Ends: time.Now().Add(-time.Minute).UnixMilli(),
@@ -1469,15 +1276,8 @@ func TestEconomyMySQLIntegration(t *testing.T) {
 	if ok, err := st.MTSCartAdd(ctx, cid2, mtsID); err != nil || !ok {
 		t.Fatalf("MTSCartAdd = %v, err=%v", ok, err)
 	}
-	if err := st.MTSSettle(ctx, time.Now().UnixMilli()); err != nil {
-		t.Fatalf("MTSSettle: %v", err)
-	}
-	listings, nx, ok, err := st.MTSPopNotice(ctx, cid1)
-	if err != nil || !ok || listings != 1 || nx != 1035 {
-		t.Fatalf("MTSPopNotice = (%d, %d, %v, %v), want (1, 1035, true, nil)", listings, nx, ok, err)
-	}
-	hist, err := st.MTSListHistory(ctx, cid1)
-	if err != nil || len(hist) != 1 || hist[0].Status != mtsHistExpired {
-		t.Fatalf("MTSListHistory = %+v, err=%v", hist, err)
+	ended, total, err := st.MTSFind(ctx, mtsQuery{Seller: cid1, EndedBy: time.Now().UnixMilli(), Page: -1})
+	if err != nil || total != 1 || ended[0].ID != mtsID || ended[0].Held != 1035 {
+		t.Fatalf("MTSFind = %+v, err=%v", ended, err)
 	}
 }

@@ -2,7 +2,9 @@ package script
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
@@ -19,6 +21,8 @@ import (
 type InventoryHost interface {
 	// Slots is how many slots of a tab are taken, and how many it has.
 	Slots(t character.InventoryType) (used, limit int32)
+	// NextFreeSlot is client/inventory/Inventory.java getNextFreeSlot: -1 if full.
+	NextFreeSlot(t character.InventoryType) int16
 }
 
 // BuffHost knows a player's buffs.
@@ -119,8 +123,13 @@ func inventoryMethods(host InventoryHost, t character.InventoryType) methods {
 		used, limit := host.Slots(t)
 		return used+margin >= limit
 	}
-	return notPorted([]string{"getItem", "listById"}).extend(methods{
-		"isFull": {func() bool { return full(0) }, full},
+	h := notPorted([]string{"getItem", "listById"})
+	if locator, ok := host.(ItemLocator); ok {
+		h["getItem"] = []any{func(slot int16) handle { return itemHandle(locator.ItemInSlot(t, slot)) }}
+	}
+	return h.extend(methods{
+		"getNextFreeSlot": {func() int16 { return host.NextFreeSlot(t) }},
+		"isFull":          {func() bool { return full(0) }, full},
 		"getNumFreeSlot": {func() int16 {
 			used, limit := host.Slots(t)
 			return int16(max(limit-used, 0))
@@ -151,12 +160,13 @@ func expeditionTypeClass(env javaEnv) javaClass {
 	for _, e := range []struct {
 		name                                 string
 		minSize, maxSize, minLevel, maxLevel int32
+		minutes                              int32 // of registration
 	}{
-		{"BALROG_EASY", 3, 30, 50, 255}, {"BALROG_NORMAL", 6, 30, 50, 255}, {"SCARGA", 6, 30, 100, 255},
-		{"SHOWA", 3, 30, 100, 255}, {"ZAKUM", 6, 30, 50, 255}, {"HORNTAIL", 6, 30, 100, 255},
-		{"CHAOS_ZAKUM", 6, 30, 120, 255}, {"CHAOS_HORNTAIL", 6, 30, 120, 255}, {"ARIANT", 2, 7, 20, 30},
-		{"ARIANT1", 2, 7, 20, 30}, {"ARIANT2", 2, 7, 20, 30}, {"PINKBEAN", 6, 30, 120, 255},
-		{"CWKPQ", 6, 30, 90, 255},
+		{"BALROG_EASY", 3, 6, 50, 70, 5}, {"BALROG_NORMAL", 6, 30, 50, 255, 5}, {"SCARGA", 6, 30, 100, 255, 5},
+		{"SHOWA", 3, 30, 100, 255, 5}, {"ZAKUM", 6, 30, 50, 255, 5}, {"HORNTAIL", 6, 30, 80, 255, 5},
+		{"CHAOS_ZAKUM", 6, 30, 120, 255, 5}, {"CHAOS_HORNTAIL", 6, 30, 120, 255, 5}, {"ARIANT", 2, 6, 21, 30, 3},
+		{"ARIANT1", 2, 6, 21, 30, 3}, {"ARIANT2", 2, 6, 21, 30, 3}, {"PINKBEAN", 6, 30, 120, 255, 5},
+		{"CWKPQ", 10, 20, 90, 255, 5},
 	} {
 		statics[e.name] = field(enumHandle(expeditionKind{enum{"server.expeditions.ExpeditionType", e.name}}, e.name, methods{
 			"getMinSize": {func() int32 {
@@ -168,7 +178,7 @@ func expeditionTypeClass(env javaEnv) javaClass {
 			"getMaxSize":             {func() int32 { return e.maxSize }},
 			"getMinLevel":            {func() int32 { return e.minLevel }},
 			"getMaxLevel":            {func() int32 { return e.maxLevel }},
-			"getRegistrationMinutes": {func() int32 { return 5 }},
+			"getRegistrationMinutes": {func() int32 { return e.minutes }},
 		}))
 	}
 	return javaClass{statics: statics}
@@ -231,25 +241,32 @@ func lifeFactoryClass(javaEnv) javaClass {
 }
 
 func monsterHandle(id int32) handle {
+	mob := mobRef{id: id, boss: new(bool), options: &mobOptions{}}
+	*mob.boss = true
 	h := notPorted([]string{
-		"changeDifficulty", "disableDrops", "enableDrops", "getLevel", "getMap", "getPosition",
+		"changeDifficulty", "getLevel", "getMap", "getPosition",
 	}).extend(methods{
-		"getId":   {func() int32 { return id }},
-		"setBoss": {func(boss bool) { /* stored for spawn */ }},
+		"getId":        {func() int32 { return id }},
+		"setBoss":      {func(boss bool) { *mob.boss = boss }},
+		"setPosition":  {func(at pointRef) { mob.options.at = &at.Point }},
+		"disableDrops": {func() { mob.options.noDrops = true }},
+		"enableDrops":  {func() { mob.options.noDrops = false }},
 	})
-	return handle{mobRef{id}, h}
+	return handle{mob, h}
 }
 
 // itemRef is the parameter of methods that take an Item that is in no inventory.
-type itemRef struct{ ItemStack }
+type itemRef struct{ *ItemStack }
 
 // Port of client/inventory/Item.java Item(int, short, short).
 func itemClass(javaEnv) javaClass {
 	return javaClass{construct: []any{func(id int32, position, quantity int16) handle {
-		return handle{itemRef{ItemStack{id, quantity}}, methods{
+		item := &ItemStack{id, quantity}
+		return handle{itemRef{item}, methods{
 			"getItemId":   {func() int32 { return id }},
 			"getPosition": {func() int16 { return position }},
-			"getQuantity": {func() int16 { return quantity }},
+			"getQuantity": {func() int16 { return item.Quantity }},
+			"setQuantity": {func(n int16) { item.Quantity = n }},
 		}}
 	}}}
 }
@@ -367,13 +384,17 @@ func channelClass(env javaEnv) javaClass {
 // Port of net/server/guild/Guild.java getIncreaseGuildCost.
 func guildClass(env javaEnv) javaClass {
 	return javaClass{statics: methods{"getIncreaseGuildCost": {func(size int32) int32 {
-		s := env.settings()
-		cost := s.GuildExpandBase + max(0, (size-15)/5)*s.GuildExpandTier
-		if size > 30 {
-			return min(s.GuildExpandMax, max(cost, 5000000))
-		}
-		return cost
+		return env.settings().IncreaseGuildCost(size)
 	}}}}
+}
+
+// IncreaseGuildCost is what a guild of that capacity pays for five more members.
+func (s Settings) IncreaseGuildCost(size int32) int32 {
+	cost := s.GuildExpandBase + max(0, (size-15)/5)*s.GuildExpandTier
+	if size > 30 {
+		return min(s.GuildExpandMax, max(cost, 5000000))
+	}
+	return cost
 }
 
 // Port of net/server/Server.java. Its worlds are not ported.
@@ -381,6 +402,10 @@ func serverClass(env javaEnv) javaClass {
 	instance := notPorted([]string{"getWorld"}).extend(methods{
 		"canEnterDeveloperRoom": {func() bool { return env.settings().DeveloperRoom }},
 	})
+	if env.m != nil && env.m.Worlds != nil {
+		control := env.m.Worlds
+		instance["getWorld"] = []any{func(world int32) methods { return worldHandle(control, world) }}
+	}
 	return service(instance)
 }
 
@@ -490,5 +515,55 @@ func playerNPCClass(env javaEnv) javaClass {
 		"spawnPlayerNPC": static(forPlayer[PlayerNPCSpawner](env), func(mapID int32, player charRef) bool {
 			return playerAs[PlayerNPCSpawner](player.Client).SpawnPlayerNPC(mapID)
 		}),
+	}}
+}
+
+// BossLogHost keeps how often characters have tried a boss:
+// server/expeditions/ExpeditionBossLog.java.
+type BossLogHost interface {
+	// AttemptBossByName reports whether the character may go to a boss that people walk up
+	// to one by one, and if so counts the visit.
+	AttemptBossByName(character int32, boss string) bool
+	BossAttempts(character int32, boss string) int32
+}
+
+// expeditionBossLogClass is the Java class server.expeditions.ExpeditionBossLog.
+func expeditionBossLogClass(env javaEnv) javaClass {
+	var host BossLogHost
+	if env.m != nil {
+		host = env.m.BossLog
+	}
+	ported := host != nil
+	return javaClass{statics: methods{
+		"attemptBoss":   static(ported, func(id int32, boss string) bool { return host.AttemptBossByName(id, boss) }),
+		"countAttempts": static(ported, func(id int32, boss string) int32 { return host.BossAttempts(id, boss) }),
+	}}
+}
+
+// localDateClass is java.time.LocalDate, of which the scripts ask today's date and print it.
+func localDateClass(env javaEnv) javaClass {
+	now := time.Now
+	if env.m != nil {
+		now = env.m.now
+	}
+	return javaClass{statics: methods{"now": {func() string { return now().Format(time.DateOnly) }}}}
+}
+
+// The constants of server/partyquest/Pyramid.java: the area infos in which the mode someone
+// passed and has had no prize for, and the monsters beaten, are kept.
+const (
+	PyramidKillsInfo  = 7760
+	PyramidPassedInfo = 9708
+)
+
+// pyramidClass is the Java class server.partyquest.Pyramid.
+func pyramidClass(javaEnv) javaClass {
+	return javaClass{statics: methods{
+		"PASSED_INFO": {property(func() any { return int32(PyramidPassedInfo) })},
+		"KILLS_INFO":  {property(func() any { return int32(PyramidKillsInfo) })},
+		"getKills": {func(c charRef) int32 {
+			n, _ := strconv.ParseInt(c.Player.GetAreaInfo(PyramidKillsInfo), 10, 32)
+			return int32(n)
+		}},
 	}}
 }

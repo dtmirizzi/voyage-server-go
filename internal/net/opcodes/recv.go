@@ -174,6 +174,7 @@ const (
 	Recv_LEFT_KNOCKBACK            RecvOpcode = 0xD4
 	Recv_COCONUT                   RecvOpcode = 0xD5
 	Recv_MATCH_TABLE               RecvOpcode = 0xD6
+	Recv_GUILD_BOSS_PULLEY_HIT     RecvOpcode = 0xD7
 	Recv_MONSTER_CARNIVAL          RecvOpcode = 0xDA
 	Recv_PARTY_SEARCH_REGISTER     RecvOpcode = 0xDC
 	Recv_PARTY_SEARCH_START        RecvOpcode = 0xDE
@@ -357,6 +358,7 @@ var recvNames = map[RecvOpcode]string{
 	Recv_LEFT_KNOCKBACK:            "LEFT_KNOCKBACK",
 	Recv_COCONUT:                   "COCONUT",
 	Recv_MATCH_TABLE:               "MATCH_TABLE",
+	Recv_GUILD_BOSS_PULLEY_HIT:     "GUILD_BOSS_PULLEY_HIT",
 	Recv_MONSTER_CARNIVAL:          "MONSTER_CARNIVAL",
 	Recv_PARTY_SEARCH_REGISTER:     "PARTY_SEARCH_REGISTER",
 	Recv_PARTY_SEARCH_START:        "PARTY_SEARCH_START",

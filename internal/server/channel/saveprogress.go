@@ -3,6 +3,7 @@ package channel
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
@@ -11,15 +12,18 @@ import (
 
 // progress is a copy of what changes in the world and the character's row does not hold.
 type progress struct {
-	items  []savedItem
-	skills map[int32]character.Skill
-	areas  []AreaInfo
-	quests []Quest
-	cards  []MonsterCard
+	diseases []savedDisease
+	items    []savedItem
+	skills   map[int32]character.Skill
+	areas    []AreaInfo
+	quests   []Quest
+	cards    []MonsterCard
 
 	cooldowns []Cooldown
 
 	storage *script.Storage // nil if it was never opened
+
+	locations map[string]savedLocation
 
 	settings
 }
@@ -31,7 +35,8 @@ type savedItem struct {
 
 // copyProgress is called by the owner.
 func copyProgress(p *Player) *progress {
-	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), cooldowns: slices.Clone(p.Cooldowns), settings: copySettings(p), storage: p.misc2.storage}
+	c := &progress{skills: make(map[int32]character.Skill), areas: slices.Clone(p.Areas), cards: slices.Clone(p.Cards), cooldowns: slices.Clone(p.Cooldowns), settings: copySettings(p), storage: p.misc2.storage,
+		locations: maps.Clone(p.savedLocations), diseases: copyDiseases(p)}
 	for _, t := range []character.InventoryType{
 		character.InventoryEquip, character.InventoryUse, character.InventorySetup,
 		character.InventoryEtc, character.InventoryCash, character.InventoryEquipped,
@@ -75,6 +80,9 @@ func (d *DB) SaveProgress(ctx context.Context, u characterUpdate) error {
 		return err
 	}
 	if err := u.progress.save(ctx, tx, u.id); err != nil {
+		return fmt.Errorf("channel: save character %d: %w", u.id, err)
+	}
+	if err := writeFamilyRep(ctx, tx, u.family); err != nil {
 		return fmt.Errorf("channel: save character %d: %w", u.id, err)
 	}
 	if st := u.progress.storage; st != nil {
@@ -142,7 +150,13 @@ func (c *progress) save(ctx context.Context, tx execer, id int32) error {
 			return fmt.Errorf("quest %d: %w", q.ID, err)
 		}
 	}
+	if err := c.saveLocations(ctx, tx, id); err != nil {
+		return err
+	}
 	if err := saveCooldowns(ctx, tx, id, c.cooldowns); err != nil {
+		return err
+	}
+	if err := saveDiseases(ctx, tx, id, c.diseases); err != nil {
 		return err
 	}
 	return c.settings.save(ctx, tx, id)

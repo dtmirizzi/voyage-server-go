@@ -12,6 +12,7 @@ const (
 	PortalTypeTeleport        = 1  // Portal.TELEPORT_PORTAL (invisible)
 	PortalTypeMap             = 2  // Portal.MAP_PORTAL (regular visible)
 	PortalTypeTouch           = 3  // auto-enter on touch
+	PortalTypeGate            = 5  // GenericPortal.GATE, to a party quest's next stage
 	PortalTypeDoor            = 6  // Portal.DOOR_PORTAL (mystic door target)
 	PortalTypeScript          = 7  // visible scripted portal
 	PortalTypeScriptInvisible = 8  // invisible scripted portal

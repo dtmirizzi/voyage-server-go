@@ -29,9 +29,10 @@ const (
 // receiving STAT_CHANGED(HP=0) and sends Recv_CHANGE_MAP, which
 // changemap.go:respawn handles (warp to ReturnMap + restore HP to 50).
 //
-// Magic Guard is applied. The other buff-state hooks (Power Guard, Body Pressure,
-// Combo Barrier, Achilles, High Defense, Meso Guard, Mana Reflection, mob diseases, battleship)
-// are logged as stubs until the buff subsystem is ported.
+// Power Guard, Combo Barrier, Achilles, High Defense, Meso Guard and Magic Guard are applied,
+// see buffcombat.go, and so is what a monster's attack does besides damage (diseases, MP
+// burn, deadly attacks). Body Pressure and Mana Reflection are in buffstatus.go, and the
+// battleship's HP in mounts.go.
 //
 // Port of net/server/channel/handlers/TakeDamageHandler.java:handlePacket.
 func (s *session) handleTakeDamage(p *packet.Reader) error {
@@ -46,6 +47,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		oid       int32
 		direction int8
 		fake      int32
+		spared    bool
 		mpAttack  int32
 	)
 
@@ -55,9 +57,8 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		oid = p.ReadInt()
 
 		var (
-			found      bool
-			mobAttack  bool
-			attackCost int32
+			found     bool
+			mobAttack bool
 		)
 		s.srv.mu.Lock()
 		if f := s.srv.fields[me.field()]; f != nil {
@@ -66,8 +67,7 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 				if damageFrom >= 0 {
 					mobAttack = true
 					if idx := int(damageFrom); idx < len(m.info.AttackMP) && m.info.AttackMP[idx] > 0 {
-						attackCost = m.info.AttackMP[idx]
-						m.mp = max(0, m.mp-attackCost)
+						m.mp = max(0, m.mp-m.info.AttackMP[idx])
 					}
 				}
 			}
@@ -82,9 +82,11 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		direction = p.ReadSignedByte()
 
 		if mobAttack {
-			// Stub for MobAttackInfo (deadlyAttack, mpBurn, diseaseSkill/level, Mana Reflection).
-			s.log.Debug("mob attack buff/disease hooks not yet ported",
-				"character", me.Char.ID, "mob", monsterID, "attack", damageFrom, "mpCon", attackCost)
+			mpAttack, spared = s.mobHits(oid, int(damageFrom), damage)
+			s.manaReflection(oid, damage)
+		}
+		if damage > 0 {
+			s.knockOutItems(oid) // after the blow has done its work
 		}
 	} else {
 		// Map/obstacle/environment damage (-2, -3, -4): no monster fields follow.
@@ -97,16 +99,32 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		fake = 4020002 + (int32(me.Char.Job)/10-40)*100000
 	}
 
+	if spared { // in the dojo there are no potions
+		damage, mpAttack = 0, 0
+	}
+
 	if damage > 0 && !me.chat.hidden {
 		if element != 0 {
 			s.log.Debug("elemental damage resistance hooks not yet ported",
 				"character", me.Char.ID, "element", element, "damage", damage)
 		}
-		// Buff hooks (Power Guard, Body Pressure, Combo Barrier, Achilles, High Defense,
-		// Meso Guard, Battleship) will adjust damage/mpAttack here once ported.
+		if damageFrom > damageFromMapMin {
+			damage = s.reduceFromMob(damageFrom, oid, damage)
+		}
+		if damageFrom == damageFromMobTouch {
+			s.bodyPressure(oid)
+		}
+		damage = s.reducePassive(damageFrom, damage)
 		hp, mp := damage, mpAttack
-		if mpAttack == 0 {
-			hp, mp = me.guard(damage) // Magic Guard
+		if guarded, ok := s.mesoGuard(damage); ok {
+			damage, hp = guarded, guarded
+		} else {
+			if _, guarded := me.buffValue(buffMagicGuard); !guarded || mpAttack != 0 {
+				s.hurtBattleship(damage)
+			}
+			if mpAttack == 0 {
+				hp, mp = me.guard(damage) // Magic Guard
+			}
 		}
 		s.applyDamageHPMP(-hp, -mp)
 	}
@@ -119,27 +137,14 @@ func (s *session) handleTakeDamage(p *packet.Reader) error {
 		s.srv.othersOnMap(me, func(o *member, _ *view) { o.send(w) })
 	} else {
 		s.srv.othersOnMap(me, func(o *member, _ *view) {
-			if o.gmLevel > 1 {
+			if o.gmLevel.Load() > 1 {
 				o.send(w)
 			}
 		})
 	}
 	s.srv.mu.Unlock()
+	s.gainDojoEnergy(s.srv.cfg.game().DojoEnergyHurt)
 	return nil
-}
-
-// localMaxPools returns the character's equipment-adjusted max HP and max MP,
-// capped at 30000. Mirrors Player.clampPools and Character.recalcLocalStats.
-func (p *Player) localMaxPools() (maxHP, maxMP int32) {
-	const maxPool = 30000
-	maxHP, maxMP = p.Char.MaxHP, p.Char.MaxMP
-	for _, it := range p.Char.Inventory(character.InventoryEquipped).Items() {
-		if it.Equip != nil {
-			maxHP += int32(it.Equip.HP)
-			maxMP += int32(it.Equip.MP)
-		}
-	}
-	return min(maxPool, maxHP), min(maxPool, maxMP)
 }
 
 // clampPoolValue reproduces AbstractCharacterObject.calcStatPoolNode + setHp/setMp:
@@ -156,7 +161,7 @@ func clampPoolValue(v, limit int32) int32 {
 func (s *session) applyDamageHPMP(hpDelta, mpDelta int32) {
 	me := s.player
 	c := me.Char
-	maxHP, maxMP := me.localMaxPools()
+	maxHP, maxMP := me.maxPools()
 
 	oldHP := c.HP
 	c.HP = clampPoolValue(c.HP+hpDelta, maxHP)
@@ -186,12 +191,20 @@ func (s *session) onPlayerDead() {
 	// Publish dead=true in member.now so mob controller handoff skips this player.
 	me.publishPosition()
 
-	s.cancelAllBuffs() // debuffs and chairs are not ported
+	if s.carnivalDeath() { // nothing else is lost there
+		return
+	}
+
+	s.cancelAllBuffs()
+	s.dispelDebuffs()
+	if in := s.eventInstance(); in != nil {
+		in.PlayerKilled(s.npcTalk().client)
+	}
 
 	// EXP loss on death (Character.java:7532-7553):
 	// Beginners lose 0 EXP; maps with FieldLimitNoExpDecrease lose 0 EXP;
 	// towns lose 1%; field maps lose 10% (LUK < 50) or 5% (LUK >= 50), clamped to curExp.
-	if c.Job != character.Beginner {
+	if !s.useSafetyCharm() && c.Job != character.Beginner {
 		m := mapData(me.Map)
 		if m == nil || !m.HasFieldLimit(gamemap.FieldLimitNoExpDecrease) {
 			loss := character.ExpNeededForLevel(c.Level)
@@ -211,6 +224,7 @@ func (s *session) onPlayerDead() {
 		}
 	}
 
+	s.standUp()
 	s.send(chat.EnableActions())
 }
 
@@ -234,4 +248,30 @@ func damagePlayer(skill int8, monsterID, charID, damage, fake int32, direction i
 		w.WriteInt(damage)
 	}
 	return w
+}
+
+// mobHits is what a monster's attack does besides damage: it may give a disease, burn MP or
+// take all of it. It returns the MP to take.
+// Port of the MobAttackInfo part of TakeDamageHandler.java. spared is a deadly attack in
+// the dojo with USE_DEADLY_DOJO off, which then does nothing.
+func (s *session) mobHits(oid int32, attack int, damage int32) (mp int32, spared bool) {
+	s.srv.mu.Lock()
+	defer s.srv.mu.Unlock()
+	f := s.srv.fields[s.player.field()]
+	if f == nil {
+		return 0, false
+	}
+	m := f.mob(oid)
+	if m == nil || attack >= len(m.info.Hits) {
+		return 0, false
+	}
+	hit := m.info.Hits[attack]
+	if hit.Deadly {
+		mp = s.player.Char.MP - 1
+	}
+	mp += hit.MPBurn
+	if hit.Skill != nil && damage > 0 {
+		s.srv.applyMobSkill(f, m, hit.Skill, s.player.member, false)
+	}
+	return mp, hit.Deadly && isDojo(s.player.Map.ID()) && !s.srv.cfg.game().DeadlyDojo
 }

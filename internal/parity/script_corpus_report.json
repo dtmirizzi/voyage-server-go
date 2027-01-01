@@ -1,12 +1,12 @@
 {
-  "total_scripts": 1916,
-  "passed": 1897,
-  "failed": 19,
-  "static_java_type_scripts": 235,
+  "total_scripts": 1921,
+  "passed": 1904,
+  "failed": 17,
+  "static_java_type_scripts": 231,
   "by_category": {
     "api_gap": 0,
     "java_type": 0,
-    "script_bug": 19
+    "script_bug": 17
   },
   "by_kind": {
     "event": {
@@ -28,8 +28,8 @@
       "script_bug": 0
     },
     "map": {
-      "total": 90,
-      "passed": 90,
+      "total": 95,
+      "passed": 95,
       "load_failed": 0,
       "run_failed": 0,
       "api_gap": 0,
@@ -38,12 +38,12 @@
     },
     "npc": {
       "total": 709,
-      "passed": 703,
+      "passed": 705,
       "load_failed": 1,
-      "run_failed": 5,
+      "run_failed": 3,
       "api_gap": 0,
       "java_type": 0,
-      "script_bug": 6
+      "script_bug": 4
     },
     "other": {
       "total": 4,
@@ -97,7 +97,7 @@
     },
     {
       "name": "server.life.LifeFactory",
-      "count": 81,
+      "count": 77,
       "examples": [
         "event/AmoriaPQ.js",
         "event/AreaBossBamboo.js",
@@ -108,7 +108,7 @@
     },
     {
       "name": "tools.PacketCreator",
-      "count": 67,
+      "count": 69,
       "examples": [
         "event/2xEvent.js",
         "event/3rdJob_bowman.js",
@@ -140,6 +140,17 @@
       ]
     },
     {
+      "name": "client.inventory.InventoryType",
+      "count": 16,
+      "examples": [
+        "npc/1022101_old.js",
+        "npc/1032102.js",
+        "npc/1063000.js",
+        "npc/1063001.js",
+        "npc/1063002.js"
+      ]
+    },
+    {
       "name": "config.YamlConfig",
       "count": 16,
       "examples": [
@@ -148,17 +159,6 @@
         "npc/2020010.js",
         "npc/2020011.js",
         "npc/2020013.js"
-      ]
-    },
-    {
-      "name": "client.inventory.InventoryType",
-      "count": 15,
-      "examples": [
-        "npc/1022101_old.js",
-        "npc/1032102.js",
-        "npc/1063000.js",
-        "npc/1063001.js",
-        "npc/1063002.js"
       ]
     },
     {
@@ -174,7 +174,7 @@
     },
     {
       "name": "client.inventory.Item",
-      "count": 11,
+      "count": 12,
       "examples": [
         "event/CafePQ_1.js",
         "event/CafePQ_2.js",
@@ -217,17 +217,6 @@
       ]
     },
     {
-      "name": "java.awt.Rectangle",
-      "count": 5,
-      "examples": [
-        "npc/9020001.js",
-        "reactor/2519000.js",
-        "reactor/2519001.js",
-        "reactor/2519002.js",
-        "reactor/2519003.js"
-      ]
-    },
-    {
       "name": "net.server.channel.handlers.RingActionHandler",
       "count": 3,
       "examples": [
@@ -261,6 +250,14 @@
       ]
     },
     {
+      "name": "server.life.BalrogFight",
+      "count": 2,
+      "examples": [
+        "event/BalrogBattle.js",
+        "event/BalrogBattle_Easy.js"
+      ]
+    },
+    {
       "name": "tools.packets.WeddingPackets",
       "count": 2,
       "examples": [
@@ -273,6 +270,13 @@
       "count": 1,
       "examples": [
         "npc/changeName.js"
+      ]
+    },
+    {
+      "name": "client.PartyQuestRecord",
+      "count": 1,
+      "examples": [
+        "npc/2040035.js"
       ]
     },
     {
@@ -294,6 +298,13 @@
       "count": 1,
       "examples": [
         "quest/20514.js"
+      ]
+    },
+    {
+      "name": "java.util.ArrayList",
+      "count": 1,
+      "examples": [
+        "event/OrbisPQ.js"
       ]
     },
     {
@@ -327,28 +338,12 @@
   ],
   "script_bugs": [
     {
-      "script": "npc/1096003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "script_bug",
-      "detail": "sendDirectionInfo (fails in Java)",
-      "error": "npc/1096003.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096003.js:17:29(37))"
-    },
-    {
       "script": "npc/1096005.js",
       "kind": "npc",
       "stage": "run",
       "category": "script_bug",
-      "detail": "sendDirectionInfo (fails in Java)",
-      "error": "npc/1096005.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096005.js:17:29(37))"
-    },
-    {
-      "script": "npc/2023000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "script_bug",
-      "detail": "warp (undefined)",
-      "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
+      "detail": "removeNPC (fails in Java)",
+      "error": "npc/1096005.js: action: TypeError: Object has no member 'removeNPC' at action (npc/1096005.js:20:21(52))"
     },
     {
       "script": "npc/2091005_old.js",
@@ -387,16 +382,16 @@
       "kind": "portal",
       "stage": "run",
       "category": "script_bug",
-      "detail": "setDirectionStatus (fails in Java)",
-      "error": "portal/cannon_tuto_06.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_06.js:2:26(4))"
+      "detail": "openNpc (overload) (fails in Java)",
+      "error": "portal/cannon_tuto_06.js: enter: TypeError: openNpc: no overload takes the arguments [3 1096003] at github.com/dtmirizzi/voyage-go/internal/script.bindTo.func2 (native)"
     },
     {
       "script": "portal/cannon_tuto_07.js",
       "kind": "portal",
       "stage": "run",
       "category": "script_bug",
-      "detail": "setDirectionStatus (fails in Java)",
-      "error": "portal/cannon_tuto_07.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_07.js:2:26(4))"
+      "detail": "spawnNPC (fails in Java)",
+      "error": "portal/cannon_tuto_07.js: enter: TypeError: Object has no member 'spawnNPC' at enter (portal/cannon_tuto_07.js:4:16(20))"
     },
     {
       "script": "portal/cannon_tuto_09.js",
@@ -404,7 +399,7 @@
       "stage": "run",
       "category": "script_bug",
       "detail": "openNpc (overload) (fails in Java)",
-      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
+      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/internal/script.bindTo.func2 (native)"
     },
     {
       "script": "portal/evanRoom1.js",
@@ -481,28 +476,12 @@
   ],
   "failures": [
     {
-      "script": "npc/1096003.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "script_bug",
-      "detail": "sendDirectionInfo (fails in Java)",
-      "error": "npc/1096003.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096003.js:17:29(37))"
-    },
-    {
       "script": "npc/1096005.js",
       "kind": "npc",
       "stage": "run",
       "category": "script_bug",
-      "detail": "sendDirectionInfo (fails in Java)",
-      "error": "npc/1096005.js: start: TypeError: Object has no member 'sendDirectionInfo' at action (npc/1096005.js:17:29(37))"
-    },
-    {
-      "script": "npc/2023000.js",
-      "kind": "npc",
-      "stage": "run",
-      "category": "script_bug",
-      "detail": "warp (undefined)",
-      "error": "npc/2023000.js: action: TypeError: warp: no overload takes the arguments [undefined 0] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
+      "detail": "removeNPC (fails in Java)",
+      "error": "npc/1096005.js: action: TypeError: Object has no member 'removeNPC' at action (npc/1096005.js:20:21(52))"
     },
     {
       "script": "npc/2091005_old.js",
@@ -541,16 +520,16 @@
       "kind": "portal",
       "stage": "run",
       "category": "script_bug",
-      "detail": "setDirectionStatus (fails in Java)",
-      "error": "portal/cannon_tuto_06.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_06.js:2:26(4))"
+      "detail": "openNpc (overload) (fails in Java)",
+      "error": "portal/cannon_tuto_06.js: enter: TypeError: openNpc: no overload takes the arguments [3 1096003] at github.com/dtmirizzi/voyage-go/internal/script.bindTo.func2 (native)"
     },
     {
       "script": "portal/cannon_tuto_07.js",
       "kind": "portal",
       "stage": "run",
       "category": "script_bug",
-      "detail": "setDirectionStatus (fails in Java)",
-      "error": "portal/cannon_tuto_07.js: enter: TypeError: Object has no member 'setDirectionStatus' at enter (portal/cannon_tuto_07.js:2:26(4))"
+      "detail": "spawnNPC (fails in Java)",
+      "error": "portal/cannon_tuto_07.js: enter: TypeError: Object has no member 'spawnNPC' at enter (portal/cannon_tuto_07.js:4:16(20))"
     },
     {
       "script": "portal/cannon_tuto_09.js",
@@ -558,7 +537,7 @@
       "stage": "run",
       "category": "script_bug",
       "detail": "openNpc (overload) (fails in Java)",
-      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/script.bindTo.func2 (native)"
+      "error": "portal/cannon_tuto_09.js: enter: TypeError: openNpc: no overload takes the arguments [8 1096005] at github.com/dtmirizzi/voyage-go/internal/script.bindTo.func2 (native)"
     },
     {
       "script": "portal/evanRoom1.js",

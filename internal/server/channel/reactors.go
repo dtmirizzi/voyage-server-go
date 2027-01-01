@@ -1,14 +1,17 @@
 package channel
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/dtmirizzi/voyage-go/internal/character"
+	"github.com/dtmirizzi/voyage-go/internal/chat"
 	"github.com/dtmirizzi/voyage-go/internal/data"
 	"github.com/dtmirizzi/voyage-go/internal/gamemap"
 	"github.com/dtmirizzi/voyage-go/internal/net/opcodes"
@@ -23,10 +26,12 @@ import (
 // Scripts run in the session of whoever set the reactor off, without Server.mu.
 //
 // Not ported, as there is none of it yet: event instances, which most reactors of party
-// quests need; the guardians of the Monster Carnival, which are reactors that no map data
-// has; and parties, which share what a reactor drops.
+// quests need; and parties, which share what a reactor drops. The guardians of the Monster
+// Carnival are in host_guardians.go.
 
 const (
+	reactorTouched   = 6   // of a state that ends when somebody steps in
+	reactorUntouched = 7   // when the last one steps out
 	reactorTakesItem = 100 // the kind of a state that ends when an item is dropped there
 	reactorNoEvent   = 999 // kinds from here on just go to the next state
 	reactorNoKind    = -1  // of a state in which nothing can happen
@@ -84,7 +89,8 @@ func (n *NPCs) reactor(id int32) *reactorInfo {
 	return nil
 }
 
-// Port of server/maps/ReactorFactory.java getReactor.
+// Port of server/maps/ReactorFactory.java getReactor, and for the guardians of the Monster
+// Carnival, which no map has and Java spawns with it, of getReactorS.
 func (a *Assets) reactor(id int32) *reactorInfo {
 	info, _ := a.reactors.get(id, func() (*reactorInfo, error) {
 		p, err := a.reactorFiles()
@@ -102,7 +108,11 @@ func (a *Assets) reactor(id int32) *reactorInfo {
 				return nil, nil
 			}
 		}
-		return parseReactor(root, wholeArea), nil
+		parsed := parseReactor(root, wholeArea)
+		if id == reactorGuardianRed || id == reactorGuardianBlue {
+			addBareStates(parsed, root)
+		}
+		return parsed, nil
 	})
 	return info
 }
@@ -133,7 +143,7 @@ func parseReactor(root *data.Node, lastArea bool) *reactorInfo {
 			}
 			ev := reactorEvent{kind: data.GetIntConvertPath("type", e, 0), next: int8(data.GetIntConvertPath("state", e, 0))}
 			if ev.kind == reactorTakesItem {
-				ev.item, ev.quantity = int32(data.GetIntConvertPath("0", e, 0)), int32(data.GetIntConvertPath("1", e, 0))
+				ev.item, ev.quantity = int32(data.GetIntConvertPath("0", e, 0)), int32(data.GetIntConvertPath("1", e, 1)) // no count means one
 				if !hasArea || lastArea {
 					info.lt, info.rb = data.GetPoint(e.Child("lt")), data.GetPoint(e.Child("rb"))
 					hasArea = true
@@ -152,6 +162,28 @@ func parseReactor(root *data.Node, lastArea bool) *reactorInfo {
 	return info
 }
 
+// addBareStates gives each state that has no event one that only leads on, as
+// ReactorFactory.java getReactorS does: to the next state, or nowhere once a state has had
+// an event of its own.
+func addBareStates(info *reactorInfo, root *data.Node) {
+	found := false
+	for i := int8(0); i >= 0; i++ {
+		n := root.Child(strconv.Itoa(int(i)))
+		if n == nil {
+			break
+		}
+		if n.ChildByPath("event/0") != nil {
+			found = true
+			continue
+		}
+		next := i + 1
+		if found {
+			next = -1
+		}
+		info.states[i] = reactorState{events: []reactorEvent{{kind: reactorNoEvent, next: next}}}
+	}
+}
+
 // reactor is a reactor on a map. Port of server/maps/Reactor.java. Server.mu guards it.
 type reactor struct {
 	oid, id int32
@@ -167,8 +199,14 @@ type reactor struct {
 	attacked bool // by a blow, the last time
 	hungry   bool // it would take an item
 
-	timeout *time.Timer
-	waiting int // counts the timeouts, so that one which was stopped too late does nothing
+	touching map[int32]bool // the characters standing in it
+
+	eventState int8 // setEventState: which item of the state it takes, or anyEventState
+	itemEvent  int8 // with anyEventState, that of the item just taken
+
+	timeout  *time.Timer
+	waiting  int // counts the timeouts, so that one which was stopped too late does nothing
+	respawns int // counts the destructions, so that a forced return is the only one
 }
 
 func (r *reactor) kind() int { return r.info.kind(r.state) }
@@ -178,10 +216,27 @@ func (r *reactor) takes(d *drop) bool {
 	if r.kind() != reactorTakesItem || d.item == nil || d.taken {
 		return false
 	}
-	want := r.info.states[r.state].events[0]
 	x, y := int(d.at.X-r.at.X), int(d.at.Y-r.at.Y)
-	return want.item == d.item.ItemID && want.quantity == int32(d.item.Quantity) &&
-		x >= r.info.lt.X && x < r.info.rb.X && y >= r.info.lt.Y && y < r.info.rb.Y
+	return r.itemEventOf(d) >= 0 && x >= r.info.lt.X && x < r.info.rb.X && y >= r.info.lt.Y && y < r.info.rb.Y
+}
+
+// anyEventState has a reactor take any of the items of its state.
+const anyEventState = -1
+
+// itemEventOf is which of the state's events a drop sets off, or -1.
+// Port of server/maps/Reactor.java getItemEvent.
+func (r *reactor) itemEventOf(d *drop) int {
+	events := r.info.states[r.state].events
+	first, last := int(r.eventState), int(r.eventState)
+	if r.eventState == anyEventState {
+		first, last = 0, len(events)-1
+	}
+	for i := first; i <= last; i++ {
+		if i >= 0 && i < len(events) && events[i].item == d.item.ItemID && events[i].quantity == int32(d.item.Quantity) {
+			return i
+		}
+	}
+	return -1
 }
 
 // movingPart is a part of a map that a reactor has set going, or stopped.
@@ -250,8 +305,19 @@ func (srv *Server) resetReactor(f *field, r *reactor, state int8) {
 // enterState starts what a reactor waits for in its state. srv.mu must be held.
 // Port of server/maps/Reactor.java refreshReactorTimeout and tryForceHitReactor.
 func (srv *Server) enterState(f *field, r *reactor) {
-	r.stopTimeout()
+	srv.startTimeout(f, r)
 	r.hungry = true
+	for _, d := range f.drops {
+		if r.takes(d) {
+			srv.feedLater(f, r, d)
+		}
+	}
+}
+
+// startTimeout has a reactor go on by itself if its state says so. srv.mu must be held.
+// Port of server/maps/Reactor.java refreshReactorTimeout.
+func (srv *Server) startTimeout(f *field, r *reactor) {
+	r.stopTimeout()
 	if s, ok := r.info.states[r.state]; ok && s.timeout >= 0 {
 		n := r.waiting
 		r.timeout = srv.after(s.timeout, func() {
@@ -262,11 +328,6 @@ func (srv *Server) enterState(f *field, r *reactor) {
 				srv.toField(f, reactorHit(r, 0))
 			}
 		})
-	}
-	for _, d := range f.drops {
-		if r.takes(d) {
-			srv.feedLater(f, r, d)
-		}
 	}
 }
 
@@ -287,11 +348,17 @@ func (srv *Server) destroyReactor(f *field, r *reactor) {
 	}
 	r.gone = true
 	r.stopTimeout()
+	r.respawns++
+	n := r.respawns
 	srv.after(r.delay, func() {
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
+		if r.respawns != n {
+			return
+		}
 		srv.resetReactor(f, r, 0)
 		r.gone = false
+		clear(r.touching) // a new one to the players: whoever stands in it says so again
 		srv.toField(f, reactorShown(r))
 	})
 	srv.toField(f, reactorDestroyed(r))
@@ -302,6 +369,8 @@ type blow struct {
 	attack bool // by a player's attack, and not by an item or a script
 	stance int
 	skill  int32
+	// where the player was, as the client has it
+	charPos int32
 }
 
 // hitReactor sets a reactor off. by is who did it, whose goroutine must be the one calling,
@@ -316,6 +385,10 @@ func (srv *Server) hitReactor(f *field, r *reactor, b blow, by *session) {
 	}
 	r.hitting, r.attacked = true, b.attack
 	r.stopTimeout()
+	if by != nil && srv.cfg.game().UseDebug {
+		by.tell(chat.NoticePinkText, fmt.Sprintf("Hitted REACTOR %d with POS %d , STANCE %d , SkillID %d , STATE %d STATESIZE %d",
+			r.id, b.charPos, b.stance, b.skill, r.state, len(r.info.states[r.state].events)))
+	}
 	srv.mu.Unlock()
 	defer func() {
 		srv.mu.Lock()
@@ -352,6 +425,9 @@ func (srv *Server) advance(f *field, r *reactor, b blow) (acts, goesOn bool) {
 		return false, false // such as the plants in Kerning's swamp, from the left
 	}
 	for i, e := range r.info.states[r.state].events {
+		if r.eventState == anyEventState && i < int(r.itemEvent) {
+			continue
+		}
 		if e.skills != nil && !slices.Contains(e.skills, b.skill) {
 			continue
 		}
@@ -362,6 +438,9 @@ func (srv *Server) advance(f *field, r *reactor, b blow) (acts, goesOn bool) {
 			return true, false
 		}
 		srv.toField(f, reactorHit(r, b.stance))
+		if next < r.state && kind >= reactorTakesItem {
+			srv.startTimeout(f, r) // it goes back by itself when its data says so
+		}
 		return next <= r.state, next >= r.state
 	}
 	return false, false
@@ -395,7 +474,11 @@ func (srv *Server) feedReactor(f *field, r *reactor, d *drop) {
 	if r.kind() != reactorTakesItem || !r.hungry || d.taken || f.drop(d.oid) != d {
 		return
 	}
-	r.hungry = false
+	event := r.itemEventOf(d)
+	if event < 0 {
+		return
+	}
+	r.hungry, r.itemEvent = false, int8(event)
 	srv.removeDrop(f, d, dropRemoved(d.oid, 0, 0))
 	owner := srv.player(f.key.world, d.owner)
 	if owner == nil || !owner.session.post(func(p *Player) { srv.hitReactor(f, r, blow{}, p.session) }) {
@@ -407,6 +490,8 @@ func (srv *Server) feedReactor(f *field, r *reactor, d *drop) {
 			defer srv.mu.Unlock()
 			srv.resetReactor(f, r, 0)
 			r.gone = false
+			clear(r.touching)
+			clear(r.touching) // a new one to the players: whoever stands in it says so again
 			srv.toField(f, reactorHit(r, 0))
 		})
 	}
@@ -427,12 +512,12 @@ func (s *session) reactorHere(oid int32) (*field, *reactor) {
 // Port of net/server/channel/handlers/ReactorHitHandler.java.
 func (s *session) handleReactorHit(p *packet.Reader) {
 	oid := p.ReadInt()
-	p.Skip(4)
+	charPos := p.ReadInt()
 	stance := p.ReadShort()
 	p.Skip(4)
 	skill := p.ReadInt()
 	if f, r := s.reactorHere(oid); r != nil {
-		s.srv.hitReactor(f, r, blow{attack: true, stance: int(stance), skill: skill}, s)
+		s.srv.hitReactor(f, r, blow{attack: true, stance: int(stance), skill: skill, charPos: charPos}, s)
 	}
 }
 
@@ -440,13 +525,102 @@ func (s *session) handleReactorHit(p *packet.Reader) {
 // it. What that does is up to the script.
 // Port of net/server/channel/handlers/TouchReactorHandler.java.
 func (s *session) handleReactorTouch(p *packet.Reader) {
-	oid, event := p.ReadInt(), script.ReactorUntouch
-	if p.ReadSignedByte() != 0 {
+	oid := p.ReadInt()
+	inside := p.ReadSignedByte() != 0
+	f, r := s.reactorHere(oid)
+	if r == nil || !s.srv.setTouching(r, s.player.Char.ID, inside) {
+		return
+	}
+	event := script.ReactorUntouch
+	if inside {
 		event = script.ReactorTouch
 	}
-	if f, r := s.reactorHere(oid); r != nil {
-		s.srv.runReactor(s, f, r, event)
+	s.srv.runReactor(s, f, r, event)
+}
+
+// setTouching notes that a character stepped in or out, and reports false when that was
+// known already. Port of server/maps/Reactor.java setTouching.
+func (srv *Server) setTouching(r *reactor, character int32, inside bool) bool {
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	if r.touching[character] == inside {
+		return false
 	}
+	if !inside {
+		delete(r.touching, character)
+		return true
+	}
+	if r.touching == nil {
+		r.touching = map[int32]bool{}
+	}
+	r.touching[character] = true
+	return true
+}
+
+// countTouching is how many stand in the reactor: whoever left the map (or the game) while
+// in it doesn't any more. srv.mu must be held.
+func (srv *Server) countTouching(f *field, r *reactor) int {
+	here := map[int32]bool{}
+	srv.onField(f.key, func(m *member, _ *view) { here[m.id] = true })
+	maps.DeleteFunc(r.touching, func(id int32, _ bool) bool { return !here[id] })
+	return len(r.touching)
+}
+
+// Step is ReactorActionManager.java step: the reactor goes on when that is what its state
+// waits for. Out counts once nobody is left in it.
+func (x *reactorScript) Step(inside bool) {
+	srv := x.s.srv
+	srv.mu.Lock()
+	waits := reactorUntouched
+	if inside {
+		waits = reactorTouched
+	}
+	goes := x.r.kind() == waits && (inside || srv.countTouching(x.f, x.r) == 0)
+	srv.mu.Unlock()
+	if goes {
+		x.Hit()
+	}
+}
+
+// DropOwn is ReactorActionManager.java dropOwn: every entry of the customs folder is tried
+// for itself, more often by the drop rate of whoever set the reactor off.
+func (x *reactorScript) DropOwn() {
+	srv := x.s.srv
+	book := srv.book()
+	if book == nil {
+		return
+	}
+	own, _ := book.customReactorDrops(x.r.id)
+	rate := int64(x.s.dropRate())
+	var entries []reactorFall
+	for _, d := range own {
+		if int64(srv.random(1000000)) < int64(d.Chance)*rate {
+			entries = append(entries, reactorFall{d.ItemID, d.Min + srv.random(d.Max-d.Min+1), cmp.Or(max(d.Quest, 0), -1)})
+		}
+	}
+	at := x.r.at
+	x.dropAll(entries, at.X, at.Y)
+}
+
+// DropItemFor is ReactorActionManager.java dropItemFor.
+func (x *reactorScript) DropItemFor(item, minutes int32) {
+	s, srv := x.s, x.s.srv
+	book := srv.book()
+	if book == nil {
+		return
+	}
+	it := character.NewItem(item, 0, 1)
+	if character.ItemInventoryType(item) == character.InventoryEquip {
+		it = book.newEquip(item)
+	}
+	now := srv.now()
+	it.Expiration = now.Add(time.Duration(minutes) * time.Minute).UnixMilli()
+	from := x.at()
+	made := newDrop(it, 0, s.player.Char.ID, now)
+	made.kind, made.at, made.quest, made.dropper = dropOwned, x.f.landing(x.r.at, from), -1, x.r.oid
+	srv.mu.Lock()
+	defer srv.mu.Unlock()
+	srv.addDrop(x.f, made, from, 0)
 }
 
 // What scripts do with a reactor.
@@ -472,12 +646,22 @@ type reactorScript struct {
 	r *reactor
 }
 
-func (x *reactorScript) ID() int32              { return x.r.id }
-func (x *reactorScript) ObjectID() int32        { return x.r.oid }
-func (x *reactorScript) Name() string           { return x.r.name }
-func (x *reactorScript) Position() (_, _ int32) { return x.r.at.X, x.r.at.Y }
-func (x *reactorScript) MapID() int32           { return x.f.key.mapID }
-func (x *reactorScript) Hit()                   { x.s.srv.hitReactor(x.f, x.r, blow{}, x.s) }
+func (x *reactorScript) ID() int32       { return x.r.id }
+func (x *reactorScript) ObjectID() int32 { return x.r.oid }
+func (x *reactorScript) Name() string    { return x.r.name }
+func (x *reactorScript) Position() (_, _ int32) {
+	at := x.at()
+	return at.X, at.Y
+}
+
+// at is where the reactor stands; scripts can shuffle reactors.
+func (x *reactorScript) at() packet.Point {
+	x.s.srv.mu.Lock()
+	defer x.s.srv.mu.Unlock()
+	return x.r.at
+}
+func (x *reactorScript) MapID() int32 { return x.f.key.mapID }
+func (x *reactorScript) Hit()         { x.s.srv.hitReactor(x.f, x.r, blow{}, x.s) }
 
 func (x *reactorScript) State() int32 {
 	x.s.srv.mu.Lock()
@@ -534,47 +718,62 @@ func (srv *Server) reactorDrops(id int32) []ReactorDrop {
 	return table
 }
 
-// Drop decides what the reactor drops, and has it fall from there in a row.
-// Port of scripting/reactor/ReactorActionManager.java dropItems and generateDropList, and of
-// server/maps/MapleMap.java dropFromReactor.
-func (r *reactorScript) DropFrom(d script.ReactorDropFrom) {
-	s, srv, now := r.s, r.s.srv, r.s.srv.now()
+// reactorFall is one thing of a row that a reactor drops: mesos with item 0, and the quest
+// it is for, or -1.
+type reactorFall struct{ item, quantity, quest int32 }
+
+// DropFrom is ReactorActionManager.java dropFrom: every entry is tried for itself.
+func (x *reactorScript) DropFrom(d script.ReactorDropFrom) {
+	var entries []reactorFall
+	for _, entry := range d.Entries {
+		if x.s.srv.random(1000000) < entry.Chance {
+			entries = append(entries, reactorFall{entry.ItemID, entry.Quantity, -1})
+		}
+	}
+	x.dropAll(entries, d.X, d.Y)
+}
+
+// dropAll drops these in any order, from the left to the right. Port of
+// ReactorActionManager.java dropAll.
+func (x *reactorScript) dropAll(entries []reactorFall, atX, atY int32) {
+	s, srv, now := x.s, x.s.srv, x.s.srv.now()
 	if srv.book() == nil {
 		return
 	}
-	left := d.X
-	if len(d.Entries)%2 == 0 {
-		left -= 12
+	for i := len(entries) - 1; i > 0; i-- {
+		j := srv.random(int32(i) + 1)
+		entries[i], entries[j] = entries[j], entries[i]
 	}
-	left -= 12 * int32(len(d.Entries))
+	mesoRate := int32(s.ch.World().Rates().Meso)
+	left := atX - 12*int32(len(entries))
 	type fallen struct {
 		*drop
 		delay int16
 	}
 	var drops []fallen
-	for i, entry := range d.Entries {
-		at := packet.Point{X: left + 25*int32(i), Y: d.Y}
-		at = r.f.landing(at, r.r.at)
+	from := x.at()
+	for i, entry := range entries {
+		at := x.f.landing(packet.Point{X: left + 25*int32(i), Y: atY}, from)
 		var made *drop
-		if entry.ItemID == 0 {
-			made = newDrop(nil, entry.Quantity, s.player.Char.ID, now)
-			made.kind, made.at = dropFree, r.f.landing(at, at)
+		if entry.item == 0 {
+			made = newDrop(nil, entry.quantity*mesoRate, s.player.Char.ID, now)
+			made.kind, made.at = dropFree, x.f.landing(at, at)
 		} else {
-			it := character.NewItem(entry.ItemID, 0, int16(entry.Quantity))
-			if character.ItemInventoryType(entry.ItemID) == character.InventoryEquip {
-				it = srv.book().newEquip(entry.ItemID)
+			it := character.NewItem(entry.item, 0, int16(entry.quantity))
+			if character.ItemInventoryType(entry.item) == character.InventoryEquip {
+				it = srv.book().newEquip(entry.item)
 				srv.randomizeStats(it.Equip)
 			}
 			made = newDrop(it, 0, s.player.Char.ID, now)
-			made.kind, made.at, made.quest = dropOwned, at, -1
+			made.kind, made.at, made.quest = dropOwned, at, entry.quest
 		}
-		made.dropper = r.r.oid
+		made.dropper = x.r.oid
 		drops = append(drops, fallen{made, int16(200 * i)})
 	}
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	for _, d := range drops {
-		srv.addDrop(r.f, d.drop, r.r.at, d.delay)
+		srv.addDrop(x.f, d.drop, from, d.delay)
 	}
 }
 
@@ -590,7 +789,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 		rows = append(rows, mesos)
 	}
 	for _, row := range srv.reactorDrops(x.r.id) {
-		if srv.random(row.Chance) < int32(rates.Drop) {
+		if srv.random(row.Chance) < s.dropRate() {
 			rows = append(rows, row)
 		}
 	}
@@ -611,6 +810,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 		delay int16
 	}
 	var drops []fallen
+	from := x.at()
 	for i, row := range rows {
 		at, wait := packet.Point{X: left, Y: d.Y}, int16(0)
 		switch n := int32(i) + 1; {
@@ -622,7 +822,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 		default:
 			at.X -= 25 * (n / 2)
 		}
-		at = x.f.landing(at, x.r.at)
+		at = x.f.landing(at, from)
 		var made *drop
 		if row.ItemID == 0 {
 			made = newDrop(nil, (srv.random(d.MaxMeso-d.MinMeso)+d.MinMeso)*int32(rates.Meso), s.player.Char.ID, now)
@@ -642,7 +842,7 @@ func (x *reactorScript) Drop(d script.ReactorDrop) {
 	srv.mu.Lock()
 	defer srv.mu.Unlock()
 	for _, d := range drops {
-		srv.addDrop(x.f, d.drop, x.r.at, d.delay)
+		srv.addDrop(x.f, d.drop, from, d.delay)
 	}
 }
 
@@ -727,7 +927,9 @@ func (x *reactorScript) KillMonsters(id int32, withDrops bool) {
 		}
 	}()
 	for _, r := range rewards {
-		if r.loot == nil || withDrops {
+		if r.after != nil {
+			x.s.eventHook(r.after) // the session may be doing this for who has the events' lock
+		} else if r.loot == nil || withDrops {
 			r.give()
 		}
 	}
@@ -736,43 +938,48 @@ func (x *reactorScript) KillMonsters(id int32, withDrops bool) {
 // SpawnNPC adds an NPC to the map, for good.
 // Port of scripting/AbstractPlayerInteraction.java spawnNpc.
 func (x *reactorScript) SpawnNPC(id, atX, atY int32) {
-	srv := x.s.srv
-	n := mapNPC{id: id, x: int(atX), y: int(atY), cy: int(atY), rx0: int(atX) + 50, rx1: int(atX) - 50}
-	if below := x.f.land.FindFootholdBelow(data.Point{X: n.x, Y: n.y}); below != nil {
-		n.fh = below.ID
-	}
-	srv.mu.Lock()
-	defer srv.mu.Unlock()
-	x.f.lastID++
-	n.oid = x.f.lastID
-	srv.toField(x.f, spawnNPC(n))
-	srv.addNPC(x.f.key, n)
+	x.s.srv.spawnMapNPC(x.f, id, atX, atY)
 }
 
 // MoveEnvironment is the port of server/maps/MapleMap.java moveEnvironment.
 func (x *reactorScript) MoveEnvironment(name string, kind int32) {
 	x.s.srv.mu.Lock()
 	defer x.s.srv.mu.Unlock()
-	x.moveEnvironment(name, kind)
+	x.s.srv.movePart(x.f, name, kind)
 }
 
 // ToggleEnvironment is the port of server/maps/MapleMap.java toggleEnvironment.
 func (x *reactorScript) ToggleEnvironment(name string) {
 	x.s.srv.mu.Lock()
 	defer x.s.srv.mu.Unlock()
-	kind := int32(1)
-	if slices.Contains(x.f.moving, movingPart{name, 1}) {
-		kind = 2
-	}
-	x.moveEnvironment(name, kind)
+	x.s.srv.toggleEnvironment(x.f, name)
 }
 
-func (x *reactorScript) moveEnvironment(name string, kind int32) {
+// toggleEnvironment moves a part that does not, and stops one that does. srv.mu must be
+// held.
+func (srv *Server) toggleEnvironment(f *field, name string) {
+	kind := int32(1)
+	if slices.Contains(f.moving, movingPart{name, 1}) {
+		kind = 2
+	}
+	srv.movePart(f, name, kind)
+}
+
+// movePart moves a part of the map and remembers it, for the obstacles that can then hurt.
+// srv.mu must be held.
+func (srv *Server) movePart(f *field, name string, kind int32) {
 	w := packet.NewOpcodeWriter(opcodes.Send_FIELD_OBSTACLE_ONOFF)
 	w.WriteMapleString(name)
 	w.WriteInt(kind)
-	x.s.srv.toField(x.f, w)
-	x.f.moving = append(slices.DeleteFunc(x.f.moving, func(p movingPart) bool { return p.name == name }), movingPart{name, kind})
+	srv.toField(f, w)
+	hub := misc2Of(srv)
+	hub.mu.Lock()
+	if hub.environment[f.key] == nil {
+		hub.environment[f.key] = map[string]int{}
+	}
+	hub.environment[f.key][name] = int(kind)
+	hub.mu.Unlock()
+	f.moving = append(slices.DeleteFunc(f.moving, func(p movingPart) bool { return p.name == name }), movingPart{name, kind})
 }
 
 // Later runs something in the player's session after a while.

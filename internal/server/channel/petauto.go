@@ -79,6 +79,8 @@ func (s *session) handlePetLoot(p *packet.Reader) {
 	near := func(a, b packet.Point) bool {
 		return max(a.X-b.X, b.X-a.X) <= pickupReachX && max(a.Y-b.Y, b.Y-a.Y) <= pickupReachY
 	}
+	members := srv.party(me.Char.ID)
+	party := srv.partyOf(me.Char.ID)
 	var d *drop
 	func() {
 		srv.mu.Lock()
@@ -88,7 +90,7 @@ func (s *session) handlePetLoot(p *packet.Reader) {
 			return
 		}
 		found, now := f.drop(oid), srv.now()
-		if found == nil || found.taken || now.Sub(found.since) < pickupAfter || found.owner != me.Char.ID && !found.free(now) {
+		if found == nil || found.taken || now.Sub(found.since) < pickupAfter || !found.claim(me.Char.ID, party, members, found.free(now)) {
 			return
 		}
 		if !near(me.Position, found.at) && !near(pet.Position, found.at) {

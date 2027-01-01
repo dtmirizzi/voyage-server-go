@@ -202,11 +202,12 @@ func classifyFailure(stage string, err error, src string) (failureCategory, stri
 // notInJava is what scripts call and the Java server does not have either, so that they
 // fail there too. No class of it declares a method of these names. openNpc wants a string
 // for its second argument, and GraalJS does not make one of the number that
-// portal/cannon_tuto_09.js passes.
+// portal/cannon_tuto_09.js passes. The NPCs that npc/1096005.js and portal/cannon_tuto_07.js
+// add and remove are spelled spawnNpc in scripting/, which has no removing at all.
 var notInJava = map[string]bool{
 	"sendImage": true, "sendDirectionInfo": true, "setDirectionStatus": true,
 	"isDojoPartyArea": true, "removeNpc": true, "showItemGain": true, "showWZEffect": true,
-	"openNpc (overload)": true,
+	"openNpc (overload)": true, "removeNPC": true, "spawnNPC": true,
 }
 
 func classifyByMessage(stage string, err error, src string) (failureCategory, string) {

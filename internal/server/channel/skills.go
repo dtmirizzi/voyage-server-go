@@ -18,17 +18,14 @@ import (
 
 // Skills that are used and not attacked with, and the buffs that they and potions give.
 //
-// Ported: the stat boosts of beginners and of the first job (attack, defense, speed and the
-// like, Magic Guard, Dark Sight, boosters), for skills of any job that give nothing else, and
-// the same stats from items. Not ported: buffs that reach the party, what only some later job
-// does (Hyper Body, combo orbs, summons, mounts, energy and the like), Recovery's healing,
-// Dash, diseases, and keeping buffs across a channel change or the cash shop. Who
-// comes to a map after a cast does not see the caster's Dark Sight.
+// The stats of each skill are in buffdata.go, casting in buffcast.go, what buffs do over time
+// in buffeffects.go, mounts in mounts.go and monster cards in cards.go.
 
 // buffStat is a stat of a buff. Port of client/BuffStat.java.
 type buffStat struct {
 	value uint64
-	first bool // in the first of the two masks
+	first bool  // in the first of the two masks
+	alias uint8 // tells apart the stats that share a bit
 }
 
 var (
@@ -46,6 +43,8 @@ var (
 	buffDarkSight  = buffStat{value: 0x40000000000}
 	buffBooster    = buffStat{value: 0x80000000000}
 	buffSoulArrow  = buffStat{value: 0x1000000000000} // what a Mystic Door's buff shows
+	// what a thawing potion gives: 1 against the cold, 2 to breathe under water
+	buffMapProtection = buffStat{value: 0x2000000000000000}
 )
 
 type statup struct {
@@ -59,6 +58,9 @@ type buff struct {
 	stats  []statup
 	ends   time.Time
 	timer  *time.Timer
+
+	card     *cardStats // of a monster card's buff
+	inactive bool       // a card's that does not hold where the player is
 }
 
 func (b *buff) value(stat buffStat) (int32, bool) {
@@ -73,7 +75,9 @@ func (b *buff) value(stat buffStat) (int32, bool) {
 // and the highest counts. Port of client/Character.java isSingletonStatup.
 func singleStat(stat buffStat) bool {
 	switch stat {
-	case buffWAtk, buffWDef, buffMAtk, buffMDef, buffAcc, buffAvoid, buffSpeed, buffJump:
+	case buffWAtk, buffWDef, buffMAtk, buffMDef, buffAcc, buffAvoid, buffSpeed, buffJump, buffMesoUpByItem,
+		buffItemUpByItem, buffRespectPimmune, buffRespectMimmune, buffDefenseAtt, buffDefenseState,
+		buffCouponExp1, buffCouponExp2, buffCouponExp3, buffCouponExp4, buffCouponDrp1, buffCouponDrp2, buffCouponDrp3:
 		return false
 	}
 	return true
@@ -86,7 +90,7 @@ func (p *Player) best(stat buffStat) *buff {
 	var found *buff
 	var most int32
 	for _, b := range p.buffs {
-		if v, ok := b.value(stat); ok && (found == nil || v > most || v == most && len(b.stats) >= len(found.stats)) {
+		if v, ok := b.value(stat); ok && !b.inactive && (found == nil || v > most || v == most && len(b.stats) >= len(found.stats)) {
 			found, most = b, v
 		}
 	}
@@ -104,51 +108,12 @@ func (p *Player) buffValue(stat buffStat) (int32, bool) {
 	return v, true
 }
 
-// skillsNotBuffs are the Dashes, whose stats the client reads in a way of its own.
-var skillsNotBuffs = []int32{5001005, 15001003}
-
 const skillMysticDoor = 2311002
 
 // buffData is a GameData that says what buffs a level of a skill gives.
 type buffData interface {
 	// SkillBuff returns how long the buff lasts and its stats. There is none without any.
 	SkillBuff(id, level int32) (time.Duration, []statup)
-}
-
-// SkillBuff has to tell buffs from attacks. Java does it from the skill's animations, see
-// client/SkillFactory.java loadFromData, and by the ids it lists.
-// Port of that and of server/StatEffect.java loadFromData.
-func (a *Assets) SkillBuff(id, level int32) (time.Duration, []statup) {
-	skill := a.skillNode(id)
-	if skill == nil || level <= 0 || slices.Contains(skillsNotBuffs, id) || !isBuffSkill(id, skill) {
-		return 0, nil
-	}
-	n := skill.ChildByPath(fmt.Sprintf("level/%d", level))
-	if n == nil {
-		return 0, nil
-	}
-	get := func(name string) int32 { return int32(data.GetIntConvertPath(name, n, 0)) }
-	seconds := int32(data.GetIntConvertPath("time", n, -1))
-	if seconds <= 0 {
-		return 0, nil
-	}
-	stats := plainStats(get)
-	x := get("x")
-	switch {
-	case id%10000000 == 1001: // Recovery
-		stats = append(stats, statup{buffRecovery, x})
-	case id%10000000 == 1005:
-		stats = append(stats, statup{buffEcho, x})
-	case id == 2001002 || id == 12001001 || id == 22111001:
-		stats = append(stats, statup{buffMagicGuard, x})
-	case id == 4001003 || id == 14001003:
-		stats = append(stats, statup{buffDarkSight, x})
-	case id == skillMysticDoor:
-		stats = append(stats, statup{buffSoulArrow, x})
-	case isBooster(id):
-		stats = append(stats, statup{buffBooster, x})
-	}
-	return time.Duration(seconds) * time.Second, stats
 }
 
 // SkillBuff passes the question on to the data that conversations are added to.
@@ -158,34 +123,6 @@ func (n *NPCs) SkillBuff(id, level int32) (time.Duration, []statup) {
 	}
 	return 0, nil
 }
-
-// isBuffSkill is the port of client/SkillFactory.java loadFromData's isBuff, for the skills
-// that can be told apart here.
-func isBuffSkill(id int32, skill *data.Node) bool {
-	if kind := skill.ChildByPath("skillType"); kind != nil {
-		return data.GetInt(kind) == 2
-	}
-	// Recovery, Nimble Feet, Echo of Hero, Iron Body and the like are listed by id.
-	switch beginner := id % 10000000; {
-	case beginner == 1001, beginner == 1002, beginner == 1005,
-		id == skillMysticDoor, id == 1001003, id == 11001001, id == 2001002, id == 2001003, id == 3001003, id == 4001003,
-		id == 12001001, id == 12001002, id == 13001002, id == 14001003:
-		return true
-	}
-	action := skill.ChildByPath("action")
-	if action != nil && data.GetStringPathDefault("0", action, "") == "alert2" {
-		return true
-	}
-	return skill.ChildByPath("effect") != nil && skill.ChildByPath("hit") == nil && skill.ChildByPath("ball") == nil
-}
-
-// boosters are the skills that make a weapon faster.
-var boosters = []int32{
-	1101004, 1101005, 1201004, 1201005, 1301004, 1301005, 2111005, 2211005, 3101002, 3201002, 4101003, 4201002,
-	5101006, 5201003, 11101001, 12101004, 13101001, 14101002, 15101002, 21001003, 22141002,
-}
-
-func isBooster(id int32) bool { return slices.Contains(boosters, id) }
 
 // plainStats reads the stats that skills and items name alike.
 // Port of the addBuffStatPairToListIfNotZero calls of server/StatEffect.java loadFromData.
@@ -206,18 +143,7 @@ func plainStats(get func(string) int32) (stats []statup) {
 // Port of server/ItemInformationProvider.java getItemEffect and of the item part of
 // server/StatEffect.java loadFromData. It reads files, so not while holding srv.mu.
 func (srv *Server) itemBuff(itemID int32) (time.Duration, []statup) {
-	book := srv.book()
-	if book == nil {
-		return 0, nil
-	}
-	n := book.item(itemID)
-	if n == nil {
-		return 0, nil
-	}
-	spec := n.ChildByPath("specEx")
-	if spec == nil {
-		spec = n.ChildByPath("spec")
-	}
+	spec := srv.itemSpec(itemID)
 	if spec == nil {
 		return 0, nil
 	}
@@ -225,8 +151,30 @@ func (srv *Server) itemBuff(itemID int32) (time.Duration, []statup) {
 	if length <= 0 {
 		return 0, nil
 	}
-	return time.Duration(length) * time.Millisecond, // items have theirs in milliseconds
-		plainStats(func(name string) int32 { return int32(data.GetIntConvertPath(name, spec, 0)) })
+	var stats []statup
+	if isMonsterCard(itemID) {
+		_, stats = cardBuff(spec)
+	}
+	stats = append(stats, plainStats(func(name string) int32 { return int32(data.GetIntConvertPath(name, spec, 0)) })...)
+	// Port of the thaw of server/StatEffect.java loadFromData.
+	if thaw := data.GetIntConvertPath("thaw", spec, 0); thaw > 0 {
+		stats = append(stats, statup{buffMapProtection, 1})
+	} else if thaw < 0 {
+		stats = append(stats, statup{buffMapProtection, 2})
+	}
+	if morph := data.GetIntConvertPath("morph", spec, 0); morph > 0 { // as the cash shop's 530
+		stats = append(stats, statup{buffMorph, int32(morph)})
+	}
+	if ghost := data.GetIntConvertPath("ghost", spec, 0); ghost > 0 {
+		stats = append(stats, statup{buffGhostMorph, int32(ghost)})
+	}
+	// Port of the isExpIncrease part of server/StatEffect.java loadFromData.
+	if itemID >= 2022450 && itemID <= 2022452 {
+		if v := int32(data.GetIntConvertPath("expinc", spec, 0)); v != 0 {
+			stats = append(stats, statup{buffExpIncrease, v})
+		}
+	}
+	return time.Duration(length) * time.Millisecond, stats // items have theirs in milliseconds
 }
 
 // noCancelMouse reports whether a player can't end an item's buff itself.
@@ -273,6 +221,8 @@ func (s *session) useItemBuff(itemID int32) bool {
 // Port of server/StatEffect.java applyBuffEffect and of client/Character.java registerEffect.
 func (s *session) applyBuff(source int32, length time.Duration, stats []statup) {
 	me := s.player
+	maxHP, maxMP := me.maxPools()
+	var replaced []buffStat
 	me.buffs = slices.DeleteFunc(me.buffs, func(old *buff) bool {
 		same := old.source == source || slices.ContainsFunc(stats, func(n statup) bool {
 			_, has := old.value(n.stat)
@@ -280,16 +230,30 @@ func (s *session) applyBuff(source int32, length time.Duration, stats []statup) 
 		})
 		if same {
 			old.timer.Stop()
+			replaced = append(replaced, statsOf(old.stats)...)
 		}
 		return same
 	})
 	b := &buff{source: source, stats: stats, ends: s.srv.now().Add(length)}
-	s.send(giveBuff(source, length, stats))
+	if b.card = s.srv.cardOf(source); b.card != nil {
+		b.inactive = !s.cardActive(b.card)
+	}
+	told := stats
+	if _, ok := b.value(buffMonsterRiding); ok && source != skillBattleship {
+		told = []statup{{buffMonsterRiding, 0}} // only the ship tells its stats
+	}
+	if !b.inactive {
+		if w := s.ownBuffPacket(b, told); w != nil {
+			s.send(w)
+		}
+	}
 	me.buffs = append(me.buffs, b)
 	s.expireIn(b, length)
-	if _, ok := b.value(buffDarkSight); ok {
-		s.showBuffToOthers(giveForeignBuff(me.Char.ID, []statup{{buffDarkSight, 0}}))
-	}
+	// a summon that the new buff does not take the place of goes
+	s.buffsGone(replaced)
+	s.poolsChanged(maxHP, maxMP)
+	s.srv.publish(me)
+	s.buffBegan(b, length)
 	// Where a buff that was there before is better in some stat, that one still counts.
 	s.resend(func(other *buff) bool {
 		return other != b && slices.ContainsFunc(stats, func(n statup) bool { return me.best(n.stat) == other })
@@ -311,7 +275,9 @@ func (s *session) resend(again func(*buff) bool) {
 			}
 		}
 		if left := b.ends.Sub(s.srv.now()); left > 0 && len(counting) > 0 {
-			s.send(giveBuff(b.source, left, counting))
+			if w := s.ownBuffPacket(b, counting); w != nil {
+				s.send(w)
+			}
 		}
 	}
 }
@@ -347,6 +313,7 @@ func (s *session) cancelBuffs(end func(*buff) bool) {
 	me := s.player
 	var gone []buffStat
 	door := false
+	maxHP, maxMP := me.maxPools()
 	me.buffs = slices.DeleteFunc(me.buffs, func(b *buff) bool {
 		if !end(b) {
 			return false
@@ -365,13 +332,23 @@ func (s *session) cancelBuffs(end func(*buff) bool) {
 	}
 	kept := func(stat buffStat) bool { _, ok := me.buffValue(stat); return ok }
 	left := slices.DeleteFunc(slices.Clone(gone), kept)
-	if len(left) > 0 {
-		s.send(cancelBuff(left))
-		s.showBuffToOthers(cancelForeignBuff(me.Char.ID, left))
+	if told := slices.DeleteFunc(slices.Clone(left), func(b buffStat) bool { return !sentToClient(b) }); len(told) > 0 {
+		s.send(cancelBuff(told))
+		s.showBuffToOthers(cancelForeignBuff(me.Char.ID, told))
 	}
+	s.buffsGone(gone)
+	s.poolsChanged(maxHP, maxMP)
+	s.srv.publish(me)
 	s.resend(func(b *buff) bool {
 		return slices.ContainsFunc(gone, func(stat buffStat) bool { return me.best(stat) == b })
 	})
+	if slices.Contains(gone, buffMonsterRiding) && me.riding() == 0 {
+		s.stopTiring()
+	}
+	if me.riding() == skillBattleship {
+		s.send(giveRiding(itemBattleship, skillBattleship, nil, 0))
+		s.announceBattleshipHP()
+	}
 	if door {
 		s.srv.closeDoor(me)
 	}
@@ -384,64 +361,6 @@ func (s *session) showBuffToOthers(w *packet.Writer) {
 	s.srv.mu.Lock()
 	defer s.srv.mu.Unlock()
 	s.srv.witnesses(s.player, func(o *member, _ *view) { o.send(w) })
-}
-
-// handleSpecialMove uses a skill that is not an attack: it pays for it, begins its cooldown,
-// and gives its buff.
-//
-// Java also handles the dojo's secret skills, Monster Magnet, MP Recovery and GM skills here,
-// which are not ported: they are only paid for. Nor do summoning skills summon yet.
-//
-// Port of net/server/channel/handlers/SpecialMoveHandler.java and of server/StatEffect.java
-// applyTo.
-func (s *session) handleSpecialMove(p *packet.Reader) error {
-	me := s.player
-	p.Skip(4) // the client's time
-	id := p.ReadInt()
-	claimed := int32(p.ReadSignedByte())
-	skill, _ := me.Char.Skills.Get(id)
-	level := int32(skill.Level)
-	effect, ok := s.srv.data.SkillEffect(id, level)
-	if level == 0 || level != claimed || !ok {
-		return nil // Java answers neither this nor a skill that is cooling
-	}
-	var length time.Duration
-	var stats []statup
-	if d, ok := s.srv.data.(buffData); ok {
-		length, stats = d.SkillBuff(id, level)
-	}
-	if effect.Cooldown > 0 {
-		if s.cooling(id) {
-			return nil
-		}
-		s.addCooldown(id, effect.Cooldown)
-	}
-	if me.Char.HP <= 0 {
-		s.send(chat.EnableActions())
-		return nil
-	}
-	// Java's applyHpMpChange: who can't pay gets nothing, but a game master.
-	hp, mp := -effect.HPCon, -effect.MPCon
-	deadly := hp != 0 && me.Char.HP+hp <= 0
-	if deadly || mp != 0 && me.Char.MP+mp < 0 {
-		if !me.Char.IsGM() {
-			s.send(chat.EnableActions())
-			return nil
-		}
-		if deadly {
-			hp = 1 - me.Char.HP
-		}
-	}
-	if id == skillMysticDoor {
-		s.castDoor(effect, hp, mp, level, length, stats)
-		return nil
-	}
-	s.changePools(hp, mp)
-	s.showBuffToOthers(skillShown(me, id, level))
-	if len(stats) > 0 {
-		s.applyBuff(id, length, stats)
-	}
-	return nil
 }
 
 // doorRecast is how long after casting a Mystic Door the next one can be cast.
@@ -543,11 +462,14 @@ func (s *session) endCooldownIn(c Cooldown, in time.Duration) {
 
 // watchCooldowns ends the cooldowns that a player came with.
 func (s *session) watchCooldowns(at time.Time) {
-	const battleshipCooldown = 5221999 // it holds the ship's HP and does not end
 	now := at.UnixMilli()
 	for _, c := range s.player.Cooldowns {
 		// one that is longer than any timer is as good as endless
-		if left := c.Start + c.Length - now; c.SkillID != battleshipCooldown && left < int64(1<<31) {
+		if c.SkillID == battleshipHPEntry { // it holds the ship's HP and does not end
+			s.player.gear.battleshipHP = int32(c.Length)
+			continue
+		}
+		if left := c.Start + c.Length - now; left < int64(1<<31) {
 			s.endCooldownIn(c, time.Duration(max(left, 0))*time.Millisecond)
 		}
 	}
@@ -652,7 +574,7 @@ func statsOf(ups []statup) (stats []buffStat) {
 	return stats
 }
 
-// giveBuff is the port of tools/PacketCreator.java giveBuff, for plain stats.
+// giveBuff is the port of tools/PacketCreator.java giveBuff, for plain stats; see buffPacket.
 func giveBuff(source int32, length time.Duration, ups []statup) *packet.Writer {
 	w := packet.NewOpcodeWriter(opcodes.Send_GIVE_BUFF)
 	writeMask(w, statsOf(ups))

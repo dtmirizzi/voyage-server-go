@@ -23,6 +23,14 @@ const (
 	scriptAPIAllow = "api_allowlist.txt"
 )
 
+// scriptAPINotInJava are names that gen.sh picks up from the wrapper classes' files and
+// that no script can call.
+var scriptAPINotInJava = map[string]bool{
+	// EventManager.java has one "public void run()": that of its private inner class
+	// EventManagerTask implements Runnable, which only its own thread pool gets.
+	"run": true,
+}
+
 // TestScriptAPISurface: no Java wrapper method may be missing without a reason.
 func TestScriptAPISurface(t *testing.T) {
 	want, err := readLines(scriptAPIList)
@@ -44,7 +52,7 @@ func TestScriptAPISurface(t *testing.T) {
 
 	var missing []string
 	for _, name := range want {
-		if provided[name] {
+		if provided[name] || scriptAPINotInJava[name] {
 			continue
 		}
 		if _, ok := allowed[name]; ok {

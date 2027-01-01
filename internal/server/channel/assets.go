@@ -16,6 +16,7 @@ import (
 // A file that can't be read is logged and counts as empty.
 type Assets struct {
 	log        *slog.Logger
+	dir        string            // ASSETS_PATH
 	equipPaths map[string]string // by file name
 	character  *data.Provider
 	quest      *data.Provider
@@ -30,12 +31,13 @@ type Assets struct {
 	reactorFiles func() (*data.Provider, error)
 
 	quests func() (check, info *data.Node)
+	oxQuiz func() *data.Node // Etc/OXQuiz.img, nil if it can't be read
 	book   func() *questBook // of the items, nil if it can't be opened
 }
 
 // OpenAssets indexes the files below dir, the server's ASSETS_PATH.
 func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
-	a := &Assets{log: log, equipPaths: make(map[string]string)}
+	a := &Assets{log: log, dir: dir, equipPaths: make(map[string]string)}
 	for name, p := range map[string]**data.Provider{"Character": &a.character, "Quest": &a.quest, "Skill": &a.skill, "Mob": &a.mob} {
 		provider, err := data.NewProvider(filepath.Join(dir, name))
 		if err != nil {
@@ -61,6 +63,14 @@ func OpenAssets(dir string, log *slog.Logger) (*Assets, error) {
 			return n.ChildByPath("MobGage/Mob")
 		}
 		return nil
+	})
+	a.oxQuiz = sync.OnceValue(func() *data.Node {
+		etc, err := data.NewProvider(filepath.Join(dir, "Etc"))
+		if err != nil {
+			log.Error("there is no Ox quiz", "err", err)
+			return nil
+		}
+		return a.read(etc, "OXQuiz.img")
 	})
 	a.reactorFiles = sync.OnceValues(func() (*data.Provider, error) {
 		p, err := data.NewProvider(filepath.Join(dir, "Reactor"))
@@ -161,7 +171,7 @@ func (a *Assets) SkillEffect(id, level int32) (SkillEffect, bool) {
 	return SkillEffect{
 		HPCon: get("hpCon", 0), MPCon: get("mpCon", 0), ItemCon: get("itemCon", 0), ItemConNo: get("itemConNo", 0),
 		MoneyCon: get("moneyCon", 0), MobCount: get("mobCount", 1),
-		BulletCount: get("bulletCount", 1), BulletConsume: get("bulletConsume", 0),
+		BulletCount: get("bulletCount", 1), AttackCount: get("attackCount", 1), BulletConsume: get("bulletConsume", 0),
 		Damage: get("damage", 100), FixDamage: get("fixdamage", -1), Cooldown: get("cooltime", 0),
 		Mastery: get("mastery", 0), X: get("x", 0), Y: get("y", 0),
 		HP: get("hp", 0), WAtk: get("pad", 0), MAtk: get("mad", 0),

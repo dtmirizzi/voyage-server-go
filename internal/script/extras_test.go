@@ -2,9 +2,12 @@ package script
 
 import (
 	"encoding/hex"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/dtmirizzi/voyage-go/internal/character"
 )
 
 // rich is a player who has everything, unlike game.
@@ -91,18 +94,23 @@ func (r *rich) EvolvePet(old Pet, id int32, life time.Duration) bool {
 	r.note("evolve %s to %d for %v", old.Name, id, life)
 	return !r.full
 }
-func (r *rich) UnclaimedGifts() []ItemStack { return []ItemStack{{2000000, 3}} }
-func (r *rich) AnswerChallenge(yes bool)    { r.note("answer %v", yes) }
-func (r *rich) SetChallenged(on bool)       { r.note("challenged %v", on) }
-func (r *rich) HasPlayerNPC(id int32) bool  { return id == 5 }
-func (r *rich) UpdateHP(hp int32)           { r.note("hp %d", hp) }
-func (r *rich) PartySearch() bool           { return r.search }
-func (r *rich) SetPartySearch(on bool)      { r.search = on }
-func (r *rich) DojoPoints() int32           { return r.dojo }
-func (r *rich) SetDojoPoints(n int32)       { r.dojo = n }
-func (r *rich) DojoEnergy() int32           { return 0 }
-func (r *rich) SetDojoEnergy(n int32)       { r.note("dojoEnergy %d", n) }
-func (r *rich) SetTeam(n int8)              { r.note("team %d", n) }
+func (r *rich) EvolvingPet(quest int32) int32  { return quest - 4650 }
+func (r *rich) LevelToEvolve(slot int32) int32 { return 15 + slot }
+func (r *rich) EvolutionOf(slot int32) int32   { return 5000030 + slot }
+func (r *rich) UnclaimedGifts() []*character.Item {
+	return []*character.Item{character.NewItem(2000000, 0, 3)}
+}
+func (r *rich) AnswerChallenge(yes bool)   { r.note("answer %v", yes) }
+func (r *rich) SetChallenged(on bool)      { r.note("challenged %v", on) }
+func (r *rich) HasPlayerNPC(id int32) bool { return id == 5 }
+func (r *rich) UpdateHP(hp int32)          { r.note("hp %d", hp) }
+func (r *rich) PartySearch() bool          { return r.search }
+func (r *rich) SetPartySearch(on bool)     { r.search = on }
+func (r *rich) DojoPoints() int32          { return r.dojo }
+func (r *rich) SetDojoPoints(n int32)      { r.dojo = n }
+func (r *rich) DojoEnergy() int32          { return 0 }
+func (r *rich) SetDojoEnergy(n int32)      { r.note("dojoEnergy %d", n) }
+func (r *rich) SetTeam(n int8)             { r.note("team %d", n) }
 
 // ItemName knows three looks and a medal.
 func (r *rich) ItemName(id int32) (string, bool) {
@@ -139,6 +147,7 @@ func TestExtraQueries(t *testing.T) {
 		p+`.haveItem(1000000) && `+p+`.haveItemEquipped(1000000) && !`+p+`.haveItemEquipped(4000000)`,
 		p+`.canHold(4000000) && `+p+`.canHold(4000000, 3) && `+p+`.getQuestStatus(1) === 0`,
 		p+`.getPet(0) === null && `+p+`.getPet(1).getLevel() === 15 && `+p+`.getNoPets() === 1`,
+		`cm.evolvingPet(4659) === 9 && cm.levelToEvolve(1) === 16 && cm.evolutionOf(1) === 5000031`,
 		`cm.getDriedPets().get(0).getPosition() === 4`,
 		p+`.getGuild() === null && cm.getGuild() === null && `+p+`.getGuildId() === 0 && !cm.isGuildLeader()`,
 		p+`.getBuddylist().getCapacity() === 20 && `+p+`.getPartnerId() === 8 && `+p+`.isMarried()`,
@@ -261,6 +270,8 @@ func TestMorePlayerState(t *testing.T) {
 		`!cm.canSpawnPlayerNpc(4)`, // level 30
 	)
 	r.level = 200
+	r.checks(`!cm.canSpawnPlayerNpc(4)`) // they stand by themselves
+	r.m.Settings.PlayerNPCAutoDeploy = false
 	r.checks(`cm.canSpawnPlayerNpc(4) && !cm.canSpawnPlayerNpc(5)`)
 	r.m.Settings.PlayerNPCAutoDeploy = true
 	r.checks(`!cm.canSpawnPlayerNpc(4)`)
@@ -301,6 +312,35 @@ func TestMedalName(t *testing.T) {
 		over := newQuestConversation(r.m, r.c, quest, 1, true).methods()["getMedalName"][0].(func() *string)()
 		if (over == nil) != (want == nil) || over != nil && *over != want {
 			t.Errorf("%d: %v", quest, over)
+		}
+	}
+}
+
+// dressed is a rich player who can also be dressed and taught.
+type dressed struct {
+	*rich
+	done []string
+}
+
+func (d *dressed) GainAndEquip(id int32, slot int16) {
+	d.done = append(d.done, fmt.Sprintf("gainAndEquip %d %d", id, slot))
+}
+func (d *dressed) AvailableMasteryBooks() []int32 { return []int32{2290000} }
+func (d *dressed) MaxMastery()                    { d.done = append(d.done, "maxMastery") }
+
+// The mastery methods and gainAndEquip reach the player, and removeHPQItems takes the
+// seeds and rice cakes.
+func TestMasteryAndEquipMethods(t *testing.T) {
+	r := &dressed{rich: richGame(t)}
+	r.c.Player = r
+	r.items[4001095], r.items[4001101] = 1, 1
+	r.checks(
+		`cm.getAvailableMasteryBooks().length === 1 && cm.getAvailableMasteryBooks()[0] === 2290000`,
+		`(function () { cm.maxMastery(); cm.gainAndEquip(1302000, -11); cm.removeHPQItems(); return true; })()`,
+		`!cm.haveItem(4001095) && !cm.haveItem(4001101)`)
+	for _, want := range []string{"maxMastery", "gainAndEquip 1302000 -11"} {
+		if !slices.Contains(r.done, want) {
+			t.Errorf("no %q in %q", want, r.done)
 		}
 	}
 }

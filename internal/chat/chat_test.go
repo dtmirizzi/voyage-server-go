@@ -744,16 +744,19 @@ type mockCommandEnv struct {
 	dropCount     int
 	dropLimit     int
 	online        []OnlineChannel
-	stubCalled    string
 }
 
-func (e *mockCommandEnv) TryAcquire() bool                { return !e.busy }
-func (e *mockCommandEnv) Release()                        {}
-func (e *mockCommandEnv) OpenNPC(id int32, script string) { e.openedNPC = id; e.openedScript = script }
-func (e *mockCommandEnv) DisposeScripts()                 { e.disposed = true }
-func (e *mockCommandEnv) ToggleExpGain()                  { e.expToggled = true }
-func (e *mockCommandEnv) RemainingAP() int                { return e.remainingAP }
-func (e *mockCommandEnv) StatValue(k StatKind) int        { return e.stats[k] }
+func (e *mockCommandEnv) TryAcquire() bool { return !e.busy }
+func (e *mockCommandEnv) Release()         {}
+func (e *mockCommandEnv) OpenNPC(id int32, script string) bool {
+	e.openedNPC = id
+	e.openedScript = script
+	return true
+}
+func (e *mockCommandEnv) DisposeScripts()          { e.disposed = true }
+func (e *mockCommandEnv) ToggleExpGain()           { e.expToggled = true }
+func (e *mockCommandEnv) RemainingAP() int         { return e.remainingAP }
+func (e *mockCommandEnv) StatValue(k StatKind) int { return e.stats[k] }
 func (e *mockCommandEnv) AssignStat(k StatKind, amt int) bool {
 	e.assignedKind = k
 	e.assignedAmt = amt
@@ -765,10 +768,6 @@ func (e *mockCommandEnv) Rates() RateInfo                 { return e.rates }
 func (e *mockCommandEnv) MapDropCount() int               { return e.dropCount }
 func (e *mockCommandEnv) MapItemLimit() int               { return e.dropLimit }
 func (e *mockCommandEnv) OnlineChannels() []OnlineChannel { return e.online }
-func (e *mockCommandEnv) HandleGameCommand(name string, _ *CommandContext, _ []string) bool {
-	e.stubCalled = name
-	return true
-}
 
 func decodeYellowTip(t *testing.T, raw []byte) string {
 	t.Helper()
@@ -847,7 +846,6 @@ func TestDispatcherGuardsAndGM0Commands(t *testing.T) {
 			Rates:         env,
 			Drops:         env,
 			Online:        env,
-			GameStub:      env,
 			ServerStarted: started,
 			Now:           func() time.Time { return fixedNow },
 		}
@@ -1030,12 +1028,6 @@ func TestDispatcherGuardsAndGM0Commands(t *testing.T) {
 		}
 		if _, got := decodeServerNotice(t, onlinePkts[1]); got != " >> iLLRn is at Henesys." {
 			t.Fatalf("@online player line = %q", got)
-		}
-
-		// Game-state stub command delegates to GameStub.
-		d.Execute(ctx, "@bosshp")
-		if env.stubCalled != "bosshp" {
-			t.Fatalf("@bosshp did not invoke GameStub, got %q", env.stubCalled)
 		}
 	})
 }

@@ -86,6 +86,8 @@ func (w *WorldConfig) UnmarshalYAML(value *yaml.Node) error {
 // Java config.yaml are ignored by yaml.v3.
 // Ported from config/ServerConfig.java.
 type ServerConfig struct {
+	Gameplay `yaml:",inline"`
+
 	// Ports
 	LoginPort int `yaml:"LOGIN_PORT"`
 
@@ -150,10 +152,40 @@ type ServerConfig struct {
 	UseAutosave           bool   `yaml:"USE_AUTOSAVE"`
 	UseDebug              bool   `yaml:"USE_DEBUG"`
 	UseDebugShowPacket    bool   `yaml:"USE_DEBUG_SHOW_PACKET"`
+	MinimumGMLevelToTrade int    `yaml:"MINIMUM_GM_LEVEL_TO_TRADE"`
 	UseFamilySystem       bool   `yaml:"USE_FAMILY_SYSTEM"`
 	UseIPValidation       bool   `yaml:"USE_IP_VALIDATION"`
 	UseQuestRate          bool   `yaml:"USE_QUEST_RATE"`
 	UseWholeServerRanking bool   `yaml:"USE_WHOLE_SERVER_RANKING"`
+
+	// Gameplay switches the channel reads
+	UseCharacterAccountCheck bool `yaml:"USE_CHARACTER_ACCOUNT_CHECK"`
+	UseEnforceAdminAccount   bool `yaml:"USE_ENFORCE_ADMIN_ACCOUNT"`
+	UseDuey                  bool `yaml:"USE_DUEY"`
+	UseMTS                   bool `yaml:"USE_MTS"`
+	UseItemSort              bool `yaml:"USE_ITEM_SORT"`
+	UseItemSortByName        bool `yaml:"USE_ITEM_SORT_BY_NAME"`
+	UseStorageItemSort       bool `yaml:"USE_STORAGE_ITEM_SORT"`
+	UseSpawnRelevantLoot     bool `yaml:"USE_SPAWN_RELEVANT_LOOT"`
+	UseClearOutdatedCoupons  bool `yaml:"USE_CLEAR_OUTDATED_COUPONS"`
+
+	// Coupons, hunger and equipment leveling
+	UseStackCouponRates        bool    `yaml:"USE_STACK_COUPON_RATES"`
+	PetExhaustCount            int     `yaml:"PET_EXHAUST_COUNT"`
+	MountExhaustCount          int     `yaml:"MOUNT_EXHAUST_COUNT"`
+	PetsNeverHungry            bool    `yaml:"PETS_NEVER_HUNGRY"`
+	GMPetsNeverHungry          bool    `yaml:"GM_PETS_NEVER_HUNGRY"`
+	EquipExpRate               float64 `yaml:"EQUIP_EXP_RATE"`
+	UseEquipmentLvlup          int     `yaml:"USE_EQUIPMNT_LVLUP"`
+	UseEquipmentLvlupSlot      bool    `yaml:"USE_EQUIPMNT_LVLUP_SLOTS"`
+	UseEquipmentLvlupPow       bool    `yaml:"USE_EQUIPMNT_LVLUP_POWER"`
+	UseEquipmentLvlupCash      bool    `yaml:"USE_EQUIPMNT_LVLUP_CASH"`
+	MaxEquipmentLvlupUp        int     `yaml:"MAX_EQUIPMNT_LVLUP_STAT_UP"`
+	MaxEquipmentStat           int     `yaml:"MAX_EQUIPMNT_STAT"`
+	AllowCashShopNameChange    bool    `yaml:"ALLOW_CASHSHOP_NAME_CHANGE"`
+	AllowCashShopWorldTransfer bool    `yaml:"ALLOW_CASHSHOP_WORLD_TRANSFER"`
+	NameChangeCooldown         int64   `yaml:"NAME_CHANGE_COOLDOWN"`
+	WorldTransferCooldown      int64   `yaml:"WORLD_TRANSFER_COOLDOWN"`
 
 	// Miscellaneous
 	Timezone string `yaml:"TIMEZONE"`
@@ -182,58 +214,80 @@ func Default() *Config {
 			},
 		},
 		Server: ServerConfig{
-			LoginPort:                 DefaultLoginPort,
-			DBURLFormat:               fmt.Sprintf("jdbc:mysql://%%s:%d/%s", DefaultDBPort, DefaultDBName),
-			DBHost:                    DefaultDBHost,
-			DBPort:                    DefaultDBPort,
-			DBName:                    DefaultDBName,
-			DBUser:                    DefaultDBUser,
-			DBPass:                    "",
-			InitConnectionPoolTimeout: 90,
-			DBPoolSize:                30,
-			AssetsPath:                "../voyage-assets",
-			AdminPort:                 0,
-			AdminHost:                 "0.0.0.0",
-			AdminPassword:             "",
-			BotAPIKey:                 "",
-			Worlds:                    1,
-			WorldListSize:             21,
-			ChannelSize:               20,
-			ChannelLoad:               100,
-			ChannelLocks:              20,
-			RespawnInterval:           10000,
-			PurgingInterval:           300000,
-			RankingInterval:           3600000,
-			CouponInterval:            3600000,
-			UpdateInterval:            777,
-			TimeoutDuration:           3600000,
-			EnablePIC:                 false,
-			EnablePIN:                 false,
-			BypassPICExpiration:       20,
-			BypassPINExpiration:       15,
-			AutomaticRegister:         true,
-			BcryptMigration:           true,
-			CollectiveCharSlot:        false,
-			DeterredMulticlient:       false,
-			MaxAllowedAccountHWID:     10,
-			MaxAccountLoginAttempt:    15,
-			LoginAttemptDuration:      120,
-			Host:                      "127.0.0.1",
-			LANHost:                   "127.0.0.1",
-			LocalHost:                 "127.0.0.1",
-			GMServer:                  false,
-			ShutdownHook:              true,
-			AuthenticatedClient:       false,
-			ClientKey:                 "",
-			UseAutosave:               true,
-			UseDebug:                  false,
-			UseDebugShowPacket:        false,
-			UseFamilySystem:           true,
-			UseIPValidation:           false,
-			UseQuestRate:              false,
-			UseWholeServerRanking:     false,
-			Timezone:                  "GMT",
-			Charset:                   "US-ASCII",
+			Gameplay:                   defaultGameplay(),
+			LoginPort:                  DefaultLoginPort,
+			DBURLFormat:                fmt.Sprintf("jdbc:mysql://%%s:%d/%s", DefaultDBPort, DefaultDBName),
+			DBHost:                     DefaultDBHost,
+			DBPort:                     DefaultDBPort,
+			DBName:                     DefaultDBName,
+			DBUser:                     DefaultDBUser,
+			DBPass:                     "",
+			InitConnectionPoolTimeout:  90,
+			DBPoolSize:                 30,
+			AssetsPath:                 "../voyage-assets",
+			AdminPort:                  0,
+			AdminHost:                  "0.0.0.0",
+			AdminPassword:              "",
+			BotAPIKey:                  "",
+			Worlds:                     1,
+			WorldListSize:              21,
+			ChannelSize:                20,
+			ChannelLoad:                100,
+			ChannelLocks:               20,
+			RespawnInterval:            10000,
+			PurgingInterval:            300000,
+			RankingInterval:            3600000,
+			CouponInterval:             3600000,
+			UpdateInterval:             777,
+			TimeoutDuration:            3600000,
+			EnablePIC:                  false,
+			EnablePIN:                  false,
+			BypassPICExpiration:        20,
+			BypassPINExpiration:        15,
+			AutomaticRegister:          true,
+			BcryptMigration:            true,
+			CollectiveCharSlot:         false,
+			DeterredMulticlient:        false,
+			MaxAllowedAccountHWID:      10,
+			MaxAccountLoginAttempt:     15,
+			LoginAttemptDuration:       120,
+			Host:                       "127.0.0.1",
+			LANHost:                    "127.0.0.1",
+			LocalHost:                  "127.0.0.1",
+			GMServer:                   false,
+			ShutdownHook:               true,
+			AuthenticatedClient:        false,
+			ClientKey:                  "",
+			UseAutosave:                true,
+			UseDebug:                   false,
+			UseDebugShowPacket:         false,
+			MinimumGMLevelToTrade:      4,
+			UseFamilySystem:            true,
+			UseIPValidation:            false,
+			UseQuestRate:               false,
+			UseWholeServerRanking:      false,
+			UseCharacterAccountCheck:   false,
+			UseEnforceAdminAccount:     false,
+			UseDuey:                    true,
+			UseMTS:                     true,
+			UseItemSort:                true,
+			UseItemSortByName:          false,
+			UseStorageItemSort:         true,
+			UseSpawnRelevantLoot:       true,
+			UseClearOutdatedCoupons:    true,
+			PetExhaustCount:            3,
+			MountExhaustCount:          1,
+			GMPetsNeverHungry:          true,
+			EquipExpRate:               1,
+			UseEquipmentLvlup:          1,
+			MaxEquipmentLvlupUp:        10000,
+			MaxEquipmentStat:           32767,
+			AllowCashShopNameChange:    true,
+			AllowCashShopWorldTransfer: true,
+			NameChangeCooldown:         2592000000,
+			WorldTransferCooldown:      2592000000,
+			Timezone:                   "GMT",
+			Charset:                    "US-ASCII",
 		},
 	}
 }

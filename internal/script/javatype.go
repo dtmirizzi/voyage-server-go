@@ -106,15 +106,21 @@ var javaClasses = map[string]func(javaEnv) javaClass{
 	"net.server.channel.handlers.RingActionHandler":     ringClass,
 	"net.server.guild.Guild":                            guildClass,
 	// The class of an array, which only Java.to takes.
-	"net.server.world.PartyCharacter[]": func(javaEnv) javaClass { return javaClass{} },
-	"server.ItemInformationProvider":    itemInformationClass,
-	"server.ShopFactory":                shopFactoryClass,
-	"server.expeditions.ExpeditionType": expeditionTypeClass,
-	"server.gachapon.Gachapon":          gachaponClass,
-	"server.life.LifeFactory":           lifeFactoryClass,
-	"server.life.PlayerNPC":             playerNPCClass,
-	"tools.PacketCreator":               packetCreatorClass,
-	"tools.packets.WeddingPackets":      weddingPacketsClass,
+	"net.server.world.PartyCharacter[]":    func(javaEnv) javaClass { return javaClass{} },
+	"java.util.ArrayList":                  arrayListClass,
+	"server.life.BalrogFight":              balrogFightClass,
+	"server.ItemInformationProvider":       itemInformationClass,
+	"server.ShopFactory":                   shopFactoryClass,
+	"server.expeditions.ExpeditionType":    expeditionTypeClass,
+	"server.expeditions.ExpeditionBossLog": expeditionBossLogClass,
+	"server.partyquest.Pyramid":            pyramidClass,
+	"java.time.LocalDate":                  localDateClass,
+	"server.gachapon.Gachapon":             gachaponClass,
+	"server.life.LifeFactory":              lifeFactoryClass,
+	"server.life.PinkBeanFight":            pinkBeanFightClass,
+	"server.life.PlayerNPC":                playerNPCClass,
+	"tools.PacketCreator":                  packetCreatorClass,
+	"tools.packets.WeddingPackets":         weddingPacketsClass,
 }
 
 // installJava defines the globals of GraalJS that scripts reach Java with: Java.type, Java.to
@@ -140,6 +146,10 @@ func installJava(vm *goja.Runtime, env javaEnv) error {
 	// Java.to makes a Java array of a JavaScript one. Scripts return it to Go, which takes
 	// the JavaScript array as it is.
 	if err := java.Set("to", func(array, _ goja.Value) goja.Value { return array }); err != nil {
+		return err
+	}
+	// Java.from makes a JavaScript array of a Java one, which toArray() has made already.
+	if err := java.Set("from", func(array goja.Value) goja.Value { return array }); err != nil {
 		return err
 	}
 	if err := vm.Set("Java", java); err != nil {
@@ -265,13 +275,4 @@ func ordinal(n int32) string {
 		suffix = "th"
 	}
 	return strconv.Itoa(int(n)) + suffix
-}
-
-// partyQuestRecordClass is the Java class client.PartyQuestRecord.
-// Port of client/PartyQuestRecord.java: static methods tried and cleared.
-// The static methods themselves are not ported yet (need area info persistence).
-func partyQuestRecordClass(env javaEnv) javaClass {
-	return javaClass{
-		statics: notPorted([]string{"tried", "cleared"}),
-	}
 }

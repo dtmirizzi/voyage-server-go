@@ -142,33 +142,7 @@ func (s *session) handleMessenger(p *packet.Reader) error {
 		}
 
 	case 0x02: // leave
-		hub.mu.Lock()
-		mid := hub.messengerByChar[me.Char.ID]
-		m := hub.messengers[mid]
-		if m == nil {
-			hub.mu.Unlock()
-			return nil
-		}
-		pos := -1
-		for i, slot := range m.slots {
-			if slot != nil && slot.id == me.Char.ID {
-				pos = i
-				m.slots[i] = nil
-				break
-			}
-		}
-		delete(hub.messengerByChar, me.Char.ID)
-		remIDs := m.memberIDs()
-		if len(remIDs) == 0 {
-			delete(hub.messengers, mid)
-		}
-		hub.mu.Unlock()
-
-		me.Char.MessengerID = 0
-		me.Char.MessengerPosition = 4
-		if pos >= 0 {
-			s.srv.broadcastToIDs(me.world, remIDs, me.Char.ID, removeMessengerPlayerPacket(pos))
-		}
+		s.leaveMessenger()
 
 	case 0x03: // invite
 		targetName := p.ReadLengthPrefixedString()
@@ -222,9 +196,18 @@ func (s *session) handleMessenger(p *packet.Reader) error {
 		}
 		inviter, _ := s.srv.findOnlineByName(me.world, inviterName)
 		hub.mu.Lock()
-		delete(hub.messengerInvites, me.Char.ID)
-		hub.mu.Unlock()
+		// only the refusal of an invitation to the inviter's own chat is passed on
+		// (World.java declineChat)
+		asked := false
 		if inviter != nil {
+			mid := hub.messengerByChar[inviter.id]
+			if inv, ok := hub.messengerInvites[me.Char.ID]; ok && mid > 0 && inv.groupID == mid {
+				delete(hub.messengerInvites, me.Char.ID)
+				asked = true
+			}
+		}
+		hub.mu.Unlock()
+		if asked {
 			inviter.send(messengerNotePacket(me.Char.Name, 5, auto))
 		}
 
@@ -243,6 +226,40 @@ func (s *session) handleMessenger(p *packet.Reader) error {
 		s.srv.broadcastToIDs(me.world, ids, me.Char.ID, messengerChatPacket(text))
 	}
 	return nil
+}
+
+// leaveMessenger takes the player out of the Maple Messenger it is in.
+// Port of client/Character.java closePlayerMessenger and net/server/world/World.java
+// leaveMessenger.
+func (s *session) leaveMessenger() {
+	me, hub := s.player, s.srv.social()
+	hub.mu.Lock()
+	mid := hub.messengerByChar[me.Char.ID]
+	m := hub.messengers[mid]
+	if m == nil {
+		hub.mu.Unlock()
+		return
+	}
+	pos := -1
+	for i, slot := range m.slots {
+		if slot != nil && slot.id == me.Char.ID {
+			pos = i
+			m.slots[i] = nil
+			break
+		}
+	}
+	delete(hub.messengerByChar, me.Char.ID)
+	remIDs := m.memberIDs()
+	if len(remIDs) == 0 {
+		delete(hub.messengers, mid)
+	}
+	hub.mu.Unlock()
+
+	me.Char.MessengerID = 0
+	me.Char.MessengerPosition = 4
+	if pos >= 0 {
+		s.srv.broadcastToIDs(me.world, remIDs, me.Char.ID, removeMessengerPlayerPacket(pos))
+	}
 }
 
 // Messenger packets — ported from tools/PacketCreator.java:4588-4668.

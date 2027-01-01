@@ -34,16 +34,16 @@ const inboxSize = 1024
 
 // member is a player in the world as the other sessions know it.
 type member struct {
-	// Set before the member is listed, and only read after that. The game master level is
-	// among them as nothing changes it in the world; a command that does has to move it to
-	// the view.
+	// Set before the member is listed, and only read after that.
 	id, account    int32
+	since          time.Time // when it came into the world
 	name           string
-	gmLevel        int32
 	world, channel int
 	session        *session // for send, close and post
 
 	now atomic.Pointer[view] // stored by the owner only
+
+	gmLevel atomic.Int32 // of the character; stored by the owner only
 
 	shown bool // someone has seen it, see look; guarded by Server.mu
 
@@ -53,37 +53,54 @@ type member struct {
 
 	mobs int // how many monsters it controls; guarded by Server.mu
 
+	hp atomic.Uint64 // the HP and most HP its party sees, see hpBar; stored by the owner only
+
 	// The boss whose HP bar it was last sent, and when. Guarded by Server.mu.
 	boss   *mob
 	bossAt time.Time
+
+	// party is the id of its party, 0 or less for none, see partydrops.go.
+	party atomic.Int32
+
+	// The scrolling message is away, for so many runs of the task that brings it back.
+	// Guarded by Server.mu.
+	quiet    bool
+	quietFor int
 }
 
 // view is what others see of a player at one moment. Nothing in it is changed once it is
 // published.
 type view struct {
 	mapID      int32
+	level      int32
+	instance   int32 // of the event whose maps it is on, 0 for the channel's own
 	position   packet.Point
 	stance     int8
 	foothold   int16
 	partnerID  int32
+	hitNumbers int32
 	buddies    map[int32]bool
 	hidden     bool
 	inCashShop bool
 	dead       bool
 	looks      *looks
+	summons    []shownSummon
+	dragon     shownDragon
 }
 
 // newMember lists nothing yet: it is for a player that is loaded and on its map.
 func newMember(p *Player) *member {
-	return &member{
+	m := &member{
 		id:      p.Char.ID,
 		account: p.Char.AccountID,
 		name:    p.Char.Name,
-		gmLevel: p.Char.GMLevel,
 		world:   p.world,
 		channel: p.channel,
 		session: p.session,
+		since:   time.Now(),
 	}
+	m.gmLevel.Store(p.Char.GMLevel)
+	return m
 }
 
 // publish shows the others the player as it is now. The owner calls it after a change to
@@ -93,11 +110,15 @@ func (srv *Server) publish(p *Player) { p.member.now.Store(srv.viewOf(p)) }
 // viewOf makes the view that publish shows.
 func (srv *Server) viewOf(p *Player) *view {
 	v := &view{
+		hitNumbers: p.shownHitNumbers(),
 		partnerID:  p.Char.PartnerID,
 		buddies:    make(map[int32]bool, len(p.Buddies)),
 		hidden:     p.chat.hidden,
 		inCashShop: p.chat.inCashShop,
 		looks:      srv.newLooks(p),
+	}
+	for _, c := range p.misc.summons {
+		v.summons = append(v.summons, c.shown())
 	}
 	for _, b := range p.Buddies {
 		v.buddies[b.ID] = true
@@ -115,7 +136,13 @@ func (p *Player) publishPosition() {
 
 func (p *Player) place(v *view) {
 	v.mapID, v.position, v.stance, v.foothold = p.Map.ID(), p.Position, p.Stance, p.Foothold
+	v.instance = p.instance
+	if p.chat.inCashShop {
+		v.instance = awayInstance
+	}
+	v.level = p.Char.Level
 	v.dead = p.Char.HP <= 0
+	v.dragon = p.dragonNow()
 }
 
 func (m *member) send(w *packet.Writer) { m.session.send(w) }
@@ -168,17 +195,23 @@ func ask[T any](ctx context.Context, s *session, get func(*Player) T) (T, error)
 // looks is the part of SPAWN_PLAYER that is the same wherever the player stands, but for
 // the ring of a couple, which depends on who sees it.
 type looks struct {
-	first, later []byte // up to the position
-	rest         []byte // from after the foothold up to the marriage ring
+	head         []byte // up to the guild
+	first, later []byte // from the guild up to the position
+	pets         []byte // from after the foothold up to the room sign
+	rest         []byte // from after the room sign up to the marriage ring
 	ring         *Ring  // the marriage ring if it is worn
+	char         []byte // the look alone, as on Maple TV
 	end          []byte
 }
 
 func (srv *Server) newLooks(p *Player) *looks {
 	l := new(looks)
 	checked, all := srv.wornEquips(p)
+	l.head = spawnHead(p)
+	l.char = charLookBytes(p)
 	l.first = spawnStart(p, checked)
 	l.later = spawnStart(p, all)
+	l.pets = spawnPets(p)
 	l.rest = spawnRest(p)
 	if r := p.MarriageRing; p.Char.PartnerID > 0 && r != nil && r.Worn {
 		ring := *r

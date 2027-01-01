@@ -310,15 +310,26 @@ func TestUseItem(t *testing.T) {
 	b.ask(potion(4, 2050004), gone(4), enabled)
 	b.ask(potion(1, 2000000), enabled) // it is gone
 	b.ask(potion(3, 2000000), enabled) // something else is there
-	// A potion with a morph does nothing yet. One with a plain stat buffs, until canceled.
+	// One with a plain stat buffs, until canceled.
 	b.put(use, 5, 2210000, 1)
-	b.ask(potion(5, 2210000), pinkText("This item can't be used yet."), enabled)
 	b.ask(potion(3, 2002000), gone(3), enabled, hpMP(200, 60),
 		give("0000000001000000", false, buffField(5, -2002000, time.Minute)))
 	b.ask(req(opcodes.Recv_CANCEL_ITEM_EFFECT, int32(-2002000)), "2100"+noFirstMask+"0000000001000000")
 	b.p.Char.HP = 0
 	b.ask(potion(5, 2210000), enabled)
 	b.holds(use, "5:2210000*1")
+	// A morph potion turns into its shape.
+	b.p.Char.HP = 200
+	now := b.s.srv.now().Add(5 * time.Second)
+	b.s.srv.now = func() time.Time { return now }
+	b.s.dispatch(context.Background(), potion(5, 2210000).Bytes())
+	for len(b.s.out) > 0 {
+		<-b.s.out
+	}
+	b.holds(use, "")
+	if v, ok := b.p.buffValue(buffMorph); !ok || v != 1 {
+		t.Errorf("morph %d %t", v, ok)
+	}
 }
 
 func scrollRequest(scroll, slot, white int) *packet.Writer {
@@ -380,6 +391,10 @@ func TestScrolls(t *testing.T) {
 	state(6, 1, 2, 5)
 	scroll(scrollRequest(5, -1, 0), 99, full) // nothing is lost now
 	scroll(scrollRequest(6, -1, 0), 99, full)
+	// a Clean Slate is refused where no slot is left, though one was lost
+	hat.Equip.UpgradeSlots = 0
+	scroll(scrollRequest(5, -1, 0), 99, full)
+	hat.Equip.UpgradeSlots = 6
 	shoes := b.put(worn, -7, 1072001, 1)
 	scroll(scrollRequest(6, -7, 0), 99, left(6, 8), "drawn", effect("01000000"))
 	if shoes.Flag&character.FlagSpikes == 0 || shoes.Equip.UpgradeSlots != 5 {
@@ -399,7 +414,7 @@ func TestScrolls(t *testing.T) {
 	b.holds(worn, "-7:1072001")
 
 	// Legendary Spirit works on what is not worn.
-	b.p.Char.Skills.Change(1003, character.Skill{Level: 1})
+	b.p.Char.Skills.Change(1003, character.Skill{Level: 1, Expiration: -1})
 	hat = b.put(character.InventoryEquip, 3, 1002001, 1)
 	scroll(scrollRequest(1, 3, 0), 99, left(1, 5), "drawn", effect("01000100"))
 	scroll(scrollRequest(4, 3, 0), 99, effect("00000000"))

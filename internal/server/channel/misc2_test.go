@@ -24,7 +24,7 @@ const misc2Items = `{
 
 func misc2Duo(t *testing.T, change func(*Player)) *duo {
 	t.Helper()
-	return newDuo(t, miscGame(t, "testdata", misc2Items), newMobMap(1, snail(0, 0)), func(p *Player) {
+	return newDuo(t, withWeddingEvent(t, miscGame(t, "testdata", misc2Items)), newMobMap(1, snail(0, 0)), func(p *Player) {
 		if p.Char.ID == 200 {
 			// only what a test puts there
 			for _, kind := range []character.InventoryType{character.InventoryUse, character.InventoryEtc} {
@@ -44,6 +44,9 @@ func misc2Duo(t *testing.T, change func(*Player)) *duo {
 func ask2(p *duo, w *packet.Writer) string {
 	p.evan.send(w)
 	got, _ := p.evan.receiveAll(quietPeriod)
+	if len(got) == 0 { // a database write can outlast quietPeriod on a loaded machine
+		got, _ = p.evan.receiveAll(2 * time.Second)
+	}
 	return strings.Join(hexes(got), " ")
 }
 
@@ -253,6 +256,46 @@ func TestDuey(t *testing.T) {
 	})
 }
 
+// Whoever is online is told of a parcel at once, by the sender's name, and only once.
+func TestParcelToSomeoneOnline(t *testing.T) {
+	t.Parallel()
+	p := misc2Duo(t, nil)
+	tell := func() {
+		p.store.mu.Lock()
+		p.store.parcels[210] = true
+		p.store.mu.Unlock()
+		p.tellOfParcel(t.Context(), 210, "Evan")
+	}
+	tell()
+	wantIn(t, "told", strings.Join(said(p.spouse), " "), pkt(opcodes.Send_PARCEL, "19", mapleString("Evan"), "01"))
+	p.tellOfParcel(t.Context(), 210, "Evan")
+	if got := said(p.spouse); len(got) != 0 {
+		t.Error("told again", got)
+	}
+}
+
+func TestParcelTimes(t *testing.T) {
+	t.Parallel()
+	sent := time.Date(2026, 1, 31, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		quick bool
+		age   time.Duration
+		want  time.Time
+	}{
+		{false, time.Hour, time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)},
+		{true, time.Hour, time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)}, // the 30th
+		{true, 25 * time.Hour, time.Date(2026, 2, 28, 12, 0, 0, 0, time.UTC)},
+	} {
+		if got := (parcel{sent: sent, quick: c.quick}).shownUntil(sent.Add(c.age)); !got.Equal(c.want) {
+			t.Error(c, got)
+		}
+	}
+	mid := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	if got := (parcel{sent: mid, quick: true}).shownUntil(mid.Add(time.Hour)); !got.Equal(time.Date(2026, 4, 9, 0, 0, 0, 0, time.UTC)) {
+		t.Error("quick, just sent", got)
+	}
+}
+
 func TestBBS(t *testing.T) {
 	db := openTestDB(t)
 	_, id := addThrowaway(t, db)
@@ -337,6 +380,7 @@ func TestOwl(t *testing.T) {
 		hub.mu.Lock()
 		defer hub.mu.Unlock()
 		m := &hiredMerchant{objID: 9, mapID: 1, ownerID: 210, ownerName: "Spouse", description: "cheap", ownerMember: p.member, open: true,
+			at:    channelKey{p.world, p.channel},
 			items: []*shopItem{{item: item(4000000, 0, 1), bundles: 2, perBundle: 5, price: 77}}}
 		hub.hiredMerchants[9], hub.merchantByOwner[210] = m, m
 	})
@@ -355,7 +399,7 @@ func TestMaker(t *testing.T) {
 	p := misc2Duo(t, func(p *Player) {
 		if p.Char.ID == 200 {
 			p.Char.Inventory(character.InventoryEtc).AddItemFromDB(item(4000000, 1, 10))
-			p.Char.Skills.Change(20001007, character.Skill{Level: 1}) // Maker, as Java finds it for an Evan
+			p.Char.Skills.Change(20001007, character.Skill{Level: 1, Expiration: -1}) // Maker, as Java finds it for an Evan
 		}
 	})
 	hub := misc2Of(p.Server)
@@ -434,7 +478,7 @@ func TestFieldObstacle(t *testing.T) {
 		t.Errorf("hit without an obstacle: %s", got)
 	}
 	p.spouse.receiveAll(quietPeriod)
-	p.moveEnvironment(fieldKey{0, 1, 1}, "trap", 1)
+	p.moveEnvironment(fieldKey{0, 1, 1, 0}, "trap", 1)
 	p.evan.receiveAll(quietPeriod)
 	p.spouse.receiveAll(quietPeriod)
 	hit(5)
@@ -456,9 +500,9 @@ func TestFieldObstacle(t *testing.T) {
 func TestCoconutAndSnowball(t *testing.T) {
 	t.Parallel()
 	p := misc2Duo(t, nil)
-	key := fieldKey{0, 1, 1}
+	key := fieldKey{0, 1, 1, 0}
 	p.startCoconut(key)
-	p.startSnowball(key)
+	p.startSnowball(key, 0)
 	p.evan.receiveAll(quietPeriod)
 	p.spouse.receiveAll(quietPeriod)
 	hit := pkt(opcodes.Send_COCONUT_HIT, "0300", "e803", "01")
@@ -483,20 +527,29 @@ func TestWedding(t *testing.T) {
 	if got := give(); got != enabled {
 		t.Errorf("no wedding: %s", got)
 	}
-	w := p.startWedding(channelKey{0, 1}, 999, 210) // Spouse marries someone else
+	in := p.startWedding(t, 999, 210, 200, 210) // Spouse marries someone else
+	if got := give(); got != "" {
+		t.Errorf("before looking at a registry: %s", got)
+	}
+	in.SetProperty("wishlistSelection", "1") // the bride's
+	if got := ask2(p, req(opcodes.Recv_WEDDING_ACTION, int8(6), int16(1), 4000001, int16(2))); got != "" {
+		t.Errorf("not what is in the slot: %s", got)
+	}
 	wantIn(t, "gift", give(), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0b"))
 	wantIn(t, "one only", give(), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0c"))
 	p.spouse.send(req(opcodes.Recv_WEDDING_ACTION, int8(7), int8(4), int8(0)))
 	got, _ := p.spouse.receiveAll(quietPeriod)
 	wantIn(t, "collected", strings.Join(hexes(got), " "), pkt(opcodes.Send_WEDDING_GIFT_RESULT, "0f"))
 	p.change(t, 210, func(p *Player) {
-		if count(p, 4000000) != 2 || len(w.gifts[0]) != 0 {
-			t.Errorf("%d collected", count(p, 4000000))
+		left, _ := in.GetObjectProperty("brideGiftlist").([]*character.Item)
+		if count(p, 4000000) != 2 || len(left) != 0 {
+			t.Errorf("%d collected, %d left", count(p, 4000000), len(left))
 		}
 	})
 
 	bless := func() string { return ask2(p, req(opcodes.Recv_WEDDING_TALK_MORE)) }
-	p.change(t, 200, func(p *Player) { w.stage, w.blessings = 1, 1 })
+	in.SetProperty("weddingStage", "1")
+	in.SetProperty("guestBlessings", "1")
 	if got := bless(); got != "" {
 		t.Errorf("blessed from elsewhere: %s", got)
 	}

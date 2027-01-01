@@ -5,8 +5,8 @@ import "testing"
 // Counts of RecvOpcode.values() and SendOpcode.values(), taken by running the
 // Java server's own classes.
 const (
-	javaRecvCount = 180
-	javaSendCount = 308
+	javaRecvCount = 181
+	javaSendCount = 310
 )
 
 // Send opcodes the port has and Java's SendOpcode does not: scripts call

@@ -45,7 +45,17 @@ func (m *Manager) clientHandle(c *Client) handle {
 			"disconnect": {func(bool, bool) { host.Disconnect() }},
 		})
 	}
+	h.extend(voteMethods(c))
 	h["getChannelServer"] = []any{func() methods { return m.channelMethods(c) }}
+	// getWorldServer returns a world object with whatever world-level methods are available.
+	h["getWorldServer"] = []any{func() methods {
+		w := methods{}
+		if rater, ok := c.Player.(WorldRater); ok {
+			w["getTransportationTime"] = []any{rater.TransportationTime}
+		}
+		w.extend(m.weddingWorldMethods(c))
+		return w
+	}}
 	return handle{clientRef{c}, h}
 }
 
@@ -75,6 +85,8 @@ func (m *Manager) channelMethods(c *Client) methods {
 		h["resetDojoMap"] = []any{host.ResetDojoMap}
 		h["freeDojoSectionIfEmpty"] = []any{host.FreeDojoSectionIfEmpty}
 	}
+	h.extend(m.weddingChannelMethods(c))
+	h.extend(m.dojoKeeperMethods(c))
 	if host, ok := c.Player.(MapHost); ok {
 		// Unlike getWarpMap, this is the channel's map even during an event.
 		h["getMapFactory"] = []any{func() methods {
