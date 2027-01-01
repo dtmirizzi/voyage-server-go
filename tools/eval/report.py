@@ -189,6 +189,9 @@ def coverage(name):
     return lines
 
 every, clean = coverage("all"), coverage("clean")
+partial = every is None and clean is not None
+if partial:  # only the agreeing scenarios were replayed: nothing is known about the others
+    every = clean
 method_class = {}
 if every and clean is not None:
     by_file = collections.defaultdict(list)
@@ -209,6 +212,9 @@ if every and clean is not None:
     brr = sum(every[k][2] for k in reachable_lines)
     brc = sum(clean.get(k, (0, 0, 0))[2] for k in reachable_lines)
     say("\n## Java code the scenarios ran (JaCoCo)\n")
+    if partial:
+        n_clean = len(load("clean.jsonl") or [])
+        say(f"Lower bound: only {n_clean} agreeing scenarios were replayed for this, and no differing ones, so 'ran at all' and 'never ran' mean 'in those'.\n")
     say("Denominator: lines and branches of methods reachable from an entry point. 'In agreeing scenarios' means run by a scenario whose packets and rows matched.\n")
     say("| | reachable | ran at all | ran in agreeing scenarios |")
     say("|---|---|---|---|")
